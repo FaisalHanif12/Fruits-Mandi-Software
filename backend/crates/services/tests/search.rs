@@ -178,7 +178,7 @@ fn recent_and_often_chosen_records_come_first_among_equals() {
 }
 
 #[test]
-fn only_ten_are_kept_as_recent_and_touch_writes_only_the_preference() {
+fn touch_keeps_the_latest_first_and_writes_only_the_preference() {
     let (dir, env, owner) = ready();
     let ids: Vec<i64> = (0..12)
         .map(|n| {
@@ -225,8 +225,10 @@ fn only_ten_are_kept_as_recent_and_touch_writes_only_the_preference() {
         let v: serde_json::Value = serde_json::from_str(&value).unwrap();
         (v["recent"].to_string(), v["counts"].to_string())
     };
+    // Up to 100 are remembered, to break ties of the most used (PRD FR-7.41 v1.61, plan 100 I); the
+    // lists show the 10 most used first.
     let kept: Vec<i64> = serde_json::from_str(&recent).unwrap();
-    assert_eq!(kept.len(), 10);
+    assert_eq!(kept.len(), 12);
     assert_eq!(kept[0], ids[11], "the latest first");
     assert!(
         counts.contains(&format!("\"{}\":1", ids[0])),

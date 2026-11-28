@@ -30,13 +30,15 @@ use mandi_services::core::cancel::{
 };
 use mandi_services::core::error::ErrorCode;
 use mandi_services::core::partner_code::PartnerCodeSetInput;
+
+use mandi_services::core::statement::{PartnersStatementInput, StatementDetail, StatementHeading};
 use mandi_services::core::vouchers::{
     AdvanceInput, AdvancesReportInput, OpenPayablesInput, VoucherEditInput, VoucherEntry,
     VoucherPreviewInput, VoucherType, VouchersListInput,
 };
 use mandi_services::{
     Secret, ServiceError, assist, audit as service_audit, auth, cancel_guard, day, partner_code,
-    search, vouchers,
+    partners, search, vouchers,
 };
 use proptest::prelude::*;
 use reports_world::*;
@@ -123,7 +125,7 @@ fn umar_sellers() -> support::World {
         &w.owner,
         &typed::<AdvanceInput>(json!({
             "date": "10-10-2026", "seller_account_id": w.karim, "amount": "100,000",
-            "expected_goods": null, "narration": null, "confirm_cash_below_zero": true
+            "expected_goods": "", "narration": "", "confirm_cash_below_zero": true
         })),
     )
     .unwrap();
@@ -329,6 +331,86 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
     assert!(rahim.payable_is_zero_for_seller);
 }
 
+// ---- FR-17.13: the partners carry only the uncovered advance --------------------------------------
+
+/// (detail, amount) of partner `index`'s advance lines.
+fn advance_lines(w: &support::World, index: usize) -> Vec<(StatementDetail, i64)> {
+    partners::statement(
+        &w.env.ctx,
+        &PartnersStatementInput {
+            partner_id: w.partners[index],
+            from: None,
+            to: None,
+            offset: 0,
+            limit: 0,
+            sort: None,
+            group_by_month: false,
+        },
+    )
+    .unwrap()
+    .lines
+    .iter()
+    .filter(|l| l.heading == StatementHeading::Advance)
+    .map(|l| (l.detail, l.amount_paisa.unwrap().rupees()))
+    .collect()
+}
+
+#[test]
+fn a_covered_advance_comes_back_to_the_partners_and_a_payment_takes_it_out_again() {
+    // PRD FR-17.13 v1.61, Umar's example at 40 / 30 / 30: کریم takes 100,000 in advance; a
+    // جنرل credit of 117,040 covers it; paying him the 117,040 uncovers it again. رحیم's
+    // opening advance of 15,000 is never covered.
+    let w = worked_day();
+    let totals = |w: &support::World| -> Vec<i64> {
+        partners::overview(&w.env.ctx)
+            .unwrap()
+            .iter()
+            .map(|p| p.total_paisa.rupees())
+            .collect()
+    };
+    let before = totals(&w);
+    vouchers::save_advance(
+        &w.env.ctx,
+        &w.owner,
+        &typed::<AdvanceInput>(json!({
+            "date": "10-10-2026", "seller_account_id": w.karim, "amount": "100,000",
+            "expected_goods": "", "narration": "", "confirm_cash_below_zero": true
+        })),
+    )
+    .unwrap();
+    let out: Vec<i64> = totals(&w).iter().zip(&before).map(|(a, b)| a - b).collect();
+    assert_eq!(out, vec![-40_000, -30_000, -30_000]);
+    assert_partner_equity(&w);
+    let general = typed(json!({
+        "date": "10-10-2026", "narration": null,
+        "lines": [
+            { "account_id": w.akram, "dr": "117,040", "cr": "", "narration": null },
+            { "account_id": w.karim, "dr": "", "cr": "117,040", "narration": null }
+        ],
+        "confirm_cash_below_zero": false
+    }));
+    mandi_services::vouchers::general_save(&w.env.ctx, &w.owner, &general).unwrap();
+    assert_eq!(totals(&w), before, "covered: all of it is back");
+    assert_partner_equity(&w);
+    let mut whole = payment(w.karim, "117,040");
+    whole.confirm_cash_below_zero = true;
+    vouchers::save_payment(&w.env.ctx, &w.owner, &whole).unwrap();
+    let out: Vec<i64> = totals(&w).iter().zip(&before).map(|(a, b)| a - b).collect();
+    assert_eq!(out, vec![-40_000, -30_000, -30_000], "uncovered again");
+    assert_partner_equity(&w);
+    // ب (30%): رحیم's 4,500 out, then کریم's 30,000 out, covered and out again.
+    let lines = advance_lines(&w, 1);
+    assert_eq!(
+        lines,
+        vec![
+            (StatementDetail::AdvanceOut, -4_500),
+            (StatementDetail::AdvanceOut, -30_000),
+            (StatementDetail::AdvanceCovered, 30_000),
+            (StatementDetail::AdvanceOut, -30_000),
+        ]
+    );
+}
+
 // ---- B: کل مالیت ----------------------------------------------------------------------------------
 
 /// The books' equity (heads 04, 05 and 06) without the linked partner accounts 0605, جمع above 0:
@@ -422,6 +504,48 @@ fn assert_total_worth_is_the_books(w: &support::World) {
     );
     assert_eq!(linked, 0, "0605 and the contra cancel out");
     assert_cards_are_the_tiles(w);
+    assert_partner_equity(w);
+}
+
+/// PRD FR-17.9 v1.61: Σ کل رقم + ابتدائی سرمایہ (06010001 and 06019999) + what the partners'
+/// advances still have out (the uncovered ones, dead sellers included) = the equity of the books.
+fn assert_partner_equity(w: &support::World) {
+    let totals: i64 = partners::overview(&w.env.ctx)
+        .unwrap()
+        .iter()
+        .map(|p| p.total_paisa.rupees())
+        .sum();
+    let opening = scalar(
+        w,
+        "SELECT COALESCE(SUM(l.cr_paisa - l.dr_paisa), 0) / 100
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+         JOIN accounts a ON a.id = l.account_id
+         WHERE a.code IN ('06010001', '06019999')",
+    );
+    let advances = w
+        .env
+        .ctx
+        .db()
+        .read(|conn| {
+            Ok::<_, ServiceError>(
+                mandi_services::db::advances::open_parts_total(conn, None)
+                    .expect("the advance events read"),
+            )
+        })
+        .unwrap()
+        .rupees();
+    let books = scalar(
+        w,
+        "SELECT COALESCE(SUM(l.cr_paisa - l.dr_paisa), 0) / 100
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+         JOIN accounts a ON a.id = l.account_id
+         JOIN account_controls k ON k.id = a.control_id
+         JOIN account_heads h ON h.id = k.head_id
+         WHERE h.code IN ('04', '05', '06')",
+    );
+    assert_eq!(totals + opening + advances, books, "FR-17.9");
 }
 
 /// The party card works from the balance and the tiles from the payable working: over every
@@ -551,7 +675,7 @@ fn total_worth_stays_the_books_with_lent_money_a_linked_khata_a_dead_person_and_
         &w.owner,
         &typed(
             json!({ "name_ur": "خاندانی کھاتہ", "name_en": "Family Khata", "note": null,
-            "confirmed_rules_words": [], "link": { "kind": "shop" } }),
+            "confirmed_rules_words": ["خاندانی"], "link": { "kind": "shop" } }),
         ),
     )
     .unwrap();
@@ -575,7 +699,7 @@ fn total_worth_stays_the_books_with_lent_money_a_linked_khata_a_dead_person_and_
         &w.env.ctx,
         &w.owner,
         &typed(
-            json!({ "account_id": w.arshad, "date": "10-10-2026", "reason": "died",
+            json!({ "account_id": w.arshad, "entry_date": "10-10-2026", "reason": "died",
             "note": "" }),
         ),
     )
@@ -604,7 +728,7 @@ proptest! {
                 &w.env.ctx,
                 &w.owner,
                 &typed(json!({ "name_ur": ur, "name_en": en, "note": null,
-                    "confirmed_rules_words": [], "link": link })),
+                    "confirmed_rules_words": ["خاندانی", "گھر", "Home"], "link": link })),
             )
             .unwrap()
             .account
@@ -623,7 +747,7 @@ proptest! {
             )
             .unwrap();
         let person = person.account.id;
-        let head = support::id_of(&w.env, "05010001");
+        let head = head_record(&w);
         for (op, rupees_typed) in ops {
             let amount = rupees_typed.to_string();
             let money = |id: i64, key: &str| {
@@ -642,7 +766,8 @@ proptest! {
                 4 => vouchers::save_payment(ctx, owner, &payment(w.rahim, &amount)).map(drop),
                 5 => {
                     let mut value = money(w.karim, "seller_account_id");
-                    value["expected_goods"] = json!(null);
+                    value["expected_goods"] = json!("");
+                    value["narration"] = json!("");
                     vouchers::save_advance(ctx, owner, &typed(value)).map(drop)
                 }
                 6 => vouchers::save_khata_out(ctx, owner, &typed(money(shop_khata, "khata_account_id")))
@@ -863,6 +988,30 @@ fn the_undo_straight_after_a_save_needs_nothing_and_only_then() {
     assert_eq!(error.code(), ErrorCode::ErrUndoExpired);
 }
 
+/// A دکان خرچہ head (the first one, 05010001), made through the masters screen.
+fn expense_head(w: &support::World) -> i64 {
+    use mandi_services::core::masters::{ExpenseHeadInput, MasterInput};
+    mandi_services::masters::save(
+        &w.env.ctx,
+        &w.owner,
+        &MasterInput::ExpenseHead(ExpenseHeadInput {
+            id: None,
+            version: None,
+            code: String::new(),
+            name_ur: "بجلی".into(),
+            name_en: "Electricity".into(),
+            confirmed_rules_words: vec!["بجلی".into()],
+        }),
+    )
+    .unwrap();
+    head_record(w)
+}
+
+/// The id of the دکان خرچہ head record, which an expense entry names.
+fn head_record(w: &support::World) -> i64 {
+    scalar(w, "SELECT MIN(id) FROM expense_heads")
+}
+
 /// The cash is 0 after a بکری paid 1,000 on the spot and an expense of 1,000: its undo would take
 /// cash below zero, so it asks first (PRD FR-6.7).
 fn undo_that_asks_about_cash() -> (support::World, i64) {
@@ -872,7 +1021,7 @@ fn undo_that_asks_about_cash() -> (support::World, i64) {
     line.paid = Some("1,000".into());
     lot.sales = vec![line];
     let saved = save(&w, &support::draft(vec![lot]));
-    let head = support::id_of(&w.env, "05010001");
+    let head = expense_head(&w);
     vouchers::save_shop_expense(
         &w.env.ctx,
         &w.owner,
@@ -936,6 +1085,26 @@ fn the_confirmed_retry_of_an_undo_in_time_is_taken_for_two_minutes() {
 fn the_edit_preview_of_a_partners_own_money_is_open_without_the_code() {
     // PRD FR-17.11 v1.61: his personal expense is open; every other edit preview stays hidden.
     let w = full_day();
+    let head = head_record(&w);
+    vouchers::save_shop_expense(
+        &w.env.ctx,
+        &w.owner,
+        &typed(
+            json!({ "date": "10-10-2026", "expense_head_id": head, "amount": "3,000",
+            "paid_to": null, "narration": null, "confirm_cash_below_zero": false }),
+        ),
+    )
+    .unwrap();
+    vouchers::save_personal_expense(
+        &w.env.ctx,
+        &w.owner,
+        &typed(
+            json!({ "date": "10-10-2026", "partner_id": w.partners[0], "amount": "2,000",
+            "reason": "گھر کا خرچ", "return_by": null, "taken_by": null, "narration": null,
+            "confirm_cash_below_zero": false }),
+        ),
+    )
+    .unwrap();
     set_code(&w);
     let voucher = |kind: &str| -> (i64, i64) {
         common::raw(&w.dir)
@@ -967,7 +1136,6 @@ fn the_edit_preview_of_a_partners_own_money_is_open_without_the_code() {
             "confirm_cash_below_zero": false })))
     };
     let shop = |amount: &str| {
-        let head = support::id_of(&w.env, "05010001");
         VoucherEntry::ShopExpense(typed(
             json!({ "date": "10-10-2026", "expense_head_id": head,
             "amount": amount, "paid_to": null, "narration": null,

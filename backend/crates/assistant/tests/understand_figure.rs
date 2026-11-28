@@ -660,8 +660,8 @@ const YEAR: &[(&str, &str, &str, &str, &str)] = &[
     ("partners ki kul raqam", "partner-total[] + partner-total[] + partner-total[]", "r1.rows.s1.name r1.rows.s1.total r1.rows.s2.name r1.rows.s2.total r1.rows.s3.name r1.rows.s3.total", "2563113✓ 2902581✓ 2506856✓", "R31 R31 R31"),
     ("rahim ki peshgi kitni hai", "party[kind=advance]", "r2.party.name r2.open_advance", "0", "party_card"),
     ("rahim ka payable kitna hai", "party[kind=payable]", "r2.party.name r2.balance", "2268537cr✓", "party_card"),
-    // Q610 (live run 2): "li hui hai" is the state, so it is the advance still open.
-    ("tahir ne kitni peshgi li hui hai", "party[kind=advance]", "r2.party.name r2.open_advance", "30000", "party_card"),
+    // Q610 ("tahir ne kitni peshgi li hui hai") left this list with plan 100: Tahir's credit covers
+    // his advance, so the model answers with both figures (PRD FR-9.6 v1.61).
 ];
 
 /// The rows that ask two different measures in one question (the sale and the commission, of one scope). They are

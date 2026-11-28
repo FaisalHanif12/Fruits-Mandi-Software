@@ -162,3 +162,33 @@ None.
 ## 12. Partner totals follow the covered advance (Umar, 28-11-2026)
 
 FR-17.13: a partner's advance amount is his share of the seller's uncovered advance (A − min(A, P)), at each date. When coverage grows, the newly covered part comes back to the partners on that date; when it shrinks, it goes out again. Split by C28. The FR-17.9 check uses the uncovered advances. No PRD golden number changes. The money agent reviews it before and after.
+
+## 13. Frontend hand-off (T3, T4) and follow-ups
+
+The frontend work is all in commit 96ae3631. typecheck, eslint, stylelint, prettier and i18n:check pass. After the machine load dropped, every failed frontend file passes when run again. The only file still failing is `tests/robustness/past-sales-fuzz` (see Section 11).
+
+Follow-ups. These are minor and not part of this run.
+1. LOCAL-ONLY: check the parchi page breaks in Mac WebKit and Windows print.
+2. The Settings tab that holds the partner code is named "Auto lock". The PRD calls it "Settings, Security".
+3. The old and new values in the audit detail still show stored field names (for example `auto_day_close`). They should be words.
+4. The وصولی, ادائیگی and پیشگی lists still show the oldest entries first. The four lists of item F show the newest first.
+
+## 14. Backend FR-17.13 choices (lead decisions, 28-11-2026)
+
+1. A settlement keeps the line "پیشگی واپس", so E2E-37 stays as it is. When credit covers the advance but nothing is settled, the line is the new "بقایا میں سے کٹ گئی" (statement kind `advance_covered`). When the advance goes out again, the out line is reused, and its amount is what goes out.
+2. A first out of a partly covered advance is split by C28 over the partners' C10 parts. When the advance is fully uncovered, each partner then reaches exactly his C10 part. Example: 376 of 1,000 at 40/30/30 gives 151/113/112.
+3. PRD v1.61 text: FR-17.9, FR-17.13 and C22 now say "not covered by their own credit". No golden number changes.
+4. Gate item for robustness: `robustness_gate_t1` checks.rs compares equity with all open advances. It must use the uncovered parts (for example `read_all(conn).open_parts_total(None)`).
+
+## 15. Backend hand-off (29-11-2026) and gate items
+
+- `cargo fmt --check` passes. `clippy -D warnings` exits 0.
+- Full workspace test run: 4,820 passed, 4 failed, 42 ignored. golden_day: 176 passed, none failed.
+  - The assistant hedge-timing test failed under load and passes alone.
+  - `understand_figure` was fixed after the run compiled. It now passes alone, 15/15.
+  - Two failures are expected and belong to robustness at the gate: `robustness_live` oracle-keys (rewrite `scripts/ai-eval/oracle-keys.txt`), and `robustness_gate_t1` (it must use the uncovered advance parts).
+- The money review before and after found nothing that must be fixed. No PRD golden figure changed. The only test figures changed are the E2E-28 tile values and the w11 figures, both approved earlier.
+- Gate items for robustness:
+  - Run `pnpm perf` against NFR-SPD-2. The advance replay now walks every live entry of each seller with an advance, with no cache. This affects the dashboard strip, the partner overview and R31.
+  - NFR-AI-2 must run again for D6 v1.16.
+- Minor follow-up: when a ticked credit settles an old covered advance, the newer advance shows the label "covered".

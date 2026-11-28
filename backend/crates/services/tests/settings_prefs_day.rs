@@ -203,10 +203,10 @@ fn plan_17e_contact_and_trade_mark_mistakes_come_back_together_and_nothing_is_sa
             "missing {want:?} in {got:?}"
         );
     }
-    // More than 6 people: out of range at the list, with the limits.
+    // More than 8 people (PRD v1.61, plan 100 H): out of range at the list, with the limits.
     let seven = FirmPrintInfo {
         more_phones: Vec::new(),
-        firm_contacts: vec![contact("علی", "Ali", "03001234567"); 7],
+        firm_contacts: vec![contact("علی", "Ali", "03001234567"); 9],
         trade_mark: String::new(),
     };
     let error =
@@ -218,14 +218,15 @@ fn plan_17e_contact_and_trade_mark_mistakes_come_back_together_and_nothing_is_sa
         (items[0].field.as_deref(), items[0].code),
         (Some("firm_contacts"), ErrorCode::ErrOutOfRange)
     );
-    assert_eq!(items[0].values.get("max"), Some(&ErrorValue::Number(6)));
+    assert_eq!(items[0].values.get("max"), Some(&ErrorValue::Number(8)));
     // The firm's own mistake and a contact's mistake are returned in one answer.
     let mut bad_firm = firm.clone();
     bad_firm.phone = "0123".into();
     let got = rejected(
         settings::set_firm_with_print_info(&env.ctx, &owner, &bad_firm, &bad, &[]).unwrap_err(),
     );
-    assert!(got.iter().any(|(field, _)| field == "phone"));
+    // The first of the firm's phones (plan 100 H).
+    assert!(got.iter().any(|(field, _)| field == "phones[0]"));
     assert!(
         got.iter()
             .any(|(field, _)| field == "firm_contacts[0].name_ur")
@@ -270,7 +271,7 @@ fn the_firm_is_checked_script_by_script_and_audited() {
         ("name_ur", ErrorCode::ErrNameUrScript),
         ("name_en", ErrorCode::ErrNameEnScript),
         ("mandi_ur", ErrorCode::ErrRequired),
-        ("phone", ErrorCode::ErrPhoneInvalid),
+        ("phones[0]", ErrorCode::ErrPhoneInvalid),
     ] {
         assert!(
             got.contains(&(want.0.to_owned(), want.1)),
