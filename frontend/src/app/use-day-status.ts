@@ -5,9 +5,9 @@ import { dayStatus } from './api';
 export const DAY_STATUS_POLL_MS = 60_000;
 
 /**
- * Today's date, whether the day is open and whether it is outside the shop hours, for the status bar
- * and the dashboard. It is read again after any save of an entry and once a minute, so the shop hours
- * notice comes and goes at the opening and closing times (PRD FR-21.5).
+ * Today's date and whether the day is open, for the status bar, the dashboard and the entry screens.
+ * It is read again after any save of an entry and once a minute, so they follow the clock: midnight,
+ * and the automatic close at the closing time (PRD FR-21.5).
  */
 export function useDayStatus() {
   return useQuery({
