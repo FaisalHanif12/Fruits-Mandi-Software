@@ -20,7 +20,7 @@ use std::path::Path;
 use mandi_core::error::ErrorValue;
 use mandi_db::audit::AuditKey;
 
-use crate::api::{BackupRef, BackupRow, RowStatus};
+use crate::api::{BackupRef, BackupRow, RowShop, RowStatus};
 use crate::cloud::{CloudAccount, CloudStore};
 use crate::error::{BackupCode, BackupError};
 use crate::first_run_api::{
@@ -88,9 +88,14 @@ impl BackupService {
             Checked::Cloud(account) => {
                 let store = self.store_for(account)?;
                 let work = self.work_dir("first-list")?;
-                let rows = cloud_rows_from(store.as_ref(), &work, &self.labels, &|old, new| {
-                    self.covers_by_the_books(old, new)
-                })
+                // This computer has no shop yet: every copy is shown alike.
+                let rows = cloud_rows_from(
+                    store.as_ref(),
+                    &work,
+                    &self.labels,
+                    &|_| RowShop::This,
+                    &|old, new| self.covers_by_the_books(old, new),
+                )
                 .map_err(|e| cloud_failure(&e, F_BUCKET));
                 let _ = std::fs::remove_dir_all(&work);
                 rows?

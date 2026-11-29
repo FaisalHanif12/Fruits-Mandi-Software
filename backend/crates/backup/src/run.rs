@@ -545,6 +545,7 @@ impl BackupService {
             inner: inner_of(inspected),
             // The key of the tamper checks goes inside the locked bundle only (PRD FR-20.11).
             chain_key: Some(SecretText::new(self.db.auditor().key()?.to_hex())),
+            label: Some(label.clone()),
         };
         let sealed = seal(
             snap,
@@ -824,6 +825,7 @@ impl BackupService {
                 .open(settings, self.parts.secrets.as_ref())?;
             let object = format!("{CLOUD_DIR}{name}");
             let hook = self.parts.hook.as_ref();
+            self.note_sent(name);
             store
                 .put_file(&object, &bundle_path, hook)
                 .map_err(CloudError::into_backup_error)?;
@@ -949,8 +951,13 @@ impl BackupService {
             fs::create_dir_all(&work).map_err(|e| BackupError::io("pack", &e))?;
             // The snapshot is unpacked for the pack only and goes away with it, whatever happens.
             let snapshot = work.join("pack-snapshot.db");
-            let built = open(bundle, &key, &snapshot)
-                .and_then(|_| self.parts.pack.build(&day, &snapshot, &work));
+            // Each shop has its own folder of packs, so two shops in one cloud never write
+            // over each other's (plan 105 Section 4.5). The shop is the one of this copy.
+            let mut shop = None;
+            let built = open(bundle, &key, &snapshot).and_then(|embedded| {
+                shop = embedded.label.map(|label| label.install_id);
+                self.parts.pack.build(&day, &snapshot, &work)
+            });
             remove_quietly(&snapshot);
             // SQLite may have made its side files while the snapshot was open.
             for side in ["pack-snapshot.db-wal", "pack-snapshot.db-shm"] {
@@ -960,12 +967,16 @@ impl BackupService {
             if files.is_empty() {
                 return Ok(false);
             }
+            let shop = match shop {
+                Some(shop) => shop,
+                None => self.install_id()?,
+            };
             for file in files {
                 let sealed = work.join(format!("{}.age", file.name));
                 seal_file(&file.path, &key, &sealed, self.parts.hook.as_ref())?;
                 store
                     .put_file(
-                        &format!("pack/{day}/{}.age", file.name),
+                        &format!("pack/{shop}/{day}/{}.age", file.name),
                         &sealed,
                         self.parts.hook.as_ref(),
                     )

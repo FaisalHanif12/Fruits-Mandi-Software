@@ -143,7 +143,8 @@ impl BackupService {
         // 4. Done. What follows cannot undo the restore: a failure here is only logged.
         let in_cloud = matches!(checked, Checked::Cloud(_))
             .then(|| restored_stamp(&prepared.copy.name, &prepared.opened));
-        self.begin_new_generation(prepared.opened.label_generation.unwrap_or(0), in_cloud);
+        self.take_shop_of_copy(prepared.opened.label.as_ref(), prepared.opened.locked, None);
+        self.begin_new_generation(prepared.opened.label.as_ref(), in_cloud);
         let at = self.now_text();
         self.update_state(|s| {
             s.key_created_at = Some(at.clone());

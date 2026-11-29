@@ -31,6 +31,7 @@ use mandi_services::vouchers;
 fn names(rig: &Rig, kind: BackupKind) -> Vec<String> {
     rig.service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(kind),
             offset: 0,
             limit: 1000,
@@ -847,6 +848,7 @@ fn the_list_pages_newest_first_and_shows_what_was_checked() {
     let all = rig
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: None,
             offset: 0,
             limit: 0,
@@ -869,6 +871,7 @@ fn the_list_pages_newest_first_and_shows_what_was_checked() {
     let page = rig
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: None,
             offset: 4,
             limit: 3,
@@ -881,6 +884,7 @@ fn the_list_pages_newest_first_and_shows_what_was_checked() {
     let offline = rig
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: None,
             offset: 0,
             limit: 100,

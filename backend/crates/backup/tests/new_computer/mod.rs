@@ -216,6 +216,7 @@ impl Old {
     pub fn latest(&self, kind: BackupKind) -> String {
         self.service
             .list(&BackupListInput {
+                show_other_shops: true,
                 kind: Some(kind),
                 offset: 0,
                 limit: 1,
@@ -554,6 +555,7 @@ pub fn put_crafted_copy(
             totals: inspected.totals.clone(),
         },
         chain_key: chain_key.map(|k| SecretText::new(k.to_hex())),
+        label: None,
     };
     let dir = tempfile::tempdir().unwrap();
     let name = bundle_name(stamp_text);

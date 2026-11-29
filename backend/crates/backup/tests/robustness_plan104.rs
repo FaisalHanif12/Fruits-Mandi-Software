@@ -1385,9 +1385,11 @@ fn plant(cloud: &Path, template: &Manifest, day: NaiveDate, install: Option<&str
     if old {
         manifest.label = None;
     } else if let Some(label) = manifest.label.as_mut() {
+        // The high water stays the template's: real rows of these books with their chain hashes,
+        // so the clean-up's check "my books hold it" passes (plan 105 4.5 item 3). The install
+        // and computer ids stay the template's too, so it is this shop's own copy.
         label.shop_day = day.format("%Y-%m-%d").to_string();
-        label.high_water.journal_id = 1;
-        label.high_water.audit_id = 1;
+        label.latest_change_day = Some(label.shop_day.clone());
         if let Some(install) = install {
             label.install_id = install.to_owned();
         }
@@ -1397,19 +1399,6 @@ fn plant(cloud: &Path, template: &Manifest, day: NaiveDate, install: Option<&str
         serde_json::to_vec(&manifest).unwrap(),
     )
     .unwrap();
-}
-
-fn cloud_days_of(cloud: &Path) -> Vec<NaiveDate> {
-    bundle_names(cloud)
-        .iter()
-        .map(|n| {
-            let stem = n.trim_end_matches(".mbk");
-            let day = stem
-                .split_once('_')
-                .map_or_else(|| &stem[6..14], |(_, d)| d);
-            NaiveDate::parse_from_str(day, "%Y%m%d").unwrap()
-        })
-        .collect()
 }
 
 /// NFR-BAK-8: the 30 newest days, the newest day of each of the 12 newest months, and the newest
@@ -1432,6 +1421,9 @@ fn expected_keep(days: &BTreeSet<NaiveDate>) -> BTreeSet<NaiveDate> {
     keep
 }
 
+/// 800 days of this shop's labelled copies follow the retention exactly. Copies without a label
+/// (made before plan 104, or never confirmed by this computer) and another install's copy are
+/// never deleted by the clean-up (plan 105 4.1, 4.5 item 1, 4.8 item 2).
 #[test]
 fn two_years_of_history_keep_exactly_30_days_12_months_and_a_copy_a_year() {
     let s = shop();
@@ -1446,11 +1438,28 @@ fn two_years_of_history_keep_exactly_30_days_12_months_and_a_copy_a_year() {
             continue;
         }
         let day = today - chrono::Duration::days(back);
-        // Copies older than 200 days are named the old way, without a label.
-        plant(&s.cloud_dir(), &template, day, None, back > 200);
+        plant(&s.cloud_dir(), &template, day, None, false);
         days.insert(day);
     }
-    // A conflict inside the 30 days: another computer's copy of the same day.
+    // Old copies without a label: some older than the history, some on gap days of it (also
+    // inside the 30 days), named the old way. One bundle with no label file at all.
+    let mut unlabelled = BTreeSet::new();
+    for back in (3..=800_i64)
+        .step_by(70)
+        .chain([3, 10, 17])
+        .chain(820..=860)
+    {
+        if back % 7 != 3 && back <= 800 {
+            continue;
+        }
+        let day = today - chrono::Duration::days(back);
+        plant(&s.cloud_dir(), &template, day, None, true);
+        unlabelled.insert(format!("mandi-{}T110000000Z.mbk", day.format("%Y%m%d")));
+    }
+    let bare_day = today - chrono::Duration::days(900);
+    let bare = format!("mandi-{}T110000000Z.mbk", bare_day.format("%Y%m%d"));
+    fs::write(s.cloud_dir().join(&bare), b"someone else's").unwrap();
+    // A conflict inside the 30 days: another install's copy of the same day.
     let conflict = today - chrono::Duration::days(5);
     let stamp = format!("{}T120000000Z", conflict.format("%Y%m%d"));
     let other = format!("mandi-{stamp}_{}.mbk", conflict.format("%Y%m%d"));
@@ -1460,6 +1469,7 @@ fn two_years_of_history_keep_exactly_30_days_12_months_and_a_copy_a_year() {
     if let Some(l) = m.label.as_mut() {
         l.install_id = "another".into();
         l.shop_day = conflict.format("%Y-%m-%d").to_string();
+        l.latest_change_day = Some(l.shop_day.clone());
     }
     fs::write(
         s.cloud_dir().join(other.replace(".mbk", ".json")),
@@ -1473,22 +1483,31 @@ fn two_years_of_history_keep_exactly_30_days_12_months_and_a_copy_a_year() {
     let report = s.back_up();
     assert!(first_ok(&report, BackupKind::Cloud), "{report:?}");
 
-    let kept: BTreeSet<NaiveDate> = cloud_days_of(&s.cloud_dir()).into_iter().collect();
+    let names = s.cloud_names();
+    let gone: Vec<&String> = unlabelled.iter().filter(|n| !names.contains(n)).collect();
+    assert!(
+        gone.is_empty(),
+        "unlabelled old copies were deleted: {gone:?}"
+    );
+    assert!(names.contains(&bare), "a bundle with no label was deleted");
+    assert!(names.contains(&other), "another install's copy was deleted");
+    // This shop's own labelled copies follow the retention exactly.
+    let ours: Vec<String> = names
+        .iter()
+        .filter(|n| !unlabelled.contains(*n) && **n != bare && **n != other)
+        .cloned()
+        .collect();
+    let kept: BTreeSet<NaiveDate> = ours
+        .iter()
+        .map(|n| NaiveDate::parse_from_str(&day_of(n), "%Y%m%d").unwrap())
+        .collect();
     let expected = expected_keep(&days);
     let lost: Vec<_> = expected.difference(&kept).collect();
     let extra: Vec<_> = kept.difference(&expected).collect();
     assert!(lost.is_empty(), "days lost that must be kept: {lost:?}");
     assert!(extra.is_empty(), "days kept past retention: {extra:?}");
     assert!(expected.len() >= 30 + 11, "{}", expected.len());
-    assert!(s.cloud_names().contains(&other), "the conflict copy stays");
-    // One copy a day. On the conflict day the other computer's copy stays; whether the older of
-    // the two goes with it depends on whether the labels prove it holds everything.
-    let copies = cloud_days_of(&s.cloud_dir()).len();
-    assert!(
-        copies == expected.len() || copies == expected.len() + 1,
-        "{copies} copies for {} days",
-        expected.len()
-    );
+    assert_eq!(ours.len(), expected.len(), "one copy a day of this shop");
 }
 
 /// 45 real days, one or two copies a day: the cloud keeps one whole copy of each of the 30 newest

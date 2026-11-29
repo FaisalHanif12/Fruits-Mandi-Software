@@ -37,7 +37,7 @@ const KEY_FIELDS = ['key'];
 
 interface RestoreDialogProps {
   /** The copy to restore. The screen draws this dialog only while a copy is chosen. */
-  row: BackupRow;
+  row: Pick<BackupRow, 'kind' | 'name' | 'encrypted'>;
   /** True when this computer has the backup key (a fresh computer has none). */
   keySet: boolean;
   onClose: () => void;

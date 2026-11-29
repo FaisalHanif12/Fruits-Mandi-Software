@@ -19,7 +19,7 @@ import {
   LoadingState,
   showToast,
 } from '../../../shared/ui';
-import { BackupListSection } from '../components/BackupListSection';
+import { BackupListSection, type KindChoice } from '../components/BackupListSection';
 import { KeyPanel } from '../components/KeyPanel';
 import { RestoreDialog } from '../components/RestoreDialog';
 import { RunReportNotices } from '../components/RunReportNotices';
@@ -49,7 +49,19 @@ export function BackupPage() {
       undefined,
     );
   }, [run, sendWaiting]);
-  const [restoreRow, setRestoreRow] = useState<BackupRow | null>(null);
+  const [restoreRow, setRestoreRow] = useState<Pick<
+    BackupRow,
+    'kind' | 'name' | 'encrypted'
+  > | null>(null);
+  const [place, setPlace] = useState<KindChoice>('all');
+  // "Bring back that data" with no copy to open: he picks one in the cloud list (plan 105).
+  const [picking, setPicking] = useState(false);
+  // The previous shop's and old copies in the list: off each time the screen opens (plan 105 4.10).
+  const [showOthers, setShowOthers] = useState(false);
+  const restore = useCallback((row: Pick<BackupRow, 'kind' | 'name' | 'encrypted'>) => {
+    setPicking(false);
+    setRestoreRow(row);
+  }, []);
   // `undefined`: no test restore is open. `null`: test the newest copy.
   const [testTarget, setTestTarget] = useState<BackupRef | null | undefined>(undefined);
 
@@ -130,14 +142,37 @@ export function BackupPage() {
           }}
         />
         <BackupListSection
-          onRestore={setRestoreRow}
+          choice={place}
+          onChoice={(next) => {
+            setPicking(false);
+            setPlace(next);
+          }}
+          pick={picking}
+          showOthers={showOthers}
+          onShowOthers={(show) => {
+            setPicking(false);
+            setShowOthers(show);
+          }}
+          onRestore={restore}
           onTest={(row) => {
             setTestTarget({ kind: row.kind, name: row.name });
           }}
           onBackupNow={backUpNow}
           onRetry={retryNow}
         />
-        <SettingsCard />
+        <SettingsCard
+          onBringBack={(name) => {
+            // Those copies are the old shop's, so they are listed (plan 105 4.10).
+            setShowOthers(true);
+            // The other shop's newest copy when the check names it; else he picks one (plan 105).
+            if (name !== null) {
+              restore({ kind: 'cloud', name, encrypted: true });
+              return;
+            }
+            setPlace('cloud');
+            setPicking(true);
+          }}
+        />
       </div>
       {restoreRow === null ? null : (
         <RestoreDialog

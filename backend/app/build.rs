@@ -255,6 +255,7 @@ const APP_COMMANDS: &[&str] = &[
     "backup_list",
     "backup_now",
     "backup_retry_now",
+    "backup_cloud_check",
     "backup_restore_preview",
     "backup_restore",
     "backup_test_restore",

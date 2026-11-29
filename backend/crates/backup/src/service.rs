@@ -4,7 +4,7 @@
 //! This file has the parts that read: status, list, settings and the key. `run.rs` makes copies,
 //! `restore.rs` restores them, `schedule.rs` decides what is due.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +19,7 @@ use serde_json::json;
 
 use crate::api::{
     BackupList, BackupListInput, BackupRow, BackupSettingsInput, BackupSettingsView, BackupStatus,
-    DEFAULT_PAGE, KeyCreated, KeyShown, RowStatus, StatusError,
+    DEFAULT_PAGE, KeyCreated, KeyShown, RowShop, RowStatus, StatusError,
 };
 use crate::catch_up::CatchGate;
 use crate::cloud::{CloudFactory, CloudObject, CloudStore, S3Factory};
@@ -34,6 +34,7 @@ use crate::names::{is_copy_name, manifest_name, parse_stamp};
 use crate::retention::cloud_day;
 use crate::secrets::{KeyringSecretStore, SecretName, SecretStore};
 use crate::settings::{self, BackupSettings};
+use crate::shop::row_shop;
 use crate::state::{self, Failure, State};
 
 /// The key is confirmed within this many days, or the screen reminds the Owner (NFR-BAK-7).
@@ -630,6 +631,11 @@ impl BackupService {
                 *row = next;
             }
         }
+        let all = rows.len();
+        if !input.show_other_shops {
+            rows.retain(|row| row.shop == RowShop::This);
+        }
+        let hidden_other_count = i64::try_from(all.saturating_sub(rows.len())).unwrap_or(i64::MAX);
         let total_count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let limit = if input.limit > 0 {
             input.limit
@@ -646,6 +652,7 @@ impl BackupService {
             rows: page,
             total_count,
             cloud_reachable,
+            hidden_other_count,
         })
     }
 
@@ -658,9 +665,14 @@ impl BackupService {
             .cloud
             .open(settings, self.parts.secrets.as_ref())?;
         let work = self.work_dir("list")?;
-        let rows = cloud_rows_from(store.as_ref(), &work, &self.labels, &|old, new| {
-            self.covers_by_the_books(old, new)
-        })
+        let ours = self.known_shop_id();
+        let rows = cloud_rows_from(
+            store.as_ref(),
+            &work,
+            &self.labels,
+            &|label| row_shop(label, ours.as_deref()),
+            &|old, new| self.covers_by_the_books(old, new),
+        )
         .map_err(crate::cloud::CloudError::into_backup_error);
         let _ = fs::remove_dir_all(&work);
         rows
@@ -669,6 +681,7 @@ impl BackupService {
     /// The cloud copies that wait to upload, with their tries and last reason (plan 104).
     fn waiting_rows(&self) -> Vec<BackupRow> {
         let outbox = self.outbox_dir();
+        let ours = self.known_shop_id();
         self.state_copy()
             .queue
             .into_iter()
@@ -688,6 +701,11 @@ impl BackupService {
                     attempts: Some(item.attempts),
                     last_reason: CloudReason::from_text(&item.last_reason),
                     last_code: item.last_code,
+                    // Without a label it is still this computer's own waiting copy.
+                    shop: match row_shop(manifest.as_ref(), ours.as_deref()) {
+                        RowShop::Unknown => RowShop::This,
+                        known => known,
+                    },
                     name: item.file,
                 }
             })
@@ -708,7 +726,7 @@ type LabelKey = (String, u64, DateTime<Utc>);
 pub(crate) struct LabelCache(Mutex<BTreeMap<LabelKey, Manifest>>);
 
 impl LabelCache {
-    fn get(
+    pub(crate) fn get(
         &self,
         store: &dyn CloudStore,
         name: &str,
@@ -726,14 +744,15 @@ impl LabelCache {
 }
 
 /// Where a copy stands among the copies of one place, the newest the greatest (plan 104 Section
-/// 15.4). Inside one install, copies stand by how far their books go (restore count, audit row,
-/// journal entry), which no clock can move. Installs stand against each other by the newest
-/// change inside each one's furthest copy. The fields are compared in this order.
+/// 15.4). The copies of one computer stand by how far their books go (restore count, audit row,
+/// journal entry), which no clock can move. Computers stand against each other by the newest
+/// change inside each one's furthest copy. The fields are compared in this order. They group by
+/// computer, not by shop: after a restore two computers share one shop (plan 105).
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Rank {
-    /// When the newest change inside the install's furthest copy was saved.
-    install_change: Option<DateTime<Utc>>,
-    install_id: String,
+    /// When the newest change inside the computer's furthest copy was saved.
+    computer_change: Option<DateTime<Utc>>,
+    computer: String,
     reach: Option<Reach>,
 }
 
@@ -742,7 +761,7 @@ fn ranks(manifests: &[Option<Manifest>]) -> Vec<Rank> {
     let mut furthest: BTreeMap<&str, (Reach, Option<DateTime<Utc>>)> = BTreeMap::new();
     for label in manifests.iter().flatten().filter_map(|m| m.label.as_ref()) {
         let found = (label.reach(), newest_change_of(label));
-        let best = furthest.entry(label.install_id.as_str()).or_insert(found);
+        let best = furthest.entry(label.computer()).or_insert(found);
         if found > *best {
             *best = found;
         }
@@ -754,10 +773,10 @@ fn ranks(manifests: &[Option<Manifest>]) -> Vec<Rank> {
                 .as_ref()
                 .and_then(|m| m.label.as_ref())
                 .map_or_else(Rank::default, |label| Rank {
-                    install_change: furthest
-                        .get(label.install_id.as_str())
+                    computer_change: furthest
+                        .get(label.computer())
                         .and_then(|(_, change)| *change),
-                    install_id: label.install_id.clone(),
+                    computer: label.computer().to_owned(),
                     reach: Some(label.reach()),
                 })
         })
@@ -795,6 +814,7 @@ pub(crate) fn cloud_rows_from(
     store: &dyn CloudStore,
     work: &Path,
     labels: &LabelCache,
+    mark: &dyn Fn(Option<&Manifest>) -> RowShop,
     covers: &dyn Fn(&Manifest, &Manifest) -> bool,
 ) -> Result<Vec<BackupRow>, crate::cloud::CloudError> {
     let objects = store.list(CLOUD_DIR)?;
@@ -819,6 +839,7 @@ pub(crate) fn cloud_rows_from(
             } else {
                 RowStatus::Unchecked
             };
+            let shop = mark(label.as_ref());
             Some(CloudRow {
                 rank: Rank::default(),
                 confirmed: side.map_or(object.modified, |side| side.modified),
@@ -835,6 +856,7 @@ pub(crate) fn cloud_rows_from(
                     attempts: None,
                     last_reason: None,
                     last_code: None,
+                    shop,
                 },
             })
         })
@@ -846,9 +868,10 @@ pub(crate) fn cloud_rows_from(
     Ok(one_row_a_day(rows, covers))
 }
 
-/// One row for each shop day: the checked copy whose books go furthest. Another copy of the day
-/// that it holds entirely is left out (a delete that failed; the next upload removes it). One
-/// that it does not hold stays, and both are marked as a conflict (plan 104 rule 1).
+/// One row for each shop day of each shop: the checked copy whose books go furthest. Another
+/// copy of that shop and day that it holds entirely is left out (a delete that failed; the next
+/// upload removes it). One that it does not hold stays, and both are marked as a conflict (plan
+/// 104 rule 1). Copies of different shops never hide or mark each other (plan 105).
 fn one_row_a_day(
     mut rows: Vec<CloudRow>,
     covers: &dyn Fn(&Manifest, &Manifest) -> bool,
@@ -858,15 +881,32 @@ fn one_row_a_day(
         (b.row.status == RowStatus::Good, b.order())
             .cmp(&(a.row.status == RowStatus::Good, a.order()))
     });
-    let mut first_of_day: BTreeMap<String, usize> = BTreeMap::new();
+    let shop_in = |row: &CloudRow| -> String {
+        row.label
+            .as_ref()
+            .and_then(|m| m.label.as_ref())
+            .map(|label| label.install_id.clone())
+            .unwrap_or_default()
+    };
+    let checked_days: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| row.row.status == RowStatus::Good)
+        .filter_map(|row| row.row.shop_day.clone())
+        .collect();
+    let mut first_of_day: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut kept: Vec<CloudRow> = Vec::new();
     for mut row in rows {
         let Some(day) = row.row.shop_day.clone() else {
             kept.push(row);
             continue;
         };
-        let Some(first) = first_of_day.get(&day).copied() else {
-            first_of_day.insert(day, kept.len());
+        // An unconfirmed upload beside a checked copy says nothing: it is left out.
+        if row.row.status != RowStatus::Good && checked_days.contains(&day) {
+            continue;
+        }
+        let key = (day, shop_in(&row));
+        let Some(first) = first_of_day.get(&key).copied() else {
+            first_of_day.insert(key, kept.len());
             kept.push(row);
             continue;
         };
@@ -877,7 +917,6 @@ fn one_row_a_day(
             (Some(old), Some(new)) => covers(old, new),
             _ => false,
         };
-        // An unconfirmed upload beside a checked copy says nothing: it is left out.
         if row.row.status != RowStatus::Good || held {
             continue;
         }
@@ -949,6 +988,7 @@ pub(crate) fn scan_folder(kind: BackupKind, dir: &Path) -> Vec<BackupRow> {
                 attempts: None,
                 last_reason: None,
                 last_code: None,
+                shop: RowShop::This,
             })
         })
         .collect()

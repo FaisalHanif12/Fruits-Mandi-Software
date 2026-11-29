@@ -647,3 +647,58 @@ backup-set-key-will-remove = The stored key will be removed when you save.
 
 # review: pending
 backup-set-key-remove = Remove the stored key
+
+## Another shop's copies in the same cloud place, before new cloud details are saved (plan 105).
+
+# review: pending
+backup-other-shop-title = A previous shop's backup is already here
+
+# $count: for the plural. $days: the number of days with a copy, as digits. $day: the newest of them.
+# review: pending
+backup-other-shop-found =
+    { $count ->
+        [one] A copy of <num>{ $days }</num> day, the newest from <num>{ $day }</num>.
+       *[other] Copies of <num>{ $days }</num> days, the newest from <num>{ $day }</num>.
+    }
+
+# Copies with no readable label: whose they are cannot be told (plan 105 Section 4.5).
+# review: pending
+backup-other-shop-unlabelled = This place has old copies whose shop cannot be told.
+
+# review: pending
+backup-other-shop-unlabelled-title = This place has old copies whose shop cannot be told
+
+# review: pending
+backup-other-shop-help = If this is your own shop's data, bring it back. If you carry on, these copies are not deleted.
+
+# review: pending
+backup-other-shop-restore = Bring back that data
+
+# review: pending
+backup-other-shop-other-bucket = Use a different bucket
+
+# review: pending
+backup-other-shop-carry-on = Carry on, the old copies stay
+
+# Asked to pick the copy to bring back, from the cloud list (plan 105).
+# review: pending
+backup-list-pick = Pick the copy to bring back in the list below, then press “{ backup-restore-selected }”.
+
+## The previous shop's and old copies in the list (plan 105 4.10).
+
+# review: pending
+backup-show-other-shops = Show the previous shop's and old copies
+
+# $count: for the plural. $copies: the number of copies left out, as digits.
+# review: pending
+backup-hidden-others =
+    { $count ->
+        [one] <num>{ $copies }</num> copy of the previous shop or an old copy is hidden.
+       *[other] <num>{ $copies }</num> copies of the previous shop or old copies are hidden.
+    }
+
+# review: pending
+backup-row-shop-other = Previous shop
+
+# review: pending
+backup-row-shop-unknown = Old copy

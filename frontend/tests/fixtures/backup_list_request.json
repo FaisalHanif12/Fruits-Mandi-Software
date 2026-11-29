@@ -1,5 +1,6 @@
 {
   "kind": null,
   "limit": 10,
-  "offset": 0
+  "offset": 0,
+  "show_other_shops": false
 }

@@ -1229,6 +1229,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         ("backup_retry_now", json!({}), true),
         (
+            "backup_cloud_check",
+            json!({ "input": { "cloud_endpoint": "", "cloud_bucket": "", "cloud_region": "auto",
+                "cloud_prefix": "mandi", "cloud_access_key_id": null, "cloud_secret_access_key": null } }),
+            true,
+        ),
+        (
             "backup_now",
             json!({ "input": { "local": true, "usb": false, "cloud": false } }),
             true,

@@ -162,6 +162,11 @@ pub struct BackupListInput {
     /// Rows to return. 0 or less means 100.
     #[ts(type = "number")]
     pub limit: i64,
+    /// False (the default) lists only this shop's copies; true also lists another shop's and
+    /// those whose shop cannot be told (plan 105 Section 4.10). The pages and `total_count`
+    /// follow it.
+    #[serde(default)]
+    pub show_other_shops: bool,
 }
 
 /// The result of a copy, as the list knows it.
@@ -205,6 +210,22 @@ pub struct BackupRow {
     pub last_reason: Option<CloudReason>,
     /// For a waiting copy: the code of the last failure.
     pub last_code: Option<BackupCode>,
+    /// Whose copy it is (plan 105 Section 4.10). The first screen of a new computer shows every
+    /// copy as `this`.
+    pub shop: RowShop,
+}
+
+/// Whose a copy in the list is (plan 105 Section 4.10): a label for the screen only, read from
+/// the shop id in the `.json` next to a cloud copy, with no hash check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum RowShop {
+    /// This shop's. Local and USB copies are always shown as this shop's.
+    This,
+    /// Another shop's.
+    Other,
+    /// No shop id can be read, for example a copy made before plan 104.
+    Unknown,
 }
 
 /// A page of the list, newest first, with the number of all rows (Code Standards B31).
@@ -217,6 +238,10 @@ pub struct BackupList {
     pub total_count: i64,
     /// False when the cloud could not be asked (no internet): its rows are missing.
     pub cloud_reachable: bool,
+    /// The copies of another shop, or of no known one, left out of this list under the same
+    /// `kind`. 0 when `show_other_shops` is true.
+    #[ts(type = "number")]
+    pub hidden_other_count: i64,
 }
 
 /// The result of a copy to one place.
@@ -507,6 +532,52 @@ impl fmt::Debug for BackupSettingsInput {
             .field("cloud_secret_access_key", &"[hidden]")
             .finish()
     }
+}
+
+/// Input of `backup_cloud_check` (plan 105, PRD FR-20.3): the cloud fields of the Backup
+/// settings, before they are saved.
+#[derive(Clone, Deserialize, TS)]
+pub struct BackupCloudCheckInput {
+    /// The S3 endpoint, as `cloud_endpoint` of the settings.
+    pub cloud_endpoint: String,
+    /// The bucket.
+    pub cloud_bucket: String,
+    /// The region.
+    pub cloud_region: String,
+    /// The folder inside the bucket.
+    pub cloud_prefix: String,
+    /// The access key id. Null or empty means the saved one.
+    pub cloud_access_key_id: Option<String>,
+    /// The secret access key. Null or empty means the saved one.
+    pub cloud_secret_access_key: Option<String>,
+}
+
+impl fmt::Debug for BackupCloudCheckInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BackupCloudCheckInput")
+            .field("cloud_endpoint", &self.cloud_endpoint)
+            .field("cloud_bucket", &self.cloud_bucket)
+            .field("cloud_access_key_id", &"[hidden]")
+            .field("cloud_secret_access_key", &"[hidden]")
+            .finish_non_exhaustive()
+    }
+}
+
+/// Output of `backup_cloud_check`: what another shop keeps in that cloud place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct BackupCloudCheck {
+    /// The shop days that have a copy of another shop. 0 means there is nothing to warn about.
+    #[ts(type = "number")]
+    pub other_shop_days: i64,
+    /// The newest of those days, `YYYY-MM-DD`.
+    pub other_shop_newest_day: Option<String>,
+    /// When the newest copy of that day was made (UTC).
+    pub other_shop_newest_at: Option<String>,
+    /// The name of that copy, as `backup_list` gives it. Null when `other_shop_days` is 0.
+    pub other_shop_newest_name: Option<String>,
+    /// Copies that have no label, or one that says no shop. The clean-up never deletes them.
+    #[ts(type = "number")]
+    pub unlabelled_copies: i64,
 }
 
 /// Input of `backup_now`.

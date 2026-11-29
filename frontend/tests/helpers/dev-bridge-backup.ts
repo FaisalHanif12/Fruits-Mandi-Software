@@ -18,6 +18,7 @@ import type { BackupList } from '../../src/bindings/BackupList';
 import type { BackupRow } from '../../src/bindings/BackupRow';
 import type { BackupStatus } from '../../src/bindings/BackupStatus';
 import { devFlag } from './dev-bridge';
+import { CLOUD_EMPTY, OTHER_SHOP } from './backup-cloud-check';
 import {
   KEY_SETUP,
   LIST_ALL,
@@ -142,6 +143,20 @@ function rows(): BackupRow[] {
       },
     );
   }
+  // Plan 105 4.10: `&othershop` or `&unlabelled` add the old shop's copies and an old copy, hidden
+  // until the switch is on.
+  if ((devFlag('othershop') || devFlag('unlabelled')) && cloud !== undefined) {
+    sized.push(
+      { ...cloud, name: OTHER_SHOP.other_shop_newest_name ?? '', shop: 'other' },
+      {
+        ...cloud,
+        name: 'mandi-20260901T160000000Z.mbk',
+        created_at: '2026-09-01T16:00:00.000Z',
+        shop_day: '2026-09-01',
+        shop: 'unknown',
+      },
+    );
+  }
   return devFlag('bad')
     ? sized.map((row) => (row.kind === 'usb' ? { ...row, status: 'bad' as const } : row))
     : sized;
@@ -153,10 +168,13 @@ const handlers: Record<string, (input: Input) => unknown> = {
     const kind = typeof input['kind'] === 'string' ? input['kind'] : null;
     const offset = Number(input['offset'] ?? 0);
     const limit = Number(input['limit'] ?? 100) || 100;
-    const wanted = rows().filter((row) => kind === null || row.kind === kind);
+    const inPlace = rows().filter((row) => kind === null || row.kind === kind);
+    const wanted =
+      input['show_other_shops'] === true ? inPlace : inPlace.filter((row) => row.shop === 'this');
     const page: BackupList = {
       rows: wanted.slice(offset, offset + limit),
       total_count: wanted.length,
+      hidden_other_count: inPlace.length - wanted.length,
       cloud_reachable: !devFlag('down'),
     };
     return page;
@@ -205,6 +223,12 @@ const handlers: Record<string, (input: Input) => unknown> = {
         }
       : SETTINGS_GET,
   backup_settings_set: (input) => ({ ...SETTINGS_GET, settings: input['settings'] }),
+  // Plan 105: `&othershop` another shop's copies are in the place, `&unlabelled` old copies of an
+  // unknown shop (both together show both lines).
+  backup_cloud_check: () => ({
+    ...(devFlag('othershop') ? OTHER_SHOP : CLOUD_EMPTY),
+    unlabelled_copies: devFlag('unlabelled') ? 4 : 0,
+  }),
   backup_key_setup: () => KEY_SETUP,
   backup_key_confirm: () => null,
   backup_key_reveal: (input) => {

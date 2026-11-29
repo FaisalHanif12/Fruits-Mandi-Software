@@ -41,9 +41,13 @@ pub struct HighWater {
 pub struct CopyLabel {
     /// The shop day of the newest data change inside the copy, `YYYY-MM-DD`.
     pub shop_day: String,
-    /// Which install made it. Kept next to the backups, not in the data, so a restored copy does
-    /// not carry it to another computer.
+    /// Which shop it belongs to (plan 105 Section 4.1). Kept next to the backups, not in the
+    /// data; a restore takes it over.
     pub install_id: String,
+    /// Which computer made it. Empty on a label from before plan 105, where `install_id` said
+    /// that too.
+    #[serde(default)]
+    pub computer_id: String,
     /// How many restores the books have been through.
     pub restore_generation: i64,
     /// How far the books go.
@@ -75,6 +79,16 @@ impl CopyLabel {
 }
 
 impl CopyLabel {
+    /// The computer that made the copy.
+    #[must_use]
+    pub fn computer(&self) -> &str {
+        if self.computer_id.is_empty() {
+            &self.install_id
+        } else {
+            &self.computer_id
+        }
+    }
+
     /// True when the copy holds a change saved after its own day (the clock showed a later time).
     fn holds_a_later_change(&self) -> bool {
         self.latest_change_day
@@ -88,15 +102,17 @@ impl CopyLabel {
 /// hashes, so they hold everything `old` holds (plan 104 Section 15). A newer restore alone never
 /// replaces. A copy from a newer restore is never replaced by one from an older restore. A copy
 /// with no change saved after its day is never replaced by one that holds such a change (plan 104
-/// Section 15.3): it is the day's own record. A label from before plan 104 is replaced by a copy
-/// made later. Anything else keeps both.
+/// Section 15.3): it is the day's own record. A copy of one shop never replaces a copy of another
+/// (plan 105 Section 4.2). A label from before plan 104 is replaced by a copy made later.
+/// Anything else keeps both.
 #[must_use]
 pub fn may_replace(old: &Manifest, new: &Manifest, new_holds: &dyn Fn(&CopyLabel) -> bool) -> bool {
     match (&old.label, &new.label) {
         (None, _) => new.created_at >= old.created_at,
         (Some(_), None) => false,
         (Some(o), Some(n)) => {
-            o.restore_generation <= n.restore_generation
+            o.install_id == n.install_id
+                && o.restore_generation <= n.restore_generation
                 && o.high_water.journal_id <= n.high_water.journal_id
                 && o.high_water.audit_id <= n.high_water.audit_id
                 && (o.holds_a_later_change() || !n.holds_a_later_change())
@@ -150,6 +166,7 @@ mod tests {
             label: label.map(|(generation, journal, audit)| CopyLabel {
                 shop_day: "2026-11-28".into(),
                 install_id: "a".into(),
+                computer_id: "a".into(),
                 restore_generation: generation,
                 high_water: HighWater {
                     journal_id: journal,
@@ -190,6 +207,10 @@ mod tests {
         let mut old_ahead = old.clone();
         old_ahead.label.as_mut().unwrap().latest_change_day = Some("2027-10-10".into());
         assert!(may_replace(&old_ahead, &ahead, &holds_all));
+        // Another shop's copy is never replaced, whatever the books hold.
+        let mut other_shop = later.clone();
+        other_shop.label.as_mut().unwrap().install_id = "b".into();
+        assert!(!may_replace(&old, &other_shop, &holds_all));
         // A label from before plan 104 goes to a later copy only.
         let unlabelled = manifest("2026-11-28T16:00:00Z", None);
         assert!(may_replace(&unlabelled, &later, &holds_none));

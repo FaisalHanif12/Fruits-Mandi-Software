@@ -4,6 +4,8 @@
 
 import { callCommand } from '../../shared/api';
 import type {
+  BackupCloudCheck,
+  BackupCloudCheckInput,
   BackupList,
   BackupListInput,
   BackupNowInput,
@@ -69,6 +71,14 @@ export function backupTestRestore(input: TestRestoreInput): Promise<TestRestoreR
 
 export function backupSettingsGet(): Promise<BackupSettingsView> {
   return callCommand<BackupSettingsView>('backup_settings_get');
+}
+
+/**
+ * Looks into a cloud place before its details are saved: does it keep another shop's copies, or old
+ * copies whose shop cannot be told? A key left null is the saved one. Nothing is written (plan 105).
+ */
+export function backupCloudCheck(input: BackupCloudCheckInput): Promise<BackupCloudCheck> {
+  return callCommand<BackupCloudCheck>('backup_cloud_check', { input });
 }
 
 /** Saves the settings. A cloud key left null stays; an empty text removes it. Keys are never returned. */

@@ -399,6 +399,7 @@ fn capability_allows_only_our_command_and_shell_plugins() {
             "allow-backup-list",
             "allow-backup-now",
             "allow-backup-retry-now",
+            "allow-backup-cloud-check",
             "allow-backup-restore-preview",
             "allow-backup-restore",
             "allow-backup-test-restore",

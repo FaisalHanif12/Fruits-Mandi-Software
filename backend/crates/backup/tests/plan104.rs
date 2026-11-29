@@ -488,6 +488,7 @@ fn an_upload_that_fails_three_times_waits_across_a_restart_and_then_succeeds() {
     let rows = s
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,
@@ -619,6 +620,7 @@ fn rule_1_books_that_go_less_far_never_replace_a_copy() {
     let rows = s
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,
@@ -662,6 +664,7 @@ fn rule_1_a_newer_restore_generation_replaces_the_copy() {
     s.back_up();
     let first = s.cloud_names()[0].clone();
     let local = s.service.list(&BackupListInput {
+        show_other_shops: true,
         kind: Some(BackupKind::Local),
         offset: 0,
         limit: 1,
@@ -1261,6 +1264,7 @@ fn a_new_laptop_gets_back_the_newest_day_and_carries_on() {
     let listed = new
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 20,

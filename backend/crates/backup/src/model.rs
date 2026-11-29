@@ -97,6 +97,11 @@ pub struct Embedded {
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_key: Option<SecretText>,
+    /// The label of the copy (shop, computer, shop day, how far its books go), locked in with
+    /// it: a restore takes the shop from here, and refuses a `.json` next to the copy that says
+    /// otherwise (plan 105 Section 4.7). Copies made before this field have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<crate::label::CopyLabel>,
 }
 
 /// A secret kept as text inside the encrypted bundle. Its `Debug` text never shows it
@@ -185,6 +190,7 @@ mod tests {
                 },
             },
             chain_key: chain_key.map(|k| SecretText::new(k.to_owned())),
+            label: None,
         }
     }
 

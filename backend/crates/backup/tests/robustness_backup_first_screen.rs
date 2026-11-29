@@ -559,6 +559,7 @@ fn a_lost_laptop_comes_back_from_the_first_screen_from_a_usb_file_and_from_the_c
     let listed = n2
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,

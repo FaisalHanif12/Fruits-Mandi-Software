@@ -3,6 +3,9 @@
 // starts a restore; the buttons below do the same for the row that has focus, and test it. Four
 // states: loading, an error with a retry, nothing yet (with a button), and the rows. A cloud that
 // could not be reached is said in words, not hidden (the cloud copies are missing from the list).
+// While the Owner is asked to pick a copy to bring back (plan 105), a note says so and the focus is on
+// the first row. Only this shop's copies are listed until the Owner switches on the previous shop's and
+// old ones; while they are left out, a line says how many (plan 105 4.10).
 
 import { Localized, useLocalization } from '@fluent/react';
 import { DatabaseBackup, HardDriveDownload, History } from 'lucide-react';
@@ -12,11 +15,13 @@ import { ListGrid, ListRegion, Pager, listHeightMode, useListPaging } from '../.
 import {
   Button,
   Card,
+  Checkbox,
   EmptyState,
   ErrorState,
   InfoHint,
   LoadingState,
   Notice,
+  Num,
   SegmentedControl,
   type SegmentedOption,
 } from '../../../shared/ui';
@@ -24,10 +29,18 @@ import { backupColumns, backupRowId } from '../list-columns';
 import { useBackupList } from '../hooks';
 import type { BackupKind, BackupRow } from '../types';
 
-type KindChoice = BackupKind | 'all';
+export type KindChoice = BackupKind | 'all';
 const CHOICES: readonly KindChoice[] = ['all', 'local', 'usb', 'cloud'];
 
 interface BackupListSectionProps {
+  /** The place shown. The screen holds it, so it can show the cloud copies to pick from. */
+  choice: KindChoice;
+  onChoice: (choice: KindChoice) => void;
+  /** The Owner is asked to pick a copy to bring back (plan 105). */
+  pick: boolean;
+  /** The previous shop's and old copies are listed too. Held by the screen, never remembered. */
+  showOthers: boolean;
+  onShowOthers: (show: boolean) => void;
   /** A restore of this copy was asked (Enter, a double click, or the button). */
   onRestore: (row: BackupRow) => void;
   /** A test restore of this copy was asked. */
@@ -39,20 +52,27 @@ interface BackupListSectionProps {
 }
 
 export function BackupListSection({
+  choice,
+  onChoice,
+  pick,
+  showOthers,
+  onShowOthers,
   onRestore,
   onTest,
   onBackupNow,
   onRetry,
 }: BackupListSectionProps) {
   const { l10n } = useLocalization();
-  const [choice, setChoice] = useState<KindChoice>('all');
   const [focusId, setFocusId] = useState<string | null>(null);
-  const list = useBackupList(choice === 'all' ? null : choice);
+  const list = useBackupList(choice === 'all' ? null : choice, showOthers);
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.rows), [list.data]);
   const paging = useListPaging(list.pager);
   const columns = useMemo(() => backupColumns(onRetry), [onRetry]);
   const first = list.data?.pages[0];
-  const focused = rows?.find((row) => backupRowId(row) === focusId);
+  // Asked to pick one: the focus starts on the first copy, so he can choose with the keys.
+  const firstRow = rows?.[0];
+  const startRow = pick && firstRow !== undefined ? backupRowId(firstRow) : null;
+  const focused = rows?.find((row) => backupRowId(row) === (focusId ?? startRow));
 
   const options: readonly SegmentedOption<KindChoice>[] = CHOICES.map((value) => ({
     value,
@@ -96,7 +116,7 @@ export function BackupListSection({
             labelId="backup-list-label"
             onOpen={onRestore}
             onFocusRow={setFocusId}
-            focusRowId={focusId}
+            focusRowId={focusId ?? startRow}
             heightMode={listHeightMode(rows.length)}
             isInactive={(row) => row.status === 'bad'}
             paging={paging}
@@ -117,7 +137,7 @@ export function BackupListSection({
         <SegmentedControl<KindChoice>
           options={options}
           value={choice}
-          onChange={setChoice}
+          onChange={onChoice}
           groupLabel={l10n.getString('backup-filter-label')}
         />
         {rows === undefined || rows.length === 0 ? null : (
@@ -148,6 +168,27 @@ export function BackupListSection({
           </div>
         )}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <Checkbox
+          checked={showOthers}
+          onChange={onShowOthers}
+          label={<Localized id="backup-show-other-shops" />}
+        />
+        {showOthers || first === undefined || first.hidden_other_count === 0 ? null : (
+          <Localized
+            id="backup-hidden-others"
+            vars={{ count: first.hidden_other_count, copies: String(first.hidden_other_count) }}
+            elems={{ num: <Num inherit /> }}
+          >
+            <p className="type-body text-ink-muted" data-hidden-copies="" />
+          </Localized>
+        )}
+      </div>
+      {pick ? (
+        <Notice tone="info">
+          <Localized id="backup-list-pick" />
+        </Notice>
+      ) : null}
       {first?.cloud_reachable === false ? (
         <Notice tone="warn">
           <Localized id="backup-list-cloud-unreachable" />

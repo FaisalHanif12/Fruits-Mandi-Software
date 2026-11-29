@@ -353,6 +353,7 @@ fn receipt_on(
 fn first_name(rig: &Rig, kind: BackupKind) -> String {
     rig.service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(kind),
             offset: 0,
             limit: 10,
@@ -385,7 +386,12 @@ fn a_rich_book_comes_back_row_for_row_from_the_local_folder_the_usb_drive_and_th
         for kind in [BackupKind::Local, BackupKind::Usb, BackupKind::Cloud] {
             assert!(first_ok(&report, kind), "{kind:?}: {report:?}");
         }
-        let before = all_rows(&rig);
+        let mut before = all_rows(&rig);
+        // Plan 105 4.9: the shop id is written into the books once, just after the first copy's
+        // snapshot, so the very first copy does not hold that one row. Everything else must.
+        if let Some(rows) = before.get_mut("settings") {
+            rows.retain(|row| !format!("{row:?}").contains("backup_shop_id"));
+        }
         let tables_with_rows = before.values().filter(|rows| !rows.is_empty()).count();
         let empty: Vec<&String> = before
             .iter()
@@ -737,6 +743,7 @@ fn a_file_changed_outside_the_app_is_found_by_the_chains_and_a_copy_of_it_cannot
     let listed = rig
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Local),
             offset: 0,
             limit: 10,

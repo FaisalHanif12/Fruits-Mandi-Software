@@ -26,6 +26,7 @@ use std::sync::Arc;
 fn first_name(rig: &Rig, kind: BackupKind) -> String {
     rig.service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(kind),
             offset: 0,
             limit: 10,

@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use mandi_core::error::ErrorValue;
 use mandi_db::clock::format_utc;
 
-use crate::api::{BackupRow, RowStatus};
+use crate::api::{BackupRow, RowShop, RowStatus};
 use crate::cloud::{CloudAccount, CloudError};
 use crate::error::{BackupCode, BackupError};
 use crate::first_run_api::{CloudAccountInput, FirstRunCheckName, RestoreSource};
@@ -293,6 +293,7 @@ pub(crate) fn file_row(path: &Path) -> Result<BackupRow, BackupError> {
         attempts: None,
         last_reason: None,
         last_code: None,
+        shop: RowShop::This,
     })
 }
 

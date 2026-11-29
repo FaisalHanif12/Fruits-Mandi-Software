@@ -12,9 +12,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use mandi_backup::BackupCode;
 use mandi_backup::BackupError;
 use mandi_backup::api::{
-    BackupList, BackupListInput, BackupNowInput, BackupSettingsInput, BackupSettingsView,
-    BackupStatus, KeyConfirmInput, KeyCreated, KeyRevealInput, KeyShown, RestoreDone, RestoreInput,
-    RestorePreview, RestorePreviewInput, RunReport, TestRestoreInput, TestRestoreResult,
+    BackupCloudCheck, BackupCloudCheckInput, BackupList, BackupListInput, BackupNowInput,
+    BackupSettingsInput, BackupSettingsView, BackupStatus, KeyConfirmInput, KeyCreated,
+    KeyRevealInput, KeyShown, RestoreDone, RestoreInput, RestorePreview, RestorePreviewInput,
+    RunReport, TestRestoreInput, TestRestoreResult,
 };
 use mandi_backup::run::Scope;
 use mandi_services::core::error::{ErrorCode, ErrorValue};
@@ -250,6 +251,26 @@ pub async fn backup_retry_now<R: tauri::Runtime>(
     run_backup(app, "backup_retry_now", move |ctx| {
         auth::require(ctx)?;
         Ok(service_of(&handle)?.retry_now()?)
+    })
+    .await
+}
+
+/// Looks at the cloud place typed in the Backup settings before it is saved (plan 105, PRD
+/// FR-20.3): the days it keeps copies of another shop. Reads only: no setting, key or copy is
+/// written. Errors: `ERR_REQUIRED`, `ERR_OUT_OF_RANGE` and `ERR_BACKUP_CLOUD_ADDRESS_PATH` on
+/// the typed fields (`cloud_endpoint`, `cloud_bucket`, `cloud_region`, `cloud_prefix`,
+/// `cloud_access_key_id`, `cloud_secret_access_key`); `ERR_BACKUP_CLOUD_FAILED` with `reason`
+/// `offline` (on `cloud_endpoint`), `refused` (on both keys) or `not_found` (on
+/// `cloud_bucket`).
+#[tauri::command]
+pub async fn backup_cloud_check<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: BackupCloudCheckInput,
+) -> Result<BackupCloudCheck, BackupWireError> {
+    let handle = app.clone();
+    run_backup(app, "backup_cloud_check", move |ctx| {
+        auth::require(ctx)?;
+        Ok(service_of(&handle)?.cloud_check(&input)?)
     })
     .await
 }

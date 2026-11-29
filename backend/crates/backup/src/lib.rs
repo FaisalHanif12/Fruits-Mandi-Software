@@ -4,6 +4,7 @@
 pub mod api;
 pub mod catch_up;
 pub mod chain;
+mod cleanup;
 pub mod cloud;
 pub(crate) mod daily;
 pub mod daily_pack;
@@ -26,6 +27,7 @@ pub mod schedule;
 pub mod secrets;
 pub mod service;
 pub mod settings;
+mod shop;
 pub mod snapshot;
 pub mod state;
 

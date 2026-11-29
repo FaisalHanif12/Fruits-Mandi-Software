@@ -6,7 +6,6 @@
 //! copy whose books hold all of it stays, a day never loses its only copy, a listing that is cut short deletes nothing, and a
 //! queued copy survives a crash.
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -22,9 +21,7 @@ use crate::error::{BackupCode, BackupError, CloudReason};
 use crate::io::remove_quietly;
 use crate::label::{CopyLabel, HighWater, may_replace, shop_day_of};
 use crate::model::{BackupKind, Manifest};
-use crate::names::{BUNDLE_EXT, is_copy_name, manifest_name, parse_stamp};
-use crate::pack::open;
-use crate::retention::{cloud_day, cloud_delete};
+use crate::names::{is_copy_name, manifest_name};
 use crate::service::{BackupService, CLOUD_ALERT_HOURS, CLOUD_DIR, CLOUD_RED_HOURS};
 use crate::settings::BackupSettings;
 use crate::state::{Mark, Queued, Stamp, State};
@@ -201,7 +198,7 @@ fn cloud_problem(state: &State) -> Option<CloudFailure> {
 }
 
 /// A label read from the cloud, to judge whether a copy may be deleted.
-enum LabelRead {
+pub(crate) enum LabelRead {
     Found(Box<Manifest>),
     /// No `.json` next to it: its upload was never confirmed.
     Missing,
@@ -217,7 +214,7 @@ pub(crate) fn cloud_label(store: &dyn CloudStore, name: &str, work: &Path) -> Op
     }
 }
 
-fn read_label(store: &dyn CloudStore, name: &str, work: &Path) -> LabelRead {
+pub(crate) fn read_label(store: &dyn CloudStore, name: &str, work: &Path) -> LabelRead {
     let file = work.join(format!("label-{}", manifest_name(name)));
     let read = store.get_file(&format!("{CLOUD_DIR}{}", manifest_name(name)), &file);
     let found = match read {
@@ -241,47 +238,7 @@ fn read_label(store: &dyn CloudStore, name: &str, work: &Path) -> LabelRead {
     found
 }
 
-/// True when the cloud copy `old` may go because `keeper`, which stays, covers it:
-/// `keeper_holds` says whether the keeper's books hold the rows of a label.
-fn may_go(
-    store: &dyn CloudStore,
-    old: &str,
-    keeper_name: &str,
-    keeper: &Manifest,
-    keeper_holds: &dyn Fn(&CopyLabel) -> bool,
-    work: &Path,
-) -> bool {
-    match read_label(store, old, work) {
-        LabelRead::Found(label) => may_replace(&label, keeper, keeper_holds),
-        // A bundle whose upload was never confirmed: it goes only for a copy made after it.
-        LabelRead::Missing => parse_stamp(old) <= parse_stamp(keeper_name),
-        LabelRead::Unreadable => false,
-    }
-}
-
-fn delete_copy(store: &dyn CloudStore, name: &str) -> Result<(), BackupError> {
-    store
-        .delete(&format!("{CLOUD_DIR}{name}"))
-        .map_err(CloudError::into_backup_error)?;
-    store
-        .delete(&format!("{CLOUD_DIR}{}", manifest_name(name)))
-        .map_err(CloudError::into_backup_error)?;
-    Ok(())
-}
-
 impl BackupService {
-    /// The id of this install, made once (plan 104 rule 1).
-    pub(crate) fn install_id(&self) -> Result<String, BackupError> {
-        if let Some(id) = self.state_copy().install_id {
-            return Ok(id);
-        }
-        let mut bytes = [0_u8; 16];
-        getrandom::fill(&mut bytes)
-            .map_err(|e| BackupError::internal(format!("no random source: {e}")))?;
-        let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        Ok(self.update_state(|s| s.install_id.get_or_insert(id).clone()))
-    }
-
     /// The label of a new copy of `books` of the shop day `day`.
     pub(crate) fn label_for(
         &self,
@@ -291,6 +248,7 @@ impl BackupService {
         Ok(CopyLabel {
             shop_day: day.format("%Y-%m-%d").to_string(),
             install_id: self.install_id()?,
+            computer_id: self.computer_id()?,
             restore_generation: self.state_copy().restore_generation,
             high_water: HighWater {
                 journal_id: books.marks.journal_id,
@@ -494,11 +452,12 @@ impl BackupService {
     }
 
     /// The books were replaced by a restore (plan 104 rule 1): the restore generation goes up past
-    /// this computer's and the restored copy's (`copy_generation`, from its label), so the new
+    /// this computer's and the restored copy's (from its label `copy`), so the new
     /// copies may replace the earlier ones. Nothing is copied by itself until a new entry is made,
     /// so a restored older copy never replaces a newer cloud copy on its own. `in_cloud` is the
     /// copy when it came from the cloud. Nothing is written into the books.
-    pub(crate) fn begin_new_generation(&self, copy_generation: i64, in_cloud: Option<Stamp>) {
+    pub(crate) fn begin_new_generation(&self, copy: Option<&CopyLabel>, in_cloud: Option<Stamp>) {
+        let copy_generation = copy.map_or(0, |label| label.restore_generation);
         // A catch-up snapshot of the books before the restore must not go out as the new ones.
         self.drop_catch_up();
         let data_mark = self
@@ -590,115 +549,6 @@ impl BackupService {
             behind_hours: behind,
             clock_behind,
         })
-    }
-
-    /// Deletes the cloud copies that may go after `just` was uploaded and checked (plan 104
-    /// rules 1, 2 and 6; NFR-BAK-8). A copy goes only when a copy that stays covers it, or when
-    /// its whole day is past the retention. A listing that does not show `just` is cut short, and
-    /// nothing is deleted.
-    pub(crate) fn prune_cloud(
-        &self,
-        store: &dyn CloudStore,
-        just: &str,
-        just_label: &Manifest,
-    ) -> Result<(), BackupError> {
-        let objects = store
-            .list(CLOUD_DIR)
-            .map_err(CloudError::into_backup_error)?;
-        let mut names: Vec<String> = objects
-            .iter()
-            .filter_map(|o| o.key.strip_prefix(CLOUD_DIR))
-            .filter(|name| is_copy_name(BackupKind::Cloud, name) && name.ends_with(BUNDLE_EXT))
-            .map(str::to_owned)
-            .collect();
-        if !names.iter().any(|name| name == just) {
-            tracing::warn!("the cloud listing does not show {just}: nothing is deleted");
-            return Ok(());
-        }
-        let work = self.work_dir("labels")?;
-        // Whether the copy just uploaded holds the rows of another copy is read from the rows of
-        // that copy itself, in its own bundle (still waiting in the outbox), not from today's
-        // books: a copy that waited may go up after newer entries or a restore. The bundle is
-        // opened only when there is a copy to compare.
-        let bundle: OnceCell<Option<Connection>> = OnceCell::new();
-        let just_holds = |theirs: &CopyLabel| -> bool {
-            bundle
-                .get_or_init(|| self.open_waiting_bundle(just, &work))
-                .as_ref()
-                .is_some_and(|conn| books_hold(conn, theirs))
-        };
-
-        // The older copies of the same shop day go first.
-        let day = cloud_day(just);
-        let mut conflict = false;
-        let mut gone = BTreeSet::new();
-        for other in names.iter().filter(|n| *n != just && cloud_day(n) == day) {
-            if may_go(store, other, just, just_label, &just_holds, &work) {
-                delete_copy(store, other)?;
-                gone.insert(other.clone());
-            } else {
-                conflict = true;
-                tracing::warn!(
-                    "{just} does not hold everything {other} holds (a restore, another computer, \
-                     or a clock gone wrong): both are kept"
-                );
-            }
-        }
-        names.retain(|n| !gone.contains(n));
-        if let Some(day) = day {
-            let day = day.format("%Y-%m-%d").to_string();
-            self.update_state(|s| {
-                s.conflict_days.retain(|d| *d != day);
-                if conflict {
-                    s.conflict_days.push(day);
-                    s.conflict_days.sort();
-                }
-            });
-        }
-
-        // Then the retention of the other days.
-        let doomed: BTreeSet<String> = cloud_delete(&names).into_iter().collect();
-        for name in &doomed {
-            if name == just {
-                continue;
-            }
-            let keeper = names
-                .iter()
-                .find(|k| !doomed.contains(*k) && cloud_day(k) == cloud_day(name));
-            let allowed = match keeper {
-                // The day goes as a whole.
-                None => true,
-                Some(keeper) if keeper == just => {
-                    may_go(store, name, just, just_label, &just_holds, &work)
-                }
-                Some(keeper) => cloud_label(store, keeper, &work).is_some_and(|label| {
-                    let ours = label.label.as_ref().is_some_and(|k| self.live_holds(k));
-                    let holds = |theirs: &CopyLabel| ours && self.live_holds(theirs);
-                    may_go(store, name, keeper, &label, &holds, &work)
-                }),
-            };
-            if allowed {
-                delete_copy(store, name)?;
-            }
-        }
-        drop(bundle);
-        let _ = fs::remove_dir_all(&work);
-        Ok(())
-    }
-
-    /// The books inside the waiting bundle `name`, opened in `work`.
-    fn open_waiting_bundle(&self, name: &str, work: &Path) -> Option<Connection> {
-        let key = self.key().ok().flatten()?;
-        let plain = work.join("bundle.db");
-        if let Err(error) = open(&self.outbox_dir().join(name), &key, &plain) {
-            tracing::warn!("cannot open {name} to compare it: {error}");
-            return None;
-        }
-        Connection::open_with_flags(
-            &plain,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .ok()
     }
 }
 

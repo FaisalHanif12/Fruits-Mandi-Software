@@ -266,6 +266,7 @@ fn embedded_for(plain: &Path, chain_key: Option<&AuditKey>) -> Embedded {
             counts: found.counts,
             totals: found.totals,
         },
+        label: None,
         chain_key: chain_key.map(|k| SecretText::new(k.to_hex())),
     }
 }

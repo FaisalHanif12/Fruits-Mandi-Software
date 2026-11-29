@@ -824,8 +824,8 @@ function GridInner<T>({
         }
         return;
       }
-      const cell = api.getFocusedCell();
-      if (cell !== null && cell.rowIndex === index && root.contains(active)) return;
+      // Until the grid is ready, AG Grid answers undefined here, not only null.
+      if (api.getFocusedCell()?.rowIndex === index && root.contains(active)) return;
       api.setFocusedCell(index, firstField);
       api.ensureIndexVisible(index);
       // The grid marks the cell but leaves the browser focus where it was lost: it is put on the marked cell.

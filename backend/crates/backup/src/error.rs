@@ -59,6 +59,9 @@ pub enum BackupCode {
     /// The backup file is damaged or was changed: its checksum, its integrity check or its
     /// counts do not match. It is never restored (FR-20.7, NFR-BAK-5).
     ErrBackupCorrupt,
+    /// The `.json` next to a copy names another shop or other books than the locked copy holds:
+    /// it was changed or belongs to another copy. Nothing was restored (plan 105 Section 4.7).
+    ErrBackupLabelMismatch,
     /// A copy was made but failed its check right after (FR-20.7). The copy is marked bad.
     ErrBackupCheckFailed,
     /// The cloud copy is not set up: no account details, or the cloud copy is off.

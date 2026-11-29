@@ -65,6 +65,7 @@ const WAITING_ROW = {
   encrypted: true,
   status: 'waiting',
   shop_day: '2026-10-10',
+  shop: 'this',
   attempts: 3,
   last_reason: 'offline',
   last_code: 'ERR_BACKUP_CLOUD_FAILED',
