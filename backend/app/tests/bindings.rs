@@ -103,6 +103,7 @@ const EXPECTED_FILES: &[&str] = &[
     "ItemInput.ts",
     "PackingInput.ts",
     "AddaInput.ts",
+    "AfterHoursPass.ts",
     "MarkaInput.ts",
     "StoreInput.ts",
     "NarrationInput.ts",
@@ -188,6 +189,9 @@ const EXPECTED_FILES: &[&str] = &[
     "VouchersList.ts",
     "VouchersTotals.ts",
     "VouchersListInput.ts",
+    "PayableKhatasInput.ts",
+    "PayableKhata.ts",
+    "PayableKhatas.ts",
     "VoucherRow.ts",
     "VoucherEnteredAs.ts",
     "AssistAdvancesInput.ts",
@@ -1044,6 +1048,27 @@ const EXPECTED_FILES: &[&str] = &[
     "PrintCommissionInput.ts",
     "PrintSalesInput.ts",
     "PrintPartnerMonthInput.ts",
+    // Plan 103 (append-only block).
+    "RoznamchaType.ts",
+    "RoznamchaKind.ts",
+    "RoznamchaFilters.ts",
+    "RoznamchaDayInput.ts",
+    "RoznamchaDayState.ts",
+    "RoznamchaKindTotal.ts",
+    "RoznamchaTypeTotal.ts",
+    "RoznamchaSummary.ts",
+    "RoznamchaLine.ts",
+    "RoznamchaEntry.ts",
+    "RoznamchaDay.ts",
+    "RoznamchaPrintInput.ts",
+    "RoznamchaPrintKindTotal.ts",
+    "RoznamchaPrintTypeTotal.ts",
+    "RoznamchaPrintSummary.ts",
+    "RoznamchaPrintLine.ts",
+    "RoznamchaPrintEdited.ts",
+    "RoznamchaPrintEntry.ts",
+    "RoznamchaPrintData.ts",
+    "PrintRoznamchaInput.ts",
 ];
 
 fn export_dir() -> PathBuf {
@@ -1161,6 +1186,9 @@ fn export_bindings() {
     vouchers::AdvancesPreview::export_all(&cfg).unwrap();
     vouchers::AdvancesSaved::export_all(&cfg).unwrap();
     vouchers::VouchersListInput::export_all(&cfg).unwrap();
+    vouchers::PayableKhatasInput::export_all(&cfg).unwrap();
+    vouchers::PayableKhata::export_all(&cfg).unwrap();
+    vouchers::PayableKhatas::export_all(&cfg).unwrap();
     vouchers::VouchersList::export_all(&cfg).unwrap();
     vouchers::VouchersTotals::export_all(&cfg).unwrap();
     vouchers::VoucherRow::export_all(&cfg).unwrap();
@@ -1272,6 +1300,7 @@ fn export_bindings() {
     khata::KhataStatement::export_all(&cfg).unwrap();
     general::GeneralLineInput::export_all(&cfg).unwrap();
     general::GeneralInput::export_all(&cfg).unwrap();
+    mandi_services::core::hours::AfterHoursPass::export_all(&cfg).unwrap();
     general::GeneralPreviewInput::export_all(&cfg).unwrap();
     general::GeneralLinePreview::export_all(&cfg).unwrap();
     general::GeneralPreview::export_all(&cfg).unwrap();
@@ -1794,6 +1823,27 @@ fn export_bindings() {
     mandi_app_lib::print_report::PrintCommissionInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintSalesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintPartnerMonthInput::export_all(&cfg).unwrap();
+    // Plan 103, the روزنامچہ page (append-only block).
+    mandi_reports::roznamcha::RoznamchaType::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaKind::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaFilters::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDayInput::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDayState::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaKindTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaTypeTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaSummary::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaLine::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaEntry::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDay::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintInput::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintKindTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintTypeTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintSummary::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintLine::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintEdited::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintEntry::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintData::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintRoznamchaInput::export_all(&cfg).unwrap();
     for file in EXPECTED_FILES {
         assert!(
             dir.join(file).is_file(),

@@ -516,11 +516,14 @@ pub enum ErrorCode {
     /// code, the sign and a reason (PRD FR-7.93, plan 100). Field `id`, `new_bikri_id` or
     /// `later_entry_ids`.
     ErrUndoExpired,
+    /// A save of an entry outside the shop hours with no reason and sign (PRD FR-21.5, plan 102).
+    /// Field `after_hours`. Values `opening` and `closing` (`HH:MM`, shop time).
+    ErrOutsideHours,
 }
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 177] = [
+    pub const ALL: [ErrorCode; 178] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -698,6 +701,7 @@ impl ErrorCode {
         ErrorCode::ErrLinkAlreadyLinked,
         ErrorCode::ErrOpeningsAlreadyInCash,
         ErrorCode::ErrUndoExpired,
+        ErrorCode::ErrOutsideHours,
     ];
 }
 

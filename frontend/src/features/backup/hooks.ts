@@ -126,9 +126,12 @@ export function useBackupSettings() {
 export function useSaveBackupSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: BackupSettingsInput) => backupSettingsSet(input),
+    mutationFn: ({ input, password }: { input: BackupSettingsInput; password: string | null }) =>
+      backupSettingsSet(input, password),
     onSuccess: async (view) => {
       queryClient.setQueryData(SETTINGS_KEY, view);
+      // The closing time is one of the shop hours (PRD FR-21.5).
+      void queryClient.invalidateQueries({ queryKey: ['day_status'] });
       await queryClient.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
     },
   });

@@ -965,6 +965,7 @@ fn the_voucher_list_filters_by_kind_and_date() {
                 offset: 0,
                 limit: 0,
                 advance_view: None,
+                khata_payments: None,
             },
         )
         .unwrap()
@@ -1002,6 +1003,7 @@ fn the_voucher_list_filters_by_kind_and_date() {
                     offset: 0,
                     limit: 0,
                     advance_view: None,
+                    khata_payments: None,
                 }
             )
             .unwrap_err()

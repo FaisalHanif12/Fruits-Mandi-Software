@@ -494,6 +494,7 @@ pub fn save(
     let (_, today) = window;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let mut errors = FieldErrors::default();
         let shared = check_shared(
             tx,
@@ -639,6 +640,7 @@ pub fn entry_save(
     let (_, today) = window;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let mut errors = FieldErrors::default();
         let checked = check_entry(tx, window, &mut errors, input)?;
         errors.finish()?;
@@ -682,6 +684,7 @@ pub fn cancel(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let rec = repo::get(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if rec.status == "cancelled" {
             return Err(ServiceError::reject_field(
@@ -947,6 +950,7 @@ pub fn write_off(
     require_open_day(ctx, today, "date")?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let rec = repo::get(tx, input.arrival_id)?.ok_or_else(|| not_found("arrival_id"))?;
         if rec.status == "cancelled" {
             return Err(ServiceError::reject_field(
@@ -1032,6 +1036,7 @@ pub fn write_off_undo(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let off = repo::write_off(tx, input.move_id)?.ok_or_else(|| not_found("move_id"))?;
         let rec = repo::get(tx, off.arrival_id)?
             .ok_or_else(|| data("the arrival of a write-off is missing"))?;
@@ -1189,6 +1194,7 @@ pub fn change_split(
     use mandi_domain::core::split::SplitSet;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let rec = repo::get(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if rec.status == "cancelled" {
             return Err(ServiceError::reject_field(

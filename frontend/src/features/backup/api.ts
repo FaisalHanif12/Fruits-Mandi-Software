@@ -67,8 +67,15 @@ export function backupSettingsGet(): Promise<BackupSettingsView> {
 }
 
 /** Saves the settings. A cloud key left null stays; an empty text removes it. Keys are never returned. */
-export function backupSettingsSet(input: BackupSettingsInput): Promise<BackupSettingsView> {
-  return callCommand<BackupSettingsView>('backup_settings_set', { input });
+export function backupSettingsSet(
+  input: BackupSettingsInput,
+  /** The Owner's password, only when the closing time changes (PRD FR-21.5). */
+  password: string | null = null,
+): Promise<BackupSettingsView> {
+  return callCommand<BackupSettingsView>('backup_settings_set', {
+    input,
+    ...(password === null ? {} : { password }),
+  });
 }
 
 /** Makes the backup key. It is shown once (PRD FR-20.10). A key never confirmed is replaced by a new one. */

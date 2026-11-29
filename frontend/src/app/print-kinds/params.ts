@@ -16,6 +16,7 @@ import type { CommissionPrintInput } from '../../bindings/CommissionPrintInput';
 import type { DaySlipsInput } from '../../bindings/DaySlipsInput';
 import type { LentOpenPrintInput } from '../../bindings/LentOpenPrintInput';
 import type { PartnersStatementMonthPrintInput } from '../../bindings/PartnersStatementMonthPrintInput';
+import type { RoznamchaPrintInput } from '../../bindings/RoznamchaPrintInput';
 import type { SellerDuesPrintInput } from '../../bindings/SellerDuesPrintInput';
 import type { SalesPrintInput } from '../../bindings/SalesPrintInput';
 import type { StatementRowsPrintInput } from '../../bindings/StatementRowsPrintInput';
@@ -45,6 +46,8 @@ export const PRINT_KINDS = [
   'sales',
   // Plan 100: the page behind the tile کل مالیت.
   'total-worth',
+  // Plan 103: the day book of one day.
+  'roznamcha',
 ] as const;
 
 export type PrintKind = (typeof PRINT_KINDS)[number];
@@ -69,6 +72,7 @@ const advancesOpenInput = z.custom<AdvancesReportPrintInput>(isObject);
 const cashSalesMonthInput = z.custom<CashSalesMonthPrintInput>(isObject);
 const cashSalesDayInput = z.custom<CashSalesDayPrintInput>(isObject);
 const salesPeriodInput = z.custom<SalesPrintInput>(isObject);
+const roznamchaInput = z.custom<RoznamchaPrintInput>(isObject);
 
 /** The parameters of the print window: the kind and the input of its command, typed. */
 export type KindPrintParams = {
@@ -90,6 +94,7 @@ export type KindPrintParams = {
   | { kind: 'cash-sales-day'; input: CashSalesDayPrintInput }
   | { kind: 'sales'; input: SalesPrintInput }
   | { kind: 'total-worth'; input: TotalWorthPrintInput }
+  | { kind: 'roznamcha'; input: RoznamchaPrintInput }
 );
 
 /** True when the address is for one of these prints (it has a `print` value), even if the rest is wrong. */
@@ -171,6 +176,10 @@ export function parseKindPrintParams(searchStr: string): KindPrintParams | null 
     }
     case 'total-worth': {
       const input = totalWorthInput.safeParse(json);
+      return input.success ? { job, kind, input: input.data } : null;
+    }
+    case 'roznamcha': {
+      const input = roznamchaInput.safeParse(json);
       return input.success ? { job, kind, input: input.data } : null;
     }
   }

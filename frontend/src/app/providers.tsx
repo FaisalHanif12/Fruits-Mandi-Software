@@ -8,7 +8,7 @@ import { uiErrorOf } from '../shared/api';
 import { I18nProvider } from '../shared/i18n';
 import { forgetPicks, recordSavedPicks } from '../shared/search';
 import { makeRefreshAfterSave } from './refresh-after-save';
-import { Toaster } from '../shared/ui';
+import { AfterHoursBox, Toaster } from '../shared/ui';
 
 /** A new data cache. Backend errors are final answers, so queries do not retry by themselves. */
 export function createQueryClient(): QueryClient {
@@ -53,6 +53,7 @@ export function AppProviders({ children, queryClient }: AppProvidersProps) {
     <QueryClientProvider client={client}>
       <I18nProvider>
         {children}
+        <AfterHoursBox />
         <Toaster />
       </I18nProvider>
     </QueryClientProvider>

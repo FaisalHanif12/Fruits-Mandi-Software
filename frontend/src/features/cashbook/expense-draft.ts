@@ -3,6 +3,8 @@
 // at. Nothing here works out money (CLAUDE.md rule 1): the amount is the text the user typed (a
 // simple sum such as `2000+500` is read by the backend, FR-7.48), and the backend reads it.
 
+import type { PayableKhata } from '../../bindings/PayableKhata';
+import type { PaymentInput } from '../../bindings/PaymentInput';
 import { isoToDisplayDate } from '../../shared/format';
 import type { PickerValue } from '../../shared/ui';
 import type { ExpenseEntry } from './types';
@@ -18,6 +20,11 @@ export interface ExpenseDraft {
   narration: string;
   /** دکان خرچہ only: the expense head the picker holds, or null. */
   head: PickerValue | null;
+  /**
+   * دکان خرچہ only: the payable khata chosen in the خرچہ مد box in place of a head (PRD FR-16.15). Its
+   * payment is saved as an ادائیگی on the khata, never as an expense.
+   */
+  khata: PayableKhata | null;
   /** دکان خرچہ only: who was paid, as typed (one script, PRD FR-7.25). */
   paidTo: string;
   /** ذاتی خرچہ and its واپسی: the partner's id, or empty. */
@@ -38,6 +45,7 @@ export function newExpenseDraft(type: ExpenseType, today: string): ExpenseDraft 
     amount: '',
     narration: '',
     head: null,
+    khata: null,
     paidTo: '',
     partnerId: '',
     reason: '',
@@ -138,9 +146,34 @@ export function buildExpense(draft: ExpenseDraft, confirm: boolean): ExpenseEntr
   }
 }
 
+/** The khata chosen on the form, only while it is a دکان خرچہ. */
+export function chosenKhata(draft: ExpenseDraft): PayableKhata | null {
+  return draft.type === 'shop_expense' ? draft.khata : null;
+}
+
+/**
+ * The ادائیگی of a payable khata as the backend takes it (PRD FR-16.15, FR-15.3): the khata, the day, the
+ * amount and the narration. It has no head, no "paid to" and no reason. Nothing is worked out here.
+ */
+export function buildKhataPayment(
+  draft: ExpenseDraft,
+  khata: PayableKhata,
+  confirm: boolean,
+): PaymentInput {
+  return {
+    date: draft.date.trim(),
+    account_id: khata.account_id,
+    amount: draft.amount.trim(),
+    reason: '',
+    narration: draft.narration.trim(),
+    confirm_cash_below_zero: confirm,
+  };
+}
+
 /** The fields each type draws, by the field paths the backend's problems use. */
 export const EXPENSE_FIELD_PATHS: Record<ExpenseType, readonly string[]> = {
-  shop_expense: ['date', 'expense_head_id', 'amount', 'paid_to', 'narration'],
+  // `account_id` is the field a khata payment's problems point at: the خرچہ مد box.
+  shop_expense: ['date', 'expense_head_id', 'account_id', 'amount', 'paid_to', 'narration'],
   personal_expense: [
     'date',
     'partner_id',

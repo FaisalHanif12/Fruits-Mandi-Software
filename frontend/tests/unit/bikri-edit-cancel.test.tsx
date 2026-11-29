@@ -229,8 +229,7 @@ describe.each(LANGUAGES)('edit and cancel of a saved بکری (%s)', (language) 
           message(language, 'edit-stamp', {
             date: '11-10-2026',
             time: message(language, 'edit-time', {
-              hour: '2',
-              minute: '00',
+              clock: '2:00',
               part: 'noon',
               meridian: 'pm',
             }),

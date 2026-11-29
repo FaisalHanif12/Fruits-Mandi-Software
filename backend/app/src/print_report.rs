@@ -39,6 +39,7 @@ use mandi_reports::reports::{
     party_statement_print_data, print_data, print_data_for_page, sale_print, seller_bills,
     statement_rows_print_data, today_iso,
 };
+use mandi_reports::roznamcha::{RoznamchaPrintInput, print_data as roznamcha_print_data};
 use mandi_services::auth::{self, Actor};
 use mandi_services::core::auth::Language;
 use mandi_services::core::error::ErrorCode;
@@ -1445,6 +1446,48 @@ pub async fn run_partner_month<R: tauri::Runtime>(
             )
             .map(drop)
             .map_err(engine_error)
+        })
+    })
+    .await
+}
+
+/// Input of `roznamcha_print`: the روزنامچہ of a day to the printer or to a PDF (plan 103, PRD
+/// FR-19.18).
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct PrintRoznamchaInput {
+    /// The day, the filters, the print language and the paper (A4 when left out): the input of
+    /// `roznamcha_print_data`.
+    pub print: RoznamchaPrintInput,
+    /// The printer of the Printing settings, or a PDF.
+    pub to: PrintTo,
+    /// Copies, 1 to 99, typed. Missing means the copies of the Printing settings.
+    #[serde(default)]
+    pub copies: Option<String>,
+}
+
+/// Runs the print of the روزنامچہ of a day.
+///
+/// # Errors
+/// As `roznamcha_print_data`, the copies codes on `copies`, `ERR_PRINT_WINDOWS_ONLY`,
+/// `ERR_PRINTER_NOT_FOUND` and `ERR_PRINT_FAILED`.
+pub async fn run_roznamcha<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PrintRoznamchaInput,
+) -> Result<PrintOutcome, UiError> {
+    run_data(app, "roznamcha_print", move |state, dir| {
+        let request = DataPrint {
+            kind: "roznamcha",
+            entity: "roznamcha",
+            input: serde_json::to_value(&input.print).map_err(UiError::internal)?,
+            language: input.print.language,
+            paper: input.print.paper,
+            to: input.to,
+            copies: input.copies.as_deref(),
+        };
+        prepare_data(state, &request, dir, |ctx| {
+            roznamcha_print_data(ctx.db(), &input.print)
+                .map(drop)
+                .map_err(engine_error)
         })
     })
     .await

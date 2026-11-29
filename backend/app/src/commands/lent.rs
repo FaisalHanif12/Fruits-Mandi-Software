@@ -1,6 +1,7 @@
 //! ادھار رقم: money lent to staff and others (PRD 16.5, plan 17). Every command needs the
 //! signed-in Owner. Reads only read (Code Standards B29).
 
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::lent::{
     AttentionOverdue, LentDues, LentDuesInput, LentList, LentListInput, LentPerson,
     LentPersonCreateRequest, LentPersonUpdateInput, LentReport, LentReportInput, MoneyLentRequest,
@@ -9,7 +10,7 @@ use mandi_services::core::lent::{
 use mandi_services::core::vouchers::VoucherSaved;
 use mandi_services::{auth, lent, vouchers};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Saves money lent (PRD 16.5): the person's account بنام, روکڑ جمع. One transaction. The link of
@@ -22,8 +23,9 @@ use crate::error::UiError;
 pub async fn vouchers_save_money_lent<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MoneyLentRequest,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_money_lent", move |ctx| {
+    run_save(app, "vouchers_save_money_lent", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_money_lent_linked(ctx, &actor, &input)
     })
@@ -39,11 +41,17 @@ pub async fn vouchers_save_money_lent<R: tauri::Runtime>(
 pub async fn vouchers_save_money_lent_return<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MoneyLentReturnInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_money_lent_return", move |ctx| {
-        let actor = auth::require(ctx)?;
-        vouchers::save_money_lent_return(ctx, &actor, &input)
-    })
+    run_save(
+        app,
+        "vouchers_save_money_lent_return",
+        after_hours,
+        move |ctx| {
+            let actor = auth::require(ctx)?;
+            vouchers::save_money_lent_return(ctx, &actor, &input)
+        },
+    )
     .await
 }
 

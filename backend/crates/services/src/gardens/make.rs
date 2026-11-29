@@ -372,6 +372,7 @@ pub(super) fn create(
     )?;
     let now = ctx.now_text();
     let (created, account_id, learned) = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         // The same checks again inside the transaction: the day or the cash may have moved.
         let planned = plan(tx, window, input)?;
         if !planned.errors.is_empty() {
@@ -532,6 +533,7 @@ pub(super) fn set_partners(
 ) -> Result<GardenRow, ServiceError> {
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let garden = load(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if garden.rec.version != input.version {
             return Err(ServiceError::reject_field(

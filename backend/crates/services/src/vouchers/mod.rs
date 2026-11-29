@@ -15,6 +15,7 @@ pub(crate) mod edit;
 mod expense_reads;
 mod general_kind;
 mod khata_kinds;
+mod khatas;
 mod kinds;
 mod open_edit;
 mod payment;
@@ -45,6 +46,7 @@ pub use edit::{cancel, edit, get};
 pub use expense_reads::{preview_expense, repeat_last_month_preview};
 pub use general_kind::{general_preview, general_save};
 pub use khata_kinds::{save_khata_in, save_khata_out};
+pub use khatas::payable_khatas;
 pub use open_edit::open_for_edit;
 pub use payment::save_payment;
 pub use preview::{preview, preview_with_link};
@@ -130,6 +132,7 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
         hide_cancelled: !input.show_finished,
         hide_partner_money: locked,
         advance_view: input.advance_view.unwrap_or(false),
+        khata_payments: input.khata_payments.unwrap_or(false),
     };
     // One page and the totals over the whole filter, each from one query (PRD FR-19.11, B31).
     let (mut rows, totals, months) = ctx.db.read(|conn| {
@@ -152,6 +155,13 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
     // The total is of what is saved: a cancelled voucher no longer moves money. It is given only
     // for one type (PRD FR-15.1).
     let saved = Paisa::try_from_paisa(totals.saved_paisa).map_err(money_error)?;
+    // PRD FR-16.15: the khata payments of the دکان خرچہ list have a total of their own.
+    let khata_payments_paisa = if filter.khata_payments && single == Some(VoucherType::ShopExpense)
+    {
+        Some(Paisa::try_from_paisa(totals.khata_paisa).map_err(money_error)?)
+    } else {
+        None
+    };
     // The money total of a month is given only for one type, like the list's own total.
     let figures: &[(&str, bool)] = if single.is_some() {
         &[("cancelled_count", false), ("total_paisa", true)]
@@ -165,6 +175,7 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
         totals: VouchersTotals {
             cancelled_count: totals.cancelled,
             total_paisa: single.map(|_| saved),
+            khata_payments_paisa,
         },
         months: month_rows,
     })

@@ -21,6 +21,7 @@ import type { DailyHealth } from '../../src/bindings/DailyHealth';
 import type { Dashboard } from '../../src/bindings/Dashboard';
 import type { DashboardBikri } from '../../src/bindings/DashboardBikri';
 import type { ScreenState } from '../../src/bindings/ScreenState';
+import type { TotalWorthPage } from '../../src/bindings/TotalWorthPage';
 import { HEALTH_LAST, UPDATE_AVAILABLE, UPDATE_NONE } from './b5-real';
 import { STATUS_AFTER } from './backup-real';
 import { PANEL_EMPTY, PANEL_WORKED_DAY, WORTH_TOTALS, totalWorthPage } from './attention-panel';
@@ -271,6 +272,48 @@ const AUTH: AuthStatus = {
   app_version: '0.1.12',
 };
 
+/** The کل مالیت page with every long source name and figures as big as the shop's (plan 101 T5). */
+function longWorthPage(side: 'have' | 'give'): TotalWorthPage {
+  const page = totalWorthPage(side);
+  const template = page.rows[0];
+  if (template === undefined) return page;
+  const sources =
+    side === 'have'
+      ? (['khata_minus', 'garden_minus', 'open_advances', 'other_have'] as const)
+      : (['garden_plus', 'khata_plus', 'buyers_credit', 'other_give'] as const);
+  const extra = sources.map((source, index) => ({
+    ...template,
+    source,
+    party: {
+      ...template.party,
+      account_id: 900 + index,
+      code: `0306000${String(index + 1)}`,
+      name_ur: 'شاہ پور والا بڑا آموں کا باغ',
+      name_en: 'The big mango garden at Shahpur',
+    },
+    amount_paisa: paisaForTest(209_653_000),
+  }));
+  return {
+    ...page,
+    rows: [...page.rows, ...extra],
+    total_count: page.rows.length + extra.length,
+    parts: [
+      ...page.parts,
+      ...sources.map((source) => ({
+        source,
+        side,
+        total_paisa: paisaForTest(209_653_000),
+        count: 1,
+      })),
+    ],
+    totals: {
+      ...page.totals,
+      have_paisa: paisaForTest(209_653_000),
+      give_paisa: paisaForTest(48_984_000),
+    },
+  };
+}
+
 function screenOf(input: Input): string {
   return typeof input['screen'] === 'string' ? input['screen'] : '';
 }
@@ -293,7 +336,11 @@ export const dashboardHandlers: Record<string, (input: Input) => unknown> = {
   // The bell's panel (plan 100 J): `empty` or `quiet` shows nothing to do.
   assist_attention: () => (devFlag('empty') || devFlag('quiet') ? PANEL_EMPTY : PANEL_WORKED_DAY),
   assist_snooze: () => null,
-  dashboard_total_worth: (input) => totalWorthPage(input['side'] === 'give' ? 'give' : 'have'),
+  // `long` adds the longest source words and big figures (plan 101 T5: rows must grow with their words).
+  dashboard_total_worth: (input) => {
+    const side = input['side'] === 'give' ? 'give' : 'have';
+    return devFlag('long') ? longWorthPage(side) : totalWorthPage(side);
+  },
   backup_status: () =>
     devFlag('cloudold')
       ? { ...STATUS_AFTER, cloud_level: 'red' as const, cloud_age_hours: 60 }

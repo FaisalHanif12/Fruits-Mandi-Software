@@ -65,6 +65,7 @@ pub fn save(
     let switches = switches(&settings);
     let now = ctx.now_text();
     let saved = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let worked = work_out(tx, prepared, &rule_set, switches, &Basis::new_bikri())?;
         if !worked.errors.is_empty() {
             return Err(ServiceError::from(worked.errors.clone()));

@@ -220,6 +220,7 @@ pub(super) fn close(
     let window = day::window(ctx)?;
     let now = ctx.now_text();
     let (closed, account_id) = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(ServiceError::from(planned.errors.clone()));
@@ -348,6 +349,7 @@ pub(super) fn reopen(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     let (reopened, account_id) = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let garden = load(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if garden.is_open() {
             return Err(ServiceError::reject_field(

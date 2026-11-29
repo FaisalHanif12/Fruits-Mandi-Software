@@ -10,6 +10,8 @@
 //! - [`print`]: the print data of a saved بکری: the seller bill, the buyer slips, a
 //!   چکتا buyer's slip included (plan 14, plan 64, PRD FR-12.12, FR-19.3 to FR-19.7). Read only; every number is a stored
 //!   value, never worked out again (Code Standards B20).
+//! - [`roznamcha`]: the روزنامچہ page and its print: one day of the books, a block for each
+//!   journal entry (plan 103, PRD FR-19.18).
 
 pub mod analytics;
 pub mod audit;
@@ -23,6 +25,7 @@ pub mod partner_guard;
 pub mod print;
 pub mod reports;
 pub mod result_cache;
+pub mod roznamcha;
 
 pub use error::ReportsError;
 

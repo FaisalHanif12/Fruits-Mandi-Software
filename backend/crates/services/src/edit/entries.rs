@@ -90,7 +90,10 @@ pub(crate) fn save(
     if !preview.errors.is_empty() {
         return Err(ServiceError::from(preview.errors));
     }
-    let edited = ctx.db.write(|tx| body(tx))?;
+    let edited = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
+        body(tx)
+    })?;
     finish(ctx, entity, preview, edited)
 }
 

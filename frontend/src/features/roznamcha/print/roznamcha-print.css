@@ -1,0 +1,143 @@
+/* The printed روزنامچہ (plan 103, PRD FR-19.18, FR-19.13). Loaded by styles/globals.css, after
+   print.css, so the hidden print window and the class check have it. It builds on shared/print/print.css: the
+   sheet, the header, the facts and the table are the shared ones. Only what the day book adds is here:
+   the check line, the entries by type, and one body of the table for each entry. Logical properties
+   only; sizes and colours are tokens (Code Standards F9). */
+
+.print-roznamcha-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--print-gap-1);
+}
+
+.print-roznamcha-check {
+  --print-num-size: var(--print-latin-3);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--print-gap-2);
+  margin: 0;
+  font-size: var(--print-text-3);
+  font-weight: var(--weight-strong);
+}
+
+.print-roznamcha-label {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-muted);
+}
+
+.print-roznamcha-day-state {
+  padding-inline-start: var(--print-gap-3);
+  border-inline-start: var(--print-rule) solid var(--color-border);
+}
+
+.print-roznamcha-asked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--print-gap-2);
+}
+
+.print-roznamcha-types {
+  --print-num-size: var(--print-latin-2);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--print-gap-1) var(--print-gap-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--print-text-2);
+}
+
+.print-roznamcha-muted {
+  --print-num-size: var(--print-latin-2);
+
+  margin: 0;
+  font-size: var(--print-text-2);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-muted);
+}
+
+/* A code is short: its column takes only what the longest code needs. */
+.print-roznamcha .print-table .print-roznamcha-code {
+  inline-size: 22mm;
+}
+
+.print-roznamcha .print-roznamcha-day th.print-num {
+  white-space: normal;
+}
+
+/* Compact rows: a day can hold many entries, so its lines take the smallest print size. */
+.print-roznamcha .print-table td {
+  --print-num-size: var(--print-latin-1);
+
+  padding-block: 0;
+  font-size: var(--print-text-1);
+}
+
+/* One entry is one body of the table: kept together on a page where it fits. */
+.print-roznamcha .print-roznamcha-entry {
+  break-inside: avoid;
+}
+
+.print-roznamcha .print-table tr.print-roznamcha-head {
+  break-after: avoid;
+}
+
+/* The header line of an entry: the full width, on a quiet ground, under a strong rule. */
+.print-roznamcha .print-table tr.print-roznamcha-head th {
+  --print-num-size: var(--print-latin-2);
+
+  padding-block: 0;
+  text-align: start;
+  color: var(--color-ink);
+  background-color: var(--color-surface-sunken);
+  border-block-start: var(--print-rule-strong) solid var(--color-ink);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.print-roznamcha-head-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--print-gap-3);
+  align-items: baseline;
+  font-weight: var(--font-weight-normal);
+}
+
+.print-roznamcha-title {
+  font-weight: var(--weight-strong);
+}
+
+.print-roznamcha-lot {
+  padding-inline: var(--print-gap-1);
+  border: var(--print-rule) solid var(--color-border);
+}
+
+.print-roznamcha-state {
+  font-weight: var(--weight-strong);
+}
+
+.print-roznamcha-note {
+  display: block;
+  color: var(--color-ink-muted);
+}
+
+/* The day's total is written once, under the last entry, not at the foot of every page. */
+.print-roznamcha .print-table tfoot {
+  display: table-row-group;
+}
+
+.print-roznamcha .print-table tfoot td {
+  --print-num-size: var(--print-latin-3);
+
+  padding-block: var(--print-gap-1);
+  font-size: var(--print-text-3);
+  font-weight: var(--weight-strong);
+  border-block-start: var(--print-rule-strong) solid var(--color-ink);
+}
+
+.print-roznamcha .print-table tr.print-roznamcha-subtotal td {
+  font-weight: var(--weight-strong);
+  border-block-end: var(--print-rule) solid var(--color-ink);
+}

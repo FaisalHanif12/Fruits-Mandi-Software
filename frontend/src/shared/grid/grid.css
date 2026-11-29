@@ -413,6 +413,16 @@
   align-self: center;
 }
 
+/* The ink of a Nastaliq letter leans above and beside its text box ("گ", the dots of "پ"). AG Grid
+   hides what leaves the box of a value, so WebKit cut the tops and the first stroke of a wrapped Urdu
+   label (plan 101 T5, NFR-URD-10). A wrapping text never runs past its column, so its box clips
+   nothing; the cell around it keeps its padding as room for the ink. */
+.entry-grid .cell-wrap,
+.entry-grid .cell-wrap .ag-cell-wrapper,
+.entry-grid .cell-wrap .ag-cell-value {
+  overflow: visible;
+}
+
 /* A cell whose height follows its words (the long column) stands in the middle of a row that is
    taller than it, because a neighbour has more lines (plan 39 R7). */
 .entry-grid .ag-cell.ag-cell-auto-height {

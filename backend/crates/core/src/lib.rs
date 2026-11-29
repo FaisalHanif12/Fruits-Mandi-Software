@@ -31,6 +31,7 @@ pub mod fruit;
 pub mod garden_sale_money;
 pub mod gardens;
 pub mod general;
+pub mod hours;
 pub mod ids;
 pub mod khata;
 pub mod lent;

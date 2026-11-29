@@ -37,9 +37,12 @@ export function useDaySettings() {
 export function useSetDaySettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: DaySettings) => settingsDaySet(input),
+    mutationFn: ({ settings, password }: { settings: DaySettings; password: string | null }) =>
+      settingsDaySet(settings, password),
     onSuccess: (saved) => {
       queryClient.setQueryData(DAY_KEY, saved);
+      // The shop hours are part of the day's status (outside or inside them now).
+      void queryClient.invalidateQueries({ queryKey: ['day_status'] });
       // The closing time is the same value as on the backup screen.
       void queryClient.invalidateQueries({ queryKey: BACKUP_SETTINGS_KEY });
       void queryClient.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });

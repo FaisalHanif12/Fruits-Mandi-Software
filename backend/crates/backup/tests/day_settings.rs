@@ -31,6 +31,7 @@ fn the_day_group_starts_at_nine_pm_with_auto_close_off() {
     assert_eq!(
         day,
         DaySettings {
+            opening_time: "05:00".to_owned(),
             closing_time: "21:00".into(),
             auto_day_close: false
         }
@@ -46,6 +47,7 @@ fn the_closing_time_is_the_backup_closing_time_and_a_change_is_audited_once() {
         db,
         user,
         &DaySettings {
+            opening_time: "05:00".to_owned(),
             closing_time: "22:30".into(),
             auto_day_close: true,
         },
@@ -75,6 +77,7 @@ fn the_closing_time_is_the_backup_closing_time_and_a_change_is_audited_once() {
         db,
         user,
         &DaySettings {
+            opening_time: "05:00".to_owned(),
             closing_time: "22:30".into(),
             auto_day_close: true,
         },
@@ -87,6 +90,7 @@ fn the_closing_time_is_the_backup_closing_time_and_a_change_is_audited_once() {
         db,
         user,
         &DaySettings {
+            opening_time: "05:00".to_owned(),
             closing_time: "22:30".into(),
             auto_day_close: false,
         },
@@ -107,6 +111,7 @@ fn a_bad_closing_time_is_refused_with_its_bounds_and_nothing_is_written() {
             db,
             None,
             &DaySettings {
+                opening_time: "05:00".to_owned(),
                 closing_time: bad.into(),
                 auto_day_close: true,
             },
@@ -122,4 +127,42 @@ fn a_bad_closing_time_is_refused_with_its_bounds_and_nothing_is_written() {
     assert_eq!(day.closing_time, "21:00");
     assert!(!day.auto_day_close, "a refused save changes nothing");
     assert_eq!(count_audit(&rig, "day_settings"), 0);
+}
+
+/// Plan 102 (PRD FR-21.5): the opening time is stored and audited, and must be before the closing
+/// time, from the Day group and from the backup screen alike.
+#[test]
+fn the_opening_time_stays_before_the_closing_time_on_both_screens() {
+    let rig = small_world();
+    let db = rig.w.env.ctx.db();
+    let user = Some(rig.w.owner.user_id);
+    let day = |opening: &str, closing: &str| DaySettings {
+        opening_time: opening.to_owned(),
+        closing_time: closing.to_owned(),
+        auto_day_close: false,
+    };
+    for (opening, closing) in [("21:00", "21:00"), ("22:00", "21:00")] {
+        let error = save(db, user, &day(opening, closing)).unwrap_err();
+        let items = error.all();
+        assert_eq!(items[0].code, BackupCode::ErrOutOfRange);
+        assert_eq!(items[0].field.as_deref(), Some("opening_time"));
+        let text = |key: &str| format!("{:?}", items[0].values.get(key));
+        assert!(text("max").contains("20:59"), "{:?}", items[0].values);
+    }
+    let error = save(db, user, &day("5:00", "21:00")).unwrap_err();
+    assert_eq!(error.all()[0].field.as_deref(), Some("opening_time"));
+    assert_eq!(count_audit(&rig, "day_settings"), 0);
+
+    save(db, user, &day("06:00", "21:00")).unwrap();
+    assert_eq!(db.read(load).unwrap().opening_time, "06:00");
+    assert_eq!(count_audit(&rig, "day_settings"), 1);
+
+    // The backup screen cannot set the closing time at or before the opening time.
+    let mut backup = db.read(settings::load).unwrap();
+    backup.closing_time = "06:00".into();
+    let error = settings::save(db, user, &backup).unwrap_err();
+    let items = error.all();
+    assert_eq!(items[0].field.as_deref(), Some("closing_time"));
+    assert!(format!("{:?}", items[0].values.get("min")).contains("06:01"));
+    assert_eq!(db.read(load).unwrap().closing_time, "21:00");
 }

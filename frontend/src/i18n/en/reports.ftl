@@ -44,7 +44,7 @@ report-group-business = Business
 report-r11-title = { -roznamcha }
 
 # review: pending
-report-r11-help = Every entry of the days you choose, with { -banaam } and { -jama }.
+report-r11-help = Every entry of one day with its accounts.
 
 # review: pending
 report-r13-title = { -khata }
@@ -1607,7 +1607,7 @@ report-r10-detail = Goods that came and are not yet sold, by { -lot } or by item
 report-r10-when = To see which goods are waiting in the shop.
 
 # review: pending
-report-r11-detail = Every entry of the days you choose, one line for each account, with { -banaam } and { -jama }. The { -meezan } of both sides is the same.
+report-r11-detail = Every entry of one day, in time order, with a line for each account. At the top: the day's { -rokar }, the entry types, and the check that { -banaam } and { -jama } are equal.
 
 # review: pending
 report-r11-when = To check the entries of a day, or to print the day's book.

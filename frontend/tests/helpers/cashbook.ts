@@ -69,6 +69,8 @@ export function fakeCashbook(options: CashbookBooksOptions = {}): FakeCashbook {
   const books = createCashbookBooks(options);
   // No old opening balance waits for the one-time fix (PRD FR-10.9): the روکڑ page offers nothing.
   vi.mocked(cashbookApi.openingsToCashPreview).mockResolvedValue(nothingToMove());
+  // No payable khata in the خرچہ مد box unless a test gives some (PRD FR-16.15).
+  vi.mocked(cashbookApi.vouchersPayableKhatas).mockResolvedValue({ rows: [] });
   vi.mocked(cashbookApi.cashbookGet).mockImplementation((input) =>
     answer(() => books.cashbook(input)),
   );

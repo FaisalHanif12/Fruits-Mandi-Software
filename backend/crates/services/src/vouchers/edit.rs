@@ -26,6 +26,7 @@ use mandi_domain::cash;
 use mandi_domain::core::accounts::Balance;
 use mandi_domain::core::dates::BusinessDate;
 use mandi_domain::core::error::{ErrorCode, FieldError};
+use mandi_domain::core::hours::AfterHoursPass;
 use mandi_domain::core::money::Paisa;
 use mandi_domain::core::validate::{self, FieldErrors};
 use mandi_domain::core::vouchers::{
@@ -332,8 +333,25 @@ pub fn edit(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     let sign = check_edit_sign(ctx, actor, window.1, input)?;
-    ctx.db
-        .write(|tx| edit_in(ctx, actor, tx, window, input, sign.as_deref()))
+    // PRD FR-21.5: the edit's own reason and sign count as the late-save pass. A sign the check
+    // above did not ask for (a kharcha edit) is checked like a pass.
+    let _own = match &sign {
+        Some(_) => Some(crate::hours::verified(&input.reason)),
+        None if !input.reason.trim().is_empty() && !input.sign.trim().is_empty() => {
+            Some(crate::hours::enter(
+                ctx,
+                Some(AfterHoursPass {
+                    reason: input.reason.clone(),
+                    sign: input.sign.clone(),
+                }),
+            )?)
+        }
+        None => None,
+    };
+    ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
+        edit_in(ctx, actor, tx, window, input, sign.as_deref())
+    })
 }
 
 /// The edit inside the transaction of the caller: the save of the edit, and the rehearsal of the
@@ -540,6 +558,7 @@ pub fn cancel(
     errors.finish()?;
     let reason = reason.unwrap_or_default();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let old = load(tx, input.id, input.version)?;
         let now = ctx.now_text();
         let old_cash = stored_cash_change(tx, &old.entry)?;

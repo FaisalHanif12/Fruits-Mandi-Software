@@ -214,9 +214,9 @@ edit-mark-tip = تبدیل شدہ: { $date } { $time }، { $by }
 # review: pending
 edit-mark-tip-reason = تبدیل شدہ: { $date } { $time }، { $by }، وجہ: { $reason }
 
-# The time of day. $hour and $minute are the clock, $part tells the part of the day.
+# The time of day. $clock is the clock as one value ("4:35"), so a right-to-left line never swaps it; $part tells the part of the day.
 # review: pending
-edit-time = { $hour }:{ $minute } { $part ->
+edit-time = { $clock } { $part ->
     [night] رات
     [morning] صبح
     [noon] دوپہر

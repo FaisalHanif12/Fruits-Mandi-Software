@@ -339,6 +339,14 @@ pub struct VouchersListInput {
     #[serde(default)]
     #[ts(optional)]
     pub advance_view: Option<bool>,
+    /// True for the دکان خرچہ list of the خرچہ screen (PRD FR-16.15, v1.62): with `voucher_type`
+    /// `shop_expense`, the rows also hold the payments on a payable khata (control 0201), marked by
+    /// their `voucher_type` `payment`. `totals.total_paisa` and the month subtotals stay the shop
+    /// expenses only; `totals.khata_payments_paisa` is the sum of those payments. Ignored for any
+    /// other type.
+    #[serde(default)]
+    #[ts(optional)]
+    pub khata_payments: Option<bool>,
 }
 
 /// One page of vouchers with the totals over the whole filter (PRD FR-15.1, FR-19.11, B31).
@@ -358,6 +366,38 @@ pub struct VouchersList {
     pub months: Vec<MonthSubtotal>,
 }
 
+/// Input of `vouchers_payable_khatas` (PRD FR-16.15).
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+pub struct PayableKhatasInput {
+    /// What is typed in the خرچہ مد box, matched like a master search (FR-7.40). Empty gives all.
+    #[serde(default)]
+    pub text: String,
+}
+
+/// One payable khata the خرچہ screen can pay (PRD FR-16.15): an account of the payables control
+/// 0201 (کرایہ, مزدوری, منشیانہ, کرایہ سٹور).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PayableKhata {
+    /// The account, to send as `account_id` of the payment (`vouchers_save_payment`).
+    #[ts(type = "number")]
+    pub account_id: i64,
+    /// Its code, for example `02010002`.
+    pub code: String,
+    /// Urdu name.
+    pub name_ur: String,
+    /// English name.
+    pub name_en: String,
+    /// What it owes: its جمع balance. A بنام side means it was paid above what it owed.
+    pub owes: crate::accounts::Balance,
+}
+
+/// The payable khatas that match, in code order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PayableKhatas {
+    /// The khatas. The screen shows them under the expense heads, each marked ادائیگی.
+    pub rows: Vec<PayableKhata>,
+}
+
 /// The totals of the voucher list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct VouchersTotals {
@@ -370,6 +410,10 @@ pub struct VouchersTotals {
     /// means nothing.
     #[ts(type = "Paisa | null")]
     pub total_paisa: Option<Paisa>,
+    /// The saved payments on payable khatas in the list (`khata_payments`, PRD FR-16.15). Not part
+    /// of `total_paisa`, because they are not a shop expense. Null for every other list.
+    #[ts(type = "Paisa | null")]
+    pub khata_payments_paisa: Option<Paisa>,
 }
 
 /// How a voucher was typed, when that differs from what it posts as (PRD FR-15.11 v1.60).

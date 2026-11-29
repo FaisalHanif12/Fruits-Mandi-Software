@@ -300,6 +300,7 @@ fn e2e_19_the_opening_position() {
             offset: 0,
             limit: 0,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap()

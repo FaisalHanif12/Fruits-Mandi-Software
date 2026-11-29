@@ -5,6 +5,7 @@
 use mandi_services::cancel_guard;
 use mandi_services::core::arrivals::{SellDateInput, SellDateSet};
 use mandi_services::core::cancel::{PurchaseCancelRequest, PurchaseWriteOffUndoRequest};
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::purchases::{
     PurchaseCancelled, PurchaseEntryInput, PurchaseEntryPreview, PurchaseEntrySaved,
     PurchaseGetInput, PurchaseInput, PurchasePreview, PurchaseRow, PurchaseSaved,
@@ -14,7 +15,7 @@ use mandi_services::core::purchases::{
 use mandi_services::core::split::{SplitInput, SplitSet};
 use mandi_services::{auth, purchases};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Works out a typed purchase for the live screen: the value, the paid-now amount, the cost for
@@ -40,8 +41,9 @@ pub async fn purchases_preview<R: tauri::Runtime>(
 pub async fn purchases_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<PurchaseSaved, UiError> {
-    run(app, "purchases_save", move |ctx| {
+    run_save(app, "purchases_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         purchases::save(ctx, &actor, &input)
     })
@@ -102,8 +104,9 @@ pub async fn purchases_get<R: tauri::Runtime>(
 pub async fn purchases_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseWriteOffInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<PurchaseWriteOffDone, UiError> {
-    run(app, "purchases_write_off", move |ctx| {
+    run_save(app, "purchases_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         purchases::write_off(ctx, &actor, &input)
     })
@@ -165,8 +168,9 @@ pub async fn purchases_entry_preview<R: tauri::Runtime>(
 pub async fn purchases_entry_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseEntryInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<PurchaseEntrySaved, UiError> {
-    run(app, "purchases_entry_save", move |ctx| {
+    run_save(app, "purchases_entry_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         purchases::entry_save(ctx, &actor, &input)
     })
@@ -179,8 +183,9 @@ pub async fn purchases_entry_save<R: tauri::Runtime>(
 pub async fn purchases_change_split<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: SplitInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<SplitSet, UiError> {
-    run(app, "purchases_change_split", move |ctx| {
+    run_save(app, "purchases_change_split", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         purchases::change_split(ctx, &actor, &input)
     })

@@ -336,6 +336,7 @@ pub fn save_receipt(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan_receipt(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(planned.errors.into());
@@ -460,6 +461,7 @@ pub fn save_receipts_batch(
     if input.rows.len() > MAX_LIST_LINES {
         return Err(ServiceError::reject_field(ErrorCode::ErrOutOfRange, "rows"));
     }
+    let _batch = crate::hours::batch(ctx)?;
     let mut rows = Vec::with_capacity(input.rows.len());
     let mut saved_total = Paisa::ZERO;
     for (index, row) in input.rows.iter().enumerate() {

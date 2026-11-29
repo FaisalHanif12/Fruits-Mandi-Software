@@ -22,7 +22,7 @@ const CANCEL: [&str; 4] = [
     "month_close_reverse",
 ];
 const REOPEN: [&str; 2] = ["day_reopen", "day_fix_open"];
-const WRONG_SIGN: [&str; 7] = [
+const WRONG_SIGN: [&str; 8] = [
     "day_reopen_sign_wrong",
     "day_fix_sign_wrong",
     "voucher_edit_sign_wrong",
@@ -30,6 +30,7 @@ const WRONG_SIGN: [&str; 7] = [
     "garden_rent_sign_wrong",
     "openings_to_cash_sign_wrong",
     "cancel_sign_wrong",
+    "after_hours_sign_wrong",
 ];
 
 /// The backup key's refusal says why under `refused`.
@@ -77,7 +78,8 @@ const fn sql_of(kind: AuditEventKind) -> &'static str {
         AuditEventKind::WrongSign => {
             "(a.action IN ('day_reopen_sign_wrong', 'day_fix_sign_wrong', \
               'voucher_edit_sign_wrong', 'owner_sign_change_sign_wrong', \
-              'garden_rent_sign_wrong', 'openings_to_cash_sign_wrong', 'cancel_sign_wrong') \
+              'garden_rent_sign_wrong', 'openings_to_cash_sign_wrong', 'cancel_sign_wrong', \
+              'after_hours_sign_wrong') \
               OR (a.action = 'reveal_refused' AND json_valid(a.new_json) \
                   AND json_extract(a.new_json, '$.refused') = 'sign'))"
         }
@@ -94,7 +96,7 @@ const fn sql_of(kind: AuditEventKind) -> &'static str {
 const SECURITY_SQL: &str = "(a.action IN ('partner_code_failed', 'day_reopen_sign_wrong', \
      'day_fix_sign_wrong', 'voucher_edit_sign_wrong', 'owner_sign_change_sign_wrong', \
      'garden_rent_sign_wrong', 'openings_to_cash_sign_wrong', 'cancel_sign_wrong', \
-     'reveal_refused', 'login_failed', 'lockout_started', 'closed_day_refused'))";
+     'after_hours_sign_wrong', 'reveal_refused', 'login_failed', 'lockout_started', 'closed_day_refused'))";
 
 /// Adds the filter by kind and the security filter to the conditions.
 pub(super) fn add(conds: &mut Conds, kind: Option<AuditEventKind>, security_only: bool) {

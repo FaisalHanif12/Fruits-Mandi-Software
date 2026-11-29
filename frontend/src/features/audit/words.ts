@@ -1,8 +1,10 @@
 // The words of the audit log (PRD FR-21.3). The backend names an action and an area with a short
 // code; the ones the app knows have words in both languages (audit.ftl), and a code it does not know
-// is shown as it is rather than hidden. A changed field is shown by its path, as the backend names
-// it, because that is the exact name of the field.
+// is shown as it is rather than hidden. A changed field is named in words where the app has them
+// (field-names.ts), else by its path as the backend names it.
 
+import { clockPartsOf, clockVars } from '../../shared/edit';
+import { isoDayToDisplay, utcToLocalDisplay } from '../../shared/format';
 import type { ListContext } from '../../shared/grid';
 import type { AuditEventKind, AuditValue } from './types';
 
@@ -69,6 +71,9 @@ export const KNOWN_ACTIONS = [
   'garden_rent_sign_wrong',
   'openings_to_cash_sign_wrong',
   'cancel_sign_wrong',
+  // Saves outside the shop hours (PRD FR-21.5, plan 102).
+  'after_hours_save',
+  'after_hours_sign_wrong',
   'lockout_started',
   'closed_day_refused',
 ] as const;
@@ -166,6 +171,29 @@ export function entityWord(code: string, text: Text): string {
   return id === null ? code : text(id);
 }
 
+export type Say = (id: string, vars?: Record<string, string>) => string;
+
+/** A time of day (`HH:MM`, seconds left out) on the 12 hour clock, in the words of an edit stamp. */
+export function clockWords(time: string, say: Say): string {
+  const clock = clockPartsOf(time);
+  return clock === null ? time : say('edit-time', clockVars(clock));
+}
+
+/** A stored time as text: a day, `T`, a time, and sometimes a zone. */
+const STORED_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/**
+ * A stored text value as the screen shows it (plan 101 T6): a day as DD-MM-YYYY, a stored time (UTC)
+ * in Pakistan time on the 12 hour clock, and any other text as it is.
+ */
+export function storedText(text: string, say: Say): string {
+  if (STORED_MOMENT.test(text)) {
+    const [day, time] = utcToLocalDisplay(text).split(' ');
+    return time === undefined ? text : `${day ?? ''} ${clockWords(time, say)}`;
+  }
+  return isoDayToDisplay(text);
+}
+
 /**
  * A value of a changed field as text. Money is the backend's amount through the list's money
  * formatter; a secret is never a value, only the word that it changed (the backend sends `hidden`).
@@ -181,7 +209,7 @@ export function valueText(value: AuditValue, context: ListContext): string {
     case 'money':
       return context.money(value.paisa);
     case 'text':
-      return value.text;
+      return storedText(value.text, context.text);
     case 'hidden':
       return context.text('audit-value-hidden');
   }

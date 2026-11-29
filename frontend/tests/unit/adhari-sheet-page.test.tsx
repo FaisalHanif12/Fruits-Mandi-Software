@@ -1,12 +1,12 @@
-// ادھاری تفصیل, R5 in the reports menu (plan 80 Q-R5-2, PRD R5 v1.43, FR-19.11, FR-12.12) in the Urdu and the
+// ادھاری تفصیل, R5 in the reports menu (plan 80 Q-R5-2, plan 101, PRD R5 v1.62, FR-19.11, FR-12.12) in the Urdu and the
 // English app, against a fake backend: `/reports/R5` lands on the v1.43 buyers-only sheet (`reports_adhari_sheet`),
-// not on the v1.41 اگراہی sheet. It lists the buyers who bought on the day with the goods in short
+// not on the v1.41 اگراہی sheet. It is one list: the buyers who bought on the day with the goods in short
 // ("(Banana 20 . 600)"), today's bill, today's credit (no cash column, PRD R5 v1.57), the balance before and the
-// total credit now (E2E numbers of 10-10-26), shows the backend's totals under the columns, then the buyers who
-// bought nothing today and the total credit of all buyers, lists a person in the dead amount and a buyer in جمع
-// apart, keeps the day in the address, opens a buyer's ledger, leaves چکتا buyers out (PRD R5 v1.57), shows the print preview in the
-// shared print layout, and has its four states. It has no search box and no parchi button. The screen adds
-// nothing up.
+// total credit now (E2E numbers of 10-10-26), then the buyers who owe but bought nothing today, with a dash in
+// today's three columns. One total row, the backend's total credit of all buyers; no subtotal rows. A person in
+// the dead amount and a buyer in جمع are listed apart. The day stays in the address, a buyer's ledger opens,
+// چکتا buyers are left out (PRD R5 v1.57), the print preview is in the shared print layout, and the four states
+// are there. No search box and no parchi button. The screen adds nothing up.
 
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,7 +28,7 @@ import {
   ADHARI_AKRAM,
   ADHARI_SHEET,
   adhariBuyer,
-  adhariOther,
+  adhariNotToday,
   dr,
   fakeCollectionSheet,
   rupees,
@@ -154,114 +154,68 @@ describe.each(LANGUAGES)('ادھاری تفصیل, R5 (%s)', (language) => {
     ).toBeNull();
   });
 
-  it('under the table: the buyers who bought nothing today with their total, and the total credit of all buyers', async () => {
-    vi.mocked(reportsApi.reportsAdhariSheet).mockResolvedValue({
-      ...ADHARI_SHEET,
-      others: sums(0, 0, 5_000),
-      others_count: 2,
-      other_rows: [
-        adhariOther(40, '0040', 'بلال', 'Bilal', 3_000),
-        adhariOther(41, '0041', 'سلیم', 'Saleem', 2_000),
-      ],
-      all_totals: sums(31_564, 0, 5_000),
-    });
-    await open();
-    await waitFor(() => {
-      expect(rowOf('20')).not.toBeNull();
-    });
-    const others = await screen.findByText(
-      (text) => visible(text).includes(m('print-adhari-sheet-others')),
-      { selector: 'p' },
-    );
-    expect(visible(others.textContent)).toContain('5,000');
-    expect(visible(others.textContent)).toContain('(2)');
-    const all = await screen.findByText(
-      (text) => visible(text).includes(m('print-adhari-sheet-all')),
-      { selector: 'p' },
-    );
-    // The total credit of all buyers is the backend's `all_totals`: 5,000 + 31,564.
-    expect(visible(all.textContent)).toContain('36,564');
-  });
-
-  // Plan 97 item 6 (PRD R5, Umar 24-11-2026): the single row of the other buyers became one row for each buyer, by name.
-  describe('the other buyers, one row each', () => {
-    const others = [
-      adhariOther(40, '0040', 'بلال', 'Bilal', 3_000, { tag: 'K' }),
-      adhariOther(41, '0041', 'سلیم', 'Saleem', 2_000),
-      adhariOther(42, '0042', 'نعیم', 'Naeem', 1_500, { side: 'cr' }),
+  // Plan 101 (PRD R5 v1.62, Umar 29-11-2026): one list, today's buyers first, then the others with a dash.
+  describe('one list with the buyers who did not buy today', () => {
+    const notToday = [
+      adhariNotToday(40, '0040', 'بلال', 'Bilal', 3_000, { tag: 'K' }),
+      adhariNotToday(41, '0041', 'سلیم', 'Saleem', 2_000),
+      adhariNotToday(42, '0042', 'نعیم', 'Naeem', 1_500, { side: 'cr' }),
     ];
+    const paidInFull = adhariBuyer(24, '0024', 'پورا ادا', 'Paid Up', 4_000, 4_000, 2_000);
     const fake = () =>
       vi.mocked(reportsApi.reportsAdhariSheet).mockResolvedValue({
         ...ADHARI_SHEET,
-        others: sums(0, 0, 5_000),
-        others_count: 3,
-        other_rows: others,
-        all_totals: sums(31_564, 0, 5_000),
+        rows: [ADHARI_AKRAM, paidInFull, ...notToday],
+        total_count: 5,
+        all_totals: sums(16_880, 4_000, 5_000),
       });
-    /** The section of the other buyers: found by its heading, which names it. */
-    const otherList = async (): Promise<HTMLElement> => {
-      const section = (await heading()).closest('section');
-      if (section === null) throw new Error('the other buyers have no section');
-      return section;
-    };
-    const heading = () =>
-      screen.findByRole('heading', {
-        level: 2,
-        name: (name) => visible(name) === m('print-adhari-sheet-others'),
-      });
+    const dashes = ['detail', 'bill', 'today_credit'];
 
-    it('lists each other buyer by name with his tag, his code and what he owed, in the backend’s order, under a small heading', async () => {
+    it('follows today’s buyers in the backend’s order, with a dash in today’s three columns and what each owes', async () => {
       fake();
       await open();
       await waitFor(() => {
-        expect(rowOf('20')).not.toBeNull();
+        expect(rowOf('40')).not.toBeNull();
       });
-      await heading();
-      const list = await otherList();
-      await waitFor(() => {
-        expect(list.querySelectorAll('.ag-row')).toHaveLength(3);
-      });
-      const names = Array.from(list.querySelectorAll('.ag-row')).map((row) =>
-        visible(row.querySelector('[col-id="party"]')?.textContent),
-      );
-      expect(names).toEqual(
-        language === 'ur' ? ['بلال K', 'سلیم', 'نعیم'] : ['Bilal K', 'Saleem', 'Naeem'],
-      );
-      const first = list.querySelector<HTMLElement>('.ag-row[row-id="40"]');
-      expect(cell(first, 'previous')).toContain('3,000');
-      expect(cell(first, 'total_due')).toContain('3,000');
+      const order = Array.from(document.querySelectorAll('.ag-row:not(.ag-row-pinned)'))
+        .sort((a, b) => Number(a.getAttribute('row-index')) - Number(b.getAttribute('row-index')))
+        .map((row) => row.getAttribute('row-id'));
+      expect(order).toEqual(['20', '24', '40', '41', '42']);
+      for (const column of dashes) expect(cell(rowOf('40'), column)).toBe('-');
+      expect(cell(rowOf('40'), 'party')).toContain(language === 'ur' ? 'بلال K' : 'Bilal K');
+      expect(cell(rowOf('40'), 'previous')).toContain('3,000');
+      expect(cell(rowOf('40'), 'total_due')).toContain('3,000');
+      // A buyer who paid in full today did buy: his bill and 0 credit, never a dash.
+      expect(cell(rowOf('24'), 'bill')).toBe('4,000');
+      expect(cell(rowOf('24'), 'today_credit')).toBe('0');
       // A buyer whose balance is جمع is shown with its side word.
-      const credit = list.querySelector<HTMLElement>('.ag-row[row-id="42"]');
-      expect(cell(credit, 'total_due')).toContain('1,500');
-      expect(cell(credit, 'total_due')).toContain(m('report-side-cr'));
+      expect(cell(rowOf('42'), 'total_due')).toContain('1,500');
+      expect(cell(rowOf('42'), 'total_due')).toContain(m('report-side-cr'));
     });
 
-    it('keeps the totals under the list: the total of these buyers and the total credit of all buyers, from the backend', async () => {
+    it('has the one total row, the total credit of all buyers from the backend, and no subtotal row or heading', async () => {
       fake();
       await open();
-      await heading();
-      const total = await screen.findByText(
-        (text) => visible(text).includes(m('print-adhari-sheet-others')),
-        { selector: 'p' },
-      );
-      expect(visible(total.textContent)).toContain('5,000');
-      expect(visible(total.textContent)).toContain('(3)');
-      const all = await screen.findByText(
-        (text) => visible(text).includes(m('print-adhari-sheet-all')),
-        { selector: 'p' },
-      );
-      expect(visible(all.textContent)).toContain('36,564');
+      await waitFor(() => {
+        expect(rowOf('40')).not.toBeNull();
+      });
+      expect(document.querySelectorAll('.ag-row-pinned')).toHaveLength(1);
+      const total = document.querySelector<HTMLElement>('.ag-row-pinned');
+      expect(cell(total, 'party')).toBe(m('print-adhari-sheet-all'));
+      expect(cell(total, 'bill')).toBe('16,880');
+      expect(cell(total, 'total_due')).toContain('17,880');
+      // One list: no heading over the buyers who did not buy today.
+      expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
     });
 
-    it('Enter on an other buyer opens his ledger (R13)', async () => {
+    it('Enter on a buyer who did not buy today opens his ledger (R13)', async () => {
       fake();
       const { router } = await open();
-      const list = await otherList();
       await waitFor(() => {
-        expect(list.querySelector('.ag-row[row-id="41"]')).not.toBeNull();
+        expect(rowOf('41')).not.toBeNull();
       });
-      const target = list.querySelector<HTMLElement>('.ag-row[row-id="41"] [col-id="party"]');
-      if (target === null) throw new Error('no cell');
+      const target = rowOf('41')?.querySelector<HTMLElement>('[col-id="party"]');
+      if (target === null || target === undefined) throw new Error('no cell');
       const user = userEvent.setup();
       await user.click(target);
       await user.keyboard('{Enter}');
@@ -269,19 +223,6 @@ describe.each(LANGUAGES)('ادھاری تفصیل, R5 (%s)', (language) => {
         expect(router.state.location.pathname).toBe('/reports/R13');
       });
       expect(router.state.location.search).toMatchObject({ party: 41 });
-    });
-
-    it('with no other buyer there is no heading and no list', async () => {
-      await open();
-      await waitFor(() => {
-        expect(rowOf('20')).not.toBeNull();
-      });
-      expect(
-        screen.queryByRole('heading', {
-          level: 2,
-          name: (name) => visible(name) === m('print-adhari-sheet-others'),
-        }),
-      ).toBeNull();
     });
   });
 
@@ -291,7 +232,6 @@ describe.each(LANGUAGES)('ادھاری تفصیل, R5 (%s)', (language) => {
       ...ADHARI_SHEET,
       rows: [ADHARI_AKRAM, dead],
       total_count: 2,
-      totals: sums(12_880, 0, 0),
       all_totals: sums(12_880, 0, 0),
       dead_totals: sums(0, 0, 18_684),
     });
@@ -322,7 +262,6 @@ describe.each(LANGUAGES)('ادھاری تفصیل, R5 (%s)', (language) => {
       ...ADHARI_SHEET,
       rows: [ADHARI_AKRAM, inCredit],
       total_count: 2,
-      totals: sums(12_880, 0, 0),
       all_totals: sums(12_880, 0, 0),
       credit_totals: {
         ...sums(3_000, 0, 0),

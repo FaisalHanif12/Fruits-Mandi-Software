@@ -160,7 +160,7 @@ describe.each(LANGUAGES)('editing and cancelling a voucher (%s)', (language) => 
     vi.mocked(vouchersApi.vouchersList).mockResolvedValue({
       rows: real,
       total_count: real.length,
-      totals: { cancelled_count: 0, total_paisa: null },
+      totals: { cancelled_count: 0, total_paisa: null, khata_payments_paisa: null },
       months: [],
     });
     await open();

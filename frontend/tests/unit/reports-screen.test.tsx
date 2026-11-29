@@ -26,6 +26,7 @@ import { message, visible, paragraph } from '../helpers/render';
 import {
   CATALOG,
   R11_BAD_DATES,
+  R11_TODAY,
   R13_AKRAM,
   R13_RAHIM,
   R18_FULL,
@@ -448,9 +449,14 @@ describe.each(LANGUAGES)('رپورٹ (%s)', (language: Language) => {
     });
   });
 
+  // R11 opens the day book page since plan 103 (its tests are roznamcha-page.test.tsx), so the dated
+  // examples of the report screen use R15 with the same rows: a date range, a bikri row and totals.
+  const DATED = { pages: { R15: { ...R11_TODAY, id: 'R15' as const } } };
+
   describe('the half-typed date', () => {
     it('is refused under its own box and the rows already shown stay', async () => {
-      const { user } = await openReport('R11', {
+      const { user } = await openReport('R15', {
+        ...DATED,
         refuse: (input) => (input.filters.to === '10-' ? R11_BAD_DATES : null),
       });
       await waitFor(() => {
@@ -493,7 +499,7 @@ describe.each(LANGUAGES)('رپورٹ (%s)', (language: Language) => {
 
   describe('a period shortcut', () => {
     it('sends the shortcut, hides the two dates, and shows the days the backend read', async () => {
-      const { user } = await openReport('R11');
+      const { user } = await openReport('R15', DATED);
       await waitFor(() => {
         expect(cell('0', 'date')).toBe('10-10-2026');
       }, SLOW_MS);
@@ -512,8 +518,8 @@ describe.each(LANGUAGES)('رپورٹ (%s)', (language: Language) => {
     });
 
     it('says which days a page covers', async () => {
-      await openReport('R11', {
-        pages: { R11: { ...R13_AKRAM, id: 'R11' } },
+      await openReport('R15', {
+        pages: { R15: { ...R13_AKRAM, id: 'R15' } },
       });
       expect(
         await screen.findByText(named(m('report-range-all')), undefined, SLOW_MS),
@@ -522,8 +528,8 @@ describe.each(LANGUAGES)('رپورٹ (%s)', (language: Language) => {
   });
 
   describe('a row opens the record behind it', () => {
-    it('Enter on a sale line of the day book opens its بکری', async () => {
-      const { router, user } = await openReport('R11');
+    it('Enter on a sale line opens its بکری', async () => {
+      const { router, user } = await openReport('R15', DATED);
       await waitFor(() => {
         expect(cell('0', 'date')).toBe('10-10-2026');
       }, SLOW_MS);

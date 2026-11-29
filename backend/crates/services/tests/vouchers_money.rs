@@ -343,6 +343,7 @@ fn cancel_gives_the_bill_back_keeps_the_number_and_refuses_a_second_change() {
             offset: 0,
             limit: 0,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap();

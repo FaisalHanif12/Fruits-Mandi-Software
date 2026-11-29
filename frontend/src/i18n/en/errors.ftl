@@ -765,3 +765,7 @@ err-openings-already-in-cash = Every old { -ibtidai-baqaya } is already in the {
 # PRD FR-7.47, FR-7.93 (plan 100): the undo of a save is only straight after it, in the same session.
 # review: pending
 err-undo-expired = Undo works only straight after saving. To take this entry back now, cancel it with the reason, the { -dastakhat } and the { -shirakat-dar } code.
+
+# PRD FR-21.5 (plan 102). The after-hours box asks for both; this shows when it is left. Nothing was saved.
+# review: pending
+err-outside-hours = The shop hours are over. A reason and the { -dastakhat } are needed to save.

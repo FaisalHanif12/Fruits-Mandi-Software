@@ -4,7 +4,7 @@ export { NO_ENTRY_FLAGS, editLabelId, editStateOf, lockedMessageId } from './fla
 export type { EditState, EntryFlags, LockedReason } from './flags';
 export { useFixStore, type FixSession } from './fix-store';
 export { daysText, finishFixSession, useFixDay } from './useFixDay';
-export { clockPartsOf, type ClockParts } from './time';
+export { clockPartsOf, clockVars, type ClockParts } from './time';
 export {
   auditValueText,
   changeValueText,

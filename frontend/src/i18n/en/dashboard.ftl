@@ -575,8 +575,12 @@ dashboard-tile-others-note = { $count ->
 # review: pending
 dashboard-tile-worth = Total Worth
 
+# The two lines under the tile's figure, one word and its figure on each (plan 101 T5).
 # review: pending
-dashboard-tile-worth-note = Have <have></have>, give <give></give>
+dashboard-tile-worth-have = Have <have></have>
+
+# review: pending
+dashboard-tile-worth-give = Give <give></give>
 
 # review: pending
 dashboard-tile-worth-below = More to give than to have

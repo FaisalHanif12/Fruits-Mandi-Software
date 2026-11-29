@@ -124,8 +124,11 @@ export type ListColumnType =
   | 'number'
   | 'money'
   | 'date'
-  // A day and a time, DD-MM-YYYY HH:MM (the list of بکری, the audit log).
+  // A day and a time, DD-MM-YYYY HH:MM (the list of بکری).
   | 'datetime'
+  // A day and a time on the 12 hour clock with the part of the day, "28-11-2026 12:36 رات" (the audit log).
+  // It holds words, so it reads in the direction of the language (`isListCentred`), not left to right.
+  | 'moment'
   | 'status'
   // A whole number such as a quantity, a count of days or of trucks (reports, dense tables).
   | 'count'
@@ -146,6 +149,7 @@ export const LIST_COLUMN_WIDTHS: Record<ListColumnType, number> = {
   money: SHARED_COLUMN_WIDTHS.money,
   date: SHARED_COLUMN_WIDTHS.date,
   datetime: SHARED_COLUMN_WIDTHS.datetime,
+  moment: 220,
   status: SHARED_COLUMN_WIDTHS.status,
   count: SHARED_COLUMN_WIDTHS.qty,
   figure: 120,
@@ -160,6 +164,11 @@ export const LIST_COLUMN_WIDTHS: Record<ListColumnType, number> = {
  * list never scrolls sideways (NFR-USE-15). Enough for a name in either script.
  */
 export const LIST_GROW_MIN_WIDTH = 160;
+
+/** A column centred like a number whose words read in the direction of the language. */
+export function isListCentred(type: ListColumnType): boolean {
+  return type === 'moment';
+}
 
 /** Codes and numbers are Latin digits, written left to right and centred in their column (R1). */
 export function isListNumberLike(type: ListColumnType): boolean {

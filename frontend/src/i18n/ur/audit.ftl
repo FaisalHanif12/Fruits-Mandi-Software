@@ -383,6 +383,13 @@ audit-action-lockout-started = غلط کوششوں کے بعد انتظار شر
 # review: pending
 audit-action-closed-day-refused = دن بند ہونے کی وجہ سے محفوظ نہیں ہوا
 
+# A save outside the shop hours with a reason and the sign (PRD FR-21.5).
+# review: pending
+audit-action-after-hours-save = دکان کے وقت کے بعد محفوظ
+
+# review: pending
+audit-action-after-hours-sign-wrong = غلط { -dastakhat }: دکان کے وقت کے بعد
+
 # review: pending
 audit-entity-assistant-key = سوال پوچھیں کی چابی
 
@@ -440,3 +447,32 @@ audit-kind-lockout = غلط کوششوں پر انتظار
 
 # review: pending
 audit-kind-closed-day = بند دن پر روکا گیا
+
+# Where a changed field is in a sale: the lot, and the line of the lot, counted from 1 (plan 101 T6).
+# review: pending
+audit-field-lot = { -lot } { $number }
+
+# review: pending
+audit-field-line = لائن { $number }
+
+# Names of changed fields that have no other words in the app (plan 101 T6, lead 29-11-2026).
+# review: pending
+audit-field-firm-phone = فرم کا فون
+
+# review: pending
+audit-field-first-run = پہلی بار سیٹ اپ
+
+# review: pending
+audit-field-seller-rate = ریٹ { -beopari }
+
+# review: pending
+audit-field-buyer-rate = ریٹ { -gahak }
+
+# review: pending
+audit-field-buyer-value = قیمت { -gahak }
+
+# review: pending
+audit-field-closed-at = دن بند کرنے کا وقت
+
+# review: pending
+audit-field-time = وقت

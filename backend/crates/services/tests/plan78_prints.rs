@@ -48,8 +48,8 @@ fn the_adhari_sheet_of_the_worked_day_has_todays_buyers_and_the_whole_amount_owe
             (
                 r.party.name_en.clone(),
                 [
-                    rupees_of(r.bill_paisa),
-                    rupees_of(r.today_credit_paisa),
+                    rupees_of(r.bill_paisa.unwrap()),
+                    rupees_of(r.today_credit_paisa.unwrap()),
                     rupees_of(r.previous_due.amount_paisa),
                     rupees_of(r.total_due.amount_paisa),
                 ],
@@ -70,31 +70,22 @@ fn the_adhari_sheet_of_the_worked_day_has_todays_buyers_and_the_whole_amount_owe
             rupees_of(t.total_due.amount_paisa),
         ]
     };
-    assert_eq!(totals(&sheet.totals), [31_564, 31_564, 0, 31_564]);
-    // Nobody else owes, so کل ادھار is the same, and there is no "others" total.
-    assert!(sheet.others.is_none() && sheet.others_count == 0);
+    // One total row, کل ادھار، سب گاہک (PRD R5 v1.62, plan 101). Nobody else owes.
+    assert!(sheet.rows.iter().all(|r| r.bought_today));
     assert_eq!(totals(&sheet.all_totals), [31_564, 31_564, 0, 31_564]);
     assert!(sheet.dead_totals.is_none() && sheet.credit_totals.is_none());
 }
 
 #[test]
-fn the_next_day_with_no_sale_has_no_rows_and_the_others_are_the_total_of_r20() {
+fn the_next_day_with_no_sale_lists_the_other_buyers_and_their_total_is_r20() {
     let w = full_day();
     set_today(&w.env, 2026, 10, 11);
     let sheet = adhari(&w, "11-10-2026");
-    // اکرم 2,880 and ارشد 18,684 owe, and bought nothing: they are the others, 21,564 = R20.
-    assert!(sheet.rows.is_empty());
-    assert_eq!(sheet.total_count, 0);
-    assert_eq!(sheet.others_count, 2);
-    let others = sheet.others.as_ref().unwrap();
-    assert_eq!(rupees_of(others.previous_due.amount_paisa), 21_564);
-    assert_eq!(rupees_of(others.total_due.amount_paisa), 21_564);
-    assert_eq!(rupees_of(sheet.all_totals.total_due.amount_paisa), 21_564);
-    assert_eq!(sheet.all_totals.total_due.side, BalanceSide::Dr);
-    // Plan 97 item 6: the others are listed one by one, by name in the Urdu order (ا ر before ا ک),
-    // with پچھلا بقایا and کل ادھار, and they add up to the total of the others.
+    // اکرم 2,880 and ارشد 18,684 owe, and bought nothing: the rows of the one list, 21,564 = R20.
+    // By name in the Urdu order (ا ر before ا ک), with پچھلا بقایا and کل ادھار (PRD R5 v1.62).
+    assert_eq!(sheet.total_count, 2);
     let listed: Vec<(String, i64, i64)> = sheet
-        .other_rows
+        .rows
         .iter()
         .map(|r| {
             (
@@ -111,19 +102,20 @@ fn the_next_day_with_no_sale_has_no_rows_and_the_others_are_the_total_of_r20() {
             ("Akram Toll Tax".to_owned(), 2_880, 2_880),
         ]
     );
-    assert!(sheet.other_rows.iter().all(|r| {
-        r.previous_due.side == BalanceSide::Dr
+    assert!(sheet.rows.iter().all(|r| {
+        !r.bought_today
+            && r.bill_paisa.is_none()
+            && r.today_credit_paisa.is_none()
+            && r.previous_due.side == BalanceSide::Dr
             && r.total_due.side == BalanceSide::Dr
             && r.party.person_key.is_none()
     }));
     assert_eq!(
-        sheet
-            .other_rows
-            .iter()
-            .map(|r| rupees_of(r.total_due.amount_paisa))
-            .sum::<i64>(),
-        rupees_of(others.total_due.amount_paisa)
+        rupees_of(sheet.all_totals.previous_due.amount_paisa),
+        21_564
     );
+    assert_eq!(rupees_of(sheet.all_totals.total_due.amount_paisa), 21_564);
+    assert_eq!(sheet.all_totals.total_due.side, BalanceSide::Dr);
     let tile = mandi_reports::dashboard::get(
         w.env.ctx.db(),
         mandi_reports::dashboard::BackupFacts {
@@ -151,17 +143,16 @@ fn the_adhari_print_has_every_buyer_the_sum_of_todays_buyers_and_the_whole_total
             },
         )
         .unwrap();
-        // اکرم and ارشد; the چکتا buyer شاہد is not a row (PRD R5 v1.57). Under them one row of sums
-        // (Group), "today's buyers" (plan 97 item 6).
+        // اکرم and ارشد; the چکتا buyer شاہد is not a row (PRD R5 v1.57). No subtotal row (PRD R5
+        // v1.62, plan 101).
         let kinds: Vec<RowKind> = print.rows.iter().map(|r| r.kind).collect();
-        assert_eq!(kinds, [RowKind::Normal, RowKind::Normal, RowKind::Group]);
+        assert_eq!(kinds, [RowKind::Normal, RowKind::Normal]);
         assert_eq!(print.row_count, "2");
         // party, goods, bill, today's ادھار, پچھلا بقایا, کل ادھار: no نقد column (PRD R5 v1.57).
         assert_eq!(print.columns.len(), 6);
         assert!(print.columns.iter().all(|c| c.key != "cash"));
         assert_eq!(print.frame.header.title_id, "print-adhari-sheet-title");
-        // The totals row is کل ادھار for all buyers; nobody else owes, so there is no others
-        // heading, and no dead or credit row.
+        // The totals row is کل ادھار for all buyers, and there is no dead or credit row.
         assert_eq!(print.totals_label_id, "print-adhari-sheet-all");
         assert!(print.extra_totals.is_empty());
         assert!(print.words.is_some());
@@ -179,8 +170,8 @@ fn the_adhari_print_has_every_buyer_the_sum_of_todays_buyers_and_the_whole_total
     );
 }
 
-/// Plan 97 item 6: the next day, with no sale, the print lists the other buyers by name under a
-/// heading, after the row of sums of today's buyers; the totals row is کل ادھار for all of them.
+/// PRD R5 v1.62 (plan 101): the next day, with no sale, the print lists the other buyers by name,
+/// with no heading and no subtotal row, and "-" for today; the totals row is کل ادھار for all.
 #[test]
 fn the_adhari_print_of_a_day_with_no_sale_lists_the_other_buyers_by_name() {
     use mandi_reports::reports::RowKind;
@@ -195,17 +186,14 @@ fn the_adhari_print_of_a_day_with_no_sale_lists_the_other_buyers_by_name() {
         },
     )
     .unwrap();
-    // The sums of today's buyers (none), the heading, then ارشد and اکرم.
+    // ارشد then اکرم, each with "-" for today's goods, bill and today's credit.
     let kinds: Vec<RowKind> = print.rows.iter().map(|r| r.kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            RowKind::Group,
-            RowKind::Group,
-            RowKind::Normal,
-            RowKind::Normal
-        ]
-    );
+    assert_eq!(kinds, [RowKind::Normal, RowKind::Normal]);
+    for row in &print.rows {
+        for cell in &row.cells[1..=3] {
+            assert!(format!("{cell:?}").contains("\"-\""), "{cell:?}");
+        }
+    }
     assert_eq!(print.row_count, "2");
     assert_eq!(print.totals_label_id, "print-adhari-sheet-all");
     assert!(print.extra_totals.is_empty());
@@ -232,16 +220,12 @@ fn a_person_in_the_dead_amount_is_not_one_of_the_other_buyers() {
     .unwrap();
     let sheet = adhari(&w, "11-10-2026");
     let names: Vec<&str> = sheet
-        .other_rows
+        .rows
         .iter()
         .map(|r| r.party.name_en.as_str())
         .collect();
     assert_eq!(names, ["Akram Toll Tax"]);
-    assert_eq!(sheet.others_count, 1);
-    assert_eq!(
-        rupees_of(sheet.others.as_ref().unwrap().total_due.amount_paisa),
-        2_880
-    );
+    assert_eq!(sheet.total_count, 1);
     assert_eq!(rupees_of(sheet.all_totals.total_due.amount_paisa), 2_880);
 }
 
@@ -853,8 +837,8 @@ fn the_adhari_sheet_counts_an_opening_dated_the_day_and_the_slip_of_one_bikri_ke
         .unwrap();
     assert_eq!(
         (
-            rupees_of(haroon.bill_paisa),
-            rupees_of(haroon.today_credit_paisa)
+            rupees_of(haroon.bill_paisa.unwrap()),
+            rupees_of(haroon.today_credit_paisa.unwrap())
         ),
         (125_060, 125_060)
     );

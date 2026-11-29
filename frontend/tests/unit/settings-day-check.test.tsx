@@ -129,10 +129,15 @@ describe.each(LANGUAGES)('Settings, Day and check (%s)', (language) => {
       const time = await screen.findByLabelText(named(language, 'settings-day-closing-time'));
       await user.clear(time);
       await user.type(time, '22:30');
+      await user.type(
+        screen.getByLabelText(named(language, 'settings-day-password')),
+        'owner-secret',
+      );
       await user.click(screen.getByRole('checkbox', { name: m('settings-day-auto-close') }));
       press('F10');
       await waitFor(() => {
-        expect(maintenance.settingsDaySet).toHaveBeenCalledWith(DAY_SET_REQUEST);
+        // The closing time changed, so the password goes with it (PRD FR-21.5).
+        expect(maintenance.settingsDaySet).toHaveBeenCalledWith(DAY_SET_REQUEST, 'owner-secret');
       });
       expect(await screen.findByText(m('settings-saved'))).toBeInTheDocument();
       // What the backend kept is what the form shows now, and it is saved: the button is off again.
@@ -142,6 +147,50 @@ describe.each(LANGUAGES)('Settings, Day and check (%s)', (language) => {
       expect(
         screen.getByRole('button', { name: keyed(language, 'layout-save-save') }),
       ).toBeDisabled();
+    });
+
+    it('asks for the password only when a shop time changes (PRD FR-21.5)', async () => {
+      vi.mocked(maintenance.settingsDaySet).mockResolvedValue(DAY_SET);
+      const { user } = await openTab('settings-tab-day');
+      const opening = await screen.findByLabelText<HTMLInputElement>(
+        named(language, 'settings-day-opening-time'),
+      );
+      expect(opening.value).toBe(DAY_GET.opening_time);
+      const password = () => screen.queryByLabelText(named(language, 'settings-day-password'));
+      expect(password()).toBeNull();
+      // Only the tick: no password is asked and none is sent.
+      await user.click(screen.getByRole('checkbox', { name: m('settings-day-auto-close') }));
+      expect(password()).toBeNull();
+      press('F10');
+      await waitFor(() => {
+        expect(maintenance.settingsDaySet).toHaveBeenLastCalledWith(
+          { ...DAY_GET, auto_day_close: true },
+          null,
+        );
+      });
+    });
+
+    it('a new opening time is sent with the password, and a wrong one shows under its box', async () => {
+      vi.mocked(maintenance.settingsDaySet).mockRejectedValue(
+        fail({ code: 'ERR_WRONG_PASSWORD', field: 'password', values: { tries_left: 9 } }),
+      );
+      const { user } = await openTab('settings-tab-day');
+      const opening = await screen.findByLabelText(named(language, 'settings-day-opening-time'));
+      await user.clear(opening);
+      await user.type(opening, '06:00');
+      const password = screen.getByLabelText<HTMLInputElement>(
+        named(language, 'settings-day-password'),
+      );
+      expect(password.type).toBe('password');
+      await user.type(password, 'wrong-one');
+      press('F10');
+      await waitFor(() => {
+        expect(password).toHaveAttribute('aria-invalid', 'true');
+      });
+      expect(maintenance.settingsDaySet).toHaveBeenCalledWith(
+        { ...DAY_GET, opening_time: '06:00' },
+        'wrong-one',
+      );
     });
 
     it('a time the backend refuses shows under the box with its range, and the typing stays', async () => {

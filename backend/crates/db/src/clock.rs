@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use chrono::{DateTime, Duration, NaiveDate, SecondsFormat, Utc};
 
 /// Pakistan time is UTC+5 all year (no summer time since 2009).
-const PAKISTAN_OFFSET_HOURS: i64 = 5;
+pub const PAKISTAN_OFFSET_HOURS: i64 = 5;
 
 /// Gives the current time in UTC.
 pub trait Clock: Send + Sync {

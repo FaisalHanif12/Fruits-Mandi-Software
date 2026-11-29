@@ -6,6 +6,9 @@
 // `&repeat` (two regular expenses of last month), `&entries` (shop expenses of a few days), `&takes` (two partners took money and one gave some back, plan 98).
 // Never part of a build: only the development route imports it.
 
+import type { VouchersList } from '../../src/bindings/VouchersList';
+import type { VoucherPreview } from '../../src/bindings/VoucherPreview';
+import type { PayableKhata } from '../../src/bindings/PayableKhata';
 import type { CashbookInput } from '../../src/bindings/CashbookInput';
 import type { ExpenseEntry } from '../../src/bindings/ExpenseEntry';
 import type { KhataStatementInput } from '../../src/bindings/KhataStatementInput';
@@ -433,7 +436,104 @@ function paddedBook(book: Cashbook): Cashbook {
   return { ...book, rows, total_count: rows.length };
 }
 
+// Plan 101: the four payable khatas with Umar's numbers (کرایہ کھاتہ owes 31,000), their ادائیگی
+// preview (owed before and after, the warning above it) and the shop expense list with a khata payment.
+const KHATAS: PayableKhata[] = (
+  [
+    [901, '02010001', 'مزدوری کھاتہ', 'Labour Payable', 300],
+    [900, '02010002', 'کرایہ کھاتہ', 'Freight Payable', 31_000],
+    [903, '02010003', 'کرایہ سٹور کھاتہ', 'Store Rent Payable', 0],
+    [904, '02010004', 'منشیانہ کھاتہ', 'Munshiana Payable', 100],
+  ] as const
+).map(([id, code, ur, en, owes]) => ({
+  account_id: id,
+  code,
+  name_ur: ur,
+  name_en: en,
+  owes: { amount_paisa: money(owes), side: owes === 0 ? 'zero' : 'cr' },
+}));
+
+function khataPreview(entry: Extract<VoucherEntry, { type: 'payment' }>): VoucherPreview {
+  const khata = KHATAS.find((one) => one.account_id === entry.account_id);
+  if (khata === undefined) throw new Error('no khata');
+  const amount = Number(entry.amount.replace(/,/g, ''));
+  const owes = khata.account_id === 900 ? 31_000 : khata.account_id === 901 ? 300 : 100;
+  const left = owes - amount;
+  return {
+    return_limit_paisa: null,
+    extra_credit_paisa: money(0),
+    owes_settled_paisa: money(0),
+    account: {
+      id: khata.account_id,
+      code: khata.code,
+      name_ur: khata.name_ur,
+      name_en: khata.name_en,
+    },
+    amount_paisa: money(amount),
+    current_balance: khata.owes,
+    new_balance: {
+      amount_paisa: money(Math.abs(left)),
+      side: left > 0 ? 'cr' : left < 0 ? 'dr' : 'zero',
+    },
+    bill_effects: [],
+    advance_effects: [],
+    linked_parts: [],
+    payable_open_paisa: money(owes),
+    payable_is_zero_for_seller: false,
+    cash: {
+      cash_before_paisa: money(58_484),
+      change_paisa: money(amount),
+      cash_after_paisa: money(58_484 - amount),
+      below_zero: false,
+      lowers_cash: true,
+      needs_confirm: false,
+    },
+    errors: [],
+    warnings:
+      left < 0
+        ? [
+            {
+              code: 'ERR_PAYMENT_ABOVE_PAYABLE',
+              field: 'amount',
+              values: { payable_paisa: owes * 100, over_paisa: -left * 100 },
+            },
+          ]
+        : [],
+  };
+}
+
+/** The shop expense list with one khata payment in it, its total kept apart (PRD FR-16.15). */
+function withKhataPayment(list: VouchersList): VouchersList {
+  const template = list.rows[0];
+  if (template === undefined) return list;
+  const payment: VouchersList['rows'][number] = {
+    ...template,
+    id: 990,
+    voucher_type: 'payment',
+    number: 3,
+    amount_paisa: money(10_000),
+    account: { id: 900, code: '02010002', name_ur: 'کرایہ کھاتہ', name_en: 'Freight Payable' },
+    reason: '',
+    narration: 'ٹرک کا کرایہ',
+  };
+  return {
+    ...list,
+    rows: [payment, ...list.rows],
+    total_count: list.total_count + 1,
+    totals: { ...list.totals, khata_payments_paisa: money(10_000) },
+  };
+}
+
 export const rokarHandlers: Record<string, Handler> = {
+  vouchers_payable_khatas: (input) => {
+    const text = typeof input['text'] === 'string' ? input['text'] : '';
+    return {
+      rows: KHATAS.filter(
+        (khata) =>
+          khata.name_ur.includes(text) || khata.name_en.toLowerCase().includes(text.toLowerCase()),
+      ),
+    };
+  },
   ...plan76Handlers,
   fruit_preview: (input) => fruitBooks.preview(input as unknown as FruitInput),
   fruit_save: (input) => fruitBooks.save(input as unknown as FruitInput),
@@ -464,6 +564,9 @@ export const rokarHandlers: Record<string, Handler> = {
   vouchers_preview_expense: (input) => books.expensePreview(input['entry'] as ExpenseEntry),
   vouchers_preview: (input) => {
     const entry = input['entry'] as VoucherEntry;
+    if (entry.type === 'payment' && KHATAS.some((khata) => khata.account_id === entry.account_id)) {
+      return khataPreview(entry);
+    }
     return entry.type === 'capital_in' || entry.type === 'capital_out'
       ? moneyBooks.capitalPreview(entry)
       : books.entryPreview(entry);
@@ -513,7 +616,11 @@ export const rokarHandlers: Record<string, Handler> = {
     entries: 12,
     summary: DAY_SUMMARY,
   }),
-  vouchers_list: (input) => books.vouchersList(input as unknown as VouchersListInput),
+  vouchers_list: (input) => {
+    const wanted = input as unknown as VouchersListInput;
+    const list = books.vouchersList(wanted);
+    return wanted.khata_payments === true ? withKhataPayment(list) : list;
+  },
   vouchers_save_shop_expense: (input) =>
     books.saveExpense({ type: 'shop_expense', ...(input as unknown as ShopExpenseInput) }),
   vouchers_save_personal_expense: (input) =>

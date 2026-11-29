@@ -137,6 +137,7 @@ export function ExpenseListSection({ type, today, partnerId }: ExpenseListSectio
         accountId={null}
         source={{ kind: 'vouchers', voucher_type: 'shop_expense' }}
         columns={SHOP_ENTRY_COLUMNS}
+        khataPayments
         today={today}
       />
     );

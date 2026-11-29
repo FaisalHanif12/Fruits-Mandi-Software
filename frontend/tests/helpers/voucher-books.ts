@@ -425,6 +425,7 @@ export function createBooks(options: BooksOptions = {}) {
       totals: {
         cancelled_count: rows.filter((row) => row.status === 'cancelled').length,
         total_paisa: input.voucher_type === null ? null : money(total),
+        khata_payments_paisa: null,
       },
       months: [],
     };

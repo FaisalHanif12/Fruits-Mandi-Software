@@ -44,6 +44,7 @@ pub(super) fn create(
     let (closed_up_to, today) = day::window(ctx)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let mut errors = FieldErrors::default();
         let date = errors.take(validate::posting_date(
             "date",
@@ -115,6 +116,7 @@ pub(super) fn set_partners(
 ) -> Result<TripRow, ServiceError> {
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let rec = repo::get(tx, input.id)?
             .filter(|v| v.kind == "trip")
             .ok_or_else(|| not_found("id"))?;

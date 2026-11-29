@@ -21,13 +21,28 @@ const NUMBER_RUN = new RegExp(String.raw`${NUMBER}(?:[-/:]${NUMBER})*`, 'g');
 /** A text of digits and the signs between them only. */
 const FIGURES_ONLY = /^[\d\s.,:/+\-−–()%]+$/;
 
-/** True when the text holds a number, which the isolate protects. */
+/**
+ * A dash that stands for "nothing here" (R5: a buyer who did not buy today, plan 101). It is drawn as a
+ * figure too: Gulzar's hyphen stands high and small, like a mark over a letter.
+ */
+const LONE_DASH = /^-$/;
+
+/** True when the text holds a number (or is a lone dash), which the isolate draws in Inter. */
 export function hasNumberRun(text: unknown): text is string {
-  return typeof text === 'string' && new RegExp(NUMBER_RUN.source).test(text);
+  return (
+    typeof text === 'string' && (LONE_DASH.test(text) || new RegExp(NUMBER_RUN.source).test(text))
+  );
 }
 
 /** The text with each number run in its own isolate. */
 export function NumberRuns({ text }: { text: string }): ReactNode {
+  if (LONE_DASH.test(text)) {
+    return (
+      <bdi dir="ltr" className="number-run">
+        {text}
+      </bdi>
+    );
+  }
   const parts: ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(NUMBER_RUN)) {

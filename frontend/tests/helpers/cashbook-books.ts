@@ -794,6 +794,7 @@ export function createCashbookBooks(options: CashbookBooksOptions = {}) {
       totals: {
         cancelled_count: all.filter((row) => row.status === 'cancelled').length,
         total_paisa: found.length === 0 ? null : money(total),
+        khata_payments_paisa: null,
       },
       months: [],
     };

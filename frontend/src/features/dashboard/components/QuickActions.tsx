@@ -90,7 +90,7 @@ export function DayBookButton() {
   return (
     <Button
       onClick={() => {
-        open({ kind: 'report', id: 'R11' });
+        open({ kind: 'roznamcha' });
       }}
     >
       <Localized id="dashboard-open-daybook" />

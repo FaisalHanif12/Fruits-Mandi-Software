@@ -50,6 +50,7 @@ use crate::audit::Event;
 use crate::auth::Actor;
 use crate::context::Context;
 use crate::error::{Rejection, ServiceError};
+use crate::hours::PassScope;
 use crate::{bikri, fruit, gardens, owner_sign, partner_code, purchases, trips, vouchers};
 
 /// The field of the code in every cancel request.
@@ -206,7 +207,7 @@ pub fn confirm(
     entity_id: i64,
     reason: &str,
     proof: &CancelProof,
-) -> Result<(), ServiceError> {
+) -> Result<PassScope, ServiceError> {
     let code = proof.partner_code.trim();
     let mut errors = FieldErrors::default();
     if reason.trim().is_empty() {
@@ -244,7 +245,8 @@ pub fn confirm(
         Err(other) => return Err(other),
     }
     if refused.is_empty() {
-        Ok(())
+        // PRD FR-21.5: the box of a cancel counts as the late-save pass of that cancel.
+        Ok(crate::hours::verified(reason))
     } else {
         Err(ServiceError::Rejected(refused))
     }
@@ -280,7 +282,7 @@ pub fn cancel_bikri(
     request: &BikriCancelRequest,
 ) -> Result<BikriCancelled, ServiceError> {
     let input = &request.base;
-    confirm(ctx, actor, "bikri", input.id, &input.reason, &request.proof)?;
+    let _pass = confirm(ctx, actor, "bikri", input.id, &input.reason, &request.proof)?;
     bikri::cancel(ctx, actor, input)
 }
 
@@ -294,7 +296,7 @@ pub fn undo_bikri_write_off(
     request: &BikriWriteOffUndoRequest,
 ) -> Result<WriteOffUndone, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "stock_move",
@@ -315,7 +317,7 @@ pub fn cancel_voucher(
     request: &VoucherCancelRequest,
 ) -> Result<VoucherCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "voucher",
@@ -336,7 +338,7 @@ pub fn cancel_fruit(
     request: &FruitCancelRequest,
 ) -> Result<FruitCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "fruit_take",
@@ -357,7 +359,7 @@ pub fn cancel_purchase(
     request: &PurchaseCancelRequest,
 ) -> Result<PurchaseCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "purchase",
@@ -378,7 +380,7 @@ pub fn undo_purchase_write_off(
     request: &PurchaseWriteOffUndoRequest,
 ) -> Result<PurchaseWriteOffUndone, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "stock_move",
@@ -399,7 +401,7 @@ pub fn cancel_trip_cost(
     request: &TripEntryCancelRequest,
 ) -> Result<TripEntryCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "trip_cost",
@@ -420,7 +422,7 @@ pub fn cancel_trip_other_sale(
     request: &TripEntryCancelRequest,
 ) -> Result<TripEntryCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "trip_other_sale",
@@ -441,7 +443,7 @@ pub fn cancel_garden_entry(
     request: &GardenEntryCancelRequest,
 ) -> Result<GardenEntryCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "garden_entry",
@@ -462,7 +464,7 @@ pub fn cancel_garden_arrival(
     request: &ArrivalCancelRequest,
 ) -> Result<ArrivalCancelled, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "garden_arrival",
@@ -483,7 +485,7 @@ pub fn undo_arrival_write_off(
     request: &ArrivalWriteOffUndoRequest,
 ) -> Result<ArrivalWriteOffUndone, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "stock_move",
@@ -504,7 +506,7 @@ pub fn undo_garden_close(
     request: &GardenReopenRequest,
 ) -> Result<GardenReopened, ServiceError> {
     let input = &request.base;
-    confirm(
+    let _pass = confirm(
         ctx,
         actor,
         "garden",

@@ -188,6 +188,25 @@ fn write_or_check(file: &str, value: &Value) {
     );
 }
 
+/// `settings_day_set` with the Owner's password, with the same two fixture files as [`pair`] (the
+/// request fixture holds the input; the screen sends `password` beside it).
+fn save_day_settings(h: &Harness, input: &Value) -> Result<Value, Value> {
+    let mut shown = input.clone();
+    steady(&mut shown);
+    write_or_check("b5_settings_day_set_request.json", &shown);
+    let answer = h.call(
+        "settings_day_set",
+        json!({ "input": input, "password": OWNER_PASSWORD }),
+    );
+    let mut shown = match &answer {
+        Ok(value) => value.clone(),
+        Err(error) => error.clone(),
+    };
+    steady(&mut shown);
+    write_or_check("b5_settings_day_set.json", &shown);
+    answer
+}
+
 /// Calls the command, then checks both files. Returns the real answer.
 fn pair(h: &Harness, name: &str, command: &str, input: Option<Value>) -> Result<Value, Value> {
     let payload = input
@@ -220,7 +239,7 @@ fn day_settings_and_number_grouping_through_the_real_commands() {
         let input = match command {
             "settings_day_get" => json!({}),
             "settings_day_set" => {
-                json!({ "input": { "closing_time": "21:00", "auto_day_close": false } })
+                json!({ "input": { "opening_time": "05:00", "closing_time": "21:00", "auto_day_close": false } })
             }
             _ => json!({ "input": { "grouping": "lakh" } }),
         };
@@ -231,33 +250,66 @@ fn day_settings_and_number_grouping_through_the_real_commands() {
     let start = pair(&h, "settings_day_get", "settings_day_get", None).unwrap();
     assert_eq!(
         start,
-        json!({ "closing_time": "21:00", "auto_day_close": false })
+        json!({ "opening_time": "05:00", "closing_time": "21:00", "auto_day_close": false })
     );
-    let saved = pair(
-        &h,
-        "settings_day_set",
-        "settings_day_set",
-        Some(json!({ "closing_time": "22:30", "auto_day_close": true })),
-    )
-    .unwrap();
+    let changed =
+        json!({ "opening_time": "05:00", "closing_time": "22:30", "auto_day_close": true });
+    // Changing a shop time needs the Owner's password (PRD FR-21.5).
+    let no_password = h
+        .call("settings_day_set", json!({ "input": changed }))
+        .unwrap_err();
+    assert_eq!(no_password["errors"][0]["code"], "ERR_REQUIRED");
+    assert_eq!(no_password["errors"][0]["field"], "password");
+    let wrong = h
+        .call(
+            "settings_day_set",
+            json!({ "input": changed, "password": "not-it" }),
+        )
+        .unwrap_err();
+    assert_eq!(wrong["errors"][0]["code"], "ERR_WRONG_PASSWORD");
+    assert_eq!(wrong["errors"][0]["field"], "password");
+    assert!(wrong["errors"][0]["values"]["tries_left"].is_number());
+    let saved = save_day_settings(&h, &changed).unwrap();
     assert_eq!(
         saved,
-        json!({ "closing_time": "22:30", "auto_day_close": true })
+        json!({ "opening_time": "05:00", "closing_time": "22:30", "auto_day_close": true })
     );
     assert_eq!(
         h.ok("settings_day_get", json!({})),
-        json!({ "closing_time": "22:30", "auto_day_close": true })
+        json!({ "opening_time": "05:00", "closing_time": "22:30", "auto_day_close": true })
     );
     // The backup screen reads the same closing time.
     assert_eq!(
         h.ok("backup_settings_get", json!({}))["settings"]["closing_time"],
         "22:30"
     );
+    // Changing it there needs the password too (PRD FR-21.5); anything else does not.
+    let mut settings = h.ok("backup_settings_get", json!({}))["settings"].clone();
+    settings["closing_time"] = json!("22:45");
+    let input = json!({ "settings": settings, "cloud_access_key_id": null,
+        "cloud_secret_access_key": null });
+    let refused = h
+        .call("backup_settings_set", json!({ "input": input }))
+        .unwrap_err();
+    assert_eq!(refused["errors"][0]["code"], "ERR_REQUIRED");
+    assert_eq!(refused["errors"][0]["field"], "password");
+    h.ok(
+        "backup_settings_set",
+        json!({ "input": input, "password": OWNER_PASSWORD }),
+    );
+    settings["closing_time"] = json!("22:30");
+    let input = json!({ "settings": settings, "cloud_access_key_id": null,
+        "cloud_secret_access_key": null });
+    h.ok(
+        "backup_settings_set",
+        json!({ "input": input, "password": OWNER_PASSWORD }),
+    );
+    h.ok("backup_settings_set", json!({ "input": input }));
     let refused = pair(
         &h,
         "settings_day_set_refused",
         "settings_day_set",
-        Some(json!({ "closing_time": "25:00", "auto_day_close": false })),
+        Some(json!({ "opening_time": "05:00", "closing_time": "25:00", "auto_day_close": false })),
     )
     .unwrap_err();
     assert_eq!(refused["errors"][0]["code"], "ERR_OUT_OF_RANGE");
@@ -286,7 +338,8 @@ fn the_audit_viewer_through_the_real_commands() {
     );
     h.ok(
         "settings_day_set",
-        json!({ "input": { "closing_time": "20:15", "auto_day_close": true } }),
+        json!({ "input": { "opening_time": "05:00", "closing_time": "20:15", "auto_day_close": true },
+            "password": OWNER_PASSWORD }),
     );
     let filters = |extra: Value| {
         let mut base = json!({ "user_id": null, "action": "", "entity": "", "entity_id": null,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vouchers-payable-khatas"
+description = "Enables the vouchers_payable_khatas command without any pre-configured scope."
+commands.allow = ["vouchers_payable_khatas"]
+
+[[permission]]
+identifier = "deny-vouchers-payable-khatas"
+description = "Denies the vouchers_payable_khatas command without any pre-configured scope."
+commands.deny = ["vouchers_payable_khatas"]

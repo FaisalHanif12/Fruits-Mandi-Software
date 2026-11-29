@@ -20,7 +20,7 @@ use mandi_db::rusqlite::Connection;
 use mandi_domain::core::accounts::RecordRef;
 use mandi_domain::core::cashbook::{
     CashGroup, CashGroupSummary, CashKind, CashRefs, CashRowStatus, Cashbook, CashbookInput,
-    CashbookRow, CashbookTotals, MAX_ROW_PARTIES,
+    CashbookRow, CashbookTotals,
 };
 use mandi_domain::core::codes::{CodeType, number_code};
 use mandi_domain::core::dates::BusinessDate;
@@ -374,28 +374,11 @@ fn refs_of(cash: i64, kind: CashKind, row: &repo::CashRow, lines: &[repo::EntryL
                     };
                     beside.and_then(|n| by_line.get(&n).copied())
                 });
-            set_parties(&mut refs, found);
+            refs.set_parties(found.map(|l| record(&l.account)));
         }
-        _ => set_parties(&mut refs, others()),
+        _ => refs.set_parties(others().map(|l| record(&l.account))),
     }
     refs
-}
-
-/// The distinct parties of some lines, in their order: at most [`MAX_ROW_PARTIES`] names and the
-/// count of all. Two چکتا buyers on the account 0030 are two parties.
-fn set_parties<'a>(refs: &mut CashRefs, lines: impl Iterator<Item = &'a repo::EntryLine>) {
-    let mut seen: Vec<(i64, &str)> = Vec::new();
-    for line in lines {
-        let key = (line.account.id, line.account.name_ur.as_str());
-        if seen.contains(&key) {
-            continue;
-        }
-        seen.push(key);
-        if refs.parties.len() < MAX_ROW_PARTIES {
-            refs.parties.push(record(&line.account));
-        }
-    }
-    refs.party_count = i64::try_from(seen.len()).unwrap_or(i64::MAX);
 }
 
 /// The record a row opens (PRD FR-19.4). An entry of a trip or a garden opens the trip or the

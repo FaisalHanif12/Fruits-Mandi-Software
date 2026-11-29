@@ -383,6 +383,13 @@ audit-action-lockout-started = Wait started after wrong tries
 # review: pending
 audit-action-closed-day-refused = Save refused: the day is closed
 
+# A save outside the shop hours with a reason and the sign (PRD FR-21.5).
+# review: pending
+audit-action-after-hours-save = Saved outside shop hours
+
+# review: pending
+audit-action-after-hours-sign-wrong = Wrong sign: save outside shop hours
+
 # review: pending
 audit-entity-assistant-key = Assistant key
 
@@ -440,3 +447,32 @@ audit-kind-lockout = Wait after wrong tries
 
 # review: pending
 audit-kind-closed-day = Refused: day closed
+
+# Where a changed field is in a sale: the lot, and the line of the lot, counted from 1 (plan 101 T6).
+# review: pending
+audit-field-lot = { -lot } { $number }
+
+# review: pending
+audit-field-line = Line { $number }
+
+# Names of changed fields that have no other words in the app (plan 101 T6, lead 29-11-2026).
+# review: pending
+audit-field-firm-phone = Firm phone
+
+# review: pending
+audit-field-first-run = First-time setup
+
+# review: pending
+audit-field-seller-rate = { -beopari } rate
+
+# review: pending
+audit-field-buyer-rate = { -gahak } rate
+
+# review: pending
+audit-field-buyer-value = { -gahak } value
+
+# review: pending
+audit-field-closed-at = Day closed at
+
+# review: pending
+audit-field-time = Time

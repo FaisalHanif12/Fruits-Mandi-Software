@@ -108,3 +108,22 @@ The audit detail shows "28-11-2026 00:36:12". That is the stored UTC time, shown
 - Sweep these places: the audit list and detail, edit stamps and history (FR-7.71), the backup list and the status bar time, the question log, the day close and reopen times, پچھلی بکری times, the روزنامچہ times, and print headers.
 - Audit detail extra (follow-up 3 of plan 100): show its dates as DD-MM-YYYY. Show its field names as words where the backend gives a label. The lead logs any field without a label as a backend follow-up.
 - Add a test with the computer zone set to UTC: the time 2026-11-28T00:36:12Z shows as 28-11-2026 05:36.
+
+## 11. Backend hand-off (T2, 29-11-2026)
+
+**Checks:**
+- fmt passes. Clippy on core, domain, db, reports, services, assistant and app passes.
+- Targeted tests (core, db, reports, plus 20 services targets): 1,293 passed, 0 failed.
+- golden_day: 176/176, with no expected number changed.
+- app: 184 passed and 1 failed. The failure is the robustness_security table, which is missing the plan 103 commands. backend-rz is fixing it.
+
+**Section 4 is now a test:**
+- کرایہ کھاتہ goes 31,000 → 21,000 → 11,000, and روکڑ goes down by 20,000.
+- The bell shows 11,000.
+- In کل مالیت, the have and give sides each drop by 20,000, so the net does not change.
+- Partners, partner share rows, آج کا خرچہ, R29 and view M do not change.
+
+**Other changes:**
+- Some test fixtures were rewritten for the new R5 layout. The figures in them are the same.
+
+**Money review:** done before and after. Nothing needs fixing, and no golden figure changed.

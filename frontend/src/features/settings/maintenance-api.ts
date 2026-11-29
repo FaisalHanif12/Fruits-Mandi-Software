@@ -18,8 +18,15 @@ export function settingsDayGet(): Promise<DaySettings> {
   return callCommand<DaySettings>('settings_day_get');
 }
 
-export function settingsDaySet(input: DaySettings): Promise<DaySettings> {
-  return callCommand<DaySettings>('settings_day_set', { input });
+export function settingsDaySet(
+  input: DaySettings,
+  /** The Owner's password, only when a shop time changes (PRD FR-21.5). */
+  password: string | null = null,
+): Promise<DaySettings> {
+  return callCommand<DaySettings>('settings_day_set', {
+    input,
+    ...(password === null ? {} : { password }),
+  });
 }
 
 /** The number grouping (PRD 21, Language): 1,316,040 or 13,16,040. */

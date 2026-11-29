@@ -65,6 +65,9 @@ pub fn is_false(value: &bool) -> bool {
 pub const SELLER_CONTROL: &str = "03011";
 /// The control of buyers (PRD FR-10.2).
 pub const BUYER_CONTROL: &str = "0304";
+/// The control of the payables of head 02: مزدوری, کرایہ, کرایہ سٹور and منشیانہ (PRD FR-10.4).
+/// The خرچہ screen pays them as an ادائیگی (PRD FR-16.15).
+pub const PAYABLE_CONTROL_CODE: &str = "0201";
 /// The control of separate khatas (PRD FR-10.4, 16.6). A khata is never income or expense and is
 /// never in a partner's total; it can be the seller of a lot (PRD FR-16.7).
 pub const KHATA_CONTROL: &str = "0305";

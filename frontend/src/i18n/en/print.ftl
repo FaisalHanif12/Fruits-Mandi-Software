@@ -756,14 +756,6 @@ print-sale-col-credit = Credit
 # review: pending
 print-adhari-sheet-title = { report-r5-title }
 
-# The totals row of today's buyers.
-# review: pending
-print-adhari-sheet-total = Today's buyers
-
-# The buyers who owed at the start of the day and bought nothing today, as one total.
-# review: pending
-print-adhari-sheet-others = Other buyers who did not buy today
-
 # Everything every buyer owes the shop.
 # review: pending
 print-adhari-sheet-all = Total credit, all buyers

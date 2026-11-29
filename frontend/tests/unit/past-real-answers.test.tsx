@@ -73,6 +73,9 @@ beforeEach(() => {
     closed_up_to: null,
     today_open: true,
     first_entry_date: null,
+    opening_time: '05:00',
+    closing_time: '21:00',
+    outside_hours: false,
   });
   fakePartners();
   vi.mocked(urduApi.translitSuggest).mockResolvedValue({ items: [] });

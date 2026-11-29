@@ -20,6 +20,8 @@ export type Destination =
   /** One seller's or buyer's history on that screen (plan 100 J: a row of the bell). */
   | { kind: 'party-statement'; side: 'buyer' | 'seller'; party: number }
   | { kind: 'cashbook' }
+  /** The day book, one day at a time (PRD FR-19.18, plan 103). */
+  | { kind: 'roznamcha' }
   | { kind: 'trips' }
   | { kind: 'gardens' }
   | { kind: 'garden'; id: number }
@@ -157,6 +159,9 @@ export function useOpenDestination(): (destination: Destination) => void {
         return;
       case 'cashbook':
         void navigate({ to: '/rokar' });
+        return;
+      case 'roznamcha':
+        void navigate({ to: '/reports/roznamcha' });
         return;
       case 'trips':
         void navigate({ to: '/trips' });

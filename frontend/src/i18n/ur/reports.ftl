@@ -44,7 +44,7 @@ report-group-business = کاروبار
 report-r11-title = { -roznamcha }
 
 # review: pending
-report-r11-help = چنے ہوئے دنوں کا ہر اندراج، { -banaam } اور { -jama } کے ساتھ۔
+report-r11-help = ایک دن کا ہر اندراج اس کے کھاتوں کے ساتھ۔
 
 # review: pending
 report-r13-title = { -khata }
@@ -1608,7 +1608,7 @@ report-r10-detail = آیا ہوا مال جو ابھی بکا نہیں، { -lot 
 report-r10-when = یہ دیکھنے کے لیے کہ دکان میں کون سا مال بکنے کا انتظار کر رہا ہے۔
 
 # review: pending
-report-r11-detail = چنے ہوئے دنوں کا ہر اندراج، ہر کھاتے کی الگ لائن، { -banaam } اور { -jama } کے ساتھ۔ دونوں طرف کا { -meezan } برابر ہوتا ہے۔
+report-r11-detail = ایک دن کا ہر اندراج، وقت کی ترتیب میں، ہر کھاتے کی لائن کے ساتھ۔ اوپر دن کی { -rokar }، اندراج کی اقسام، اور { -banaam } اور { -jama } کے برابر ہونے کی جانچ۔
 
 # review: pending
 report-r11-when = ایک دن کے اندراج جانچنے یا دن کی کتاب پرنٹ کرنے کے لیے۔

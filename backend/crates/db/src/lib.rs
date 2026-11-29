@@ -30,6 +30,7 @@ pub mod expense_heads;
 pub mod fruit;
 pub mod garden_figures;
 pub mod gardens;
+pub mod hours;
 pub mod ledger;
 pub mod links;
 pub mod listing;

@@ -76,8 +76,10 @@
   --arrivals-region-h: min(560px, 70vh);
   --arrivals-panel-w: 384px;
 
-  /* A row of a read-only list: tight enough for 25 rows to fit a window with the page buttons. */
-  --list-row-h: 40px;
+  /* A row of a read-only list, as tall as a cell of an entry grid: Gulzar's tallest strokes (گ, ک) reach
+     past the top of a 40 px row, in an Urdu list and in an Urdu name of an English one (plan 101 T5,
+     NFR-URD-10). */
+  --list-row-h: var(--control-h);
 
   /* A heading with nothing under it (a day with no بکری, plan 72): one compact line, not a full row. */
   --list-quiet-h: 32px;

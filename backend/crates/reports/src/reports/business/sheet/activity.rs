@@ -6,7 +6,7 @@ use super::*;
 
 /// An entry that is one half of a same-day cancel or edit: the posting dated the same day as its
 /// reversal, or the reversal itself. The two cancel each other.
-pub(super) const SAME_DAY_PAIR: &str = "(e.reverses_entry_id IS NOT NULL AND EXISTS (
+pub(crate) const SAME_DAY_PAIR: &str = "(e.reverses_entry_id IS NOT NULL AND EXISTS (
         SELECT 1 FROM journal_entries o
         WHERE o.id = e.reverses_entry_id AND o.entry_date = e.entry_date))
     OR EXISTS (SELECT 1 FROM journal_entries r

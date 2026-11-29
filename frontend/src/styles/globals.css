@@ -12,6 +12,9 @@
 
 /* Run B, plan 20: the printed report (the totals row, a balance with its side word). */
 @import '../features/reports/reports.css';
+
+/* The printed day book (plan 103). */
+@import '../features/roznamcha/print/roznamcha-print.css';
 @import '../shared/export/export.css';
 
 /* A window that is short, like 1366 x 768 or 1024 x 600 (NFR-USE-15, NFR-USE-17): a screen gives back
@@ -96,6 +99,18 @@ body {
   td[data-align='num'] {
     font-family: var(--font-latin);
     line-height: var(--leading-latin);
+  }
+}
+
+/*
+ * Gulzar's space is almost nothing beside the wide digits of Inter, so a word and its figure ran
+ * together ("لینا2,096,530", Umar 29-11-2026, plan 101 T5). A line of Urdu words that holds a figure
+ * gets wider word spaces on screen; a figure alone in its box has no space to widen, so it stays on its
+ * edge or in the middle of its column. The prints keep their own spacing.
+ */
+@media screen {
+  :lang(ur) :has(> bdi.type-number, > bdi.number-run) {
+    word-spacing: var(--number-gap);
   }
 }
 

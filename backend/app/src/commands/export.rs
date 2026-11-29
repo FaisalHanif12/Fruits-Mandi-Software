@@ -28,6 +28,7 @@ use mandi_reports::reports::{
     AdhariSheetPrintInput, CollectionSheetPrintInput, ReportId, adhari_sheet_spec,
     collection_sheet_spec, partner_statement_month_spec,
 };
+use mandi_reports::roznamcha::{RoznamchaPrintInput, excel_spec};
 use mandi_services::ServiceError;
 use mandi_services::core::error::ErrorCode;
 use mandi_services::core::statement::{
@@ -114,6 +115,9 @@ pub enum TableExportSource {
     AdhariSheet(AdhariSheetPrintInput),
     /// One month of a partner's statement (point 11). Behind the partner code.
     PartnerStatementMonth(PartnersStatementMonthPrintInput),
+    /// The روزنامچہ of a day, every block of the filter (plan 103, PRD FR-19.18). Open, as the
+    /// page is. The paper is not used.
+    Roznamcha(RoznamchaPrintInput),
 }
 
 /// The input of `tables_export_excel`.
@@ -264,6 +268,9 @@ pub async fn tables_export_excel<R: tauri::Runtime>(
                 adhari_sheet_spec(ctx.db(), i).map_err(engine_error)?,
                 i.language,
             ),
+            TableExportSource::Roznamcha(i) => {
+                (excel_spec(ctx.db(), i).map_err(engine_error)?, i.language)
+            }
             TableExportSource::PartnerStatementMonth(i) => {
                 partner_code::require_unlocked(ctx)?;
                 let month = partners::statement_month(

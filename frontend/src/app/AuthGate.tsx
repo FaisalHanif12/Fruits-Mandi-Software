@@ -197,6 +197,11 @@ function SignedIn({ user, locked }: { user: SessionUser; locked: boolean }) {
         date={day.data === undefined ? '' : isoToDisplayDate(day.data.today)}
         day={day.data === undefined ? null : day.data.today_open ? 'open' : 'closed'}
         closedUpTo={day.data?.closed_up_to == null ? null : isoToDisplayDate(day.data.closed_up_to)}
+        shopHoursOver={
+          day.data?.outside_hours === true
+            ? { opening: day.data.opening_time, closing: day.data.closing_time }
+            : null
+        }
         onOpenDay={() => {
           goTo('/day');
         }}

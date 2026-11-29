@@ -321,6 +321,7 @@ pub(super) fn save(
     let window = day::window(ctx)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(ServiceError::from(planned.errors.clone()));
@@ -448,6 +449,7 @@ pub(super) fn cancel(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let entry =
             super::trip_entry(tx, input.id, "other_sale")?.ok_or_else(|| not_found("id"))?;
         if entry.status == "cancelled" {

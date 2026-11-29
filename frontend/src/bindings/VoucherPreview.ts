@@ -53,7 +53,9 @@ export type VoucherPreview = {
   return_limit_paisa: Paisa | null;
   /**
    * Payment to a seller: what the shop really owes him now, his open payable less his open
-   * advance, never below 0 (PRD FR-7.59, net from v1.61). Null for any other voucher.
+   * advance, never below 0 (PRD FR-7.59, net from v1.61). Payment to a payable khata (control
+   * 0201, PRD FR-16.15): what it owes before this voucher, never below 0; a larger amount warns
+   * `ERR_PAYMENT_ABOVE_PAYABLE`. Null for any other voucher.
    */
   payable_open_paisa: Paisa | null;
   /**

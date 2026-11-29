@@ -2,11 +2,12 @@
 // by a stand-in for the backend with the books of the PRD worked day (tests/helpers/cashbook-books.ts),
 // so they can be opened in a plain browser tab and photographed in both languages and at every window
 // size. The flags in the hash choose the screen: `?screen=book|expense|fruit|lent|khata|general|capital|statement|overview|day|buyer-dues|others-dues`, `&type=...` the
-// type of an entry screen, `&empty`, `&cash`, `&repeat` (see dev-bridge-rokar.ts). Never shipped: the
+// type of an entry screen, `&empty`, `&cash`, `&repeat` (see dev-bridge-rokar.ts), and `&late` for the
+// status bar after the closing time (the day closed by itself, outside the shop hours). Never shipped: the
 // route exists only when import.meta.env.DEV is true (app/router.tsx).
 
 import { useState, type ReactElement } from 'react';
-import { devValue, installDevBridge } from '../../../tests/helpers/dev-bridge';
+import { devFlag, devValue, installDevBridge } from '../../../tests/helpers/dev-bridge';
 import { CashbookPage } from '../../features/cashbook/pages/CashbookPage';
 import { ExpensePage } from '../../features/cashbook/pages/ExpensePage';
 import { KhataPage } from '../../features/cashbook/pages/KhataPage';
@@ -82,7 +83,9 @@ export function RokarPage() {
       onOpenBikri={() => undefined}
       onOpenVoucher={() => undefined}
       date={SAMPLE_DATE}
-      day="open"
+      day={devFlag('late') ? 'closed' : 'open'}
+      closedUpTo={devFlag('late') ? SAMPLE_DATE : null}
+      shopHoursOver={devFlag('late') ? { opening: '05:00', closing: '21:00' } : null}
     >
       {page}
     </AppShell>

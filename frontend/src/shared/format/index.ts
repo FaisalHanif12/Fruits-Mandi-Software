@@ -41,6 +41,7 @@ export { formatGrams } from './weight';
 export { DEFAULT_GROUPING, useGrouping, useGroupingStore } from './grouping';
 export {
   formatDateParts,
+  isoDayToDisplay,
   isoToDisplayDate,
   readDateText,
   shiftDateText,

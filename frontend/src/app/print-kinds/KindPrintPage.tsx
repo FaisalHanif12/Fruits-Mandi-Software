@@ -36,6 +36,7 @@ import {
 } from '../../features/dashboard';
 import { partnersStatementMonthPrintData } from '../../features/partners';
 import { partyLedgersStatementRowsPrintData } from '../../features/party_ledgers';
+import { RoznamchaPrintDocument, roznamchaPrintData } from '../../features/roznamcha';
 import {
   DaySlipsDocument,
   ReportPrintDocument,
@@ -121,6 +122,33 @@ function SaleBody({ params, callbacks }: { params: DaySlipsParams; callbacks: Wi
   );
 }
 
+/** The day book of one day (plan 103). */
+function RoznamchaBody({
+  params,
+  callbacks,
+}: {
+  params: Extract<KindPrintParams, { kind: 'roznamcha' }>;
+  callbacks: WindowCallbacks;
+}) {
+  const { input } = params;
+  const query = useQuery({
+    queryKey: ['print-kind', params.kind, params.input],
+    queryFn: () => roznamchaPrintData(input),
+    select: (data) => ({ ...data, language: data.frame.language }),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  return (
+    <PrintView
+      query={query}
+      describe={(data) => ({ empty: data.entries.length === 0, sample: sampleOf(data.frame) })}
+      onReady={callbacks.onReady}
+      onFailed={callbacks.onFailed}
+      render={(data, ref) => <RoznamchaPrintDocument data={data} applyRoot ref={ref} />}
+    />
+  );
+}
+
 /** A table print: ادھاری تفصیل, the R5 sheet, a statement, the buyer dues, the commission page, a partner's month. */
 function TableBody({
   params,
@@ -160,6 +188,8 @@ function TableBody({
 
 function Body({ params, callbacks }: { params: KindPrintParams; callbacks: WindowCallbacks }) {
   switch (params.kind) {
+    case 'roznamcha':
+      return <RoznamchaBody params={params} callbacks={callbacks} />;
     case 'parchi':
       return <SlipsBody params={params} variant="parchi" callbacks={callbacks} />;
     case 'seller-bills':

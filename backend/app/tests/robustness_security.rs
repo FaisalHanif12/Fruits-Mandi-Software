@@ -749,6 +749,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
             json!({ "input": { "seller_id": 1, "include_settled": false } }),
             true,
         ),
+        // Plan 101: the payable khatas of the خرچہ screen.
+        (
+            "vouchers_payable_khatas",
+            json!({ "input": { "text": "" } }),
+            true,
+        ),
         (
             "assist_collection_list",
             json!({ "input": { "date": "10-10-2026", "collector_staff_id": null, "city_id": null } }),
@@ -1318,7 +1324,7 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ("settings_day_get", json!({}), true),
         (
             "settings_day_set",
-            json!({ "input": { "closing_time": "21:00", "auto_day_close": false } }),
+            json!({ "input": { "opening_time": "05:00", "closing_time": "21:00", "auto_day_close": false } }),
             true,
         ),
         (
@@ -1803,6 +1809,22 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         (
             "reports_seller_bills_print",
             json!({ "input": { "slips": { "date": "10-10-2026", "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
+        // Plan 103: the روزنامچہ page.
+        (
+            "roznamcha_day",
+            json!({ "input": { "date": "10-10-2026", "filters": { "entry_type": "receipt", "party": { "account_id": 1, "person_key": null }, "number": "1" }, "show_history": false, "offset": 0, "limit": 25 } }),
+            true,
+        ),
+        (
+            "roznamcha_print_data",
+            json!({ "input": { "date": "10-10-2026", "filters": {}, "show_history": false, "language": "ur", "paper": "a4" } }),
+            true,
+        ),
+        (
+            "roznamcha_print",
+            json!({ "input": { "print": { "date": "10-10-2026", "filters": {}, "show_history": false, "language": "ur" }, "to": "pdf" } }),
             true,
         ),
     ]

@@ -298,6 +298,7 @@ fn voucher_input(kind: Option<VoucherType>) -> VouchersListInput {
         sort: None,
         group_by_month: false,
         advance_view: None,
+        khata_payments: None,
     }
 }
 

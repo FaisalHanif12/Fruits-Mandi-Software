@@ -19,11 +19,12 @@ use mandi_services::core::gardens::{
     GardenEntryPreview, GardenEntrySaved, GardenGetInput, GardenInput, GardenReopened, GardenRow,
     GardenSetPartnersInput, GardensList, GardensListInput, GardensSummary,
 };
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::split::{SplitInput, SplitSet};
 use mandi_services::partner_code;
 use mandi_services::{auth, gardens};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// The form of a new garden: every active partner with the firm's share and the source shop (PRD
@@ -64,8 +65,9 @@ pub async fn gardens_create_preview<R: tauri::Runtime>(
 pub async fn gardens_create<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<GardenCreated, UiError> {
-    run(app, "gardens_create", move |ctx| {
+    run_save(app, "gardens_create", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::create(ctx, &actor, &input)
     })
@@ -79,8 +81,9 @@ pub async fn gardens_create<R: tauri::Runtime>(
 pub async fn gardens_set_partners<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenSetPartnersInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<GardenRow, UiError> {
-    run(app, "gardens_set_partners", move |ctx| {
+    run_save(app, "gardens_set_partners", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::set_partners(ctx, &actor, &input)
     })
@@ -154,8 +157,9 @@ pub async fn gardens_entry_preview<R: tauri::Runtime>(
 pub async fn gardens_entry_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenEntryInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<GardenEntrySaved, UiError> {
-    run(app, "gardens_entry_save", move |ctx| {
+    run_save(app, "gardens_entry_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::entry_save(ctx, &actor, &input)
     })
@@ -209,8 +213,9 @@ pub async fn gardens_close_preview<R: tauri::Runtime>(
 pub async fn gardens_close<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenCloseRequest,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<GardenClosed, UiError> {
-    run(app, "gardens_close", move |ctx| {
+    run_save(app, "gardens_close", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         let mut shown =
             gardens::close_with_confirm(ctx, &actor, &input.base, input.confirm_owner_owes)?;
@@ -252,8 +257,9 @@ pub async fn gardens_reopen<R: tauri::Runtime>(
 pub async fn gardens_arrival_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ArrivalInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<ArrivalSaved, UiError> {
-    run(app, "gardens_arrival_save", move |ctx| {
+    run_save(app, "gardens_arrival_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::arrivals::save(ctx, &actor, &input)
     })
@@ -342,8 +348,9 @@ pub async fn gardens_arrival_get<R: tauri::Runtime>(
 pub async fn gardens_arrival_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ArrivalWriteOffInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<ArrivalWriteOffDone, UiError> {
-    run(app, "gardens_arrival_write_off", move |ctx| {
+    run_save(app, "gardens_arrival_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::arrivals::write_off(ctx, &actor, &input)
     })
@@ -389,8 +396,9 @@ pub async fn gardens_arrival_entry_preview<R: tauri::Runtime>(
 pub async fn gardens_arrival_entry_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ArrivalEntryInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<ArrivalEntrySaved, UiError> {
-    run(app, "gardens_arrival_entry_save", move |ctx| {
+    run_save(app, "gardens_arrival_entry_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         gardens::arrivals::entry_save(ctx, &actor, &input)
     })
@@ -403,10 +411,16 @@ pub async fn gardens_arrival_entry_save<R: tauri::Runtime>(
 pub async fn gardens_arrival_change_split<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: SplitInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<SplitSet, UiError> {
-    run(app, "gardens_arrival_change_split", move |ctx| {
-        let actor = auth::require(ctx)?;
-        gardens::arrivals::change_split(ctx, &actor, &input)
-    })
+    run_save(
+        app,
+        "gardens_arrival_change_split",
+        after_hours,
+        move |ctx| {
+            let actor = auth::require(ctx)?;
+            gardens::arrivals::change_split(ctx, &actor, &input)
+        },
+    )
     .await
 }

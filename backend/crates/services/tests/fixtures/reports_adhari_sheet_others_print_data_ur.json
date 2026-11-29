@@ -73,60 +73,6 @@
     {
       "cells": [
         {
-          "type": "label",
-          "id": "print-adhari-sheet-total"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "money",
-          "text": "0"
-        },
-        {
-          "type": "money",
-          "text": "0"
-        },
-        {
-          "type": "balance",
-          "text": "0",
-          "side_id": "report-side-zero"
-        },
-        {
-          "type": "balance",
-          "text": "0",
-          "side_id": "report-side-zero"
-        }
-      ],
-      "kind": "group"
-    },
-    {
-      "cells": [
-        {
-          "type": "label",
-          "id": "print-adhari-sheet-others"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "empty"
-        }
-      ],
-      "kind": "group"
-    },
-    {
-      "cells": [
-        {
           "type": "party",
           "party": {
             "short_code": "1",
@@ -137,13 +83,16 @@
           }
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
           "type": "balance",
@@ -171,13 +120,16 @@
           }
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
-          "type": "empty"
+          "type": "text",
+          "text": "-"
         },
         {
           "type": "balance",

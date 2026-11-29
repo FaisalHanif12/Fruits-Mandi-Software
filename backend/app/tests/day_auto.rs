@@ -95,6 +95,7 @@ fn switch(env: &TestEnv, on: bool, closing: &str) {
         env.ctx.db(),
         None,
         &DaySettings {
+            opening_time: "05:00".to_owned(),
             closing_time: closing.to_owned(),
             auto_day_close: on,
         },

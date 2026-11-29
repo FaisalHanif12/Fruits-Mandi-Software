@@ -10,10 +10,11 @@ use mandi_services::core::fruit::{
     AgentShopInput, FruitCancelled, FruitEditInput, FruitEdited, FruitGetInput, FruitInput,
     FruitList, FruitListInput, FruitLots, FruitLotsInput, FruitPreview, FruitRow, FruitSaved,
 };
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::partner_code;
 use mandi_services::{auth, fruit};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Works out a fruit entry before it is saved: the value, each partner's part, who is credited and
@@ -43,8 +44,9 @@ pub async fn fruit_preview<R: tauri::Runtime>(
 pub async fn fruit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<FruitSaved, UiError> {
-    run(app, "fruit_save", move |ctx| {
+    run_save(app, "fruit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         let mut shown = fruit::save(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {
@@ -63,8 +65,9 @@ pub async fn fruit_save<R: tauri::Runtime>(
 pub async fn fruit_edit<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<FruitEdited, UiError> {
-    run(app, "fruit_edit", move |ctx| {
+    run_save(app, "fruit_edit", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         let mut shown = fruit::edit(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {

@@ -58,9 +58,12 @@ pub(crate) mod partner_gate;
 pub mod assistant;
 // Plan 56, restore on a new computer (append-only block).
 pub mod backup_first_run;
+// Plan 103, the روزنامچہ page (append-only block).
+pub mod roznamcha;
 
 use std::fmt;
 
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::{Context, ServiceError};
 
 use crate::error::UiError;
@@ -98,6 +101,50 @@ where
             mandi_services::audit::note_refused_save(&ctx, name, &error);
             UiError::from(error)
         })
+    })
+    .await
+}
+
+/// [`run`] for a command that saves an entry: the pass the screen sent for a save outside the shop
+/// hours (PRD FR-21.5) is checked and in scope for this one call only, and outside the hours with
+/// no pass the command is refused at once (`mandi_services::hours`; each save checks again inside
+/// its transaction).
+pub(crate) async fn run_save<R, T, F>(
+    app: tauri::AppHandle<R>,
+    name: &'static str,
+    after_hours: Option<AfterHoursPass>,
+    body: F,
+) -> Result<T, UiError>
+where
+    R: tauri::Runtime,
+    T: Send + 'static,
+    F: FnOnce(&Context) -> Result<T, ServiceError> + Send + 'static,
+{
+    run(app, name, move |ctx| {
+        // The pass is checked first; it is in scope until the body ends.
+        let _pass = mandi_services::hours::enter(ctx, after_hours)?;
+        mandi_services::hours::ask_first(ctx)?;
+        body(ctx)
+    })
+    .await
+}
+
+/// [`run_save`] for a command whose own box can be the late-save pass (a voucher edit's reason and
+/// sign, a garden's rent change): its save asks inside, after reading that box.
+pub(crate) async fn run_save_with_box<R, T, F>(
+    app: tauri::AppHandle<R>,
+    name: &'static str,
+    after_hours: Option<AfterHoursPass>,
+    body: F,
+) -> Result<T, UiError>
+where
+    R: tauri::Runtime,
+    T: Send + 'static,
+    F: FnOnce(&Context) -> Result<T, ServiceError> + Send + 'static,
+{
+    run(app, name, move |ctx| {
+        let _pass = mandi_services::hours::enter(ctx, after_hours)?;
+        body(ctx)
     })
     .await
 }

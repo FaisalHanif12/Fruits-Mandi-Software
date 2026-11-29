@@ -14,6 +14,7 @@ import { useState } from 'react';
 import type { VoucherType } from '../../../bindings/VoucherType';
 import type { WindowSource } from '../../../bindings/WindowSource';
 import { uiErrorOf } from '../../../shared/api';
+import { isPositivePaisa } from '../../../shared/format';
 import { useOpenVoucher } from '../../../shared/edit';
 import { PagedList, type ListColumn } from '../../../shared/grid';
 import { useDebouncedValue, useListWindow } from '../../../shared/hooks';
@@ -24,6 +25,7 @@ import {
   EmptyState,
   FilterBar,
   ListWindowBar,
+  Num,
   ShowClosedTick,
 } from '../../../shared/ui';
 import { useVouchersList } from '../../vouchers';
@@ -52,6 +54,8 @@ interface EntryListSectionProps {
   today: string | undefined;
   /** The column the totals row's word stands in. Default: the account. */
   totalsField?: 'account' | 'narration';
+  /** The shop expense list: the payments of the payable khatas show in it too (PRD FR-16.15). */
+  khataPayments?: boolean;
   /** The words of a list with its own: its name, when it cannot be read, and when it has nothing. */
   words?: { labelId: string; failedId: string; emptyId: string; emptyHelpId: string } | undefined;
 }
@@ -65,6 +69,7 @@ export function EntryListSection({
   columns,
   today,
   totalsField = 'account',
+  khataPayments = false,
   words,
 }: EntryListSectionProps) {
   const open = useOpenVoucher();
@@ -81,6 +86,7 @@ export function EntryListSection({
       from: listWindow.range.from,
       to: listWindow.range.to,
       account_id: accountId,
+      ...(khataPayments ? { khata_payments: true } : {}),
       show_finished: showFinished,
       search: searchText === '' ? null : searchText,
       group_by_month: false,
@@ -92,6 +98,9 @@ export function EntryListSection({
   // A refusal shows as the state, not as the rows of the filter before it.
   const rows = list.isError ? undefined : list.data?.pages.flatMap((one) => one.rows);
   const selected = rows?.find((row) => row.id === selectedId) ?? null;
+  // What the khata payments of the filter add up to, from the backend: not part of the expense total.
+  const paidKhatas = page?.totals.khata_payments_paisa ?? null;
+  const hasKhataPayments = paidKhatas !== null && isPositivePaisa(paidKhatas);
   const filtering = searchText !== '' || showFinished || !listWindow.isLatest;
 
   return (
@@ -160,7 +169,9 @@ export function EntryListSection({
             : (context) => ({
                 labelField: totalsField,
                 values: {
-                  [totalsField]: context.text('glossary-meezan'),
+                  [totalsField]: context.text(
+                    hasKhataPayments ? 'cashbook-khata-shop-total' : 'glossary-meezan',
+                  ),
                   ...(page.totals.total_paisa === null
                     ? {}
                     : { amount: context.money(page.totals.total_paisa) }),
@@ -168,6 +179,18 @@ export function EntryListSection({
               })
         }
       />
+      {hasKhataPayments ? (
+        // The payments of the khatas are no expense: their total is apart, from the backend (FR-16.15).
+        // The words and the figure sit in one span: a flex line would drop the space between them.
+        <p className="type-body flex justify-end text-ink-muted" data-khata-payments-total>
+          <Localized
+            id="cashbook-khata-payments-total"
+            elems={{ money: <Num inherit paisa={paidKhatas} /> }}
+          >
+            <span />
+          </Localized>
+        </p>
+      ) : null}
       <ListWindowBar window={listWindow} />
     </Card>
   );

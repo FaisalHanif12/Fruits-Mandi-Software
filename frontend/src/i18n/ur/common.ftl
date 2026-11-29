@@ -286,3 +286,26 @@ ui-multi-remove = { $name } ہٹائیں
 
 # review: pending
 ui-multi-hint = ایک سے زیادہ چنے جا سکتے ہیں۔ ہر چناؤ فہرست میں شامل ہو جاتا ہے۔
+
+## Saving outside the shop hours (PRD FR-21.5, plan 102).
+
+# A shop time in the after-hours title, for example "صبح 5" or "رات 9:30".
+# review: pending
+common-shop-time = { $part ->
+    [night] رات { $clock }
+    [morning] صبح { $clock }
+    [noon] دوپہر { $clock }
+   *[evening] شام { $clock }
+}
+
+# review: pending
+common-after-hours-title = دکان کا وقت ختم ہے ({ $opening } سے { $closing } بجے تک)
+
+# review: pending
+common-after-hours-text = اس وقت اندراج صرف وجہ اور { -dastakhat } کے ساتھ محفوظ ہوتا ہے۔ یہ اجازت صرف اسی ایک اندراج کے لیے ہے۔
+
+# review: pending
+common-after-hours-reason = اس وقت محفوظ کرنے کی وجہ
+
+# review: pending
+common-after-hours-confirm = وجہ اور { -dastakhat } کے ساتھ محفوظ کریں

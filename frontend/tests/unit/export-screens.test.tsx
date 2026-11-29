@@ -221,7 +221,7 @@ describe.each(LANGUAGES)('Excel export (%s)', (language: Language) => {
 
     it('uses the filters in the boxes now, even before the screen has asked for them', async () => {
       vi.mocked(reportsApi.reportsExportExcel).mockResolvedValue(RESULT);
-      const { user } = await openReport('R11');
+      const { user } = await openReport('R15');
       await waitFor(() => {
         expect(vi.mocked(reportsApi.reportsRun)).toHaveBeenCalled();
       }, SLOW_MS);
@@ -231,9 +231,9 @@ describe.each(LANGUAGES)('Excel export (%s)', (language: Language) => {
         expect(reportsApi.reportsExportExcel).toHaveBeenCalledTimes(1);
       }, SLOW_MS);
       expect(lastReportRequest()?.filters).toMatchObject({ from: '01-10-2026', to: '' });
-      expect(lastReportRequest()?.id).toBe('R11');
+      expect(lastReportRequest()?.id).toBe('R15');
       expect(vi.mocked(dialog.chooseSavePath).mock.calls[0]?.[0].defaultName).toMatch(
-        /^R11-\d{8}\.xlsx$/,
+        /^R15-\d{8}\.xlsx$/,
       );
     });
 

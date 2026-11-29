@@ -4,7 +4,6 @@
 // (CLAUDE.md rule 1).
 
 import { vi } from 'vitest';
-import type { AdhariOtherRow } from '../../src/bindings/AdhariOtherRow';
 import type { AdhariSheet } from '../../src/bindings/AdhariSheet';
 import type { AdhariSheetRow } from '../../src/bindings/AdhariSheetRow';
 import type { CollectionSheet } from '../../src/bindings/CollectionSheet';
@@ -118,6 +117,8 @@ export function adhariBuyer(
   const base = buyer(id, code, ur, en, bill, cash, previous, options);
   return {
     party: base.party,
+    // He bought today: also when he paid in full, with 0 credit and never a dash (PRD R5 v1.62).
+    bought_today: true,
     lines: base.lines,
     bill_paisa: base.bill_paisa,
     today_credit_paisa: rupees(bill - cash),
@@ -128,17 +129,18 @@ export function adhariBuyer(
 }
 
 /**
- * A buyer of the "other buyers" list of ادھاری تفصیل (plan 97 item 6): he owed at the start of the day and bought nothing, so
- * his total is what he owed. A balance of جمع is shown with its side (`side: 'cr'`).
+ * A buyer who owed at the start of the day and bought nothing today (PRD R5 v1.62, plan 101): no goods,
+ * no bill and no credit of today (the backend sends null), and his total is what he owed. A balance of
+ * جمع is shown with its side (`side: 'cr'`).
  */
-export function adhariOther(
+export function adhariNotToday(
   id: number,
   code: string,
   ur: string,
   en: string,
   owed: number,
   options: { tag?: string; side?: 'dr' | 'cr' } = {},
-): AdhariOtherRow {
+): AdhariSheetRow {
   const balance =
     options.side === 'cr' ? ({ amount_paisa: rupees(owed), side: 'cr' } as const) : dr(owed);
   return {
@@ -151,8 +153,13 @@ export function adhariOther(
       tag: options.tag ?? null,
       person_key: null,
     },
+    bought_today: false,
+    lines: [],
+    bill_paisa: null,
+    today_credit_paisa: null,
     previous_due: balance,
     total_due: balance,
+    is_dead: false,
   };
 }
 
@@ -177,10 +184,6 @@ export const ADHARI_SHEET: AdhariSheet = {
   date: '2026-10-10',
   rows: [ADHARI_AKRAM, ADHARI_ARSHAD],
   total_count: 2,
-  totals: sums(31_564, 0, 0),
-  others: null,
-  others_count: 0,
-  other_rows: [],
   all_totals: sums(31_564, 0, 0),
   dead_totals: null,
   credit_totals: null,

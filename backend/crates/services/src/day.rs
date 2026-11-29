@@ -695,8 +695,8 @@ pub(crate) fn reopen_in(
     Ok(closed_day)
 }
 
-/// The setting that remembers a fix in progress: `{ "token", "first", "last", "sign_given", "opened_at" }`
-/// (PRD FR-21.4, plan 73, plan 85).
+/// The setting that remembers a fix in progress: `{ "token", "first", "last", "sign_given", "opened_at",
+/// "reason", "after_hours", "after_hours_used" }` (PRD FR-21.4, FR-21.5, plan 73, plan 85, plan 102).
 const KEY_FIX_PENDING: &str = "day_fix_pending";
 
 /// The setting that remembers the days the Owner reopened by hand and has not closed again:
@@ -876,6 +876,57 @@ pub(crate) fn fix_sign_given(conn: &Connection, date_iso: &str) -> Result<bool, 
     Ok(pending.first <= date && date <= pending.last)
 }
 
+/// The one box of a reopen-and-fix opened outside the shop hours counts as the pass of one late save
+/// (PRD FR-21.4, FR-21.5, plan 102). Gives its reason and marks it used, in the caller's
+/// transaction. `None` when there is no such fix: none in progress, one opened inside the hours,
+/// one already used, one older than [`FIX_HOLD_HOURS`], or its days closed again.
+pub(crate) fn take_fix_for_late_save(
+    ctx: &Context,
+    tx: &Connection,
+) -> Result<Option<String>, ServiceError> {
+    let Some((mut record, reason)) = fix_for_late_save(ctx, tx)? else {
+        return Ok(None);
+    };
+    if let Some(map) = record.as_object_mut() {
+        map.insert("after_hours_used".to_owned(), json!(true));
+    }
+    let user = ctx.session_snapshot().map(|session| session.user_id);
+    crate::store::set_setting(tx, KEY_FIX_PENDING, &record, user)?;
+    Ok(Some(reason))
+}
+
+/// The record and reason of the fix [`take_fix_for_late_save`] would use now. Reads only.
+pub(crate) fn fix_for_late_save(
+    ctx: &Context,
+    conn: &Connection,
+) -> Result<Option<(serde_json::Value, String)>, ServiceError> {
+    let Some(pending) = pending_of(conn)? else {
+        return Ok(None);
+    };
+    let fresh = pending
+        .opened_at
+        .as_deref()
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .is_some_and(|at| {
+            ctx.now_utc().signed_duration_since(at) < chrono::Duration::hours(FIX_HOLD_HOURS)
+        });
+    if !pending.sign_given || !fresh || closed_in(conn)? != pending.first.previous_day() {
+        return Ok(None);
+    }
+    let Some(record) = crate::store::setting(conn, KEY_FIX_PENDING)? else {
+        return Ok(None);
+    };
+    let flag = |key: &str| record.get(key).and_then(serde_json::Value::as_bool);
+    if flag("after_hours") != Some(true) || flag("after_hours_used") != Some(false) {
+        return Ok(None);
+    }
+    let reason = record
+        .get("reason")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Ok(reason.map(|reason| (record, reason)))
+}
+
 fn clear_pending(tx: &Connection, user_id: i64) -> Result<(), ServiceError> {
     crate::store::set_setting(tx, KEY_FIX_PENDING, &json!({}), Some(user_id))
 }
@@ -961,6 +1012,10 @@ pub fn fix_open(
                 "last": last.to_iso(),
                 "sign_given": true,
                 "opened_at": ctx.now_text(),
+                // PRD FR-21.5: a box asked outside the shop hours lets one late save through.
+                "reason": reason,
+                "after_hours": crate::hours::hours_in(ctx, tx)?.outside_now,
+                "after_hours_used": false,
             }),
             Some(actor.user_id),
         )?;

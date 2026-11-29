@@ -76,7 +76,6 @@ const MONTH_REPORTS: ReadonlySet<string> = new Set([
   'R2',
   'R3',
   'R4',
-  'R11',
   'R12',
   'R13',
   'R14',

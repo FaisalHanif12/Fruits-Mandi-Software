@@ -68,7 +68,8 @@
   "total_count": 6,
   "totals": {
     "cancelled_count": 1,
-    "total_paisa": null
+    "total_paisa": null,
+    "khata_payments_paisa": null
   },
   "months": []
 }

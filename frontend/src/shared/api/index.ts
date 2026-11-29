@@ -1,4 +1,5 @@
 export { CommandError, callCommand, hasAppBridge, isUiError, toUiError } from './invoke';
+export { forgetHeldPass, setAfterHoursPrompt, type AfterHoursRequest } from './after-hours';
 export {
   chooseOpenPath,
   chooseSavePath,

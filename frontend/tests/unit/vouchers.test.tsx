@@ -279,7 +279,7 @@ describe.each(LANGUAGES)('the voucher screen (%s)', (language) => {
         rows: sliceOf(all, input.offset, input.limit),
         total_count: all.length,
         // The total of the whole filter, not the sum of the rows on screen.
-        totals: { cancelled_count: 0, total_paisa: money(1_500_000) },
+        totals: { cancelled_count: 0, total_paisa: money(1_500_000), khata_payments_paisa: null },
         months: [],
       }),
     );

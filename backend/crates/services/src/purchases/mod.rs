@@ -87,6 +87,7 @@ pub fn save(
     let window = day::window(ctx)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan::plan(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(plan::rejected(planned.errors.clone()));
@@ -362,6 +363,7 @@ pub fn cancel(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let purchase = repo::get(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if purchase.status == "cancelled" {
             return Err(ServiceError::reject_field(
@@ -513,6 +515,7 @@ pub fn write_off(
     require_open_day(ctx, today, "date")?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let purchase = repo::get(tx, input.purchase_id)?.ok_or_else(|| not_found("purchase_id"))?;
         if purchase.status == "cancelled" {
             return Err(ServiceError::reject_field(
@@ -619,6 +622,7 @@ pub fn write_off_undo(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let off = repo::write_off(tx, input.move_id)?.ok_or_else(|| not_found("move_id"))?;
         let purchase = repo::get(tx, off.purchase_id)?
             .ok_or_else(|| data("the purchase of a write-off is missing"))?;
@@ -807,6 +811,7 @@ pub fn change_split(
     use mandi_domain::core::split::{SplitSet, StockParts};
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let purchase = repo::get(tx, input.id)?.ok_or_else(|| not_found("id"))?;
         if purchase.status == "cancelled" {
             return Err(ServiceError::reject_field(

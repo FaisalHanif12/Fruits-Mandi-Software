@@ -758,3 +758,7 @@ err-openings-already-in-cash = پرانے { -ibtidai-baqaya } پہلے ہی { -r
 # PRD FR-7.47, FR-7.93 (plan 100): the undo of a save is only straight after it, in the same session.
 # review: pending
 err-undo-expired = واپس لینا صرف محفوظ کرنے کے فوراً بعد ہوتا ہے۔ اب یہ اندراج واپس کرنے کے لیے وجہ، { -dastakhat } اور { -shirakat-dar } کوڈ کے ساتھ منسوخ کریں۔
+
+# PRD FR-21.5 (plan 102). The after-hours box asks for both; this shows when it is left. Nothing was saved.
+# review: pending
+err-outside-hours = دکان کا وقت ختم ہے۔ محفوظ کرنے کے لیے وجہ اور { -dastakhat } چاہیے۔

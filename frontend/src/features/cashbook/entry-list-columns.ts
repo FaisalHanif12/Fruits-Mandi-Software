@@ -41,8 +41,13 @@ function accountColumn(headerId: string): ListColumn<VoucherRow> {
   };
 }
 
-/** The words of the kinds of the two lists that hold two, as the type list of each form says them. */
+/**
+ * The words of the kinds of the lists that hold two, as the type list of each form says them. A payment in
+ * the shop expense list is a payable khata paid from this screen (PRD FR-16.15).
+ */
 const KIND_IDS: Partial<Record<VoucherType, string>> = {
+  shop_expense: 'cashbook-type-shop-expense',
+  payment: 'cashbook-khata-mark',
   money_lent: 'cashbook-type-money-lent',
   money_lent_return: 'cashbook-type-money-lent-return',
   khata_out: 'cashbook-type-khata-out',
@@ -99,6 +104,7 @@ export const SHOP_ENTRY_COLUMNS: readonly ListColumn<VoucherRow>[] = [
   NUMBER,
   DATE,
   accountColumn('cashbook-col-head'),
+  KIND,
   AMOUNT,
   STATE,
   REASON,

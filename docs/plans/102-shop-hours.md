@@ -37,6 +37,40 @@ The hours are 05:00 to 21:00.
 
 ## 5. Contract (backend reports it in T1; the lead records it here)
 
+Recorded from backend's T1 report (29-11-2026):
+
+**Settings**
+- `DaySettings` gains `opening_time` (settings key `opening_time`, default 05:00).
+- `settings_day_set` and `backup_settings_set` take an optional `password` argument. It is needed only when a time changes, and wrong tries wait the same way as a password change.
+- The opening time must be before the closing time, or the save fails with ERR_OUT_OF_RANGE.
+
+**Day status**
+- `DayStatus` gains `opening_time`, `closing_time` and `outside_hours`.
+
+**The pass**
+- One shared type, `AfterHoursPass {reason, sign}`, is sent as the optional command argument `afterHours` on 47 save, edit and cancel commands.
+- The sign never shows in logs or Debug output.
+- These existing reasons and signs also count as the pass, so the user is not asked twice:
+  - cancels, write-off undos and `gardens_reopen`;
+  - `vouchers_edit`;
+  - a reopen-and-fix, for the saves on the days it reopened.
+
+**Error and audit**
+- Error ERR_OUTSIDE_HOURS, on the field `after_hours`, with the values opening and closing.
+- Audit `after_hours_save`: the command and the reason, never the sign.
+- Audit `after_hours_sign_wrong`: a security event for a wrong sign.
+
+**Not gated**
+- undo
+- accounts, masters and partner setup, including a partner's opening
+- settings and backup
+- drafts
+- day close, reopen and fix
+- the sell date setting
+- the assistant
+
+**Lead decision:** `trips_set_partners`, `gardens_set_partners` and the garden and trip header edits are gated, because they change an entry. The sell date is not gated, because it posts nothing.
+
 The settings command fields, the error and its values, the pass fields on save inputs (or one shared wrapper type), and the audit actions.
 
 ## 6. Tasks
@@ -54,3 +88,32 @@ The settings command fields, the error and its values, the pass fields on save i
 - No save that posts goes through outside hours without the pass, for every service in Section 3. There is an IPC test for each command.
 - Undo, reports and account saves still work at 22:00.
 - golden_day passes with no figure changed. Tests that save at a fixed clock run inside hours.
+
+## 8. State at Umar's pause (29-11-2026)
+
+**Backend:** T2 is built. Its own tests pass: plan102 9/9, ipc_auth 21/21, day_settings 4/4, b5 4/4, and clippy is clean. The services and app test run, including golden_day, was stopped by the pause.
+
+**Frontend:** T3 and T4 are built. There is one after-hours box, in the command client. Settings has the opening time, and a time change asks for the password. Its new tests pass 10/10, and typecheck, lint and i18n pass. A full frontend run had started when the pause came.
+
+**Lead decision:** when a late save also asks the cash-below-zero question, the same pass goes with that "yes", so Umar signs once. Any change to the entry, a lock or a logout drops the pass.
+
+**Next, on "continue":**
+1. Rerun the backend services and app tests.
+2. Run the frontend tests.
+3. Both send their hand-offs.
+4. The lead checks plans 101, 102 and 103, commits and pushes them, and restarts the app.
+
+## 9. Hand-offs (29-11-2026)
+
+**Backend:** one guard, `services::hours::gate`, sits inside the transaction of all 45 entry writes.
+- `cargo test` for services, app and backup: 2,337 passed. golden_day: 176/176, with no figure changed. plan102: 9/9. ipc_auth: all 48 save commands refuse at 22:00.
+- 2 plan76_excel tests failed on the old R5 layout. They are updated and pass, with the same figures.
+
+**Gate items for robustness:**
+- `robustness_clock` "the_day_changes_at_midnight" saves at 00:00 on purpose. Its saves need `hours::enter(pass)`.
+- `robustness_gate_t1`: the FR-17.13 equity check.
+
+**Frontend:**
+- The after-hours box lives in the command client, with a status-bar line while outside hours.
+- Settings has the opening time, and changing a time asks for the password.
+- Tests: after-hours 10/10, status 4/4. typecheck, lint, prettier and i18n pass. The lead reran typecheck and i18n:check before the commit, and both pass.

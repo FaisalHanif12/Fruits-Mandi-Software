@@ -329,6 +329,28 @@ pub struct CashRefs {
     pub expense_head: Option<RecordRef>,
 }
 
+impl CashRefs {
+    /// Sets `parties` and `party_count` from records in their order: the distinct ones, at most
+    /// [`MAX_ROW_PARTIES`] names and the count of all. Records are told apart by id and Urdu name,
+    /// so two چکتا buyers on the account 0030 are two parties. The روکڑ بک and the روزنامچہ page
+    /// name their rows with it.
+    pub fn set_parties(&mut self, records: impl IntoIterator<Item = RecordRef>) {
+        let mut seen: Vec<(i64, String)> = Vec::new();
+        self.parties.clear();
+        for record in records {
+            let key = (record.id, record.name_ur.clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if self.parties.len() < MAX_ROW_PARTIES {
+                self.parties.push(record);
+            }
+        }
+        self.party_count = i64::try_from(seen.len()).unwrap_or(i64::MAX);
+    }
+}
+
 /// One row of cash.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct CashbookRow {

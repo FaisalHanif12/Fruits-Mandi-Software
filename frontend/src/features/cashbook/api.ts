@@ -20,6 +20,7 @@ import type { MoneyLentReturnInput } from '../../bindings/MoneyLentReturnInput';
 import type { OpeningsToCashDone } from '../../bindings/OpeningsToCashDone';
 import type { OpeningsToCashInput } from '../../bindings/OpeningsToCashInput';
 import type { OpeningsToCashPreview } from '../../bindings/OpeningsToCashPreview';
+import type { PayableKhatas } from '../../bindings/PayableKhatas';
 import type { PartnerTakesInput } from '../../bindings/PartnerTakesInput';
 import type { PersonalExpenseInput } from '../../bindings/PersonalExpenseInput';
 import type { PersonalReturnInput } from '../../bindings/PersonalReturnInput';
@@ -68,6 +69,14 @@ export function openingsToCash(input: OpeningsToCashInput): Promise<OpeningsToCa
 /** The shop expense heads, the most used first (PRD FR-7.62). */
 export function expenseHeads(): Promise<ExpenseHeads> {
   return callCommand<ExpenseHeads>('masters_expense_heads');
+}
+
+/**
+ * The four payable khatas (کرایہ, مزدوری, منشیانہ, کرایہ سٹور) that the خرچہ مد box offers after the
+ * expense heads, each with what it owes (PRD FR-16.15, plan 101). `text` is what is typed in the box.
+ */
+export function vouchersPayableKhatas(text: string): Promise<PayableKhatas> {
+  return callCommand<PayableKhatas>('vouchers_payable_khatas', { input: { text } });
 }
 
 /**

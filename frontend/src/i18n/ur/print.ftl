@@ -756,14 +756,6 @@ print-sale-col-credit = ادھار
 # review: pending
 print-adhari-sheet-title = { report-r5-title }
 
-# The totals row of today's buyers.
-# review: pending
-print-adhari-sheet-total = آج کے { -gahak }
-
-# The buyers who owed at the start of the day and bought nothing today, as one total.
-# review: pending
-print-adhari-sheet-others = دوسرے { -gahak } جنہوں نے آج نہیں خریدا
-
 # Everything every buyer owes the shop.
 # review: pending
 print-adhari-sheet-all = کل ادھار، سب { -gahak }

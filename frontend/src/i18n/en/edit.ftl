@@ -214,9 +214,9 @@ edit-mark-tip = Edited: { $date } { $time }, { $by }
 # review: pending
 edit-mark-tip-reason = Edited: { $date } { $time }, { $by }, reason: { $reason }
 
-# The time of day. $hour and $minute are the clock, $meridian is am or pm.
+# The time of day. $clock is the clock as one value ("4:35"), so a right-to-left line never swaps it; $meridian is am or pm.
 # review: pending
-edit-time = { $hour }:{ $minute } { $meridian ->
+edit-time = { $clock } { $meridian ->
     [am] am
    *[pm] pm
 }

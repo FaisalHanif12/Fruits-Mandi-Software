@@ -60,4 +60,12 @@ export type VouchersListInput = {
    * other type.
    */
   advance_view?: boolean;
+  /**
+   * True for the دکان خرچہ list of the خرچہ screen (PRD FR-16.15, v1.62): with `voucher_type`
+   * `shop_expense`, the rows also hold the payments on a payable khata (control 0201), marked by
+   * their `voucher_type` `payment`. `totals.total_paisa` and the month subtotals stay the shop
+   * expenses only; `totals.khata_payments_paisa` is the sum of those payments. Ignored for any
+   * other type.
+   */
+  khata_payments?: boolean;
 };

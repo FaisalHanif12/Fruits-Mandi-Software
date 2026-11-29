@@ -252,6 +252,7 @@ pub fn write_off(
     check_open(ctx, today, "date")?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let state = edit_repo::lot_state(tx, input.lot_id)?
             .ok_or_else(|| ServiceError::reject_field(ErrorCode::ErrLotNotFound, "lot_id"))?;
         if state.bikri_status != "saved" {
@@ -342,6 +343,7 @@ pub fn write_off_undo(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let write_off = edit_repo::write_off(tx, input.move_id)?
             .ok_or_else(|| ServiceError::reject_field(ErrorCode::ErrNotFound, "move_id"))?;
         let state = edit_repo::lot_state(tx, write_off.lot_id)?

@@ -280,7 +280,7 @@ describe.each(LANGUAGES)('a tile or a name opens the screen behind it (%s)', (la
     // Plan 93 T5: two more quick actions, after the expense one; no key of their own.
     ['dashboard-open-past-sales', '/bikri/today', {}],
     ['dashboard-open-party-ledgers', '/bikri/party-ledgers', {}],
-    ['dashboard-open-daybook', '/reports/R11', {}],
+    ['dashboard-open-daybook', '/reports/roznamcha', {}],
   ];
 
   it.each(QUICK)('the quick action %s opens %s', async (id, path, search) => {

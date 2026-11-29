@@ -28,3 +28,11 @@ export function clockPartsOf(localTime: string): ClockParts | null {
     meridian: hours < 12 ? 'am' : 'pm',
   };
 }
+
+/**
+ * The values of the `edit-time` message. The hour and minute go in as one value, "4:35": isolated one
+ * by one, a right-to-left Urdu line showed them swapped, "35:4" (plan 101 T6).
+ */
+export function clockVars({ hour, minute, part, meridian }: ClockParts): Record<string, string> {
+  return { clock: `${hour}:${minute}`, part, meridian };
+}

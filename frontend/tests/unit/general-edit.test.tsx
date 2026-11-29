@@ -288,7 +288,11 @@ describe.each(LANGUAGES)('the list of saved journal entries (%s)', (language) =>
     vi.mocked(vouchersApi.vouchersList).mockResolvedValue({
       rows,
       total_count: rows.length,
-      totals: { cancelled_count: 0, total_paisa: paisaForTest(300_000) },
+      totals: {
+        cancelled_count: 0,
+        total_paisa: paisaForTest(300_000),
+        khata_payments_paisa: null,
+      },
       months: [],
     });
   }

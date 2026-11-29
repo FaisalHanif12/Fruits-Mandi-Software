@@ -58,6 +58,7 @@ fn voucher_filter<'a>(
         hide_partner_money: false,
         voucher_types: &[],
         advance_view: false,
+        khata_payments: false,
     }
 }
 
@@ -135,6 +136,22 @@ fn a_page_of_vouchers_and_its_totals_search_an_index() {
         "{page}"
     );
     assert!(!page.contains("USE TEMP B-TREE FOR ORDER BY"), "{page}");
+    // The دکان خرچہ list with the khata payments (PRD FR-16.15), a day or a month: its page and
+    // its totals search the date index, not every shop expense of all years.
+    let mut khata = voucher_filter(
+        Some(mandi_core::vouchers::VoucherType::ShopExpense),
+        day,
+        None,
+    );
+    khata.khata_payments = true;
+    for (sql, binds) in [list_page_query(&khata, 0, 100), list_totals_query(&khata)] {
+        let text = plan(&conn, &sql, &binds);
+        assert!(!scans_a_whole_table(&text), "{text}");
+        assert!(
+            text.contains("SEARCH v USING INDEX idx_vouchers_date"),
+            "{text}"
+        );
+    }
 }
 
 #[test]

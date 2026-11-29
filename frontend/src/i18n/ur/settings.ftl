@@ -170,7 +170,19 @@ settings-tab-audit = آڈٹ لاگ
 settings-tab-app = ایپ اور اپڈیٹ
 
 # review: pending
-settings-day-title = بندش کا وقت اور خودکار بندش
+settings-day-title = دکان کا وقت اور خودکار بندش
+
+# review: pending
+settings-day-opening-time = کھلنے کا وقت
+
+# review: pending
+settings-day-opening-time-hint = 24 گھنٹے کے وقت میں، مثلاً 05:00 (پاکستان کا وقت)۔ کھلنے سے پہلے اور بندش کے بعد اندراج صرف وجہ اور { -dastakhat } کے ساتھ محفوظ ہوتا ہے۔
+
+# review: pending
+settings-day-password = مالک کا پاس ورڈ
+
+# review: pending
+settings-day-password-hint = دکان کا وقت بدلنے کے لیے پاس ورڈ چاہیے۔
 
 # review: pending
 settings-day-closing-time = بندش کا وقت

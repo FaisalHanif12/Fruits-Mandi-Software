@@ -202,6 +202,7 @@ pub(super) fn save(
     let window = day::window(ctx)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan(tx, window, input, None)?;
         let preview = planned.preview();
         if !planned.errors.is_empty() {
@@ -249,7 +250,10 @@ pub(super) fn edit(
     input: &FruitEditInput,
 ) -> Result<FruitEdited, ServiceError> {
     let window = day::window(ctx)?;
-    ctx.db.write(|tx| edit_in(ctx, actor, tx, window, input))
+    ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
+        edit_in(ctx, actor, tx, window, input)
+    })
 }
 
 /// The edit inside the transaction of the caller: the save and the rehearsal of the preview
@@ -340,6 +344,7 @@ pub(super) fn cancel(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let old = load_open(ctx, tx, input.id, input.version)?;
         let user = actor.user_id;
         let old_entry = old

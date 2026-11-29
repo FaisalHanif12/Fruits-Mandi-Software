@@ -431,6 +431,82 @@ fn the_real_answers_of_the_plan_15_commands_are_the_fixtures() {
     pair("assist_open_payables_truncated", &request, &truncated);
 }
 
+/// Plan 101 (PRD FR-16.15): the khata picker, the previews and save of a khata payment, and the
+/// دکان خرچہ list with it. After Event 1 کرایہ کھاتہ (02010002) is owed 3,000 of freight.
+#[test]
+fn the_real_answers_of_the_plan_101_commands_are_the_fixtures() {
+    use mandi_services::core::masters::{ExpenseHeadInput, MasterInput};
+    use mandi_services::core::vouchers::PayableKhatasInput;
+    let w = support::world();
+    let (ctx, owner) = (&w.env.ctx, &w.owner);
+    bikri::save(
+        ctx,
+        owner,
+        &BikriSaveInput {
+            draft: support::event1(&w),
+            confirm_cash_below_zero: false,
+        },
+    )
+    .unwrap();
+    let freight = support::id_of(&w.env, "02010002");
+    let khatas_request = json!({ "text": "" });
+    let khatas =
+        vouchers::payable_khatas(ctx, &typed::<PayableKhatasInput>(&khatas_request)).unwrap();
+    assert_eq!(khatas.rows.len(), 4);
+    pair("vouchers_payable_khatas", &khatas_request, &khatas);
+
+    let khata_payment = payment_json(freight, "1,000", "");
+    let request = preview_request("payment", &khata_payment, None);
+    let answer = vouchers::preview(ctx, &typed::<VoucherPreviewInput>(&request)).unwrap();
+    assert!(answer.errors.is_empty() && answer.warnings.is_empty());
+    pair("vouchers_preview_khata_payment", &request, &answer);
+    let over = payment_json(freight, "4,000", "");
+    let request = preview_request("payment", &over, None);
+    let answer = vouchers::preview(ctx, &typed::<VoucherPreviewInput>(&request)).unwrap();
+    assert_eq!(answer.warnings.len(), 1);
+    pair("vouchers_preview_khata_payment_over", &request, &answer);
+    let saved = vouchers::save_payment(ctx, owner, &typed::<PaymentInput>(&khata_payment)).unwrap();
+    pair("vouchers_save_payment_khata", &khata_payment, &saved);
+
+    mandi_services::masters::save(
+        ctx,
+        owner,
+        &MasterInput::ExpenseHead(ExpenseHeadInput {
+            id: None,
+            version: None,
+            code: String::new(),
+            name_ur: "بجلی".into(),
+            name_en: "Electricity".into(),
+            confirmed_rules_words: vec!["بجلی".into()],
+        }),
+    )
+    .unwrap();
+    let head: i64 = common::raw(&w.dir)
+        .query_row("SELECT MIN(id) FROM expense_heads", [], |r| r.get(0))
+        .unwrap();
+    vouchers::save_shop_expense(
+        ctx,
+        owner,
+        &typed(
+            &json!({ "date": "10-10-2026", "expense_head_id": head, "amount": "500",
+            "paid_to": null, "narration": null, "confirm_cash_below_zero": false }),
+        ),
+    )
+    .unwrap();
+    let list_request = json!({
+        "voucher_type": "shop_expense", "from": "", "to": "", "account_id": null, "offset": 0,
+        "limit": 0, "show_finished": false, "khata_payments": true
+    });
+    let list = vouchers::list(ctx, &typed::<VouchersListInput>(&list_request)).unwrap();
+    assert_eq!(list.total_count, 2);
+    assert_eq!(list.totals.total_paisa.map(|t| t.rupees()), Some(500));
+    assert_eq!(
+        list.totals.khata_payments_paisa.map(|t| t.rupees()),
+        Some(1_000)
+    );
+    pair("vouchers_list_shop_expense_khata", &list_request, &list);
+}
+
 /// How many journal entries there are, to prove that a refusal posted nothing.
 fn journal_entry_count(w: &World) -> i64 {
     w.env

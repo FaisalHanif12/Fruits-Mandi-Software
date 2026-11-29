@@ -3,11 +3,12 @@
 //! open partner section (`ERR_PARTNER_LOCKED`, PRD FR-17.11).
 
 use mandi_services::core::capital::{CapitalHistory, CapitalHistoryInput, CapitalInput};
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::VoucherSaved;
 use mandi_services::partner_code;
 use mandi_services::{auth, partners, vouchers};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Saves capital invested (PRD FR-17.7): روکڑ بنام, the partner's capital account (0602) جمع. Never
@@ -17,8 +18,9 @@ use crate::error::UiError;
 pub async fn vouchers_save_capital_in<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: CapitalInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_capital_in", move |ctx| {
+    run_save(app, "vouchers_save_capital_in", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         partner_code::require_unlocked(ctx)?;
         vouchers::save_capital_in(ctx, &actor, &input)
@@ -34,8 +36,9 @@ pub async fn vouchers_save_capital_in<R: tauri::Runtime>(
 pub async fn vouchers_save_capital_out<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: CapitalInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_capital_out", move |ctx| {
+    run_save(app, "vouchers_save_capital_out", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         partner_code::require_unlocked(ctx)?;
         vouchers::save_capital_out(ctx, &actor, &input)

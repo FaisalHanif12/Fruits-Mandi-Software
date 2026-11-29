@@ -751,6 +751,10 @@ pub fn garden_header_save(
 ) -> Result<EntryEdited, ServiceError> {
     // The sign first: a wrong one writes its audit entry and changes nothing (PRD FR-12.51).
     let rent_sign = crate::gardens::header_edit::rent_sign(ctx, Some(actor), input)?;
+    // PRD FR-21.5: the rent change's reason and checked sign count as the late-save pass.
+    let _pass = rent_sign
+        .is_some()
+        .then(|| crate::hours::verified(&input.reason));
     let preview = garden_header_preview(ctx, input)?;
     if !preview.errors.is_empty() {
         return Err(ServiceError::from(preview.errors));
@@ -762,6 +766,7 @@ pub fn garden_header_save(
         .read(|conn| mandi_db::gardens::get(conn, input.id).map_err(ServiceError::from))?
         .map(|g| g.account.id);
     let (edited, learned) = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         crate::gardens::header_edit::edit_in(
             ctx,
             actor,

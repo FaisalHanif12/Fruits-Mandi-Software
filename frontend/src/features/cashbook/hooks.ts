@@ -6,9 +6,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import type { PaymentInput } from '../../bindings/PaymentInput';
 import type { SortInput } from '../../bindings/SortInput';
 import { usePagedQuery, usePreviewQuery } from '../../shared/hooks';
-import { VOUCHERS_KEY, vouchersPreview } from '../vouchers';
+import { VOUCHERS_KEY, vouchersPreview, vouchersSave } from '../vouchers';
 import {
   cashbookGet,
   expensePreview,
@@ -271,6 +272,26 @@ export function useKhataStatement(
       }),
     rowsIn: (page) => page.rows.length,
     totalOf: (page) => page.total_count,
+  });
+}
+
+/**
+ * The preview of a khata payment on the خرچہ form (PRD FR-16.15): the generic voucher preview of an
+ * ادائیگی, the same function as the save (Code Standards B5): what the khata owes before and after,
+ * the warning above what it owes and the cash after. Asked only while there is an amount.
+ */
+export function useKhataPreview(input: PaymentInput | null) {
+  return usePreviewQuery([...CASHBOOK_KEY, 'khata-payment-preview'], input, (asked) =>
+    vouchersPreview({ type: 'payment', ...asked }, null),
+  );
+}
+
+/** Saves a khata payment: the ادائیگی command, one posting and one transaction (PRD FR-16.15). */
+export function useSaveKhataPayment() {
+  const readAgain = useReadAgain();
+  return useMutation({
+    mutationFn: (input: PaymentInput) => vouchersSave({ type: 'payment', input }),
+    onSuccess: readAgain,
   });
 }
 

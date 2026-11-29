@@ -16,10 +16,11 @@ use mandi_services::core::edit::{
     PurchaseEditInput, TripCostEditInput, TripHeaderEditInput, TripOtherSaleEditInput,
 };
 use mandi_services::core::fruit::FruitEditInput;
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::VoucherEditInput;
 use mandi_services::{auth, edit};
 
-use super::run;
+use super::{run, run_save, run_save_with_box};
 use crate::error::UiError;
 
 /// Review of an edit of a بکری posting: what changes and what it does (PRD FR-7.70). Read only. The numbers of the live summary come from `bikri_edit_preview`; this answers the change list and the effect. Same input as `bikri_edit_preview`.
@@ -85,8 +86,9 @@ pub async fn purchases_edit_preview<R: tauri::Runtime>(
 pub async fn purchases_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "purchases_edit_save", move |ctx| {
+    run_save(app, "purchases_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::purchase_save(ctx, &actor, &input)
     })
@@ -117,8 +119,9 @@ pub async fn trips_cost_edit_preview<R: tauri::Runtime>(
 pub async fn trips_cost_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripCostEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "trips_cost_edit_save", move |ctx| {
+    run_save(app, "trips_cost_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::trip_cost_save(ctx, &actor, &input)
     })
@@ -149,8 +152,9 @@ pub async fn trips_other_sale_edit_preview<R: tauri::Runtime>(
 pub async fn trips_other_sale_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripOtherSaleEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "trips_other_sale_edit_save", move |ctx| {
+    run_save(app, "trips_other_sale_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::trip_other_sale_save(ctx, &actor, &input)
     })
@@ -182,8 +186,9 @@ pub async fn gardens_entry_edit_preview<R: tauri::Runtime>(
 pub async fn gardens_entry_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenEntryEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "gardens_entry_edit_save", move |ctx| {
+    run_save(app, "gardens_entry_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::garden_entry_save(ctx, &actor, &input)
     })
@@ -213,8 +218,9 @@ pub async fn gardens_arrival_edit_preview<R: tauri::Runtime>(
 pub async fn gardens_arrival_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenArrivalEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "gardens_arrival_edit_save", move |ctx| {
+    run_save(app, "gardens_arrival_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::garden_arrival_save(ctx, &actor, &input)
     })
@@ -244,8 +250,9 @@ pub async fn trips_header_edit_preview<R: tauri::Runtime>(
 pub async fn trips_header_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripHeaderEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "trips_header_edit_save", move |ctx| {
+    run_save(app, "trips_header_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::trip_header_save(ctx, &actor, &input)
     })
@@ -275,8 +282,9 @@ pub async fn gardens_header_edit_preview<R: tauri::Runtime>(
 pub async fn gardens_header_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GardenHeaderEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<EntryEdited, UiError> {
-    run(app, "gardens_header_edit_save", move |ctx| {
+    run_save_with_box(app, "gardens_header_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         edit::garden_header_save(ctx, &actor, &input)
     })

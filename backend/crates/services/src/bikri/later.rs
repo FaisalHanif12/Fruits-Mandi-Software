@@ -304,6 +304,7 @@ pub fn save(
     let switches = switches(&settings);
     let now = ctx.now_text();
     let saved = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let plan = plan_later(tx, input.lot_id, &input.date, &input.sales, window)?;
         let LaterPlan {
             state,

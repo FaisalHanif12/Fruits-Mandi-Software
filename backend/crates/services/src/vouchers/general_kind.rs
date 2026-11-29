@@ -662,6 +662,7 @@ pub fn general_save(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan_general(
             tx,
             window,

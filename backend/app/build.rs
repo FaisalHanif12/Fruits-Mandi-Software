@@ -134,6 +134,7 @@ const APP_COMMANDS: &[&str] = &[
     "vouchers_preview_advances",
     "vouchers_save_advances",
     "vouchers_list",
+    "vouchers_payable_khatas",
     "vouchers_save_receipt",
     "vouchers_save_payment",
     "vouchers_preview",
@@ -376,6 +377,10 @@ const APP_COMMANDS: &[&str] = &[
     "assistant_log_list",
     // Plan 82: the warm-up call when the panel opens.
     "assistant_warm",
+    // Plan 103, the روزنامچہ page.
+    "roznamcha_day",
+    "roznamcha_print_data",
+    "roznamcha_print",
 ];
 
 fn main() {

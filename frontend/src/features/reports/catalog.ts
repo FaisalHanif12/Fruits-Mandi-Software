@@ -108,6 +108,20 @@ const FILTER_LABEL_IDS: Record<ReportFilterKind, string | null> = {
   lot: null,
 };
 
+/** The boxes of the day book (R11, PRD FR-19.18) and the columns of its lines. */
+const DAY_BOOK_FILTER_IDS = [
+  'report-filter-day',
+  'roznamcha-types-label',
+  'roznamcha-filter-number',
+  'roznamcha-filter-account',
+];
+const DAY_BOOK_COLUMN_IDS: readonly string[] = [
+  'report-col-code',
+  'report-col-account',
+  'glossary-banaam',
+  'glossary-jama',
+];
+
 /**
  * The words of the filter boxes a report shows, in the order the catalogue gives them. The day sheet
  * (R35) asks for one day and the money lent report (R32) for a borrower, as their own boxes do.
@@ -116,6 +130,8 @@ export function filterLabelIdsOf(entry: ReportCatalogEntry): string[] {
   // R5 opens ادھاری تفصیل, the day's buyers (PRD R5 v1.43, plan 80 Q-R5-2): its only filter is the day. The
   // catalogue's filters are those of the R5 data the assistant reads, which this screen does not have.
   if (entry.id === 'R5') return ['report-filter-day'];
+  // R11 opens the day book page (PRD FR-19.18, plan 103): one day, with its own boxes.
+  if (entry.id === 'R11') return DAY_BOOK_FILTER_IDS;
   const ids: string[] = [];
   for (const kind of entry.filters) {
     let id = FILTER_LABEL_IDS[kind];
@@ -150,5 +166,7 @@ export function columnTitleIdsOf(entry: ReportCatalogEntry): readonly string[] {
   // R5 opens ادھاری تفصیل (PRD R5 v1.43, plan 80 Q-R5-2): the columns the Owner will see are the sheet's own, not
   // those of the R5 data the assistant reads.
   if (entry.id === 'R5') return ADHARI_COLUMN_TITLE_IDS;
+  // The same for R11: the day book's lines under each entry, not the report's columns.
+  if (entry.id === 'R11') return DAY_BOOK_COLUMN_IDS;
   return entry.column_title_ids;
 }

@@ -167,36 +167,6 @@
         }
       ],
       "kind": "normal"
-    },
-    {
-      "cells": [
-        {
-          "type": "label",
-          "id": "print-adhari-sheet-total"
-        },
-        {
-          "type": "empty"
-        },
-        {
-          "type": "money",
-          "text": "31,564"
-        },
-        {
-          "type": "money",
-          "text": "31,564"
-        },
-        {
-          "type": "balance",
-          "text": "0",
-          "side_id": "report-side-zero"
-        },
-        {
-          "type": "balance",
-          "text": "31,564",
-          "side_id": "report-side-dr"
-        }
-      ],
-      "kind": "group"
     }
   ],
   "row_count": "2",

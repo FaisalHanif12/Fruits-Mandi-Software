@@ -189,7 +189,10 @@ describe.each(LANGUAGES)('the audit log (%s)', (language: Language) => {
     // The newest first, as the backend sent it: the Pakistan day and time (without seconds), who,
     // what and to what.
     const first = drawnRows()[0] ?? '';
-    expect(rowCells(first, 'when')).toBe('10-10-2026 14:05');
+    // The 12 hour clock with the part of the day, as an edit stamp says it (plan 101 T6).
+    expect(rowCells(first, 'when')).toBe(
+      `10-10-2026 ${m('edit-time', { clock: '2:05', part: 'noon', meridian: 'pm' })}`,
+    );
     expect(rowCells(first, 'user')).toBe('Owner');
     expect(rowCells(first, 'action')).toBe(m('audit-action-edit'));
     expect(rowCells(first, 'entity')).toBe(m('audit-entity-day-settings'));
@@ -339,13 +342,14 @@ describe.each(LANGUAGES)('the audit log (%s)', (language: Language) => {
         const row = rows.find((candidate) => visible(candidate.textContent).includes(path));
         return visible(row?.querySelector(`[col-id="${column}"]`)?.textContent);
       };
-      expect(cells('auto_day_close', 'old')).toBe(m('audit-value-no'));
-      expect(cells('auto_day_close', 'new')).toBe(m('audit-value-yes'));
+      // A field the app has words for is named by them (plan 101 T6).
+      expect(cells(m('settings-day-auto-close'), 'old')).toBe(m('audit-value-no'));
+      expect(cells(m('settings-day-auto-close'), 'new')).toBe(m('audit-value-yes'));
       // Amounts are the backend's, written by the money formatter (never worked out here).
       expect(cells('limit_paisa', 'old')).toBe('1,000');
       expect(cells('limit_paisa', 'new')).toBe('1,500');
-      expect(cells('firm.phone', 'old')).toBe(m('audit-value-none'));
-      expect(cells('firm.phone', 'new')).toBe('0300-0000000');
+      expect(cells(m('audit-field-firm-phone'), 'old')).toBe(m('audit-value-none'));
+      expect(cells(m('audit-field-firm-phone'), 'new')).toBe('0300-0000000');
     });
 
     it('a secret is never shown, only that it changed', async () => {

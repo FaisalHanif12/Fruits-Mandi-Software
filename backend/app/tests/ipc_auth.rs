@@ -34,6 +34,8 @@ struct Harness {
     _app: tauri::App<MockRuntime>,
     window: tauri::WebviewWindow<MockRuntime>,
     dir: TempDir,
+    /// The wall clock of the books.
+    clock: std::sync::Arc<mandi_services::db::clock::ManualClock>,
 }
 
 impl Harness {
@@ -41,6 +43,7 @@ impl Harness {
         log();
         let dir = tempfile::tempdir().unwrap();
         let env = TestEnv::new(dir.path()).unwrap();
+        let clock = env.clock.clone();
         let state = AppState::with_context(env.ctx.clone());
         let app = mock_builder()
             .manage(state)
@@ -54,6 +57,7 @@ impl Harness {
             _app: app,
             window,
             dir,
+            clock,
         }
     }
 
@@ -863,6 +867,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
             json!({ "input": { "seller_id": 1, "include_settled": false } }),
             true,
         ),
+        // Plan 101: the payable khatas of the خرچہ screen.
+        (
+            "vouchers_payable_khatas",
+            json!({ "input": { "text": "" } }),
+            true,
+        ),
         (
             "assist_collection_list",
             json!({ "input": { "date": "10-10-2026", "collector_staff_id": null, "city_id": null } }),
@@ -1520,7 +1530,7 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ("settings_day_get", json!({}), true),
         (
             "settings_day_set",
-            json!({ "input": { "closing_time": "21:00", "auto_day_close": false } }),
+            json!({ "input": { "opening_time": "05:00", "closing_time": "21:00", "auto_day_close": false } }),
             true,
         ),
         (
@@ -1912,6 +1922,18 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         // Plan 82: the warm-up call when the panel opens.
         ("assistant_warm", json!({}), true),
+        // Plan 103, the روزنامچہ page.
+        ("roznamcha_day", json!({ "input": {} }), true),
+        (
+            "roznamcha_print_data",
+            json!({ "input": { "language": "ur" } }),
+            true,
+        ),
+        (
+            "roznamcha_print",
+            json!({ "input": { "print": { "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
     ]
 }
 
@@ -3487,4 +3509,148 @@ fn plan_17e_the_tag_the_firm_contacts_and_the_shared_header_through_the_ipc() {
         ),
         "ERR_FORMAT_INVALID"
     );
+}
+
+// ---- Plan 102: the shop hours (PRD FR-21.5) -------------------------------------------------------
+
+/// Every command that saves an entry and takes the after-hours pass `afterHours`.
+const SAVE_COMMANDS: [&str; 48] = [
+    "bikri_save",
+    "bikri_later_sale_save",
+    "bikri_mixed_save",
+    "bikri_edit_save",
+    "bikri_write_off",
+    "vouchers_save_receipt",
+    "vouchers_save_receipts_batch",
+    "vouchers_save_payment",
+    "vouchers_save_advance",
+    "vouchers_save_advances",
+    "vouchers_save_shop_expense",
+    "vouchers_save_personal_expense",
+    "vouchers_save_personal_return",
+    "vouchers_save_money_lent",
+    "vouchers_save_money_lent_return",
+    "vouchers_save_capital_in",
+    "vouchers_save_capital_out",
+    "vouchers_save_khata_in",
+    "vouchers_save_khata_out",
+    "vouchers_edit",
+    "general_save",
+    "fruit_save",
+    "fruit_edit",
+    "trips_create",
+    "trips_cost_save",
+    "trips_cost_edit_save",
+    "trips_other_sale_save",
+    "trips_other_sale_edit_save",
+    "trips_header_edit_save",
+    "trips_set_partners",
+    "purchases_save",
+    "purchases_entry_save",
+    "purchases_edit_save",
+    "purchases_write_off",
+    "purchases_change_split",
+    "gardens_create",
+    "gardens_entry_save",
+    "gardens_entry_edit_save",
+    "gardens_arrival_save",
+    "gardens_arrival_entry_save",
+    "gardens_arrival_edit_save",
+    "gardens_arrival_write_off",
+    "gardens_arrival_change_split",
+    "gardens_close",
+    "gardens_header_edit_save",
+    "gardens_set_partners",
+    "month_close_save",
+    "month_close_reverse",
+];
+
+/// The two whose own box can be the pass: the save reads it first, then asks inside.
+const OWN_BOX: [&str; 2] = ["vouchers_edit", "gardens_header_edit_save"];
+
+fn with_pass(payload: &Value, sign: &str) -> Value {
+    let mut payload = payload.clone();
+    payload["afterHours"] = json!({ "reason": "دیر سے", "sign": sign });
+    payload
+}
+
+#[test]
+fn every_save_command_asks_for_the_pass_outside_the_shop_hours() {
+    let h = Harness::new();
+    h.set_up_and_login();
+    // 22:00 shop time on 10-10-26 (17:00 UTC).
+    h.clock.set(
+        chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 10, 10, 17, 0, 0)
+            .single()
+            .unwrap(),
+    );
+    let table = command_table();
+    let before = snapshot(&h);
+    for name in SAVE_COMMANDS {
+        let payload = &table
+            .iter()
+            .find(|(command, _, _)| *command == name)
+            .unwrap_or_else(|| panic!("{name} is not in the command table"))
+            .1;
+        let refused = h.call(name, payload.clone()).expect_err(name);
+        if !OWN_BOX.contains(&name) {
+            let first = &refused["errors"][0];
+            assert_eq!(first["code"], "ERR_OUTSIDE_HOURS", "{name}: {refused}");
+            assert_eq!(first["field"], "after_hours", "{name}");
+            assert_eq!(first["values"]["opening"], "05:00", "{name}");
+            assert_eq!(first["values"]["closing"], "21:00", "{name}");
+        }
+        // The command reads the pass: a wrong sign is refused at its field.
+        let wrong = h.call(name, with_pass(payload, "munshi")).expect_err(name);
+        assert_eq!(
+            wrong["errors"][0]["code"], "ERR_SIGN_WRONG",
+            "{name}: {wrong}"
+        );
+        assert_eq!(wrong["errors"][0]["field"], "after_hours.sign", "{name}");
+    }
+    assert_eq!(
+        snapshot(&h),
+        before,
+        "a refused late save changed the books"
+    );
+    // With the right sign the pass lets each command on to its own checks.
+    for name in SAVE_COMMANDS {
+        let payload = &table.iter().find(|(c, _, _)| *c == name).unwrap().1;
+        if let Err(error) = h.call(name, with_pass(payload, "adnan")) {
+            let code = error["errors"][0]["code"].as_str().unwrap_or_default();
+            assert!(
+                code != "ERR_OUTSIDE_HOURS" && code != "ERR_SIGN_WRONG",
+                "{name}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_commands_that_take_the_pass_are_exactly_these() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
+    let mut found = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        for marker in ["run_save(", "run_save_with_box("] {
+            for (at, _) in text.match_indices(marker) {
+                let rest = &text[at + marker.len()..];
+                // The call names the command after the app handle: run_save(app, "name", ...
+                let Some(quote) = rest.find('"') else {
+                    continue;
+                };
+                if rest[..quote].contains(';') || rest[..quote].contains('(') {
+                    continue;
+                }
+                let name: String = rest[quote + 1..]
+                    .chars()
+                    .take_while(|c| *c != '"')
+                    .collect();
+                found.insert(name);
+            }
+        }
+    }
+    let wanted: std::collections::BTreeSet<String> =
+        SAVE_COMMANDS.iter().map(|s| (*s).to_owned()).collect();
+    assert_eq!(found, wanted);
 }

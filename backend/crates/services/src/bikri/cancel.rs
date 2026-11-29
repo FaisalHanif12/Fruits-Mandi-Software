@@ -319,6 +319,7 @@ pub fn cancel(
         ));
     }
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let detail = detail_of(tx, input.id, "id")?;
         if detail.status == BikriStatus::Cancelled {
             return Err(ServiceError::reject_field(

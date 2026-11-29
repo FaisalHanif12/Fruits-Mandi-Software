@@ -16,4 +16,9 @@ export type VouchersTotals = {
    * means nothing.
    */
   total_paisa: Paisa | null;
+  /**
+   * The saved payments on payable khatas in the list (`khata_payments`, PRD FR-16.15). Not part
+   * of `total_paisa`, because they are not a shop expense. Null for every other list.
+   */
+  khata_payments_paisa: Paisa | null;
 };

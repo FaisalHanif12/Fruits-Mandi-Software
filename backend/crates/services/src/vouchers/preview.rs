@@ -49,6 +49,20 @@ fn old_effect(old: &VoucherRow) -> Result<Paisa, ServiceError> {
     }
 }
 
+/// The amber warning of a payment above what is payable (PRD FR-15.7, FR-16.15). It never stops
+/// the save.
+fn above_payable(amount: Paisa, payable: Paisa) -> Result<Option<FieldError>, ServiceError> {
+    if amount <= payable {
+        return Ok(None);
+    }
+    let over = amount.checked_sub(payable).map_err(money_error)?;
+    Ok(Some(
+        FieldError::new(ErrorCode::ErrPaymentAbovePayable, "amount")
+            .with("payable_paisa", ErrorValue::Number(payable.as_paisa()))
+            .with("over_paisa", ErrorValue::Number(over.as_paisa())),
+    ))
+}
+
 /// True for the kinds that put a credit on their account: a receipt, a return of money taken or
 /// lent, capital invested and money received for a khata. The others put a debit on it.
 fn credits_party(kind: VoucherType) -> bool {
@@ -431,18 +445,19 @@ pub fn preview_with_link(
                         .payable;
                     payable_open = Some(open);
                     payable_is_zero = open == Paisa::ZERO;
-                    if amount > open {
-                        warnings.push(
-                            FieldError::new(ErrorCode::ErrPaymentAbovePayable, "amount")
-                                .with("payable_paisa", ErrorValue::Number(open.as_paisa()))
-                                .with(
-                                    "over_paisa",
-                                    ErrorValue::Number(
-                                        amount.checked_sub(open).map_err(money_error)?.as_paisa(),
-                                    ),
-                                ),
-                        );
-                    }
+                    warnings.extend(above_payable(amount, open)?);
+                }
+                // PRD FR-16.15: a payable khata (کرایہ, مزدوری ...) shows what it owes before this
+                // voucher, never below 0, and warns above it. `current_balance` already leaves out
+                // the voucher an edit replaces, so that is taken back before the floor at 0. There
+                // is no پیشگی note: it is not a seller.
+                (Planned::Payment(_), Some(Role::Payable)) => {
+                    let owes = match current_balance.side {
+                        BalanceSide::Cr => current_balance.amount_paisa,
+                        BalanceSide::Dr | BalanceSide::Zero => Paisa::ZERO,
+                    };
+                    payable_open = Some(owes);
+                    warnings.extend(above_payable(amount, owes)?);
                 }
                 // PRD FR-17.8: taking back more than his capital balance warns and still saves.
                 (Planned::CapitalOut(_), _) => {

@@ -1000,3 +1000,36 @@ cashbook-entries-no-match = ان دنوں میں کوئی ملتا جلتا ان
 
 # review: pending
 cashbook-entries-no-match-help = دوسرے الفاظ سے تلاش کریں، یا دوسرے دن دیکھیں۔
+
+## Paying a payable khata from the expense screen (PRD FR-16.15, plan 101).
+
+# The mark on a payable khata in the expense head box and in the day's list: it is paid, not spent.
+# review: pending
+cashbook-khata-mark = { -adaigi }
+
+# review: pending
+cashbook-khata-edit-info = کھاتے کی { -adaigi } کرنی ہو تو یہ اندراج منسوخ کر کے دوبارہ لکھیں۔
+
+# review: pending
+cashbook-khata-owes-now = ابھی دینا ہے
+
+# review: pending
+cashbook-khata-owes-after = اس { -adaigi } کے بعد دینا ہو گا
+
+# review: pending
+cashbook-khata-no-partner = کسی { -shirakat-dar } پر کوئی اثر نہیں: یہ رقم { -beopariyon } کی بکری سے پہلے ہی لی جا چکی ہے۔
+
+# $over: how much more than the khata owes. $payable: what it owes.
+# review: pending
+cashbook-khata-above = یہ رقم کھاتے میں دینے والی رقم ({ $payable }) سے { $over } زیادہ ہے۔ آپ پھر بھی محفوظ کر سکتے ہیں۔
+
+# $number: the number of the payment, for example ا-3.
+# review: pending
+cashbook-khata-saved = { $number } محفوظ ہو گئی
+
+# review: pending
+cashbook-khata-payments-total = کھاتوں کی { -adaigi } (خرچہ نہیں): <money></money>
+
+# The total row of the shop expense list when khata payments show in it too: it adds the expenses only.
+# review: pending
+cashbook-khata-shop-total = میزان { -dukan-kharcha }

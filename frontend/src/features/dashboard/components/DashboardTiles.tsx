@@ -233,7 +233,7 @@ export function DashboardTiles({ tiles }: DashboardTilesProps) {
         <Localized
           id="dashboard-figure-nag"
           vars={{ qty: tiles.stock_qty }}
-          elems={{ num: <Num /> }}
+          elems={{ num: <Num inherit />, unit: <span className="type-body text-ink-muted" /> }}
         >
           <span />
         </Localized>
@@ -296,12 +296,16 @@ export function DashboardTiles({ tiles }: DashboardTilesProps) {
                 <Localized id="dashboard-tile-worth-below" />
               </span>
             ) : null}
+            {/* One word and its figure on each line, so the two never run together (plan 101 T5). */}
             <Localized
-              id="dashboard-tile-worth-note"
-              elems={{
-                have: <Num paisa={tiles.total_worth.have_paisa} />,
-                give: <Num paisa={tiles.total_worth.give_paisa} />,
-              }}
+              id="dashboard-tile-worth-have"
+              elems={{ have: <Num paisa={tiles.total_worth.have_paisa} /> }}
+            >
+              <span className="block" />
+            </Localized>
+            <Localized
+              id="dashboard-tile-worth-give"
+              elems={{ give: <Num paisa={tiles.total_worth.give_paisa} /> }}
             >
               <span className="block" />
             </Localized>

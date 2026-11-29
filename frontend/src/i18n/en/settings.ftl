@@ -171,7 +171,19 @@ settings-tab-audit = Audit log
 settings-tab-app = App and updates
 
 # review: pending
-settings-day-title = Closing time and automatic close
+settings-day-title = Shop hours and automatic day close
+
+# review: pending
+settings-day-opening-time = Opening time
+
+# review: pending
+settings-day-opening-time-hint = In 24-hour time, for example 05:00 (Pakistan time). Before opening and after closing, an entry is saved only with a reason and the { -dastakhat }.
+
+# review: pending
+settings-day-password = Owner's password
+
+# review: pending
+settings-day-password-hint = Changing the shop hours needs the password.
 
 # review: pending
 settings-day-closing-time = Closing time

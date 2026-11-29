@@ -141,7 +141,7 @@ describe.each(LANGUAGES)('the card of one report (%s)', (language: Language) => 
 
   it('lists the columns the report sends, and only those', () => {
     const columns = ['report-col-date', 'report-col-debit'];
-    draw(entryOf('R11', columns));
+    draw(entryOf('R15', columns));
     const chips = within(under('report-guide-columns')).getAllByRole('listitem');
     expect(chips.map((chip) => visible(chip.textContent))).toEqual(columns.map((id) => m(id)));
   });
@@ -154,14 +154,17 @@ describe.each(LANGUAGES)('the card of one report (%s)', (language: Language) => 
         chips.map((chip) => visible(chip.textContent)),
         `${language}: ${entry.id}`,
       ).toEqual(columnTitleIdsOf(entry).map((id) => m(id)));
-      // The card's columns are the catalogue's own for every report but R5, which opens ادھاری تفصیل (v1.43).
-      if (entry.id !== 'R5') expect(columnTitleIdsOf(entry)).toEqual(entry.column_title_ids);
+      // The card's columns are the catalogue's own for every report but R5, which opens ادھاری تفصیل
+      // (v1.43), and R11, which opens the day book page (plan 103).
+      if (entry.id !== 'R5' && entry.id !== 'R11') {
+        expect(columnTitleIdsOf(entry)).toEqual(entry.column_title_ids);
+      }
       unmount();
     }
   });
 
   it('leaves out the columns part when the report sends none', () => {
-    draw(entryOf('R11', []));
+    draw(entryOf('R15', []));
     expect(screen.queryByText((text) => visible(text) === m('report-guide-columns'))).toBeNull();
   });
 

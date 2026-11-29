@@ -487,6 +487,7 @@ fn the_overview_has_returned_net_and_total_and_a_return_adds_back() {
             offset: 0,
             limit: 0,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap();
@@ -661,6 +662,7 @@ fn a_khata_statement_has_a_range_an_opening_pages_and_edits_leave_no_trace() {
             offset: 0,
             limit: 0,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap()

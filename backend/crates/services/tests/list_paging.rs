@@ -426,6 +426,7 @@ fn voucher_page(
             offset,
             limit,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap()

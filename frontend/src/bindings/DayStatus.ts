@@ -22,4 +22,17 @@ export type DayStatus = {
    * stop here when they go back (plan 76 point 8).
    */
   first_entry_date: string | null;
+  /**
+   * The shop's opening time, `HH:MM` shop time (PRD FR-21.5).
+   */
+  opening_time: string;
+  /**
+   * The shop's closing time, `HH:MM` shop time.
+   */
+  closing_time: string;
+  /**
+   * True when it is outside the shop hours now, so a save needs the reason and the sign
+   * (`afterHours`).
+   */
+  outside_hours: boolean;
 };

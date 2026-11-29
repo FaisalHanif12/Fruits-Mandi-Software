@@ -516,6 +516,7 @@ fn a_voucher_edit_never_returns_the_sign_text_in_any_response() {
             sort: None,
             group_by_month: false,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap();

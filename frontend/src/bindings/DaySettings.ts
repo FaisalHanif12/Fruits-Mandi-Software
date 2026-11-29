@@ -5,6 +5,11 @@
  */
 export type DaySettings = {
   /**
+   * The time of day (Pakistan time, `HH:MM`) from which entries are saved without a reason and
+   * sign (PRD FR-21.5). Before the closing time.
+   */
+  opening_time: string;
+  /**
    * The time of day (Pakistan time, `HH:MM`) when the daily copy is made. Shared with the
    * backup settings.
    */

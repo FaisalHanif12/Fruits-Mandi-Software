@@ -346,6 +346,7 @@ pub fn save(
     let switches = switches(&settings);
     let now = ctx.now_text();
     let saved = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let work = plan_all(
             tx,
             (&input.date, &input.carried, &input.new_lots),

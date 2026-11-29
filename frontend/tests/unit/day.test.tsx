@@ -200,6 +200,9 @@ describe.each(LANGUAGES)('the day screen (%s)', (language) => {
         closed_up_to: '2026-10-10',
         today_open: false,
         first_entry_date: null,
+        opening_time: '05:00',
+        closing_time: '21:00',
+        outside_hours: false,
       },
     });
     expect(await screen.findByText(message(language, 'day-close-nothing'))).toBeInTheDocument();
@@ -435,7 +438,15 @@ describe.each(LANGUAGES)('the day screen (%s)', (language) => {
 
   it('with no closed day there is nothing to reopen, and the status bar shows no closed-up-to date', async () => {
     fakeDay({
-      status: { today: '2026-10-10', closed_up_to: null, today_open: true, first_entry_date: null },
+      status: {
+        today: '2026-10-10',
+        closed_up_to: null,
+        today_open: true,
+        first_entry_date: null,
+        opening_time: '05:00',
+        closing_time: '21:00',
+        outside_hours: false,
+      },
     });
     await renderApp('/day');
     // The words are the same on the top line and on the reopen card: both are there.

@@ -8,6 +8,7 @@ import type { CollectionSheetPrintInput } from './CollectionSheetPrintInput';
 import type { CommissionPrintInput } from './CommissionPrintInput';
 import type { LentOpenPrintInput } from './LentOpenPrintInput';
 import type { PartnersStatementMonthPrintInput } from './PartnersStatementMonthPrintInput';
+import type { RoznamchaPrintInput } from './RoznamchaPrintInput';
 import type { SalesPrintInput } from './SalesPrintInput';
 import type { SellerDuesPrintInput } from './SellerDuesPrintInput';
 import type { TotalDuesPrintInput } from './TotalDuesPrintInput';
@@ -30,4 +31,5 @@ export type TableExportSource =
   | ({ kind: 'cash_sales_day' } & CashSalesDayPrintInput)
   | ({ kind: 'collection_sheet' } & CollectionSheetPrintInput)
   | ({ kind: 'adhari_sheet' } & AdhariSheetPrintInput)
-  | ({ kind: 'partner_statement_month' } & PartnersStatementMonthPrintInput);
+  | ({ kind: 'partner_statement_month' } & PartnersStatementMonthPrintInput)
+  | ({ kind: 'roznamcha' } & RoznamchaPrintInput);

@@ -16,13 +16,14 @@ use mandi_services::core::bikri::{
     UndoResult, WriteOffDone, WriteOffInput, WriteOffUndone,
 };
 use mandi_services::core::cancel::{BikriCancelRequest, BikriWriteOffUndoRequest};
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::paging::PageInput;
 use mandi_services::{auth, bikri};
 use serde::Deserialize;
 use ts_rs::TS;
 
 use super::reports_engine::engine_error;
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Input of `bikri_find`: the filters and, since plan 76 point 8, the page. No page gives the
@@ -88,8 +89,9 @@ pub async fn bikri_seller_paid_spread<R: tauri::Runtime>(
 pub async fn bikri_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BikriSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<BikriSaved, UiError> {
-    run(app, "bikri_save", move |ctx| {
+    run_save(app, "bikri_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::save(ctx, &actor, &input)
     })
@@ -216,8 +218,9 @@ pub async fn bikri_later_sale_preview<R: tauri::Runtime>(
 pub async fn bikri_later_sale_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: LaterSaleSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<LaterSaleSaved, UiError> {
-    run(app, "bikri_later_sale_save", move |ctx| {
+    run_save(app, "bikri_later_sale_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::later_sale_save(ctx, &actor, &input)
     })
@@ -244,8 +247,9 @@ pub async fn bikri_mixed_preview<R: tauri::Runtime>(
 pub async fn bikri_mixed_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MixedSaleSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<MixedSaleSaved, UiError> {
-    run(app, "bikri_mixed_save", move |ctx| {
+    run_save(app, "bikri_mixed_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::mixed_save(ctx, &actor, &input)
     })
@@ -303,8 +307,9 @@ pub async fn bikri_edit_preview<R: tauri::Runtime>(
 pub async fn bikri_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: EditSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<BikriEdited, UiError> {
-    run(app, "bikri_edit_save", move |ctx| {
+    run_save(app, "bikri_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::edit_save(ctx, &actor, &input)
     })
@@ -364,8 +369,9 @@ pub async fn bikri_undo<R: tauri::Runtime>(
 pub async fn bikri_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: WriteOffInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<WriteOffDone, UiError> {
-    run(app, "bikri_write_off", move |ctx| {
+    run_save(app, "bikri_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::write_off(ctx, &actor, &input)
     })

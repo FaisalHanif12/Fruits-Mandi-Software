@@ -239,6 +239,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assist::assist_advances,
         commands::assist::assist_open_bills,
         commands::assist::assist_open_payables,
+        commands::vouchers::vouchers_payable_khatas,
         commands::assist::assist_collection_list,
         commands::day::day_close_preview,
         commands::day::day_close,
@@ -468,6 +469,10 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assistant::assistant_log_list,
         // Plan 82: the warm-up call when the panel opens.
         commands::assistant::assistant_warm,
+        // Plan 103, the روزنامچہ page.
+        commands::roznamcha::roznamcha_day,
+        commands::roznamcha::roznamcha_print_data,
+        commands::roznamcha::roznamcha_print,
     ]
 }
 

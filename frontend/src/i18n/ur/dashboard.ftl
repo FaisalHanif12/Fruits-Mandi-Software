@@ -569,8 +569,12 @@ dashboard-tile-others-note = { $count ->
 # review: pending
 dashboard-tile-worth = کل مالیت
 
+# The two lines under the tile's figure, one word and its figure on each (plan 101 T5).
 # review: pending
-dashboard-tile-worth-note = لینا <have></have>، دینا <give></give>
+dashboard-tile-worth-have = لینا <have></have>
+
+# review: pending
+dashboard-tile-worth-give = دینا <give></give>
 
 # review: pending
 dashboard-tile-worth-below = دینا لینے سے زیادہ ہے
