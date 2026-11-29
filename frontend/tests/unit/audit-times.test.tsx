@@ -14,7 +14,7 @@ import { message } from '../helpers/render';
 const row = { date: '2026-11-28', time: '00:36:12' } as AuditRow;
 
 describe.each(LANGUAGES)('the audit detail (%s)', (language) => {
-  const say = (id: string, vars?: Record<string, string>) => message(language, id, vars);
+  const say = (id: string, vars?: Record<string, string | number>) => message(language, id, vars);
 
   it('shows its time on the 12 hour clock with the part of the day and no seconds', () => {
     const clock = say('edit-time', { clock: '12:36', part: 'night', meridian: 'am' });

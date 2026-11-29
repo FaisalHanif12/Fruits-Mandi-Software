@@ -8,6 +8,7 @@
 //!   `IMMEDIATE` transaction and commits only if the closure returns `Ok`.
 //! - [`Db::read`] uses the second connection, so reads never wait for a save.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -147,6 +148,43 @@ pub struct Db {
     migration: MigrationOutcome,
     busy_timeout: Duration,
     check_wait: Duration,
+    before_write: Mutex<Option<BeforeWrite>>,
+}
+
+/// Runs before every write transaction (see [`Db::set_before_write`]).
+type BeforeWrite = Arc<dyn Fn() + Send + Sync>;
+
+thread_local! {
+    /// How many reads this thread is inside. The before-write hook reads the data, so it is not
+    /// run while this thread holds the read connection.
+    static READING: Cell<u32> = const { Cell::new(0) };
+    /// True while this thread runs the hook: a write made by the hook runs no hook again.
+    static IN_HOOK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Counts one read of this thread while it lives.
+struct Reading;
+
+impl Reading {
+    fn start() -> Self {
+        READING.set(READING.get().saturating_add(1));
+        Self
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        READING.set(READING.get().saturating_sub(1));
+    }
+}
+
+/// Marks that this thread is inside the hook while it lives.
+struct InHook;
+
+impl Drop for InHook {
+    fn drop(&mut self) {
+        IN_HOOK.set(false);
+    }
 }
 
 impl std::fmt::Debug for Db {
@@ -239,6 +277,7 @@ impl Db {
             migration,
             busy_timeout: options.busy_timeout,
             check_wait: options.check_wait,
+            before_write: Mutex::new(None),
         })
     }
 
@@ -281,6 +320,7 @@ impl Db {
             },
             busy_timeout: options.busy_timeout,
             check_wait: options.check_wait,
+            before_write: Mutex::new(None),
         })
     }
 
@@ -330,6 +370,7 @@ impl Db {
             migration: self.migration.clone(),
             busy_timeout: self.busy_timeout,
             check_wait: self.check_wait,
+            before_write: Mutex::new(None),
         })
     }
 
@@ -494,6 +535,25 @@ impl Db {
         }
     }
 
+    /// Sets what runs before every write transaction, before the write lock is taken. The backup
+    /// uses it to copy a missed earlier day before the first save of a new one, whichever command
+    /// saves (PRD FR-20.3, plan 104). It must not fail the write.
+    pub fn set_before_write(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.before_write) = Some(Arc::new(hook));
+    }
+
+    fn run_before_write(&self) {
+        if IN_HOOK.get() || READING.get() > 0 {
+            return;
+        }
+        let hook = lock(&self.before_write).clone();
+        if let Some(hook) = hook {
+            IN_HOOK.set(true);
+            let _inside = InHook;
+            hook();
+        }
+    }
+
     /// One user action = one call of this function = one transaction (CLAUDE.md rule 3).
     /// Checks the start-up state and the free disk space, begins an `IMMEDIATE` transaction,
     /// runs `action`, and commits only if it returns `Ok`. On `Err` everything is rolled back.
@@ -507,6 +567,7 @@ impl Db {
     {
         self.wait_until_writable()?;
         self.check_disk()?;
+        self.run_before_write();
         let mut conn = lock(&self.writer);
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -522,6 +583,7 @@ impl Db {
     /// Whatever `action` returns.
     pub fn read<T, E>(&self, action: impl FnOnce(&Connection) -> Result<T, E>) -> Result<T, E> {
         let conn = lock(&self.reader);
+        let _reading = Reading::start();
         action(&conn)
     }
 
@@ -537,6 +599,7 @@ impl Db {
         action: impl FnOnce(&Connection) -> Result<T, E>,
     ) -> Result<T, E> {
         let conn = lock(&self.reader);
+        let _reading = Reading::start();
         if !conn.is_autocommit() {
             return action(&conn);
         }

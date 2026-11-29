@@ -44,6 +44,11 @@ export function backupNow(input: BackupNowInput): Promise<RunReport> {
   return callCommand<RunReport>('backup_now', { input });
 }
 
+/** Tries the cloud copies that wait in the queue again now (plan 104), instead of at the next turn. */
+export function backupRetryNow(): Promise<RunReport> {
+  return callCommand<RunReport>('backup_retry_now');
+}
+
 /** What a restore would do: the date, the totals of the copy and of now, what would be lost. Changes nothing. */
 export function backupRestorePreview(input: RestorePreviewInput): Promise<RestorePreview> {
   return callCommand<RestorePreview>('backup_restore_preview', { input });

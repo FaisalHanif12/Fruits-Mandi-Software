@@ -94,19 +94,25 @@ const TEMPLATE: BackupRow = LIST.rows[0] ?? {
   size_bytes: 0,
   encrypted: true,
   status: 'good',
+  shop_day: '2026-10-10',
+  attempts: null,
+  last_reason: null,
+  last_code: null,
 };
 
 export const NEWEST: BackupRow = {
   ...TEMPLATE,
   kind: 'cloud',
-  name: 'mandi-20280314T160000000Z.mbk',
+  name: 'mandi-20280314T160000000Z_20280314.mbk',
   created_at: '2028-03-14T16:00:00.000Z',
+  shop_day: '2028-03-14',
   size_bytes: 3_400_000,
 };
 export const OLDER: BackupRow = {
   ...NEWEST,
-  name: 'mandi-20280313T160000000Z.mbk',
+  name: 'mandi-20280313T160000000Z_20280313.mbk',
   created_at: '2028-03-13T16:00:00.000Z',
+  shop_day: '2028-03-13',
   size_bytes: 3_300_000,
 };
 

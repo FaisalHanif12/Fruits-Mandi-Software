@@ -370,6 +370,10 @@ attention-backup-old = The last cloud backup is <num>{ $days }</num> { $days ->
        *[other] days
     } old
 
+# $problem: why, for example "No internet" (plan 104).
+# review: pending
+attention-backup-problem = The cloud backup is stuck: { $problem }
+
 # review: pending
 attention-backup-never = No cloud backup has been made yet
 

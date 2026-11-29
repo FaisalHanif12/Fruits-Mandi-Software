@@ -6,6 +6,7 @@
 import type { AttentionItem } from '../../bindings/AttentionItem';
 import type { AttentionKind } from '../../bindings/AttentionKind';
 import type { Paisa } from '../../shared/format';
+import { problemMessageId } from '../backup';
 
 /** The Fluent message of a kind: `attention-over-credit-limit` for `over_credit_limit`. */
 export function messageOfKind(kind: AttentionKind): string {
@@ -27,11 +28,22 @@ const AGED_KINDS: ReadonlySet<AttentionKind> = new Set([
 /** The words of the backup line when there is no copy yet. */
 export const BACKUP_NEVER_MESSAGE = 'attention-backup-never';
 
-/** The message and the variables of one line. `money` writes an amount with the app's grouping. */
+/**
+ * The message and the variables of one line. `money` writes an amount with the app's grouping; `say`
+ * gives the words of a message (the reason of a stuck cloud backup).
+ */
 export function wordsOfItem(
   item: AttentionItem,
   money: (amount: Paisa) => string,
+  say: (id: string) => string = (id) => id,
 ): { id: string; vars: Record<string, string | number> } {
+  // A cloud copy that failed says why (plan 104).
+  if (item.kind === 'backup_old' && item.problem !== undefined) {
+    return {
+      id: 'attention-backup-problem',
+      vars: { problem: say(problemMessageId(item.problem)) },
+    };
+  }
   // A backup that was never made has no age to say.
   if (item.kind === 'backup_old' && item.days === null) {
     return { id: BACKUP_NEVER_MESSAGE, vars: {} };

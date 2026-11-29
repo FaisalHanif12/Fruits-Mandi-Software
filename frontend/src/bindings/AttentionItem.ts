@@ -31,4 +31,9 @@ export type AttentionItem = {
    * The most urgent record.
    */
   first: AttentionFirst | null;
+  /**
+   * For `BackupOld` when the last copy failed (PRD FR-20.3, plan 104): `offline`, `refused`,
+   * `not_found`, or the error code, for example `ERR_BACKUP_KEY_NOT_SET` or `ERR_DISK_FULL`.
+   */
+  problem?: string;
 };

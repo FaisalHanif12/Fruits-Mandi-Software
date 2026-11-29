@@ -76,7 +76,7 @@ const LIST_LABELS: Record<string, string> = {
   contacts: 'settings-firm-contact-title',
 };
 
-type Say = (id: string, vars?: Record<string, string>) => string;
+type Say = (id: string, vars?: Record<string, string | number>) => string;
 
 const SEGMENT = /^([a-z0-9_]+)\[(\d+)\]$/;
 

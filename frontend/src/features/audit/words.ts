@@ -171,7 +171,7 @@ export function entityWord(code: string, text: Text): string {
   return id === null ? code : text(id);
 }
 
-export type Say = (id: string, vars?: Record<string, string>) => string;
+export type Say = (id: string, vars?: Record<string, string | number>) => string;
 
 /** A time of day (`HH:MM`, seconds left out) on the 12 hour clock, in the words of an edit stamp. */
 export function clockWords(time: string, say: Say): string {

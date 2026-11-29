@@ -12,7 +12,7 @@
     },
     {
       "code": null,
-      "file": "mandi-20261010T090100000Z.mbk",
+      "file": "mandi-20261010T090100000Z_20261010.mbk",
       "kind": "usb",
       "ok": true,
       "queued": false,
@@ -21,7 +21,7 @@
     },
     {
       "code": null,
-      "file": "mandi-20261010T090100000Z.mbk",
+      "file": "mandi-20261010T090100000Z_20261010.mbk",
       "kind": "cloud",
       "ok": true,
       "queued": false,

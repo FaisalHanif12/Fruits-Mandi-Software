@@ -36,7 +36,7 @@ use crate::key::BackupKey;
 use crate::model::{BackupKind, BackupTotals};
 use crate::names::{check_name, manifest_name};
 use crate::restore::{Fetched, Opened, copy_has_owner, finish_fetch, no_owner};
-use crate::service::{BackupService, CLOUD_DIR, cloud_rows_from, scan_folder};
+use crate::service::{BackupService, CLOUD_DIR, cloud_rows_from, folder_rows_by_books};
 use crate::snapshot::ROOM_MARGIN;
 
 /// Reports where a restore is. The command sends each report to the screen as an event.
@@ -82,24 +82,27 @@ impl BackupService {
 
     /// The copies in a source, newest first.
     fn first_run_rows(&self, checked: &Checked) -> Result<Vec<BackupRow>, BackupError> {
-        let mut rows = match checked {
+        // Each source lists the copy whose books go furthest first, so it is the one chosen first
+        // (PRD FR-20.11, plan 104 Section 15 #5).
+        let rows = match checked {
             Checked::Cloud(account) => {
                 let store = self.store_for(account)?;
-                cloud_rows_from(store.as_ref()).map_err(|e| cloud_failure(&e, F_BUCKET))?
+                let work = self.work_dir("first-list")?;
+                let rows = cloud_rows_from(store.as_ref(), &work, &self.labels, &|old, new| {
+                    self.covers_by_the_books(old, new)
+                })
+                .map_err(|e| cloud_failure(&e, F_BUCKET));
+                let _ = std::fs::remove_dir_all(&work);
+                rows?
             }
             Checked::Folder(dir) => {
                 if !dir.is_dir() {
                     return Err(not_there(F_FOLDER));
                 }
-                scan_folder(BackupKind::Usb, dir)
+                folder_rows_by_books(dir)
             }
             Checked::File(path) => vec![file_row(path)?],
         };
-        rows.sort_by(|a, b| {
-            b.created_at
-                .cmp(&a.created_at)
-                .then_with(|| b.name.cmp(&a.name))
-        });
         Ok(rows)
     }
 

@@ -56,7 +56,7 @@ const FOCUS_RETRIES = 30;
 export interface ListContext {
   language: Language;
   /** A Fluent message ID as words in the app language (the label of a choice, for example), with its variables. */
-  text: (id: string, vars?: Record<string, string>) => string;
+  text: (id: string, vars?: Record<string, string | number>) => string;
   /**
    * An amount from the backend as whole rupees with the app's grouping (never worked out here). With
    * `plain` the separators are left out, for a rate inside a line of words ("2600", PRD 19.2 R5).

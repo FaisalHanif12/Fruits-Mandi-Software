@@ -2,26 +2,38 @@
   "cloud_reachable": true,
   "rows": [
     {
+      "attempts": null,
       "created_at": "2026-10-10T09:01:00.000Z",
       "encrypted": false,
       "kind": "local",
+      "last_code": null,
+      "last_reason": null,
       "name": "mandi-local-20261010T090100000Z.db",
+      "shop_day": null,
       "size_bytes": 0,
       "status": "good"
     },
     {
+      "attempts": null,
       "created_at": "2026-10-10T09:01:00.000Z",
       "encrypted": true,
       "kind": "usb",
-      "name": "mandi-20261010T090100000Z.mbk",
+      "last_code": null,
+      "last_reason": null,
+      "name": "mandi-20261010T090100000Z_20261010.mbk",
+      "shop_day": "2026-10-10",
       "size_bytes": 0,
       "status": "good"
     },
     {
+      "attempts": null,
       "created_at": "2026-10-10T09:01:00.000Z",
       "encrypted": true,
       "kind": "cloud",
-      "name": "mandi-20261010T090100000Z.mbk",
+      "last_code": null,
+      "last_reason": null,
+      "name": "mandi-20261010T090100000Z_20261010.mbk",
+      "shop_day": "2026-10-10",
       "size_bytes": 0,
       "status": "good"
     }

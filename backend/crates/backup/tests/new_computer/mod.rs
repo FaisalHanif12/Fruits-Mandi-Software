@@ -575,6 +575,8 @@ pub fn put_crafted_copy(
             file_blake3: sealed.bundle_blake3,
             integrity_ok: true,
             inner: None,
+            // A copy made before plan 104: no label.
+            label: None,
         };
         let side = dir.path().join(manifest_name(&name));
         fs::write(&side, serde_json::to_vec(&manifest).unwrap()).unwrap();

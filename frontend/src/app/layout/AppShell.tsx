@@ -37,6 +37,8 @@ interface AppShellProps {
   onOpenDay?: () => void;
   /** The shop hours while it is outside them (PRD FR-21.5): the status bar says so. */
   shopHoursOver?: ShopHoursOver | null;
+  /** The warning that the computer's date is behind, above the status bar (NFR-REL-11). */
+  clockNotice?: ReactNode;
   /** The last good cloud backup for the status bar (PRD NFR-BAK-10). */
   backup?: ReactNode;
   /** The Back button for a page that was opened from another page (plan 78 F1); the top bar shows it. */
@@ -58,6 +60,7 @@ export function AppShell({
   closedUpTo = null,
   onOpenDay,
   shopHoursOver = null,
+  clockNotice,
   backup,
   back,
   children,
@@ -119,6 +122,7 @@ export function AppShell({
         day={day}
         closedUpTo={closedUpTo}
         shopHoursOver={shopHoursOver}
+        clockNotice={clockNotice}
         {...(onOpenDay === undefined ? {} : { onOpenDay })}
         backup={backup}
         assistant={<AssistantButton />}

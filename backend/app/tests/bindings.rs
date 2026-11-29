@@ -706,6 +706,8 @@ const EXPECTED_FILES: &[&str] = &[
     // Run B, plan 18 (append-only block).
     "BackupRef.ts",
     "CloudLevel.ts",
+    "CloudState.ts",
+    "CloudFailure.ts",
     "CloudReason.ts",
     "StatusError.ts",
     "BackupStatus.ts",

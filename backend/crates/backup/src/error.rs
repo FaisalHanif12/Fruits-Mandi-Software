@@ -27,6 +27,9 @@ pub enum BackupCode {
     /// Something failed that the user cannot fix by changing input. Same text as the
     /// `mandi-core` code of the same name.
     ErrInternal,
+    /// The system key store (Mac Keychain, Windows Credential Manager) did not let the app read
+    /// or save a key. Same text as the `mandi-core` code of the same name.
+    ErrKeystoreDenied,
     /// The data file failed its check. Same text as the `mandi-core` code of the same name.
     ErrDataCheckFailed,
     /// The data file is busy. Same text as the `mandi-core` code of the same name.
@@ -246,6 +249,7 @@ impl From<DbError> for BackupError {
     fn from(error: DbError) -> Self {
         let code = match error.code() {
             ErrorCode::ErrDiskFull => BackupCode::ErrDiskFull,
+            ErrorCode::ErrKeystoreDenied => BackupCode::ErrKeystoreDenied,
             ErrorCode::ErrDataCheckFailed => BackupCode::ErrDataCheckFailed,
             ErrorCode::ErrDbBusy => BackupCode::ErrDbBusy,
             ErrorCode::ErrMigrationFailed => BackupCode::ErrMigrationFailed,

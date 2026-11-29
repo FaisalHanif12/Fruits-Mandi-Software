@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-backup-retry-now"
+description = "Enables the backup_retry_now command without any pre-configured scope."
+commands.allow = ["backup_retry_now"]
+
+[[permission]]
+identifier = "deny-backup-retry-now"
+description = "Denies the backup_retry_now command without any pre-configured scope."
+commands.deny = ["backup_retry_now"]

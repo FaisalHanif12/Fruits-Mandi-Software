@@ -61,6 +61,7 @@ export function fakeBackup(options: BackupOptions = {}): FakeBackup {
     return Promise.resolve(page);
   });
   vi.mocked(backupApi.backupNow).mockImplementation(() => Promise.resolve(NOW_ALL_OK));
+  vi.mocked(backupApi.backupRetryNow).mockImplementation(() => Promise.resolve(NOW_ALL_OK));
   vi.mocked(backupApi.backupRestorePreview).mockImplementation((input) =>
     Promise.resolve({ ...PREVIEW, backup: input.backup }),
   );

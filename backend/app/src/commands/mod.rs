@@ -94,13 +94,17 @@ where
     F: FnOnce(&Context) -> Result<T, ServiceError> + Send + 'static,
 {
     let state = AppState::of(&app)?;
+    let handle = app.clone();
     run_blocking(name, move || {
         let ctx = state.context()?;
-        body(&ctx).map_err(|error| {
+        crate::backup_runtime::forget_writes();
+        let done = body(&ctx).map_err(|error| {
             // A save refused on a closed day goes to the audit log (PRD FR-21.3 v1.61).
             mandi_services::audit::note_refused_save(&ctx, name, &error);
             UiError::from(error)
-        })
+        });
+        crate::backup_runtime::announce_writes(&handle);
+        done
     })
     .await
 }

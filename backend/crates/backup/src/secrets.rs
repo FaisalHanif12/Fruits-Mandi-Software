@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use crate::error::BackupError;
+use crate::error::{BackupCode, BackupError};
 
 /// The secrets this crate keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,7 +65,14 @@ impl KeyringSecretStore {
 }
 
 fn keyring_error(error: &keyring::Error) -> BackupError {
-    BackupError::internal(format!("credential store: {error}"))
+    let detail = format!("credential store: {error}");
+    match error {
+        // The box was dismissed or the store is locked: the same two cases as the chain key.
+        keyring::Error::PlatformFailure(_) | keyring::Error::NoStorageAccess(_) => {
+            BackupError::new(BackupCode::ErrKeystoreDenied, detail)
+        }
+        _ => BackupError::internal(detail),
+    }
 }
 
 fn entry(name: SecretName) -> Result<keyring::Entry, BackupError> {

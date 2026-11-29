@@ -262,6 +262,18 @@ impl ObjectStoreCloud {
     }
 }
 
+/// The reason of a failed upload. The writer hands the S3 error back inside an I/O error, so it
+/// is taken out first: wrong keys must not look like "no internet" (plan 104 Section 15 #1).
+fn classify_io(error: &io::Error) -> CloudError {
+    match error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<object_store::Error>())
+    {
+        Some(inner) => classify(inner),
+        None => classify_text(&error.to_string()),
+    }
+}
+
 fn classify(error: &object_store::Error) -> CloudError {
     match error {
         object_store::Error::NotFound { .. } => CloudError::NotFound,
@@ -276,18 +288,29 @@ fn classify(error: &object_store::Error) -> CloudError {
 /// apart from "no internet" on the first screen of a new computer (PRD FR-20.11).
 fn classify_text(text: &str) -> CloudError {
     if text.contains("NoSuchBucket") {
-        CloudError::NotFound
-    } else if [
+        return CloudError::NotFound;
+    }
+    let refused = [
         "InvalidAccessKeyId",
         "SignatureDoesNotMatch",
         "AccessDenied",
+        "ExpiredToken",
+        "InvalidToken",
     ]
     .iter()
-    .any(|code| text.contains(code))
-    {
-        CloudError::Refused(text.to_owned())
-    } else {
-        CloudError::Offline(text.to_owned())
+    .any(|code| text.contains(code));
+    // The S3 answer, when there is one. 408 and 429 and every 5xx pass on their own; any other
+    // 4xx needs the Owner. No answer at all (connect, DNS, time out) is "no internet".
+    let status = text
+        .split_once("status code: ")
+        .and_then(|(_, rest)| rest.get(..3))
+        .and_then(|code| code.parse::<u16>().ok());
+    match status {
+        Some(404) if !refused => CloudError::NotFound,
+        Some(408 | 429) if !refused => CloudError::Offline(text.to_owned()),
+        Some(400..=499) => CloudError::Refused(text.to_owned()),
+        _ if refused => CloudError::Refused(text.to_owned()),
+        _ => CloudError::Offline(text.to_owned()),
     }
 }
 
@@ -314,17 +337,11 @@ impl CloudStore for ObjectStoreCloud {
                 let Some(chunk) = buffer.get(..count) else {
                     break;
                 };
-                writer
-                    .write_all(chunk)
-                    .await
-                    .map_err(|e| CloudError::Offline(e.to_string()))?;
+                writer.write_all(chunk).await.map_err(|e| classify_io(&e))?;
                 sent = sent.saturating_add(u64::try_from(count).unwrap_or(0));
             }
             // The object appears only when shutdown succeeds.
-            writer
-                .shutdown()
-                .await
-                .map_err(|e| CloudError::Offline(e.to_string()))
+            writer.shutdown().await.map_err(|e| classify_io(&e))
         })
     }
 

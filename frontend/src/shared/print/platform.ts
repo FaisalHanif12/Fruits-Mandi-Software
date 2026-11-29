@@ -4,10 +4,12 @@
 // the two it is on, so it can say so in words. It is only about words on the screen: what is printed
 // is the same page.
 
+import { platformOfUserAgent } from '../platform';
+
 /**
  * True on a Mac, where Print and Save PDF open the system print window. Read from the web view's
  * user agent each time it is asked (the Tauri web view on a Mac is WebKit: "Macintosh").
  */
 export function opensSystemPrintWindow(): boolean {
-  return typeof navigator !== 'undefined' && /Macintosh|Mac OS X/.test(navigator.userAgent);
+  return typeof navigator !== 'undefined' && platformOfUserAgent(navigator.userAgent) === 'mac';
 }

@@ -10,25 +10,28 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use chrono::{DateTime, Duration, Utc};
 use mandi_db::clock::format_utc;
-use mandi_db::rusqlite::params;
+use mandi_db::rusqlite::{Connection, OpenFlags, params};
 
 use crate::api::{RunReport, TargetResult};
 use crate::cloud::CloudError;
+use crate::daily::{CopyDay, SnapshotBooks, books_hold, read_snapshot_books};
 use crate::daily_pack::seal_file;
 use crate::error::{BackupCode, BackupError, CloudReason};
 use crate::io::{copy_atomic, hash_file, remove_quietly, require_room, write_atomic, write_error};
+use crate::label::{CopyLabel, may_replace};
 use crate::model::{BackupKind, Embedded, InnerManifest, MANIFEST_FORMAT, Manifest, SecretText};
-use crate::names::{bundle_name, is_copy_name, local_name, manifest_name, stamp};
+use crate::names::{dated_bundle_name, is_copy_name, local_name, manifest_name, stamp};
 use crate::pack::{Sealed, open, seal};
-use crate::retention::{KEEP_LOCAL, KEEP_USB, cloud_delete, newest_n_delete};
+use crate::retention::{KEEP_LOCAL, KEEP_USB, newest_n_delete};
 use crate::service::{BackupService, CLOUD_DIR, lock, usb_present};
 use crate::settings::BackupSettings;
 use crate::snapshot::{Inspected, ROOM_MARGIN, inspect, snapshot_copy};
-use crate::state::{Failure, Queued, Stamp};
+use crate::state::{Failure, Mark, Queued, Stamp};
 
 /// Which places a run goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +70,7 @@ struct Bundle {
     path: PathBuf,
     name: String,
     sealed: Sealed,
+    label: CopyLabel,
 }
 
 /// What goes into one row of `backup_log`.
@@ -146,18 +150,36 @@ impl BackupService {
     /// `ERR_BACKUP_BUSY` when a backup or restore is already running.
     pub fn run(&self, scope: Scope) -> Result<RunReport, BackupError> {
         let _busy = self.try_busy()?;
-        Ok(self.run_locked(scope))
+        Ok(self.run_locked(scope, false))
     }
 
-    /// The run at exit (FR-20.3). The same as "backup now"; the app waits for it a short time.
+    /// A run the app starts by itself, at closing time: no new cloud copy when the newest one
+    /// already holds every entry (plan 104: a day with no new entry needs no new copy).
+    ///
+    /// # Errors
+    /// `ERR_BACKUP_BUSY`.
+    pub fn run_automatic(&self, scope: Scope) -> Result<RunReport, BackupError> {
+        let _busy = self.try_busy()?;
+        Ok(self.run_locked(scope, true))
+    }
+
+    /// The run at exit (FR-20.3): the snapshot first, then the upload, and any copy still waiting.
+    /// A cloud copy is made when there are entries after the newest one. If the app is closed
+    /// before the upload ends, the queued copy goes on at the next start (plan 104 rule 9).
     ///
     /// # Errors
     /// `ERR_BACKUP_BUSY`.
     pub fn run_on_exit(&self) -> Result<RunReport, BackupError> {
-        self.run(Scope::ALL)
+        let _busy = self.try_busy()?;
+        let mut report = self.run_locked(Scope::ALL, true);
+        let tried = report.results.iter().any(|r| r.kind == BackupKind::Cloud);
+        if !tried && self.settings().is_ok_and(|s| s.cloud_enabled) {
+            report.results.extend(self.retry_locked()?);
+        }
+        Ok(report)
     }
 
-    fn record_failure(
+    pub(crate) fn record_failure(
         &self,
         kind: BackupKind,
         code: BackupCode,
@@ -189,7 +211,7 @@ impl BackupService {
         });
     }
 
-    fn run_locked(&self, scope: Scope) -> RunReport {
+    fn run_locked(&self, scope: Scope, automatic: bool) -> RunReport {
         let started = self.now();
         let mut report = RunReport {
             started_at: format_utc(started),
@@ -248,15 +270,44 @@ impl BackupService {
             return report;
         }
         report.snapshot_ms = u64::try_from(timer.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let created_at = report.started_at.clone();
+        self.deliver(
+            &settings,
+            &snap,
+            &name_stamp,
+            &created_at,
+            wanted,
+            automatic,
+            CopyDay::Made,
+            &mut report,
+        );
+        remove_quietly(&snap);
+        self.mark_data_seen();
+        report
+    }
 
+    /// Checks the snapshot `snap`, made at `created_at`, and puts it where it is wanted.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn deliver(
+        &self,
+        settings: &BackupSettings,
+        snap: &Path,
+        name_stamp: &str,
+        created_at: &str,
+        mut wanted: Vec<BackupKind>,
+        automatic: bool,
+        copy_day: CopyDay,
+        report: &mut RunReport,
+    ) {
         let timer = Instant::now();
         // NFR-BAK-5 (v1.21, plan 80 gate Q-T3-1): the check of a copy is the data check, the counts,
         // the checksum and BOTH hash chains of NFR-SEC-6. A snapshot of a file changed outside the
         // app has a broken chain and is marked bad, so an alert shows and the copy is not kept.
-        let inspected = match inspect(&snap).and_then(|found| {
+        let (inspected, books) = match inspect(snap).and_then(|found| {
+            let books = read_snapshot_books(snap)?;
             let key = self.db.auditor().key()?;
-            if crate::chain::chains_verify(&snap, &key)? {
-                Ok(found)
+            if crate::chain::chains_verify(snap, &key)? {
+                Ok((found, books))
             } else {
                 Err(BackupError::new(
                     BackupCode::ErrBackupCorrupt,
@@ -264,56 +315,63 @@ impl BackupService {
                 ))
             }
         }) {
-            Ok(inspected) => inspected,
+            Ok(checked) => checked,
             Err(error) => {
                 tracing::error!("the snapshot failed its check: {error}");
+                // A key store that refuses the chain key is no sign of a damaged copy.
+                let code = if error.code == BackupCode::ErrKeystoreDenied {
+                    BackupCode::ErrKeystoreDenied
+                } else {
+                    BackupCode::ErrBackupCheckFailed
+                };
+                let damaged = code == BackupCode::ErrBackupCheckFailed;
                 for kind in wanted {
-                    self.record_failure(kind, BackupCode::ErrBackupCheckFailed, true, None);
+                    self.record_failure(kind, code, damaged, None);
                     self.log_row(&LogRow {
                         kind,
                         path_or_key: &snap.display().to_string(),
                         size_bytes: 0,
                         checksum: None,
-                        integrity_ok: false,
+                        integrity_ok: !damaged,
                         counts: None,
-                        error: Some(BackupCode::ErrBackupCheckFailed),
+                        error: Some(code),
                     });
-                    report
-                        .results
-                        .push(failed(kind, BackupCode::ErrBackupCheckFailed));
+                    report.results.push(failed(kind, code));
                 }
-                remove_quietly(&snap);
-                return report;
+                return;
             }
         };
         report.check_ms = u64::try_from(timer.elapsed().as_millis()).unwrap_or(u64::MAX);
 
-        let created_at = report.started_at.clone();
+        // A run the app starts by itself makes no cloud copy of books that one already holds.
+        // Unless making a copy failed: then one is made to show that it works again.
+        if automatic
+            && self.cloud_already_covers(&books)
+            && self.state_copy().cloud_making_failure().is_none()
+        {
+            wanted.retain(|kind| *kind != BackupKind::Cloud);
+        }
         if wanted.contains(&BackupKind::Local) {
-            report.results.push(self.copy_local(
-                &settings,
-                &snap,
-                &inspected,
-                &name_stamp,
-                &created_at,
-            ));
+            report
+                .results
+                .push(self.copy_local(settings, snap, &inspected, name_stamp, created_at));
         }
         let wants_usb = wanted.contains(&BackupKind::Usb);
         let wants_cloud = wanted.contains(&BackupKind::Cloud);
         if wants_usb || wants_cloud {
-            match self.make_bundle(&snap, &inspected, &name_stamp, &created_at) {
+            match self.make_bundle(snap, &inspected, &books, copy_day, name_stamp, created_at) {
                 Ok(bundle) => {
                     let manifest =
-                        bundle_manifest(&bundle, &inspected, &created_at, &self.config.app_version);
+                        bundle_manifest(&bundle, &inspected, created_at, &self.config.app_version);
                     if wants_usb {
                         report
                             .results
-                            .push(self.copy_usb(&settings, &bundle, &manifest));
+                            .push(self.copy_usb(settings, &bundle, &manifest));
                     }
                     if wants_cloud {
                         report
                             .results
-                            .push(self.send_cloud(&settings, bundle, &manifest));
+                            .push(self.send_cloud(settings, snap, bundle, &manifest));
                     } else {
                         remove_quietly(&bundle.path);
                     }
@@ -334,9 +392,6 @@ impl BackupService {
                 }
             }
         }
-        remove_quietly(&snap);
-        self.mark_data_seen();
-        report
     }
 
     /// The data version now becomes "seen": the next 15-minute run happens only if it moves.
@@ -390,6 +445,7 @@ impl BackupService {
                 file_blake3: inspected.blake3.clone(),
                 integrity_ok: true,
                 inner: Some(inner_of(inspected)),
+                label: None,
             };
             write_atomic(
                 &dir.join(manifest_name(&name)),
@@ -416,6 +472,9 @@ impl BackupService {
                     at: created_at.to_owned(),
                     file: name.clone(),
                     size_bytes: size,
+                    uploaded_at: None,
+                    shop_day: None,
+                    reach: None,
                 };
                 self.update_state(|s| {
                     match kind {
@@ -458,6 +517,8 @@ impl BackupService {
         &self,
         snap: &Path,
         inspected: &Inspected,
+        books: &SnapshotBooks,
+        copy_day: CopyDay,
         name_stamp: &str,
         created_at: &str,
     ) -> Result<Bundle, BackupError> {
@@ -470,7 +531,11 @@ impl BackupService {
             &tmp,
             inspected.size_bytes.saturating_add(ROOM_MARGIN),
         )?;
-        let name = bundle_name(name_stamp);
+        let made = DateTime::parse_from_rfc3339(created_at)
+            .map_or_else(|_| self.now(), |t| t.with_timezone(&Utc));
+        let shop_day = books.shop_day(made, copy_day);
+        let label = self.label_for(books, shop_day)?;
+        let name = dated_bundle_name(name_stamp, shop_day);
         let path = tmp.join(&name);
         let embedded = Embedded {
             format: MANIFEST_FORMAT,
@@ -494,7 +559,12 @@ impl BackupService {
         let opened = open(&path, &key, &verify);
         remove_quietly(&verify);
         match opened {
-            Ok(back) if back == embedded => Ok(Bundle { path, name, sealed }),
+            Ok(back) if back == embedded => Ok(Bundle {
+                path,
+                name,
+                sealed,
+                label,
+            }),
             Ok(_) => {
                 remove_quietly(&path);
                 Err(BackupError::new(
@@ -566,6 +636,7 @@ impl BackupService {
     fn send_cloud(
         &self,
         settings: &BackupSettings,
+        snap: &Path,
         bundle: Bundle,
         manifest: &Manifest,
     ) -> TargetResult {
@@ -590,14 +661,34 @@ impl BackupService {
             .map_err(|e| BackupError::io("outbox", &e))?;
             let at = self.now_text();
             let file = bundle.name.clone();
+            let label = bundle.label.clone();
+            // A copy of the books as they are: whatever stopped one being made is over.
+            let current = self.db.read(|conn| -> Result<bool, BackupError> {
+                Ok(mandi_db::backup_marks::marks(conn)?.data_mark <= label.data_mark)
+            })?;
             self.update_state(|s| {
+                s.covered = Some(Mark::furthest(
+                    s.covered,
+                    Mark {
+                        generation: label.restore_generation,
+                        data_mark: label.data_mark,
+                    },
+                ));
+                s.queue.retain(|q| q.file != file);
                 s.queue.push(Queued {
                     file,
                     queued_at: at,
                     attempts: 0,
                     last_reason: String::new(),
+                    last_code: None,
+                    damaged: false,
+                    shop_day: Some(label.shop_day),
                 });
+                if current {
+                    s.clear_cloud_making_failures();
+                }
             });
+            self.drop_replaced_in_queue(snap, &bundle.name, &manifest);
             Ok(())
         })();
         if let Err(error) = queued {
@@ -605,18 +696,7 @@ impl BackupService {
             return failed(kind, error.code);
         }
         match self.upload_one(settings, &bundle.name) {
-            Ok(()) => {
-                self.log_row(&LogRow {
-                    kind,
-                    path_or_key: &bundle.name,
-                    size_bytes: bundle.sealed.bundle_size,
-                    checksum: Some(&bundle.sealed.bundle_blake3),
-                    integrity_ok: true,
-                    counts: None,
-                    error: None,
-                });
-                good(kind, &bundle.name, bundle.sealed.bundle_size)
-            }
+            Ok(()) => good(kind, &bundle.name, bundle.sealed.bundle_size),
             Err(error) => TargetResult {
                 file: Some(bundle.name.clone()),
                 size_bytes: bundle.sealed.bundle_size,
@@ -633,20 +713,88 @@ impl BackupService {
     /// `ERR_BACKUP_BUSY`.
     pub fn retry_queue(&self) -> Result<Vec<TargetResult>, BackupError> {
         let _busy = self.try_busy()?;
+        self.retry_locked()
+    }
+
+    /// "دوبارہ کوشش کریں": tries the waiting cloud copies now.
+    ///
+    /// # Errors
+    /// `ERR_BACKUP_BUSY`.
+    pub fn retry_now(&self) -> Result<RunReport, BackupError> {
+        let started_at = self.now_text();
+        Ok(RunReport {
+            started_at,
+            results: self.retry_queue()?,
+            snapshot_ms: 0,
+            check_ms: 0,
+        })
+    }
+
+    /// Removes the older waiting copies of the same shop day that the new one covers (plan 104:
+    /// a newer copy of the same day replaces the one in the queue).
+    fn drop_replaced_in_queue(&self, snap: &Path, name: &str, manifest: &Manifest) {
+        let Some(day) = manifest.label.as_ref().map(|l| l.shop_day.clone()) else {
+            return;
+        };
+        // What the new copy holds is read from its own snapshot (plan 104 Section 15 #6).
+        let Ok(sent) = Connection::open_with_flags(
+            snap,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        ) else {
+            return;
+        };
+        let outbox = self.outbox_dir();
+        let replaced: Vec<String> = self
+            .state_copy()
+            .queue
+            .iter()
+            .filter(|q| q.file != name && q.shop_day.as_deref() == Some(day.as_str()))
+            .filter(|q| {
+                fs::read(outbox.join(manifest_name(&q.file)))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
+                    .is_some_and(|old| {
+                        may_replace(&old, manifest, &|theirs| books_hold(&sent, theirs))
+                    })
+            })
+            .map(|q| q.file.clone())
+            .collect();
+        if replaced.is_empty() {
+            return;
+        }
+        self.update_state(|s| s.queue.retain(|q| !replaced.contains(&q.file)));
+        for old in replaced {
+            remove_quietly(&outbox.join(&old));
+            remove_quietly(&outbox.join(manifest_name(&old)));
+        }
+    }
+
+    fn retry_locked(&self) -> Result<Vec<TargetResult>, BackupError> {
+        self.reconcile_queue();
+        self.queue_tried.store(true, Ordering::SeqCst);
         let at = self.now_text();
         self.update_state(|s| s.last_queue_try = Some(at));
         let settings = self.settings()?;
         let mut results = Vec::new();
-        for item in self.state_copy().queue {
+        for item in self.state_copy().queue.into_iter().filter(|q| !q.damaged) {
             match self.upload_one(&settings, &item.file) {
                 Ok(()) => results.push(good(BackupKind::Cloud, &item.file, 0)),
                 Err(error) => {
+                    // A damaged file holds up only itself; anything else (no internet, wrong
+                    // keys) would stop every copy behind it the same way.
+                    let only_this_one = self
+                        .state_copy()
+                        .queue
+                        .iter()
+                        .any(|q| q.file == item.file && q.damaged);
                     results.push(TargetResult {
                         file: Some(item.file),
                         queued: true,
                         ..failed_with(BackupKind::Cloud, &error)
                     });
-                    break;
+                    if !only_this_one {
+                        break;
+                    }
                 }
             }
         }
@@ -661,14 +809,13 @@ impl BackupService {
         let outcome = (|| -> Result<(), BackupError> {
             let bundle_path = self.outbox_dir().join(name);
             let manifest_path = self.outbox_dir().join(manifest_name(name));
-            let manifest: Manifest = serde_json::from_slice(
-                &fs::read(&manifest_path).map_err(|e| BackupError::io("outbox manifest", &e))?,
-            )?;
-            if !bundle_path.exists() {
-                return Err(BackupError::internal(format!(
-                    "queued bundle {name} is missing"
-                )));
-            }
+            let Some(manifest) = whole_waiting_copy(&bundle_path, &manifest_path) else {
+                self.mark_damaged(name);
+                return Err(BackupError::new(
+                    BackupCode::ErrBackupCheckFailed,
+                    format!("the waiting copy {name} is damaged"),
+                ));
+            };
             let store = self
                 .parts
                 .cloud
@@ -702,24 +849,54 @@ impl BackupService {
                 )
                 .map_err(CloudError::into_backup_error)?;
             // Prune and pack are best effort: the copy itself is safe.
-            if let Err(error) = self.prune_cloud(store.as_ref()) {
+            if let Err(error) = self.prune_cloud(store.as_ref(), name, &manifest) {
                 tracing::warn!("cannot prune the cloud copies: {error}");
             }
             self.upload_pack(store.as_ref(), &manifest.created_at, &bundle_path);
             remove_quietly(&bundle_path);
             remove_quietly(&manifest_path);
+            let uploaded_at = self.now_text();
             let stamp = Stamp {
                 at: manifest.created_at.clone(),
                 file: name.to_owned(),
                 size_bytes: manifest.size_bytes,
+                uploaded_at: Some(uploaded_at),
+                shop_day: manifest.label.as_ref().map(|l| l.shop_day.clone()),
+                reach: manifest.label.as_ref().map(CopyLabel::reach),
             };
+            let mark = manifest.label.as_ref().map(|l| Mark {
+                generation: l.restore_generation,
+                data_mark: l.data_mark,
+            });
             self.update_state(|s| {
                 s.queue.retain(|q| q.file != name);
-                let newer = s.last_cloud.as_ref().is_none_or(|last| last.at < stamp.at);
-                if newer {
+                if let Some(mark) = mark {
+                    s.uploaded = Some(Mark::furthest(s.uploaded, mark));
+                }
+                // The copy whose books go furthest is the newest, whatever the clock said when
+                // it was made; of two the same, the one confirmed last.
+                let furthest = s
+                    .last_cloud
+                    .as_ref()
+                    .is_none_or(|last| last.reach.is_none_or(|r| stamp.reach >= Some(r)));
+                if furthest {
                     s.last_cloud = Some(stamp);
                 }
-                s.clear_failures(kind);
+                s.clear_cloud_upload_failures();
+            });
+            self.drop_covered_damaged();
+            if self.everything_uploaded() {
+                self.update_state(|s| s.clear_failures(kind));
+            }
+            // One row for every confirmed upload, a retried one too.
+            self.log_row(&LogRow {
+                kind,
+                path_or_key: name,
+                size_bytes: manifest.size_bytes,
+                checksum: Some(&manifest.file_blake3),
+                integrity_ok: true,
+                counts: None,
+                error: None,
             });
             Ok(())
         })();
@@ -734,6 +911,7 @@ impl BackupService {
                 if let Some(item) = s.queue.iter_mut().find(|q| q.file == name) {
                     item.attempts = item.attempts.saturating_add(1);
                     item.last_reason = reason;
+                    item.last_code = Some(error.code);
                 }
             });
             self.record_failure_why(
@@ -745,28 +923,6 @@ impl BackupService {
             );
         }
         outcome
-    }
-
-    /// Deletes the cloud copies that the retention rules (NFR-BAK-8) no longer keep.
-    fn prune_cloud(&self, store: &dyn crate::cloud::CloudStore) -> Result<(), BackupError> {
-        let objects = store
-            .list(CLOUD_DIR)
-            .map_err(CloudError::into_backup_error)?;
-        let names: Vec<String> = objects
-            .iter()
-            .filter_map(|o| o.key.strip_prefix(CLOUD_DIR))
-            .filter(|name| is_copy_name(BackupKind::Cloud, name))
-            .map(str::to_owned)
-            .collect();
-        for name in cloud_delete(&names) {
-            store
-                .delete(&format!("{CLOUD_DIR}{name}"))
-                .map_err(CloudError::into_backup_error)?;
-            store
-                .delete(&format!("{CLOUD_DIR}{}", manifest_name(&name)))
-                .map_err(CloudError::into_backup_error)?;
-        }
-        Ok(())
     }
 
     /// Builds the readable pack once a day and uploads it encrypted (FR-20.5). The pack is built
@@ -852,6 +1008,15 @@ impl BackupService {
     }
 }
 
+/// The label of a waiting copy whose bundle is whole: its checksum is the one recorded when it
+/// was made. `None` for a damaged or half copy.
+fn whole_waiting_copy(bundle: &Path, label: &Path) -> Option<Manifest> {
+    let manifest: Manifest = serde_json::from_slice(&fs::read(label).ok()?).ok()?;
+    hash_file(bundle)
+        .is_ok_and(|sum| sum == manifest.file_blake3)
+        .then_some(manifest)
+}
+
 fn inner_of(inspected: &Inspected) -> InnerManifest {
     InnerManifest {
         plain_blake3: inspected.blake3.clone(),
@@ -880,6 +1045,7 @@ fn bundle_manifest(
         file_blake3: bundle.sealed.bundle_blake3.clone(),
         integrity_ok: true,
         inner: None,
+        label: Some(bundle.label.clone()),
     }
 }
 

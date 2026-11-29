@@ -13,6 +13,7 @@ import {
   type Paisa,
 } from '../format/money';
 import { formatBps } from '../format/percent';
+import { PLATFORM } from '../platform';
 import { CommandError, toUiError } from './invoke';
 
 /**
@@ -120,13 +121,14 @@ function groupedNumber(value: number, grouping: Grouping): string {
  * and Fluent matches a number key only against a number, never against the text "0" (plan 37).
  * `today_open` (1 or 0, with a closed-day error, plan 53) also comes as `today_state`, `open` or
  * `closed`, so the message can offer today's date when today is open and the reopening when it is not.
+ * `platform`, `mac` or `windows`, lets a message name this computer's own tools (the refused key store).
  */
 export function messageVars(
   values: UiErrorItem['values'],
   grouping: Grouping,
 ): Record<string, string> {
   // `reason` selects the words of a refusal that has several (the cloud address); with none, the plain words.
-  const vars: Record<string, string> = { reason: '' };
+  const vars: Record<string, string> = { reason: '', platform: PLATFORM };
   for (const [key, value] of Object.entries(values)) {
     if (typeof value === 'number' && key.endsWith(PAISA_SUFFIX) && Number.isSafeInteger(value)) {
       const money = formatPaisaValue(value, { grouping });

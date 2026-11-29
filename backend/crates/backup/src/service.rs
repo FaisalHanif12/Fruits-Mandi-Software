@@ -4,8 +4,10 @@
 //! This file has the parts that read: status, list, settings and the key. `run.rs` makes copies,
 //! `restore.rs` restores them, `schedule.rs` decides what is due.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use chrono::{DateTime, Duration, Utc};
@@ -17,18 +19,22 @@ use serde_json::json;
 
 use crate::api::{
     BackupList, BackupListInput, BackupRow, BackupSettingsInput, BackupSettingsView, BackupStatus,
-    CloudLevel, DEFAULT_PAGE, KeyCreated, KeyShown, RowStatus, StatusError,
+    DEFAULT_PAGE, KeyCreated, KeyShown, RowStatus, StatusError,
 };
-use crate::cloud::{CloudFactory, S3Factory};
+use crate::catch_up::CatchGate;
+use crate::cloud::{CloudFactory, CloudObject, CloudStore, S3Factory};
+use crate::daily::cloud_label;
 use crate::daily_pack::{PackSource, PendingPack};
-use crate::error::{BackupCode, BackupError};
+use crate::error::{BackupCode, BackupError, CloudReason};
 use crate::io::{IoHook, NoHook};
 use crate::key::BackupKey;
+use crate::label::{CopyLabel, Reach};
 use crate::model::{BackupKind, Manifest};
 use crate::names::{is_copy_name, manifest_name, parse_stamp};
+use crate::retention::cloud_day;
 use crate::secrets::{KeyringSecretStore, SecretName, SecretStore};
 use crate::settings::{self, BackupSettings};
-use crate::state::{self, State};
+use crate::state::{self, Failure, State};
 
 /// The key is confirmed within this many days, or the screen reminds the Owner (NFR-BAK-7).
 pub const KEY_CONFIRM_DAYS: i64 = 7;
@@ -87,10 +93,37 @@ pub struct BackupService {
     pub(crate) state: Mutex<State>,
     /// Held while a backup or restore runs, so two never run together.
     pub(crate) busy: Mutex<()>,
+    /// Told after every change of the backups (plan 104 Section 10).
+    listener: Mutex<Option<Listener>>,
+    /// The labels of cloud copies read so far.
+    pub(crate) labels: LabelCache,
+    /// What the saves queue on while a catch-up snapshot is taken (plan 104).
+    pub(crate) catch_gate: Mutex<CatchGate>,
+    /// True while a catch-up copy is being made.
+    pub(crate) catching_up: AtomicBool,
+    /// False until the waiting cloud copies were tried since the app started.
+    pub(crate) queue_tried: AtomicBool,
     /// The data version seen at the last copy, to tell that the data changed.
     pub(crate) data_seen: Mutex<Option<i64>>,
     /// Whether the USB folder was there at the last look.
     pub(crate) usb_was_present: Mutex<bool>,
+}
+
+/// Told after every change of the backups.
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+/// The lock of a running backup or restore. Letting go of it announces the change, so the
+/// screens see that the run ended.
+pub(crate) struct Busy<'a> {
+    guard: Option<MutexGuard<'a, ()>>,
+    service: &'a BackupService,
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.guard.take();
+        self.service.announce();
+    }
 }
 
 /// Locks a mutex; a panic in another thread does not make the data unusable.
@@ -114,15 +147,23 @@ impl BackupService {
     /// A service for this data file.
     pub fn new(db: Arc<Db>, config: BackupConfig, parts: BackupParts) -> Self {
         let state = state::load(&config.backups_dir);
-        Self {
+        let service = Self {
             db,
             config,
             parts,
             state: Mutex::new(state),
             busy: Mutex::new(()),
+            listener: Mutex::new(None),
+            labels: LabelCache::default(),
+            catch_gate: Mutex::new(CatchGate::default()),
+            catching_up: AtomicBool::new(false),
+            queue_tried: AtomicBool::new(false),
             data_seen: Mutex::new(None),
             usb_was_present: Mutex::new(false),
-        }
+        };
+        // A copy that a crash left in the outbox goes back in the queue (plan 104 rule 3).
+        service.reconcile_queue();
+        service
     }
 
     /// The data file.
@@ -131,14 +172,43 @@ impl BackupService {
     }
 
     /// Takes the busy lock, or says that a backup or restore is running.
-    pub(crate) fn try_busy(&self) -> Result<MutexGuard<'_, ()>, BackupError> {
-        match self.busy.try_lock() {
-            Ok(guard) => Ok(guard),
-            Err(TryLockError::Poisoned(poisoned)) => Ok(poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => Err(BackupError::new(
-                BackupCode::ErrBackupBusy,
-                "a backup or restore is running",
-            )),
+    pub(crate) fn try_busy(&self) -> Result<Busy<'_>, BackupError> {
+        let guard = match self.busy.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                return Err(BackupError::new(
+                    BackupCode::ErrBackupBusy,
+                    "a backup or restore is running",
+                ));
+            }
+        };
+        Ok(Busy {
+            guard: Some(guard),
+            service: self,
+        })
+    }
+
+    /// Waits for a running backup or restore to end, then takes the lock.
+    pub(crate) fn wait_busy(&self) -> Busy<'_> {
+        Busy {
+            guard: Some(lock(&self.busy)),
+            service: self,
+        }
+    }
+
+    /// Sets who is told after every change of the backups: the copy, the upload, the queue, the
+    /// problems. It must not call back into a run or a restore.
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.listener) = Some(Arc::new(listener));
+    }
+
+    /// Tells the listener, with no lock of the backup state held. The app also calls it after a
+    /// save, because a new entry turns an uploaded day amber.
+    pub fn announce(&self) {
+        let listener = lock(&self.listener).clone();
+        if let Some(listener) = listener {
+            listener();
         }
     }
 
@@ -153,11 +223,28 @@ impl BackupService {
     /// Changes the remembered state and saves it. A save that fails is logged: the copy that
     /// was just made is still good.
     pub(crate) fn update_state<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
-        let mut state = lock(&self.state);
-        let value = change(&mut state);
-        if let Err(error) = state::save(&self.config.backups_dir, &state) {
-            tracing::warn!("cannot save the backup state: {error}");
-        }
+        let value = {
+            let mut state = lock(&self.state);
+            let value = change(&mut state);
+            state
+                .failures
+                .retain(|f| f.file.as_deref() != Some(state::STATE_FILE));
+            if let Err(error) = state::save(&self.config.backups_dir, &state) {
+                tracing::warn!("cannot save the backup state: {error}");
+                // Loud (plan 104 rule 3): red until a save works. A queued copy is safe all
+                // the same: the outbox is read again at the next start.
+                state.add_failure(Failure {
+                    kind: BackupKind::Cloud,
+                    code: error.code,
+                    at: self.now_text(),
+                    check_failed: false,
+                    file: Some(state::STATE_FILE.to_owned()),
+                    reason: None,
+                });
+            }
+            value
+        };
+        self.announce();
         value
     }
 
@@ -413,17 +500,16 @@ impl BackupService {
             Some(now - at.with_timezone(&Utc))
         };
         let cloud_age = age_of(&state.last_cloud.as_ref().map(|s| s.at.clone()));
-        let cloud_level = if !settings.cloud_enabled {
-            CloudLevel::Off
-        } else {
-            match cloud_age.map(|age| age.num_hours()) {
-                None => CloudLevel::Red,
-                Some(hours) if hours > CLOUD_ALERT_HOURS => CloudLevel::Alert,
-                Some(hours) if hours > CLOUD_RED_HOURS => CloudLevel::Red,
-                Some(_) => CloudLevel::Green,
+        let view = self.cloud_view(&settings, &state)?;
+        // A Keychain that refuses must not blank the status bar: it shows the failed copy (plan
+        // 104 rule 4). Whether a key exists then comes from the record that one was made.
+        let key_set = match self.parts.secrets.get(SecretName::BackupKey) {
+            Ok(key) => key.is_some(),
+            Err(error) => {
+                tracing::warn!("cannot read the backup key: {error}");
+                state.key_created_at.is_some()
             }
         };
-        let key_set = self.parts.secrets.get(SecretName::BackupKey)?.is_some();
         let key_confirm_due = state.key_confirmed_at.is_none()
             && age_of(&state.key_created_at)
                 .is_some_and(|age| age > Duration::days(KEY_CONFIRM_DAYS));
@@ -437,9 +523,24 @@ impl BackupService {
             key_confirm_due,
             last_local_at: state.last_local.as_ref().map(|s| s.at.clone()),
             last_usb_at: state.last_usb.as_ref().map(|s| s.at.clone()),
-            last_cloud_at: state.last_cloud.as_ref().map(|s| s.at.clone()),
+            last_cloud_at: state
+                .last_cloud
+                .as_ref()
+                .map(|s| s.uploaded_at.clone().unwrap_or_else(|| s.at.clone())),
             cloud_age_hours: cloud_age.map(|age| age.num_hours()),
-            cloud_level,
+            cloud_level: view.level,
+            cloud_state: view.state,
+            cloud_fresh_day: state.last_cloud.as_ref().and_then(|s| {
+                s.shop_day
+                    .clone()
+                    .or_else(|| cloud_day(&s.file).map(|day| day.format("%Y-%m-%d").to_string()))
+            }),
+            cloud_copy_made_at: state.last_cloud.as_ref().map(|s| s.at.clone()),
+            cloud_failure: view.failure,
+            cloud_behind_hours: view.behind_hours,
+            catch_up_running: self.catching_up.load(Ordering::SeqCst),
+            clock_behind: view.clock_behind,
+            cloud_conflict_days: state.conflict_days.clone(),
             queue_len: i64::try_from(state.queue.len()).unwrap_or(i64::MAX),
             usb_enabled: settings.usb_enabled,
             usb_present: settings.usb_enabled && usb_present(&settings.usb_folder),
@@ -489,6 +590,9 @@ impl BackupService {
             ));
         }
         let mut cloud_reachable = true;
+        if wants(BackupKind::Cloud) && settings.cloud_enabled {
+            rows.extend(self.waiting_rows());
+        }
         if wants(BackupKind::Cloud)
             && self
                 .parts
@@ -503,11 +607,29 @@ impl BackupService {
                 }
             }
         }
+        let uploaded =
+            |row: &BackupRow| row.kind == BackupKind::Cloud && row.status != RowStatus::Waiting;
+        // The cloud copies as `cloud_rows` ordered them.
+        let mut by_books = rows
+            .iter()
+            .filter(|row| uploaded(row))
+            .cloned()
+            .collect::<Vec<_>>()
+            .into_iter();
         rows.sort_by(|a, b| {
             b.created_at
                 .cmp(&a.created_at)
                 .then_with(|| b.name.cmp(&a.name))
         });
+        // The places the times give to cloud copies are filled in that order, so a copy made
+        // while the date was wrong does not lead the cloud copies.
+        for row in &mut rows {
+            if uploaded(row)
+                && let Some(next) = by_books.next()
+            {
+                *row = next;
+            }
+        }
         let total_count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let limit = if input.limit > 0 {
             input.limit
@@ -527,51 +649,211 @@ impl BackupService {
         })
     }
 
-    fn cloud_rows(&self, settings: &BackupSettings) -> Result<Vec<BackupRow>, BackupError> {
+    pub(crate) fn cloud_rows(
+        &self,
+        settings: &BackupSettings,
+    ) -> Result<Vec<BackupRow>, BackupError> {
         let store = self
             .parts
             .cloud
             .open(settings, self.parts.secrets.as_ref())?;
-        cloud_rows_from(store.as_ref()).map_err(crate::cloud::CloudError::into_backup_error)
+        let work = self.work_dir("list")?;
+        let rows = cloud_rows_from(store.as_ref(), &work, &self.labels, &|old, new| {
+            self.covers_by_the_books(old, new)
+        })
+        .map_err(crate::cloud::CloudError::into_backup_error);
+        let _ = fs::remove_dir_all(&work);
+        rows
+    }
+
+    /// The cloud copies that wait to upload, with their tries and last reason (plan 104).
+    fn waiting_rows(&self) -> Vec<BackupRow> {
+        let outbox = self.outbox_dir();
+        self.state_copy()
+            .queue
+            .into_iter()
+            .map(|item| {
+                let manifest: Option<Manifest> = fs::read(outbox.join(manifest_name(&item.file)))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+                BackupRow {
+                    kind: BackupKind::Cloud,
+                    created_at: manifest
+                        .as_ref()
+                        .map_or_else(|| item.queued_at.clone(), |m| m.created_at.clone()),
+                    size_bytes: manifest.as_ref().map_or(0, |m| m.size_bytes),
+                    encrypted: true,
+                    status: RowStatus::Waiting,
+                    shop_day: item.shop_day.or_else(|| day_text(&item.file)),
+                    attempts: Some(item.attempts),
+                    last_reason: CloudReason::from_text(&item.last_reason),
+                    last_code: item.last_code,
+                    name: item.file,
+                }
+            })
+            .collect()
     }
 }
 
-/// The copies in a cloud store, with the result of their check from the manifest next to them.
-/// The first screen of a new computer asks for these before anything else is set up.
+fn day_text(name: &str) -> Option<String> {
+    cloud_day(name).map(|day| day.format("%Y-%m-%d").to_string())
+}
+
+/// A label as the cloud holds it now: the copy's name, and the size and time of its label.
+type LabelKey = (String, u64, DateTime<Utc>);
+
+/// The labels of cloud copies read so far, so a list does not download them again. A label that
+/// was uploaded again (a retry) has another time or size and is read again.
+#[derive(Default)]
+pub(crate) struct LabelCache(Mutex<BTreeMap<LabelKey, Manifest>>);
+
+impl LabelCache {
+    fn get(
+        &self,
+        store: &dyn CloudStore,
+        name: &str,
+        side: &CloudObject,
+        work: &Path,
+    ) -> Option<Manifest> {
+        let key = (name.to_owned(), side.size, side.modified);
+        if let Some(found) = lock(&self.0).get(&key) {
+            return Some(found.clone());
+        }
+        let label = cloud_label(store, name, work)?;
+        lock(&self.0).insert(key, label.clone());
+        Some(label)
+    }
+}
+
+/// A cloud row with what orders it: how far its books go (its label), then when the cloud's own
+/// clock confirmed its upload. The computer's clock orders nothing (plan 104 Section 15 #5).
+struct CloudRow {
+    reach: Option<Reach>,
+    confirmed: DateTime<Utc>,
+    label: Option<Manifest>,
+    row: BackupRow,
+}
+
+impl CloudRow {
+    fn order(&self) -> (Option<Reach>, DateTime<Utc>, &str) {
+        (self.reach, self.confirmed, self.row.name.as_str())
+    }
+}
+
+/// The copies in a cloud store, with the result of their check from the label next to them, the
+/// copy whose books go furthest first, one row a day. `covers(old, new)` says whether `new`
+/// holds all of `old`. The first screen of a new computer asks for these before anything else is
+/// set up.
 pub(crate) fn cloud_rows_from(
-    store: &dyn crate::cloud::CloudStore,
+    store: &dyn CloudStore,
+    work: &Path,
+    labels: &LabelCache,
+    covers: &dyn Fn(&Manifest, &Manifest) -> bool,
 ) -> Result<Vec<BackupRow>, crate::cloud::CloudError> {
     let objects = store.list(CLOUD_DIR)?;
-    let manifests: std::collections::BTreeSet<&str> = objects
+    let sides: BTreeMap<&str, &CloudObject> = objects
         .iter()
-        .filter_map(|o| o.key.strip_prefix(CLOUD_DIR))
-        .filter(|name| name.ends_with(".json"))
+        .filter_map(|o| Some((o.key.strip_prefix(CLOUD_DIR)?, o)))
+        .filter(|(name, _)| name.ends_with(".json"))
         .collect();
-    Ok(objects
+    let rows = objects
         .iter()
         .filter_map(|object| {
             let name = object.key.strip_prefix(CLOUD_DIR)?;
             if !is_copy_name(BackupKind::Cloud, name) {
                 return None;
             }
-            // The manifest is uploaded after the bundle and checked, so its presence says
-            // the upload finished.
-            let status = if manifests.contains(manifest_name(name).as_str()) {
+            // The label is uploaded after the bundle and checked, so its presence says the
+            // upload finished.
+            let side = sides.get(manifest_name(name).as_str()).copied();
+            let label = side.and_then(|side| labels.get(store, name, side, work));
+            let status = if side.is_some() {
                 RowStatus::Good
             } else {
                 RowStatus::Unchecked
             };
-            Some(BackupRow {
-                kind: BackupKind::Cloud,
-                name: name.to_owned(),
-                created_at: parse_stamp(name)
-                    .map_or_else(|| format_utc(object.modified), format_utc),
-                size_bytes: object.size,
-                encrypted: true,
-                status,
+            Some(CloudRow {
+                reach: label
+                    .as_ref()
+                    .and_then(|m| m.label.as_ref())
+                    .map(CopyLabel::reach),
+                confirmed: side.map_or(object.modified, |side| side.modified),
+                label,
+                row: BackupRow {
+                    kind: BackupKind::Cloud,
+                    name: name.to_owned(),
+                    created_at: parse_stamp(name)
+                        .map_or_else(|| format_utc(object.modified), format_utc),
+                    size_bytes: object.size,
+                    encrypted: true,
+                    status,
+                    shop_day: day_text(name),
+                    attempts: None,
+                    last_reason: None,
+                    last_code: None,
+                },
             })
         })
-        .collect())
+        .collect();
+    Ok(one_row_a_day(rows, covers))
+}
+
+/// One row for each shop day: the checked copy whose books go furthest. Another copy of the day
+/// that it holds entirely is left out (a delete that failed; the next upload removes it). One
+/// that it does not hold stays, and both are marked as a conflict (plan 104 rule 1).
+fn one_row_a_day(
+    mut rows: Vec<CloudRow>,
+    covers: &dyn Fn(&Manifest, &Manifest) -> bool,
+) -> Vec<BackupRow> {
+    // Checked copies first, then the furthest books, then the latest confirmed upload.
+    rows.sort_by(|a, b| {
+        (b.row.status == RowStatus::Good, b.order())
+            .cmp(&(a.row.status == RowStatus::Good, a.order()))
+    });
+    let mut first_of_day: BTreeMap<String, usize> = BTreeMap::new();
+    let mut kept: Vec<CloudRow> = Vec::new();
+    for mut row in rows {
+        let Some(day) = row.row.shop_day.clone() else {
+            kept.push(row);
+            continue;
+        };
+        let Some(first) = first_of_day.get(&day).copied() else {
+            first_of_day.insert(day, kept.len());
+            kept.push(row);
+            continue;
+        };
+        let Some(newest) = kept.get_mut(first) else {
+            continue;
+        };
+        let held = match (&row.label, &newest.label) {
+            (Some(old), Some(new)) => covers(old, new),
+            _ => false,
+        };
+        // An unconfirmed upload beside a checked copy says nothing: it is left out.
+        if row.row.status != RowStatus::Good || held {
+            continue;
+        }
+        newest.row.status = RowStatus::Conflict;
+        row.row.status = RowStatus::Conflict;
+        kept.push(row);
+    }
+    kept.sort_by(|a, b| b.order().cmp(&a.order()));
+    kept.into_iter().map(|row| row.row).collect()
+}
+
+/// The copies in a folder with the one whose books go furthest first, for the first screen of a
+/// new computer.
+pub(crate) fn folder_rows_by_books(dir: &Path) -> Vec<BackupRow> {
+    let mut rows = scan_folder(BackupKind::Usb, dir);
+    rows.sort_by_cached_key(|row| {
+        let reach = fs::read(dir.join(manifest_name(&row.name)))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
+            .and_then(|m| m.label)
+            .map(|label| label.reach());
+        std::cmp::Reverse((reach, row.created_at.clone(), row.name.clone()))
+    });
+    rows
 }
 
 /// The copies in one folder, with the result of their check from the manifest next to them.
@@ -602,6 +884,9 @@ pub(crate) fn scan_folder(kind: BackupKind, dir: &Path) -> Vec<BackupRow> {
                 Some(_) => RowStatus::Bad,
                 None => RowStatus::Unchecked,
             };
+            let shop_day = (kind != BackupKind::Local)
+                .then(|| day_text(&name))
+                .flatten();
             Some(BackupRow {
                 kind,
                 name,
@@ -609,6 +894,10 @@ pub(crate) fn scan_folder(kind: BackupKind, dir: &Path) -> Vec<BackupRow> {
                 size_bytes,
                 encrypted: kind != BackupKind::Local,
                 status,
+                shop_day,
+                attempts: None,
+                last_reason: None,
+                last_code: None,
             })
         })
         .collect()

@@ -698,8 +698,10 @@ fn settings_are_checked_audited_and_the_secrets_stay_out_of_the_log() {
     assert!(view.cloud_access_key_set && !view.cloud_secret_set);
 }
 
+/// PRD FR-20.3 v1.62 (plan 104): the colour turns red when an entry has had no uploaded copy for
+/// 24 hours. A shop with no new entry stays green, since a day with no entries makes no copy.
 #[test]
-fn the_cloud_colour_follows_the_age_of_the_last_good_copy() {
+fn the_cloud_colour_follows_the_oldest_entry_with_no_uploaded_copy() {
     let rig = small_world();
     assert_eq!(rig.service.status().unwrap().cloud_level, CloudLevel::Off);
     switch_everything_on(&rig);
@@ -712,13 +714,23 @@ fn the_cloud_colour_follows_the_age_of_the_last_good_copy() {
     let hours = |h: i64| advance(&rig, h * 3600);
     let level = || rig.service.status().unwrap().cloud_level;
     assert_eq!(level(), CloudLevel::Green);
+    hours(49);
+    assert_eq!(level(), CloudLevel::Green, "no entry since the copy");
+    vouchers::save_receipt(
+        &rig.w.env.ctx,
+        &rig.w.owner,
+        &rupees_input(rig.w.arshad, "100"),
+    )
+    .unwrap();
     hours(23);
     assert_eq!(level(), CloudLevel::Green);
     hours(2);
     assert_eq!(level(), CloudLevel::Red);
     hours(24);
     assert_eq!(level(), CloudLevel::Alert);
-    assert_eq!(rig.service.status().unwrap().cloud_age_hours, Some(49));
+    let status = rig.service.status().unwrap();
+    assert_eq!(status.cloud_age_hours, Some(98), "the age of the copy");
+    assert_eq!(status.cloud_behind_hours, Some(49));
 }
 
 #[test]

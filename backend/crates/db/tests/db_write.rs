@@ -365,3 +365,30 @@ fn error_codes_for_the_screen() {
     );
     assert_eq!(DbError::AppendOnly.code(), ErrorCode::ErrInternal);
 }
+
+/// Plan 104 Section 15 #12: the hook runs once before every write, before the write lock, so it
+/// can read; a write it makes itself runs no hook again; a write made while this thread reads
+/// runs none, because the hook reads.
+#[test]
+fn the_before_write_hook_runs_before_each_write_once_and_never_inside_a_read() {
+    let dir = tempdir().unwrap();
+    let db = Arc::new(common::open(dir.path()));
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let looked = Arc::clone(&seen);
+    let weak = Arc::downgrade(&db);
+    db.set_before_write(move || {
+        let db = weak.upgrade().expect("open");
+        looked.lock().unwrap().push(city_count(&db));
+        if looked.lock().unwrap().len() == 1 {
+            add_city(&db, "9", false).unwrap();
+        }
+    });
+    add_city(&db, "1", false).unwrap();
+    add_city(&db, "2", false).unwrap();
+    // Before the first write: no city; the hook's own write ran no hook. Before the second: two.
+    assert_eq!(*seen.lock().unwrap(), [0, 2]);
+    db.read(|_| -> Result<(), DbError> { add_city(&db, "3", false) })
+        .unwrap();
+    assert_eq!(seen.lock().unwrap().len(), 2, "no hook inside a read");
+    assert_eq!(city_count(&db), 4);
+}

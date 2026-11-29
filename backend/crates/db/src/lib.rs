@@ -13,6 +13,7 @@ pub mod advances;
 pub mod arrivals;
 pub mod assistant;
 pub mod audit;
+pub mod backup_marks;
 pub mod bikri;
 pub mod cashbook;
 pub mod chukta;

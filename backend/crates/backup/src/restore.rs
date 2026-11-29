@@ -25,11 +25,13 @@ use crate::key::BackupKey;
 use crate::model::{BackupKind, BackupTotals, Embedded, MANIFEST_FORMAT, Manifest};
 use crate::names::{check_name, local_name, manifest_name, parse_stamp, stamp};
 use crate::pack::open_checked;
+use crate::retention::cloud_day;
 use crate::retention::newest_n_delete;
 use crate::secrets::SecretName;
 use crate::service::{BackupService, CLOUD_DIR, usb_present};
 use crate::settings::BackupSettings;
 use crate::snapshot::{Inspected, ROOM_MARGIN, inspect, read_totals, snapshot_copy};
+use crate::state::Stamp;
 
 /// Safety copies kept (the newest ones).
 const KEEP_SAFETY: usize = 10;
@@ -55,10 +57,25 @@ pub(crate) struct Opened {
     /// The key of the tamper checks that the bundle carried, as hex (PRD FR-20.11). Null for a
     /// plain copy or one made before the key was added.
     pub(crate) chain_key: Option<String>,
+    /// The restore generation in the copy's label, if it has one (plan 104).
+    pub(crate) label_generation: Option<i64>,
 }
 
 fn check_text(name: &str) -> mandi_core::error::ErrorValue {
     mandi_core::error::ErrorValue::Text(name.to_owned())
+}
+
+/// The state entry of a cloud copy that was just restored: it is in the cloud already.
+pub(crate) fn restored_stamp(name: &str, opened: &Opened) -> Stamp {
+    Stamp {
+        at: opened.created_at.clone(),
+        file: name.to_owned(),
+        size_bytes: opened.size_bytes,
+        uploaded_at: Some(opened.created_at.clone()),
+        shop_day: cloud_day(name).map(|day| day.format("%Y-%m-%d").to_string()),
+        // The next upload of the new generation goes further.
+        reach: None,
+    }
 }
 
 /// Reads the manifest next to a fetched copy and checks the copy against its checksum. A copy
@@ -277,7 +294,13 @@ impl BackupService {
             )
             .with("check", check_text("counts")));
         }
+        let label_generation = fetched
+            .manifest
+            .as_ref()
+            .and_then(|m| m.label.as_ref())
+            .map(|l| l.restore_generation);
         Ok(Opened {
+            label_generation,
             plain,
             size_bytes: fs::metadata(&fetched.path).map_or(inspected.size_bytes, |m| m.len()),
             inspected,
@@ -368,6 +391,7 @@ impl BackupService {
             file_blake3: inspected.blake3.clone(),
             integrity_ok: true,
             inner: None,
+            label: None,
         };
         write_atomic(
             &dir.join(manifest_name(&name)),
@@ -518,6 +542,9 @@ impl BackupService {
                 s.key_confirmed_at = Some(at);
             });
         }
+        let in_cloud = (input.backup.kind == BackupKind::Cloud)
+            .then(|| restored_stamp(&input.backup.name, &opened));
+        self.begin_new_generation(opened.label_generation.unwrap_or(0), in_cloud);
         self.mark_data_seen();
         let actor = self.db.read(|conn| -> Result<Option<i64>, BackupError> {
             Ok(user_id.and_then(|id| {
@@ -577,11 +604,11 @@ impl BackupService {
             limit: 1000,
         })?;
         for kind in [BackupKind::Cloud, BackupKind::Usb, BackupKind::Local] {
-            if let Some(row) = all
-                .rows
-                .iter()
-                .find(|r| r.kind == kind && r.status != RowStatus::Bad)
-            {
+            // The cloud rows come with the furthest books first (plan 104 rule 10). A waiting
+            // copy is not there yet.
+            if let Some(row) = all.rows.iter().find(|r| {
+                r.kind == kind && !matches!(r.status, RowStatus::Bad | RowStatus::Waiting)
+            }) {
                 return Ok(BackupRef {
                     kind,
                     name: row.name.clone(),

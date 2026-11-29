@@ -1,6 +1,6 @@
 // The bar at the bottom of every screen (PRD FR-5.5, design system 6): the user, today's date,
-// the state of the day, a notice while it is outside the shop hours (PRD FR-21.5), and the last cloud
-// backup. Colour always has a word and an icon with it (NFR-USE-12). The date arrives as DD-MM-YYYY
+// the state of the day, a notice while it is outside the shop hours (PRD FR-21.5) or while the
+// computer's date is behind (NFR-REL-11), and the last cloud backup. Colour always has a word and an icon with it (NFR-USE-12). The date arrives as DD-MM-YYYY
 // text from the backend.
 
 import { Localized } from '@fluent/react';
@@ -28,6 +28,8 @@ interface StatusBarProps {
   onOpenDay?: () => void;
   /** While it is outside the shop hours: the hours to name in the notice (PRD FR-21.5). */
   shopHoursOver?: ShopHoursOver | null;
+  /** The warning that the computer's date is behind, drawn by the backup module (NFR-REL-11). */
+  clockNotice?: ReactNode;
   /**
    * The last good cloud backup, drawn by the backup module (PRD FR-20.6, NFR-BAK-10). Without it
    * (a screen with no backend, the component gallery) the bar says the backup is not set up.
@@ -48,6 +50,7 @@ export function StatusBar({
   closedUpTo = null,
   onOpenDay,
   shopHoursOver = null,
+  clockNotice = null,
   backup,
   assistant,
 }: StatusBarProps) {
@@ -59,7 +62,10 @@ export function StatusBar({
     >
       {/* A line of its own, so the items below keep their room at every width, in both languages. */}
       {shopHoursOver === null ? null : <ShopHoursLine hours={shopHoursOver} />}
-      <div className="flex min-h-statusbar items-center gap-5 px-4">
+      {clockNotice}
+      {/* Each item stays on one line; only the backup words may take a second line when the window is
+          narrow, so nothing else is squeezed (NFR-USE-16). */}
+      <div className="flex min-h-statusbar items-center gap-3 px-4 whitespace-nowrap normal:gap-5">
         <Localized
           id="layout-status-user"
           vars={{ name: userName }}
@@ -69,8 +75,7 @@ export function StatusBar({
         </Localized>
         {date === '' ? null : (
           <Localized id="layout-status-date" vars={{ date }} elems={{ num: <Num /> }}>
-            {/* A date is never broken at its dash onto two lines. */}
-            <span className="whitespace-nowrap" />
+            <span />
           </Localized>
         )}
         {day === null ? null : <DayStatusItem day={day} onOpenDay={onOpenDay} />}
@@ -80,17 +85,19 @@ export function StatusBar({
             vars={{ date: closedUpTo }}
             elems={{ num: <Num /> }}
           >
-            <span className="whitespace-nowrap" />
+            <span />
           </Localized>
         )}
         <span className="flex-1" />
         {assistant}
-        {backup ?? (
-          <span className="flex items-center gap-2">
-            <span aria-hidden="true" className="size-2 rounded-full bg-border-control" />
-            <Localized id="layout-status-backup-none" />
-          </span>
-        )}
+        <div className="flex min-w-0 justify-end text-end whitespace-normal">
+          {backup ?? (
+            <span className="flex items-center gap-2">
+              <span aria-hidden="true" className="size-2 rounded-full bg-border-control" />
+              <Localized id="layout-status-backup-none" />
+            </span>
+          )}
+        </div>
       </div>
     </footer>
   );

@@ -1,9 +1,11 @@
 //! File names of copies, and the check of a name that comes from a screen.
 //!
-//! `mandi-local-20261010T090000123Z.db` is a plain local copy. `mandi-20261010T090000123Z.mbk`
-//! is an encrypted bundle for USB and cloud. A `.json` file with the same stem sits next to it.
+//! `mandi-local-20261010T090000123Z.db` is a plain local copy. `mandi-20261010T090000123Z_20261010.mbk`
+//! is an encrypted bundle for USB and cloud, with the shop day of its books after the time it was
+//! made (plan 104). Bundles made before it have no day. A `.json` file with the same stem sits next
+//! to each.
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 
 use crate::error::{BackupCode, BackupError};
 use crate::model::BackupKind;
@@ -32,6 +34,18 @@ pub fn bundle_name(stamp: &str) -> String {
     format!("mandi-{stamp}.{BUNDLE_EXT}")
 }
 
+/// The file name of an encrypted bundle of a shop day.
+pub fn dated_bundle_name(stamp: &str, shop_day: NaiveDate) -> String {
+    format!("mandi-{stamp}_{}.{BUNDLE_EXT}", shop_day.format("%Y%m%d"))
+}
+
+/// The shop day written in a bundle's name, if it has one.
+pub fn name_day(file: &str) -> Option<NaiveDate> {
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    let (_, day) = stem.split_once('_')?;
+    NaiveDate::parse_from_str(day, "%Y%m%d").ok()
+}
+
 /// The manifest name that belongs to a copy.
 pub fn manifest_name(file: &str) -> String {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
@@ -44,6 +58,7 @@ pub fn parse_stamp(file: &str) -> Option<DateTime<Utc>> {
     let text = stem
         .strip_prefix("mandi-local-")
         .or_else(|| stem.strip_prefix("mandi-"))?;
+    let text = text.split_once('_').map_or(text, |(time, _)| time);
     NaiveDateTime::parse_from_str(text, STAMP_FORMAT)
         .ok()
         .map(|naive| naive.and_utc())
@@ -96,6 +111,22 @@ mod tests {
         assert_eq!(
             manifest_name(&bundle_name(&s)),
             "mandi-20261010T090507000Z.json"
+        );
+    }
+
+    #[test]
+    fn a_dated_bundle_keeps_its_time_and_its_shop_day() {
+        let time = Utc.with_ymd_and_hms(2026, 11, 28, 20, 8, 0).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
+        let name = dated_bundle_name(&stamp(time), day);
+        assert_eq!(name, "mandi-20261128T200800000Z_20261128.mbk");
+        assert_eq!(parse_stamp(&name), Some(time));
+        assert_eq!(name_day(&name), Some(day));
+        assert_eq!(name_day(&bundle_name(&stamp(time))), None);
+        check_name(BackupKind::Cloud, &name).unwrap();
+        assert_eq!(
+            manifest_name(&name),
+            "mandi-20261128T200800000Z_20261128.json"
         );
     }
 

@@ -7,6 +7,7 @@
 export type BackupCode =
   | 'ERR_DISK_FULL'
   | 'ERR_INTERNAL'
+  | 'ERR_KEYSTORE_DENIED'
   | 'ERR_DATA_CHECK_FAILED'
   | 'ERR_DB_BUSY'
   | 'ERR_REQUIRED'

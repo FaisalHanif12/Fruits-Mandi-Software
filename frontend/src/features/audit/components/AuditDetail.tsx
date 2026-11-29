@@ -31,7 +31,7 @@ function DetailFact({ labelId, children }: { labelId: string; children: ReactNod
 
 export function AuditDetail({ row, onBack }: AuditDetailProps) {
   const { l10n } = useLocalization();
-  const text = (id: string, vars?: Record<string, string>) => l10n.getString(id, vars);
+  const text = (id: string, vars?: Record<string, string | number>) => l10n.getString(id, vars);
   const changes = useMemo<ChangeRow[]>(
     // The Owner's sign is a secret, never shown even when an old row still holds it (PRD FR-7.71, v1.58).
     () => withoutSignChanges(row.changes).map((change, index) => ({ key: String(index), change })),

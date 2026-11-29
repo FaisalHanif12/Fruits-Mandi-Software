@@ -20,7 +20,7 @@ import {
   SegmentedControl,
   type SegmentedOption,
 } from '../../../shared/ui';
-import { BACKUP_COLUMNS, backupRowId } from '../list-columns';
+import { backupColumns, backupRowId } from '../list-columns';
 import { useBackupList } from '../hooks';
 import type { BackupKind, BackupRow } from '../types';
 
@@ -34,15 +34,23 @@ interface BackupListSectionProps {
   onTest: (row: BackupRow) => void;
   /** Make a copy now, for the empty state's button. */
   onBackupNow: () => void;
+  /** Try the copies that wait for the cloud again now (plan 104). */
+  onRetry: () => void;
 }
 
-export function BackupListSection({ onRestore, onTest, onBackupNow }: BackupListSectionProps) {
+export function BackupListSection({
+  onRestore,
+  onTest,
+  onBackupNow,
+  onRetry,
+}: BackupListSectionProps) {
   const { l10n } = useLocalization();
   const [choice, setChoice] = useState<KindChoice>('all');
   const [focusId, setFocusId] = useState<string | null>(null);
   const list = useBackupList(choice === 'all' ? null : choice);
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.rows), [list.data]);
   const paging = useListPaging(list.pager);
+  const columns = useMemo(() => backupColumns(onRetry), [onRetry]);
   const first = list.data?.pages[0];
   const focused = rows?.find((row) => backupRowId(row) === focusId);
 
@@ -82,7 +90,7 @@ export function BackupListSection({ onRestore, onTest, onBackupNow }: BackupList
       <>
         <ListRegion rowCount={rows.length}>
           <ListGrid<BackupRow>
-            columns={BACKUP_COLUMNS}
+            columns={columns}
             rows={rows}
             getRowId={backupRowId}
             labelId="backup-list-label"

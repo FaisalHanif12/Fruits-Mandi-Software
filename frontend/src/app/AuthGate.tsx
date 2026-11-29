@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { AuthStatus } from '../bindings/AuthStatus';
 import type { SessionUser } from '../bindings/SessionUser';
 import { LockOverlay } from '../features/auth/components/LockOverlay';
-import { BackupStatusItem } from '../features/backup';
+import { BackupStatusItem, CatchUpNotice, ClockBehindLine } from '../features/backup';
 import { BikriDraftOffer } from '../features/bikri/draft-offer';
 import { UndoHost } from '../features/bikri/undo';
 import { useAuthStatus, useLock, useLogout, useSavePreferences } from '../features/auth/hooks';
@@ -40,6 +40,7 @@ import {
   rokarAddressOf,
   rokarMenuOf,
 } from './nav-routes';
+import { useBackupLive } from './use-backup-live';
 import { useDayStatus } from './use-day-status';
 import { useIdleLock } from './use-idle-lock';
 import { GuideCard } from './guide/GuideCard';
@@ -64,6 +65,7 @@ function SignedIn({ user, locked }: { user: SessionUser; locked: boolean }) {
   // The saved number grouping (PRD 21, Language) is the one every amount follows from the first screen.
   useApplyNumberGrouping(settings.data?.number_grouping);
   const day = useDayStatus();
+  useBackupLive();
   const lock = useLock();
   const logout = useLogout();
   useSavePreferences(user);
@@ -138,6 +140,8 @@ function SignedIn({ user, locked }: { user: SessionUser; locked: boolean }) {
           the fix, and asks for the partner code (FR-17.11) and locks it when the user moves away. */}
       <FixDayHost />
       <PartnerCodeHost />
+      {/* A save waits for the copy of an earlier day (plan 104): it says why. */}
+      <CatchUpNotice />
       <AppShell
         nav={
           <MainNav
@@ -202,6 +206,7 @@ function SignedIn({ user, locked }: { user: SessionUser; locked: boolean }) {
             ? { opening: day.data.opening_time, closing: day.data.closing_time }
             : null
         }
+        clockNotice={<ClockBehindLine />}
         onOpenDay={() => {
           goTo('/day');
         }}

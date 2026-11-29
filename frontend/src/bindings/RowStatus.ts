@@ -3,4 +3,4 @@
 /**
  * The result of a copy, as the list knows it.
  */
-export type RowStatus = 'good' | 'bad' | 'unchecked';
+export type RowStatus = 'good' | 'bad' | 'unchecked' | 'waiting' | 'conflict';

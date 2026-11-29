@@ -37,10 +37,46 @@ type Input = Record<string, unknown>;
 function status(): BackupStatus {
   if (devFlag('new')) return STATUS_NEW;
   const base = { ...STATUS_AFTER };
+  // Plan 104: `&waiting` an upload waits (no internet), `&failed` the Keychain refused, `&conflict` two
+  // copies kept for a day, `&entries` new entries not yet backed up, `&catch` the catch-up runs,
+  // `&behind` the computer's date is behind, `&damaged` (with `&waiting`) the waiting file is damaged.
+  if (devFlag('waiting')) {
+    return {
+      ...base,
+      cloud_state: 'waiting',
+      cloud_fresh_day: '2026-10-09',
+      cloud_failure: { code: 'ERR_BACKUP_CLOUD_FAILED', reason: 'offline' },
+      queue_len: 1,
+    };
+  }
+  if (devFlag('failed')) {
+    return {
+      ...base,
+      cloud_level: 'red',
+      cloud_state: 'failed',
+      cloud_failure: { code: 'ERR_KEYSTORE_DENIED', reason: null },
+      errors: [
+        {
+          kind: 'cloud',
+          code: 'ERR_KEYSTORE_DENIED',
+          at: '2026-10-10T09:02:00.000Z',
+          check_failed: false,
+          file: null,
+          reason: null,
+        },
+      ],
+    };
+  }
+  if (devFlag('conflict')) return { ...base, cloud_conflict_days: ['2026-10-09'] };
+  if (devFlag('entries')) return { ...base, cloud_state: 'new_entries' };
+  if (devFlag('catch')) return { ...base, catch_up_running: true };
+  if (devFlag('behind')) return { ...base, clock_behind: true };
   if (devFlag('old')) {
     return {
       ...base,
       cloud_level: 'red',
+      cloud_state: 'old',
+      cloud_fresh_day: '2026-10-08',
       cloud_age_hours: 30,
       queue_len: 2,
       errors: [
@@ -71,10 +107,41 @@ function rows(): BackupRow[] {
       size_bytes: 2_500_000 + index * 1_000,
     }));
   }
-  const sized = LIST_ALL.rows.map((row, index) => ({
+  const sized: BackupRow[] = LIST_ALL.rows.map((row, index) => ({
     ...row,
     size_bytes: 3_400_000 * (index + 1),
   }));
+  const cloud = sized.find((row) => row.kind === 'cloud');
+  if (devFlag('waiting') && cloud !== undefined) {
+    sized.splice(2, 0, {
+      ...cloud,
+      name: 'mandi-20261010T160000000Z_20261010.mbk',
+      created_at: '2026-10-10T16:00:00.000Z',
+      status: 'waiting',
+      attempts: 3,
+      ...(devFlag('damaged')
+        ? { last_reason: null, last_code: 'ERR_BACKUP_CHECK_FAILED' }
+        : { last_reason: 'offline', last_code: 'ERR_BACKUP_CLOUD_FAILED' }),
+    });
+  }
+  if (devFlag('conflict') && cloud !== undefined) {
+    sized.push(
+      {
+        ...cloud,
+        name: 'mandi-20261009T090000000Z_20261009.mbk',
+        created_at: '2026-10-09T09:00:00.000Z',
+        shop_day: '2026-10-09',
+        status: 'conflict',
+      },
+      {
+        ...cloud,
+        name: 'mandi-20261009T180000000Z_20261009.mbk',
+        created_at: '2026-10-09T18:00:00.000Z',
+        shop_day: '2026-10-09',
+        status: 'conflict',
+      },
+    );
+  }
   return devFlag('bad')
     ? sized.map((row) => (row.kind === 'usb' ? { ...row, status: 'bad' as const } : row))
     : sized;
@@ -95,6 +162,7 @@ const handlers: Record<string, (input: Input) => unknown> = {
     return page;
   },
   backup_now: () => (devFlag('old') ? NOW_QUEUED : NOW_ALL_OK),
+  backup_retry_now: () => NOW_ALL_OK,
   backup_restore_preview: (input) => ({
     ...PREVIEW,
     backup: input['backup'],
