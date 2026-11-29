@@ -39,7 +39,7 @@ function status(): BackupStatus {
   const base = { ...STATUS_AFTER };
   // Plan 104: `&waiting` an upload waits (no internet), `&failed` the Keychain refused, `&conflict` two
   // copies kept for a day, `&entries` new entries not yet backed up, `&catch` the catch-up runs,
-  // `&behind` the computer's date is behind, `&damaged` (with `&waiting`) the waiting file is damaged.
+  // `&behind` the computer's clock is behind, `&damaged` (with `&waiting`) the waiting file is damaged.
   if (devFlag('waiting')) {
     return {
       ...base,

@@ -1,5 +1,6 @@
-// The amber line above the status bar while the books hold an entry dated after today, so this
-// computer's date is behind (NFR-REL-11, plan 104). It reads the same backup state as the bar.
+// The amber line above the status bar while this computer's clock is behind: the newest change in the
+// books was saved later than the clock shows now (NFR-REL-11, plan 104 Section 15.3). The backend
+// decides; the line reads the same backup state as the bar.
 
 import { Localized } from '@fluent/react';
 import { CalendarClock } from 'lucide-react';

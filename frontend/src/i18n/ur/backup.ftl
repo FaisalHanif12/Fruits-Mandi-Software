@@ -528,12 +528,13 @@ backup-catch-up-failed = پچھلے دن کا بیک اپ نہیں بن سکا۔
 # review: pending
 backup-state-conflict = ان دنوں کی کلاؤڈ میں دو کاپیاں رکھی گئی ہیں: <num>{ $days }</num>۔ دونوں میں سے کوئی بھی بحال یا جانچی جا سکتی ہے۔
 
-# The books hold an entry dated after today, so the computer's date is behind (NFR-REL-11).
+# The newest change in the books was saved later than the clock shows now, so the computer's clock is
+# behind (NFR-REL-11, plan 104 Section 15.3).
 # review: pending
-backup-clock-behind-short = کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔
+backup-clock-behind-short = کمپیوٹر کی گھڑی پیچھے ہے۔ تاریخ اور وقت درست کریں۔
 
 # review: pending
-backup-clock-behind = کھاتوں میں آج کے بعد کی تاریخ کا اندراج ہے، اس لیے کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔ تب تک کاپی پر اسی اندراج کی تاریخ لگتی ہے۔
+backup-clock-behind = کمپیوٹر کی گھڑی پیچھے ہے: کھاتوں میں آخری تبدیلی اس وقت سے بعد میں محفوظ ہوئی تھی جو گھڑی ابھی دکھا رہی ہے۔ تاریخ اور وقت درست کریں۔ تب تک کاپی پر اسی تبدیلی کا دن لگے گا۔
 
 # review: pending
 backup-col-day = دن

@@ -780,13 +780,9 @@ impl BackupService {
             match self.upload_one(&settings, &item.file) {
                 Ok(()) => results.push(good(BackupKind::Cloud, &item.file, 0)),
                 Err(error) => {
-                    // A damaged file holds up only itself; anything else (no internet, wrong
-                    // keys) would stop every copy behind it the same way.
-                    let only_this_one = self
-                        .state_copy()
-                        .queue
-                        .iter()
-                        .any(|q| q.file == item.file && q.damaged);
+                    // A file's own trouble holds up only itself (it is tried again); anything
+                    // else (no internet, wrong keys) would stop every copy behind it too.
+                    let only_this_one = is_own_file_error(&error);
                     results.push(TargetResult {
                         file: Some(item.file),
                         queued: true,
@@ -809,12 +805,18 @@ impl BackupService {
         let outcome = (|| -> Result<(), BackupError> {
             let bundle_path = self.outbox_dir().join(name);
             let manifest_path = self.outbox_dir().join(manifest_name(name));
-            let Some(manifest) = whole_waiting_copy(&bundle_path, &manifest_path) else {
-                self.mark_damaged(name);
-                return Err(BackupError::new(
-                    BackupCode::ErrBackupCheckFailed,
-                    format!("the waiting copy {name} is damaged"),
-                ));
+            let manifest = match read_waiting_copy(&bundle_path, &manifest_path) {
+                Waiting::Whole(manifest) => *manifest,
+                Waiting::Damaged => {
+                    self.mark_damaged(name);
+                    return Err(own_file_error(BackupError::new(
+                        BackupCode::ErrBackupCheckFailed,
+                        format!("the waiting copy {name} is damaged"),
+                    )));
+                }
+                Waiting::Unread(error) => {
+                    return Err(own_file_error(BackupError::io("waiting copy", &error)));
+                }
             };
             let store = self
                 .parts
@@ -1008,13 +1010,47 @@ impl BackupService {
     }
 }
 
-/// The label of a waiting copy whose bundle is whole: its checksum is the one recorded when it
-/// was made. `None` for a damaged or half copy.
-fn whole_waiting_copy(bundle: &Path, label: &Path) -> Option<Manifest> {
-    let manifest: Manifest = serde_json::from_slice(&fs::read(label).ok()?).ok()?;
-    hash_file(bundle)
-        .is_ok_and(|sum| sum == manifest.file_blake3)
-        .then_some(manifest)
+/// A waiting copy as read from the outbox.
+enum Waiting {
+    /// Its bundle's checksum is the one recorded when it was made.
+    Whole(Box<Manifest>),
+    /// Read in full, and it is not what was made.
+    Damaged,
+    /// It could not be read now (for example another program holds it): tried again later.
+    Unread(std::io::Error),
+}
+
+fn read_waiting_copy(bundle: &Path, label: &Path) -> Waiting {
+    let bytes = match fs::read(label) {
+        Ok(bytes) => bytes,
+        Err(error) => return Waiting::Unread(error),
+    };
+    let Ok(manifest) = serde_json::from_slice::<Manifest>(&bytes) else {
+        return Waiting::Damaged;
+    };
+    match hash_file(bundle) {
+        Ok(sum) if sum == manifest.file_blake3 => Waiting::Whole(Box::new(manifest)),
+        Ok(_) => Waiting::Damaged,
+        Err(error) => Waiting::Unread(error),
+    }
+}
+
+/// The value that marks a failure of one waiting copy's own file.
+const OWN_FILE: &str = "waiting_copy";
+
+fn own_file_error(error: BackupError) -> BackupError {
+    error.with(
+        "check",
+        mandi_core::error::ErrorValue::Text(OWN_FILE.to_owned()),
+    )
+}
+
+/// True when only that copy's own file is the trouble: the copies behind it go on.
+fn is_own_file_error(error: &BackupError) -> bool {
+    matches!(
+        error.values.get("check"),
+        Some(mandi_core::error::ErrorValue::Text(text)) if text == OWN_FILE
+    )
 }
 
 fn inner_of(inspected: &Inspected) -> InnerManifest {

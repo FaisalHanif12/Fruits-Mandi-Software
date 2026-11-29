@@ -52,6 +52,9 @@ pub struct CopyLabel {
     pub data_mark: i64,
     /// When that change was made (UTC).
     pub data_at: Option<String>,
+    /// The shop day of the latest saved time of any change inside the copy.
+    #[serde(default)]
+    pub latest_change_day: Option<String>,
 }
 
 /// How far the books of a copy go: the restore generation, then the newest audit row, then the
@@ -71,11 +74,22 @@ impl CopyLabel {
     }
 }
 
+impl CopyLabel {
+    /// True when the copy holds a change saved after its own day (the clock showed a later time).
+    fn holds_a_later_change(&self) -> bool {
+        self.latest_change_day
+            .as_deref()
+            .is_some_and(|day| day > self.shop_day.as_str())
+    }
+}
+
 /// True when the copy `new` may replace the copy `old` of the same shop day: `new_holds` says
 /// that the books of `new` contain `old`'s newest journal entry and audit row with the same chain
 /// hashes, so they hold everything `old` holds (plan 104 Section 15). A newer restore alone never
-/// replaces. A copy from a newer restore is never replaced by one from an older restore. A label
-/// from before plan 104 is replaced by a copy made later. Anything else keeps both.
+/// replaces. A copy from a newer restore is never replaced by one from an older restore. A copy
+/// with no change saved after its day is never replaced by one that holds such a change (plan 104
+/// Section 15.3): it is the day's own record. A label from before plan 104 is replaced by a copy
+/// made later. Anything else keeps both.
 #[must_use]
 pub fn may_replace(old: &Manifest, new: &Manifest, new_holds: &dyn Fn(&CopyLabel) -> bool) -> bool {
     match (&old.label, &new.label) {
@@ -85,6 +99,7 @@ pub fn may_replace(old: &Manifest, new: &Manifest, new_holds: &dyn Fn(&CopyLabel
             o.restore_generation <= n.restore_generation
                 && o.high_water.journal_id <= n.high_water.journal_id
                 && o.high_water.audit_id <= n.high_water.audit_id
+                && (o.holds_a_later_change() || !n.holds_a_later_change())
                 && new_holds(o)
         }
     }
@@ -145,6 +160,7 @@ mod tests {
                 },
                 data_mark: audit,
                 data_at: None,
+                latest_change_day: None,
             }),
         }
     }
@@ -167,6 +183,13 @@ mod tests {
         // Books that go less far never replace, whatever the clock says.
         let behind = manifest("2026-11-29T17:00:00Z", Some((0, 9, 25)));
         assert!(!may_replace(&old, &behind, &holds_all));
+        // A change saved after the day: the copy without it is the day's own record.
+        let mut ahead = later.clone();
+        ahead.label.as_mut().unwrap().latest_change_day = Some("2027-10-10".into());
+        assert!(!may_replace(&old, &ahead, &holds_all));
+        let mut old_ahead = old.clone();
+        old_ahead.label.as_mut().unwrap().latest_change_day = Some("2027-10-10".into());
+        assert!(may_replace(&old_ahead, &ahead, &holds_all));
         // A label from before plan 104 goes to a later copy only.
         let unlabelled = manifest("2026-11-28T16:00:00Z", None);
         assert!(may_replace(&unlabelled, &later, &holds_none));

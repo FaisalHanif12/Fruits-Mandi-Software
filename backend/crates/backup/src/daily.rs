@@ -115,41 +115,31 @@ pub(crate) enum CopyDay {
 }
 
 impl SnapshotBooks {
-    /// The shop day of a copy made at `made`. When the clock is behind (the books hold an entry
-    /// dated after today), it is the date of the newest entry, never an earlier day (plan 104
-    /// Section 15 #11, NFR-REL-11).
+    /// The shop day of a copy made at `made`. While the clock is behind (the newest change in
+    /// the books was saved later than `made`), it is the shop day of that change (plan 104
+    /// Section 15.3, NFR-REL-11). An entry's business date never counts.
     pub fn shop_day(&self, made: DateTime<Utc>, which: CopyDay) -> NaiveDate {
+        let newest = self.marks.data_at.as_deref().and_then(time_of);
+        if let Some(newest) = newest.filter(|newest| *newest > made) {
+            let day = shop_day_of(newest, self.opening);
+            tracing::warn!(
+                "the computer's clock is behind the newest change in the books, so the copy takes \
+                 the day of that change, {day} (NFR-REL-11)"
+            );
+            return day;
+        }
         let at = match which {
             CopyDay::Made => made,
-            CopyDay::LastEntry => self
-                .marks
-                .data_at
-                .as_deref()
-                .and_then(time_of)
-                .unwrap_or(made),
+            CopyDay::LastEntry => newest.unwrap_or(made),
         };
-        let day = shop_day_of(at, self.opening);
-        match clock_behind_day(self.marks.newest_entry_date.as_deref(), made) {
-            Some(entry) if entry > day => {
-                tracing::warn!(
-                    "the computer's clock is behind: the books hold an entry of {entry}, so the \
-                     copy takes that day (NFR-REL-11)"
-                );
-                entry
-            }
-            _ => day,
-        }
+        shop_day_of(at, self.opening)
     }
 }
 
-/// The newest entry date when it is later than today in Pakistan. No entry can be dated after
-/// today, so the computer's clock is then behind.
-pub(crate) fn clock_behind_day(
-    newest_entry: Option<&str>,
-    now: DateTime<Utc>,
-) -> Option<NaiveDate> {
-    let entry = NaiveDate::parse_from_str(newest_entry?, "%Y-%m-%d").ok()?;
-    (entry > shop_day_of(now, 0)).then_some(entry)
+/// True when the newest change in the books was saved later than `now`: the computer's clock is
+/// behind (plan 104 Section 15.3).
+fn clock_is_behind(newest_change: Option<&str>, now: DateTime<Utc>) -> bool {
+    newest_change.and_then(time_of).is_some_and(|at| at > now)
 }
 
 /// True when the books of `conn` hold the newest journal entry and audit row of the copy
@@ -311,6 +301,16 @@ impl BackupService {
             },
             data_mark: books.marks.data_mark,
             data_at: books.marks.data_at.clone(),
+            latest_change_day: books
+                .marks
+                .latest_change_at
+                .as_deref()
+                .and_then(time_of)
+                .map(|at| {
+                    shop_day_of(at, books.opening)
+                        .format("%Y-%m-%d")
+                        .to_string()
+                }),
         })
     }
 
@@ -335,15 +335,29 @@ impl BackupService {
     pub(crate) fn reconcile_queue(&self) {
         let outbox = self.outbox_dir();
         let mut bundles = BTreeMap::new();
-        if let Ok(entries) = fs::read_dir(&outbox) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if is_copy_name(BackupKind::Cloud, &name) {
-                    let manifest = fs::read(outbox.join(manifest_name(&name)))
-                        .ok()
-                        .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
-                    bundles.insert(name, manifest);
-                }
+        // A label that cannot be read now keeps its copy for a later look.
+        let mut unread = BTreeSet::new();
+        let entries = match fs::read_dir(&outbox) {
+            Ok(entries) => Some(entries),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                tracing::warn!("cannot look at the waiting copies now: {error}");
+                return;
+            }
+        };
+        for entry in entries.into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_copy_name(BackupKind::Cloud, &name) {
+                let manifest = match fs::read(outbox.join(manifest_name(&name))) {
+                    Ok(bytes) => serde_json::from_slice::<Manifest>(&bytes).ok(),
+                    Err(error) => {
+                        if error.kind() != std::io::ErrorKind::NotFound {
+                            unread.insert(name.clone());
+                        }
+                        None
+                    }
+                };
+                bundles.insert(name, manifest);
             }
         }
         let state = self.state_copy();
@@ -355,6 +369,7 @@ impl BackupService {
             }
             match manifest {
                 Some(manifest) => adopted.push((name.clone(), manifest.clone())),
+                None if unread.contains(name) => {}
                 // Without its label it was never queued: a new copy is made instead.
                 None => remove_quietly(&outbox.join(name)),
             }
@@ -515,15 +530,15 @@ impl BackupService {
     ) -> Result<CloudView, BackupError> {
         let now = self.now();
         let covered = covered_by_upload(state, state.restore_generation);
-        let (missing, newest_entry) = self.db.read(
+        let (missing, newest_change) = self.db.read(
             |conn| -> Result<(Option<String>, Option<String>), BackupError> {
                 Ok((
                     first_missing(conn, &covered)?,
-                    backup_marks::newest_entry_date(conn)?,
+                    backup_marks::newest_change_at(conn)?,
                 ))
             },
         )?;
-        let clock_behind = clock_behind_day(newest_entry.as_deref(), now).is_some();
+        let clock_behind = clock_is_behind(newest_change.as_deref(), now);
         let behind = missing
             .as_deref()
             .and_then(time_of)

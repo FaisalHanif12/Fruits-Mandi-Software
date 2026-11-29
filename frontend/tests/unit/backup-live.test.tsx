@@ -3,7 +3,7 @@
 // red into green with no reload and the bell asks again; a catch-up says why a save waits, and says so
 // when it could not make the copy; the backup screen shows a waiting copy with its tries, why, and "try
 // again" (a damaged file has no button), and warns when two copies are kept for a day or the
-// computer's date is behind; the old-backup line says why it is stuck.
+// computer's clock is behind; the old-backup line says why it is stuck.
 
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -201,7 +201,7 @@ describe.each(LANGUAGES)('the daily cloud copy as it changes (%s)', (language) =
     ).toBeNull();
   });
 
-  it('warns that the computer’s date is behind, on every screen and on the backup screen', async () => {
+  it('warns that the computer’s clock is behind, on every screen and on the backup screen', async () => {
     fakeBackup();
     await renderApp('/backup');
     const line = () => document.querySelector<HTMLElement>('footer [data-clock-behind]');

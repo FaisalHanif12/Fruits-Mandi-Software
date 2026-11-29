@@ -771,8 +771,8 @@ fn the_status_and_the_new_laptop_show_the_real_newest_copy_after_a_wrong_date() 
 /// earlier day's copy, and the clock is logged as behind (NFR-REL-11). The warning on the screen is
 /// checked by hand at the recheck.
 ///
-/// Wording accepted by the lead: the clock is behind only when the newest entry date is later than
-/// the Pakistan CALENDAR date now.
+/// Plan 104 15.3 (replaces the entry-date wording): the clock is behind only when the newest data
+/// change was saved later than now, and the copy takes the shop day of that change.
 fn a_copy_made_with_the_clock_behind(behind: DateTime<Utc>) {
     let s = shop();
     s.receive(OCT10, "100");
@@ -782,6 +782,7 @@ fn a_copy_made_with_the_clock_behind(behind: DateTime<Utc>) {
     s.receive("12-10-2026", "200");
     s.back_up();
     s.set_clock(behind);
+    assert!(s.status().clock_behind, "the screen's warning field");
     let (report, lines) = logged(|| s.back_up());
     assert!(
         s.cloud_names().contains(&of_10),
@@ -814,6 +815,9 @@ fn a_copy_made_with_the_clock_behind(behind: DateTime<Utc>) {
         lines.iter().any(|l| l.to_lowercase().contains("clock")),
         "the clock behind is not logged: {lines:?}"
     );
+    // The clock put right: no warning any more.
+    s.set_clock(oct(12, 10, 0));
+    assert!(!s.status().clock_behind);
 }
 
 #[test]
@@ -827,6 +831,29 @@ fn a_clock_one_minute_short_of_the_newest_entry_date_is_behind() {
     a_copy_made_with_the_clock_behind(oct(11, 18, 59));
 }
 
+/// Plan 104 15.3 #1, second half: a save made WHILE the clock is behind must not let that copy
+/// replace the earlier day's own record.
+#[test]
+fn a_save_under_a_clock_moved_back_does_not_replace_that_days_copy() {
+    let s = shop();
+    s.receive(OCT10, "100");
+    s.back_up();
+    let of_10 = s.cloud_names()[0].clone();
+    s.set_clock(oct(12, 9, 0));
+    s.receive("12-10-2026", "200");
+    s.back_up();
+    s.set_clock(oct(10, 15, 0)); // Two days back, and one entry is saved like that.
+    s.receive(OCT10, "40");
+    s.back_up();
+    assert!(
+        s.cloud_names().contains(&of_10),
+        "the real copy of 10-10 was replaced; cloud {:?}",
+        s.cloud_names()
+    );
+    assert_eq!(s.receipts_in(&of_10), [100]);
+    assert!(s.cloud_holds(40) && s.cloud_holds(200));
+}
+
 /// The guard for decision 11 (FR-20.3: "a copy at 01:08 on 29-11 is the copy of 28-11"). After
 /// midnight an entry is dated the new calendar day while the shop day is still the old one. That is
 /// not a clock behind: the copy stays the old day's copy, and nothing says the clock is wrong.
@@ -838,7 +865,13 @@ fn a_copy_at_0108_with_an_entry_after_midnight_is_still_yesterdays_copy() {
     s.service.tick().unwrap();
     s.set_clock(oct(10, 20, 0)); // 01:00 in Pakistan on 11-10.
     s.receive_late(OCT11, "40");
+    // Plan 104 15.3, no margin: the clock set back to 00:00, before the 01:00 save, is behind.
+    s.set_clock(oct(10, 19, 0));
+    assert!(s.status().clock_behind, "00:00, before the 01:00 save");
+    s.set_clock(oct(10, 20, 0));
+    assert!(!s.status().clock_behind, "01:00 again");
     s.set_clock(oct(10, 20, 8));
+    assert!(!s.status().clock_behind, "01:08 on 11-10");
     let (_, lines) = logged(|| s.service.run_on_exit().unwrap());
     let good = s.good_copies();
     assert_eq!(good.len(), 1, "{good:?}");
@@ -1769,9 +1802,9 @@ fn day_copies(s: &Shop) -> Vec<(String, Vec<i64>)> {
         .collect()
 }
 
-/// Decision 11 names a copy after the newest entry date when that date is after today. One entry
-/// saved while the laptop showed next year stays in the books for ever (a cancel keeps its date).
-/// After the clock is put right, every day must still keep its own cloud copy (FR-20.3,
+/// The first form of decision 11 named a copy after the newest entry date when that date was after
+/// today. One entry saved while the laptop showed next year stays in the books for ever (a cancel
+/// keeps its date). After the clock is put right, every day must still keep its own cloud copy (FR-20.3,
 /// NFR-BAK-8), and the screen must not call a right clock behind.
 #[test]
 fn an_entry_saved_with_a_wrong_future_date_never_collapses_the_daily_copies() {
@@ -2106,4 +2139,44 @@ fn saves_the_scheduler_and_backup_now_at_once_never_deadlock_or_mix_days() {
             "day {day} has no copy: {days:?}"
         );
     }
+}
+
+/// The realistic form of the wrong-date evening: one entry is saved, and the app is CLOSED while
+/// the date is still wrong, so a copy goes up. After the clock is put right and two more days are
+/// copied, a new laptop must still offer the newest books first (FR-20.11).
+#[test]
+fn a_copy_uploaded_while_the_date_was_wrong_is_never_offered_first_on_a_new_laptop() {
+    let s = shop();
+    s.receive(OCT10, "100");
+    s.back_up();
+    s.set_clock(utc(2027, 10, 10, 9, 0));
+    s.receive("10-10-2027", "5");
+    s.service.run_on_exit().unwrap();
+    // The next morning, with the date put right, the app is started again.
+    s.set_clock(oct(11, 5, 0));
+    let app = s.restarted();
+    for day in 11..=12_u32 {
+        s.set_clock(oct(day, 6, 0));
+        s.receive(&format!("{day}-10-2026"), &(1000 + day).to_string());
+        s.set_clock(oct(day, 16, 0));
+        app.tick().unwrap();
+    }
+    let fresh = app.status().unwrap().cloud_fresh_day;
+    let new = new_computer::new_computer(s.cloud.clone());
+    let rows = new
+        .service
+        .first_run_list(&FirstRunListInput {
+            source: new_account(),
+        })
+        .unwrap()
+        .rows;
+    let top = rows[0].name.clone();
+    let holds = s.receipts_in(&top);
+    assert!(
+        holds.contains(&1012),
+        "the new laptop offers {top} first, which holds {holds:?} and lacks the newest entry \
+         (1012). Status says fresh up to {fresh:?}. Cloud: {:?}",
+        day_copies(&s)
+    );
+    assert_eq!(fresh.as_deref(), Some("2026-10-12"));
 }

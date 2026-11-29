@@ -336,7 +336,7 @@ No saved entry was lost from the live books in any test. But cloud copies could 
 
 ### 15.1 Contract addition (lead, 29-11-2026)
 
-`BackupStatus.clock_behind: boolean` (backend, finding fix). It is true only when the newest entry date is later than the Pakistan calendar date now (decision #11). The frontend shows the clock-behind warning from this field and works out nothing itself. Agreed by backend and frontend.
+`BackupStatus.clock_behind: boolean` (backend, finding fix). It is true only when the newest data change was saved (data_at, UTC) later than now (Section 15.3 #1, which replaces the entry-date rule of decision #11). The frontend shows the clock-behind warning from this field and works out nothing itself. Agreed by backend and frontend.
 
 ### 15.2 Frontend hand-off of the finding fixes (29-11-2026)
 
@@ -347,3 +347,26 @@ No saved entry was lost from the live books in any test. But cloud copies could 
 - Checks: 9 backup and restore test files 255/255, i18n:check, typecheck, lint and prettier pass. Screenshots in Urdu and English at 1024 and 1366, with no sideways scroll.
 - After the StatusBar change: app-shell, app-layout, day and urdu-in-english, 4 files, 168/168 pass.
 - LOCAL-ONLY: Windows, and the real app with a real cloud.
+
+### 15.3 Robustness recheck (29-11-2026): FAIL, 4 new findings; all 12 earlier findings fixed
+
+Lead decisions:
+1. [BLOCKER] Decision #11 is replaced. "Clock behind" means the newest data change (its saved time, data_at, UTC) is later than now. An entry's business date never makes the clock count as behind. While the clock is behind, a copy takes the shop day of that newest change. A same-day copy is never replaced when the new books hold a change saved after that day and the old copy holds none. Example: a save made while the clock showed 2027 does not stop the copies of 11, 12 and 13 once the clock is right.
+2. [MAJOR] The cloud list for a new laptop is ordered by the time of the newest change inside each copy (label data_at), newest first. Restore count is not used, because it only means something on one laptop.
+3. [MINOR] A waiting copy is damaged only when the file reads in full and its checksum differs. A read error is retried like any other failure.
+4. [MINOR] Catch-up keeps one snapshot per missed day with entries, so the day in between still gets its copy.
+Tests: the 4 red tests in robustness_plan104.rs. Owner: backend. Then robustness reruns them under the three time zones.
+- Lead, 29-11-2026: there is no margin on the 15.3 #1 rule. A save at 01:00 PKT followed by the clock set back to 00:00 is a clock behind (clock_behind true). It is false again once the clock is at 01:00 or later. Robustness changes its 0108 test assert to match. Backend also fixes the catch-up when a wrongly dated future entry is first in line.
+
+### 15.4 Final robustness run (29-11-2026): FAIL, 1 major left
+
+The full set passes in PKT, UTC and New York: 47 fault tests, 17 kill tests and the real full-disk test. One new test fails:
+- [MAJOR] A copy uploaded while the date was wrong is offered first on a new laptop, because 15.3 #2 orders by data_at, which comes from the laptop's clock.
+- Lead decision: the cloud list groups copies by the label's install_id. Inside one install, copies are ordered by how far the books go (restore count, then audit id, then journal id), as the status already does. data_at only orders the installs against each other, using each install's furthest copy. This replaces 15.3 #2.
+- Test: a_copy_uploaded_while_the_date_was_wrong_is_never_offered_first_on_a_new_laptop, plus the two-laptop list test and the_status_and_the_new_laptop_show_the_real_newest_copy_after_a_wrong_date.
+- Follow-up (minor, code reading): there is no cap on kept catch-up snapshots, so a fault lasting weeks adds one plain copy per missed day in backups/catchup.
+- Backend hand-off of 15.3 (29-11-2026): 4 findings fixed. cargo test -p mandi-backup 221 passed, 0 failed, 6 ignored; plan104 27 passed; fmt and clippy clean. New label field latest_change_day (.json only). restore_new_computer_faults takes 57 to 75 s; the reported hour was Mac sleep. Snapshot cap: kept as is for now (minor follow-up).
+- Backend hand-off of 15.4 (29-11-2026): the list is grouped by install_id; data_at orders installs only; a copy with no label ranks last; the first-screen folder list uses the same order. The 3 named tests pass 3/3, plan104 27/27, fmt and clippy clean.
+
+### 15.5 Final verdict (29-11-2026): PASS WITH MINOR
+robustness_plan104 48 pass, 0 fail, 1 ignored; kill 17/17; PKT. Follow-ups are in docs/reviews/104-cloud-backup-daily.md.

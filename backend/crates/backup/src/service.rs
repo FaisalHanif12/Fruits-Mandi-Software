@@ -725,23 +725,70 @@ impl LabelCache {
     }
 }
 
-/// A cloud row with what orders it: how far its books go (its label), then when the cloud's own
-/// clock confirmed its upload. The computer's clock orders nothing (plan 104 Section 15 #5).
-struct CloudRow {
+/// Where a copy stands among the copies of one place, the newest the greatest (plan 104 Section
+/// 15.4). Inside one install, copies stand by how far their books go (restore count, audit row,
+/// journal entry), which no clock can move. Installs stand against each other by the newest
+/// change inside each one's furthest copy. The fields are compared in this order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Rank {
+    /// When the newest change inside the install's furthest copy was saved.
+    install_change: Option<DateTime<Utc>>,
+    install_id: String,
     reach: Option<Reach>,
+}
+
+/// The rank of each copy, from its label. A copy without a label ranks lowest.
+fn ranks(manifests: &[Option<Manifest>]) -> Vec<Rank> {
+    let mut furthest: BTreeMap<&str, (Reach, Option<DateTime<Utc>>)> = BTreeMap::new();
+    for label in manifests.iter().flatten().filter_map(|m| m.label.as_ref()) {
+        let found = (label.reach(), newest_change_of(label));
+        let best = furthest.entry(label.install_id.as_str()).or_insert(found);
+        if found > *best {
+            *best = found;
+        }
+    }
+    manifests
+        .iter()
+        .map(|manifest| {
+            manifest
+                .as_ref()
+                .and_then(|m| m.label.as_ref())
+                .map_or_else(Rank::default, |label| Rank {
+                    install_change: furthest
+                        .get(label.install_id.as_str())
+                        .and_then(|(_, change)| *change),
+                    install_id: label.install_id.clone(),
+                    reach: Some(label.reach()),
+                })
+        })
+        .collect()
+}
+
+/// A cloud row with what orders it: its rank, then when the cloud's own clock confirmed its
+/// upload.
+struct CloudRow {
+    rank: Rank,
     confirmed: DateTime<Utc>,
     label: Option<Manifest>,
     row: BackupRow,
 }
 
 impl CloudRow {
-    fn order(&self) -> (Option<Reach>, DateTime<Utc>, &str) {
-        (self.reach, self.confirmed, self.row.name.as_str())
+    fn order(&self) -> (&Rank, DateTime<Utc>, &str) {
+        (&self.rank, self.confirmed, self.row.name.as_str())
     }
 }
 
+/// When the newest change inside a copy was saved, from its label.
+fn newest_change_of(label: &CopyLabel) -> Option<DateTime<Utc>> {
+    let at = label.data_at.as_deref()?;
+    DateTime::parse_from_rfc3339(at)
+        .ok()
+        .map(|at| at.with_timezone(&Utc))
+}
+
 /// The copies in a cloud store, with the result of their check from the label next to them, the
-/// copy whose books go furthest first, one row a day. `covers(old, new)` says whether `new`
+/// highest [`Rank`] first, one row a day. `covers(old, new)` says whether `new`
 /// holds all of `old`. The first screen of a new computer asks for these before anything else is
 /// set up.
 pub(crate) fn cloud_rows_from(
@@ -756,7 +803,7 @@ pub(crate) fn cloud_rows_from(
         .filter_map(|o| Some((o.key.strip_prefix(CLOUD_DIR)?, o)))
         .filter(|(name, _)| name.ends_with(".json"))
         .collect();
-    let rows = objects
+    let mut rows: Vec<CloudRow> = objects
         .iter()
         .filter_map(|object| {
             let name = object.key.strip_prefix(CLOUD_DIR)?;
@@ -773,10 +820,7 @@ pub(crate) fn cloud_rows_from(
                 RowStatus::Unchecked
             };
             Some(CloudRow {
-                reach: label
-                    .as_ref()
-                    .and_then(|m| m.label.as_ref())
-                    .map(CopyLabel::reach),
+                rank: Rank::default(),
                 confirmed: side.map_or(object.modified, |side| side.modified),
                 label,
                 row: BackupRow {
@@ -795,6 +839,10 @@ pub(crate) fn cloud_rows_from(
             })
         })
         .collect();
+    let labels: Vec<Option<Manifest>> = rows.iter().map(|row| row.label.clone()).collect();
+    for (row, rank) in rows.iter_mut().zip(ranks(&labels)) {
+        row.rank = rank;
+    }
     Ok(one_row_a_day(rows, covers))
 }
 
@@ -841,19 +889,22 @@ fn one_row_a_day(
     kept.into_iter().map(|row| row.row).collect()
 }
 
-/// The copies in a folder with the one whose books go furthest first, for the first screen of a
-/// new computer.
+/// The copies in a folder, the highest [`Rank`] first, for the first screen of a new computer.
 pub(crate) fn folder_rows_by_books(dir: &Path) -> Vec<BackupRow> {
-    let mut rows = scan_folder(BackupKind::Usb, dir);
-    rows.sort_by_cached_key(|row| {
-        let reach = fs::read(dir.join(manifest_name(&row.name)))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
-            .and_then(|m| m.label)
-            .map(|label| label.reach());
-        std::cmp::Reverse((reach, row.created_at.clone(), row.name.clone()))
+    let rows = scan_folder(BackupKind::Usb, dir);
+    let manifests: Vec<Option<Manifest>> = rows
+        .iter()
+        .map(|row| {
+            fs::read(dir.join(manifest_name(&row.name)))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
+        })
+        .collect();
+    let mut ranked: Vec<(Rank, BackupRow)> = ranks(&manifests).into_iter().zip(rows).collect();
+    ranked.sort_by(|(a_rank, a), (b_rank, b)| {
+        (b_rank, &b.created_at, &b.name).cmp(&(a_rank, &a.created_at, &a.name))
     });
-    rows
+    ranked.into_iter().map(|(_, row)| row).collect()
 }
 
 /// The copies in one folder, with the result of their check from the manifest next to them.

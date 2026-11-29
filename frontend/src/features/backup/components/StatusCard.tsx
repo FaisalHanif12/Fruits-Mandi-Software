@@ -113,7 +113,7 @@ export function StatusCard({ status, onTest }: StatusCardProps) {
           <Localized id="backup-state-running" />
         </Notice>
       ) : null}
-      {/* The books hold an entry dated after today: the computer's date is behind (NFR-REL-11). */}
+      {/* The newest change was saved later than the clock shows now: the clock is behind (NFR-REL-11). */}
       {status.clock_behind ? (
         <Notice tone="warn">
           <Localized id="backup-clock-behind" />

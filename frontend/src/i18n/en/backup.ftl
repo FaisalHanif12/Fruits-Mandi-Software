@@ -530,12 +530,13 @@ backup-catch-up-failed = The previous day's backup could not be made. The entry 
 # review: pending
 backup-state-conflict = The cloud keeps two copies for these days: <num>{ $days }</num>. Either one can be restored or tested.
 
-# The books hold an entry dated after today, so the computer's date is behind (NFR-REL-11).
+# The newest change in the books was saved later than the clock shows now, so the computer's clock is
+# behind (NFR-REL-11, plan 104 Section 15.3).
 # review: pending
-backup-clock-behind-short = The computer's date is behind. Set the right date and time.
+backup-clock-behind-short = The computer's clock is behind. Please set the date and time.
 
 # review: pending
-backup-clock-behind = The books have an entry dated after today, so the computer's date is behind. Set the right date and time. Until then, a copy takes the date of that entry.
+backup-clock-behind = The computer's clock is behind: the last change in the books was saved at a later time than the clock shows now. Please set the date and time. Until then, a copy takes the day of that change.
 
 # review: pending
 backup-col-day = Day

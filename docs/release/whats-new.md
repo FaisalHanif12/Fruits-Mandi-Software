@@ -1,5 +1,6 @@
 ## نیا کیا ہے
 
+- کلاؤڈ بیک اپ اب ہر دن کی ایک ہی کاپی، دن کی آخری حالت کے ساتھ۔ نیچے لکھا ہوتا ہے کہ بیک اپ کس تاریخ تک تازہ ہے۔ لیپ ٹاپ بند رہا ہو تو اگلی بار ایپ کھلتے ہی پچھلے دن کی کاپی پہلے بنتی ہے۔ اپلوڈ نہ ہو تو ہرا ہونے تک خود دوبارہ کوشش ہوتی ہے۔
 - اردو لکھنا اب بہت بہتر: روزمرہ کے 16,000 سے زیادہ الفاظ اور ان کے عام ہجے، جیسے "gher ly kr gaye" سے "گھر لے کر گئے" اور "karaya" سے "کرایہ"۔ واٹس ایپ والے ہجے (krdo، hogya) بھی۔
 - روکڑ صاف اور درست: اوپر کل سرمایہ، شروع میں روکڑ اور آخر میں روکڑ۔ ہر لائن پر اس کا نام، جیسے "وصولی 1، اکرم" یا "باغ کی قسط"۔ قسم کا فلٹر، قسم وار میزان، اور پرانے یا منسوخ اندراج ایک بٹن کے پیچھے۔ "سرمایہ کہاں ہے" ہٹا دیا گیا۔
 - بیوپاری، گاہک، ادھار رقم اور الگ کھاتے کا ابتدائی بقایا اب روکڑ سے جاتا یا آتا ہے۔ پرانے بقایا ایک بٹن سے روکڑ میں درج کریں (وجہ اور دستخط کے ساتھ)۔
@@ -48,6 +49,7 @@
 
 ## What's new
 
+- Cloud backup now keeps one copy per day, with the day's final state. The status bar says up to which date the backup is fresh. If the laptop was shut, the previous day's copy is made first when the app opens. A failed upload is retried by itself until it shows green.
 - Much better Urdu typing: more than 16,000 everyday words with their common spellings, for example "gher ly kr gaye" gives "گھر لے کر گئے" and "karaya" gives "کرایہ". WhatsApp spellings (krdo, hogya) too.
 - A clear, exact Cash Book: Total Capital, Opening Cash and Closing Cash at the top. Every row named, for example "Receipt 1, Akram" or "Garden installment". A type filter, totals by type, and old or cancelled entries behind a switch. "Where the capital is" is removed.
 - The opening balance of a seller, buyer, money-lent person or separate khata now goes through cash. Old openings move to cash with one button (with a reason and the sign).

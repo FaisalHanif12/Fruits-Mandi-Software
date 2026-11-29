@@ -37,7 +37,7 @@ interface AppShellProps {
   onOpenDay?: () => void;
   /** The shop hours while it is outside them (PRD FR-21.5): the status bar says so. */
   shopHoursOver?: ShopHoursOver | null;
-  /** The warning that the computer's date is behind, above the status bar (NFR-REL-11). */
+  /** The warning that the computer's clock is behind, above the status bar (NFR-REL-11). */
   clockNotice?: ReactNode;
   /** The last good cloud backup for the status bar (PRD NFR-BAK-10). */
   backup?: ReactNode;
