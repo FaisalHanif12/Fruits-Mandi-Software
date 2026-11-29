@@ -344,7 +344,7 @@ describe.each(LANGUAGES)('the columns of R38 (%s)', (language: Language) => {
   // grid asks for them, with the real messages and the formatting of the app.
   const context = {
     language,
-    text: (id: string, vars?: Record<string, string>) => message(language, id, vars),
+    text: (id: string, vars?: Record<string, string | number>) => message(language, id, vars),
     money: (amount: Parameters<typeof formatPaisa>[0]) =>
       formatPaisa(amount, { grouping: 'international' }),
     signedMoney: (value: number) => formatPaisaValue(value, { grouping: 'international' }),

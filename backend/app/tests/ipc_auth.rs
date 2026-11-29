@@ -1433,6 +1433,7 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
             json!({ "input": { "kind": null, "offset": 0, "limit": 10 } }),
             true,
         ),
+        ("backup_retry_now", json!({}), true),
         (
             "backup_now",
             json!({ "input": { "local": true, "usb": false, "cloud": false } }),

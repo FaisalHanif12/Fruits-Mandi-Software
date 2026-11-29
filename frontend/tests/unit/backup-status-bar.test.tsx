@@ -1,11 +1,13 @@
-// The last good cloud backup in the status bar (plan 18, PRD FR-5.5, FR-20.6, FR-20.7, NFR-BAK-10),
-// in the Urdu and in the English app, against a fake backend: green with a tick under 24 hours, red
-// with a warning sign and words when the copy is old or missing or failed its check, grey when the
-// cloud copy is off, the waiting copies, the state when it cannot be read, a click that opens the
-// backup screen. The words and times are the backend's; colour always has an icon and words with it
-// (NFR-USE-12). The overlay while the copy at exit runs is in backup-exit-overlay.test.tsx.
+// The cloud backup in the status bar (plans 18 and 104, PRD FR-5.5, FR-20.3, FR-20.6, FR-20.7,
+// NFR-BAK-10), in the Urdu and in the English app, against a fake backend: green with the day the cloud
+// copy is fresh up to and the time of its upload ("28-11-2026 تک ✓ (رات 1:08)"), amber while a copy
+// waits or new entries are not backed up, red with the reason when it failed or is old or a copy failed
+// its check, grey when the cloud copy is off, the state when it cannot be read, a click that opens the
+// backup screen. The state, day, time and reason are the backend's; colour always has an icon and words
+// with it (NFR-USE-12). The live updates are in backup-live.test.tsx; the overlay while the copy at exit
+// runs is in backup-exit-overlay.test.tsx.
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backupApi from '../../src/features/backup/api';
@@ -16,7 +18,6 @@ import {
   statusPollMs,
 } from '../../src/features/backup/hooks';
 import { LANGUAGES } from '../../src/i18n';
-import { utcToLocalDisplay } from '../../src/shared/format';
 import { STATUS_AFTER, STATUS_NEW, fakeBackup, refused } from '../helpers/backup';
 import {
   healthyBackend,
@@ -33,7 +34,13 @@ vi.mock('../../src/features/auth/api');
 vi.mock('../../src/features/settings/api');
 vi.mock('../../src/features/backup/api');
 
-const WHEN = utcToLocalDisplay('2026-10-10T09:01:00.000Z');
+/** The lead's own example (plan 104): uploaded at 20:08 UTC on 28-11, which is 01:08 in Pakistan. */
+const NIGHT = {
+  ...STATUS_AFTER,
+  cloud_fresh_day: '2026-11-28',
+  last_cloud_at: '2026-11-28T20:08:00.000Z',
+};
+const OFFLINE = { code: 'ERR_BACKUP_CLOUD_FAILED', reason: 'offline' } as const;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,31 +55,51 @@ afterEach(() => {
 const bar = () => visible(document.querySelector('footer')?.textContent);
 
 describe('which words the status bar shows', () => {
-  it('green under a day, with the time; the waiting copies are added', () => {
-    expect(statusBarWords(STATUS_AFTER)).toEqual({
+  it('green when uploaded, up to the day, with the time of the upload', () => {
+    expect(statusBarWords(NIGHT)).toEqual({
       tone: 'good',
-      messageId: 'backup-bar-ok',
-      vars: { date: WHEN, queued: '0' },
+      messageId: 'backup-bar-cloud',
+      words: {
+        tone: 'good',
+        messageId: 'backup-cloud-fresh',
+        day: '28-11-2026',
+        time: { clock: '1:08', part: 'night', meridian: 'am' },
+        problemId: null,
+      },
     });
-    expect(statusBarWords({ ...STATUS_AFTER, queue_len: 2 }).messageId).toBe('backup-bar-ok-queue');
   });
 
-  it('red when the copy is old (over 24 hours) or over 48 hours, with the time', () => {
-    for (const level of ['red', 'alert'] as const) {
-      expect(statusBarWords({ ...STATUS_AFTER, cloud_level: level, cloud_age_hours: 30 })).toEqual({
-        tone: 'bad',
-        messageId: 'backup-bar-old',
-        vars: { date: WHEN },
-      });
-    }
+  it('amber while a copy waits or new entries are not backed up, red when it failed or is old', () => {
+    const shown = (status: typeof STATUS_AFTER) => {
+      const { tone, words } = statusBarWords(status);
+      return [tone, words?.messageId, words?.problemId];
+    };
+    expect(shown({ ...NIGHT, cloud_state: 'waiting', cloud_failure: OFFLINE })).toEqual([
+      'warn',
+      'backup-cloud-waiting',
+      'backup-problem-offline',
+    ]);
+    expect(shown({ ...NIGHT, cloud_state: 'new_entries' })).toEqual([
+      'warn',
+      'backup-cloud-new-entries',
+      null,
+    ]);
+    expect(
+      shown({
+        ...NIGHT,
+        cloud_state: 'failed',
+        cloud_failure: { code: 'ERR_KEYSTORE_DENIED', reason: null },
+      }),
+    ).toEqual(['bad', 'backup-cloud-failed', 'backup-problem-keychain']);
+    expect(shown({ ...NIGHT, cloud_state: 'old' })).toEqual(['bad', 'backup-cloud-old', null]);
+    expect(shown(STATUS_NEW)).toEqual(['bad', 'backup-cloud-never', null]);
   });
 
-  it('red when there is no cloud copy yet, grey when the cloud copy is off', () => {
-    expect(statusBarWords(STATUS_NEW).messageId).toBe('backup-bar-never');
-    expect(statusBarWords({ ...STATUS_NEW, cloud_level: 'off' })).toEqual({
+  it('grey and today’s own line when the cloud copy is off', () => {
+    expect(statusBarWords({ ...STATUS_NEW, cloud_state: 'off', cloud_level: 'off' })).toEqual({
       tone: 'quiet',
       messageId: 'layout-status-backup-none',
-      vars: {},
+      words: null,
     });
   });
 
@@ -88,7 +115,7 @@ describe('which words the status bar shows', () => {
     expect(statusBarWords({ ...STATUS_AFTER, errors: [failed] })).toEqual({
       tone: 'bad',
       messageId: 'backup-bar-check-failed',
-      vars: {},
+      words: null,
     });
     // A problem that is not a failed check does not change the colour.
     expect(
@@ -113,48 +140,65 @@ describe.each(LANGUAGES)('the status bar item (%s)', (language) => {
     signedIn(sessionUser({ language }));
   });
 
-  it('shows the time of the last good cloud copy in green with a tick', async () => {
-    fakeBackup();
+  const m = (id: string, vars: Record<string, string> = {}) => message(language, id, vars);
+  const item = () => document.querySelector<HTMLElement>('footer [data-cloud-state]');
+  const words = () => visible(item()?.textContent);
+
+  it('says the day it is fresh up to and the time of the upload, in green with an icon', async () => {
+    fakeBackup({ status: NIGHT });
     await renderApp('/');
+    const expected =
+      language === 'ur'
+        ? 'کلاؤڈ بیک اپ: 28-11-2026 تک ✓ (رات 1:08)'
+        : 'Cloud backup: up to 28-11-2026 ✓ (1:08 am)';
     await waitFor(() => {
-      expect(bar()).toContain(message(language, 'backup-bar-ok', { date: WHEN }));
+      expect(words()).toBe(expected);
     });
-    const item = document.querySelector('footer [data-backup-level]');
-    expect(item).toHaveAttribute('data-backup-level', 'green');
-    expect(item?.className).toContain('text-money-in');
-    expect(item?.querySelector('svg')).not.toBeNull();
+    expect(item()).toHaveAttribute('data-cloud-state', 'uploaded');
+    expect(item()?.className).toContain('text-money-in');
+    expect(item()?.querySelector('svg')).not.toBeNull();
   });
 
-  it('shows red with words when the last copy is older than a day', async () => {
-    fakeBackup({ status: { cloud_level: 'red', cloud_age_hours: 30 } });
+  it('is amber with why while the upload waits for the internet', async () => {
+    fakeBackup({ status: { ...NIGHT, cloud_state: 'waiting', cloud_failure: OFFLINE } });
     await renderApp('/');
     await waitFor(() => {
-      expect(bar()).toContain(message(language, 'backup-bar-old', { date: WHEN }));
+      expect(words()).toContain(m('backup-cloud-waiting'));
     });
-    const item = document.querySelector('footer [data-backup-level]');
-    expect(item).toHaveAttribute('data-backup-level', 'red');
-    expect(item?.className).toContain('text-due');
+    expect(words()).toContain(m('backup-problem-offline'));
+    expect(item()?.className).toContain('text-warn');
+  });
+
+  it('is red with why when the upload failed', async () => {
+    fakeBackup({
+      status: {
+        ...NIGHT,
+        cloud_level: 'red',
+        cloud_state: 'failed',
+        cloud_failure: { code: 'ERR_DISK_FULL', reason: null },
+      },
+    });
+    await renderApp('/');
+    await waitFor(() => {
+      expect(words()).toContain(m('backup-problem-disk-full'));
+    });
+    expect(words()).toContain(m('backup-cloud-failed'));
+    expect(item()?.className).toContain('text-due');
   });
 
   it('says so when no cloud copy was ever made, and when the cloud copy is off', async () => {
     fakeBackup({ status: STATUS_NEW });
     const view = await renderApp('/');
     await waitFor(() => {
-      expect(bar()).toContain(message(language, 'backup-bar-never'));
+      expect(words()).toContain(m('backup-cloud-never'));
     });
     view.unmount();
-    fakeBackup({ status: { ...STATUS_NEW, cloud_level: 'off', cloud_enabled: false } });
-    await renderApp('/');
-    await waitFor(() => {
-      expect(bar()).toContain(message(language, 'layout-status-backup-none'));
+    fakeBackup({
+      status: { ...STATUS_NEW, cloud_state: 'off', cloud_level: 'off', cloud_enabled: false },
     });
-  });
-
-  it('shows how many cloud copies wait for the internet', async () => {
-    fakeBackup({ status: { queue_len: 3 } });
     await renderApp('/');
     await waitFor(() => {
-      expect(bar()).toContain(message(language, 'backup-bar-ok-queue', { date: WHEN, queued: 3 }));
+      expect(bar()).toContain(m('layout-status-backup-none'));
     });
   });
 
@@ -172,13 +216,11 @@ describe.each(LANGUAGES)('the status bar item (%s)', (language) => {
     const { router } = await renderApp('/');
     const footer = await screen.findByRole('contentinfo');
     await waitFor(() => {
-      expect(
-        within(footer).queryByText(/./, { selector: '[data-backup-level] span' }),
-      ).not.toBeNull();
+      expect(footer.querySelector('[data-cloud-state="uploaded"]')).not.toBeNull();
     });
-    const item = footer.querySelector<HTMLElement>('[data-backup-level]');
-    if (item === null) throw new Error('no backup item');
-    await userEvent.setup().click(item);
+    const button = footer.querySelector<HTMLElement>('[data-cloud-state]');
+    if (button === null) throw new Error('no backup item');
+    await userEvent.setup().click(button);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/backup');
     });

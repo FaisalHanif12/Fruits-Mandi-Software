@@ -236,6 +236,7 @@ pub fn attention_panel(
                     qty: item.qty,
                     days: item.days,
                     first: item.first,
+                    problem: item.problem,
                 });
             }
 
@@ -265,6 +266,51 @@ pub fn attention_panel(
 }
 
 impl AttentionPanel {
+    /// A backup that failed is a reminder with its reason (PRD FR-20.3, plan 104 rule 4), added
+    /// in its place unless the Owner hid it (`hidden`, as for `attention_panel`).
+    ///
+    /// # Errors
+    /// `ReportsError::Data` if the kind has no name.
+    pub fn add_backup_problem(
+        &mut self,
+        problem: String,
+        hidden: &[String],
+    ) -> Result<(), ReportsError> {
+        if let Some(item) = self
+            .general
+            .iter_mut()
+            .find(|item| item.kind == AttentionKind::BackupOld)
+        {
+            item.problem = Some(problem);
+            return Ok(());
+        }
+        let item_key = format!("kind:{}", kind_key(AttentionKind::BackupOld)?);
+        if hidden.contains(&item_key) {
+            return Ok(());
+        }
+        let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
+        let at = self
+            .general
+            .iter()
+            .position(|item| order(item.kind) > order(AttentionKind::BackupOld))
+            .unwrap_or(self.general.len());
+        self.general.insert(
+            at,
+            AttentionPanelItem {
+                item_key,
+                kind: AttentionKind::BackupOld,
+                count: 1,
+                amount_paisa: None,
+                qty: None,
+                days: None,
+                first: None,
+                problem: Some(problem),
+            },
+        );
+        self.bell_count = self.bell_count.saturating_add(1);
+        Ok(())
+    }
+
     /// Leaves out what is behind the partner code (PRD FR-17.11): the amount of the money partners
     /// took past its return-by day, and which partner. The count stays.
     pub fn hide_partners(&mut self) {

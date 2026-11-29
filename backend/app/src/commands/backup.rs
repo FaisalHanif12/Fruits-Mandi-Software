@@ -239,6 +239,21 @@ pub async fn backup_now<R: tauri::Runtime>(
     .await
 }
 
+/// "دوبارہ کوشش کریں" (PRD FR-20.3, plan 104): tries the cloud copies that wait to upload now.
+/// Returns one result for each copy tried; a failure is a result, not an error. Errors:
+/// `ERR_BACKUP_BUSY`.
+#[tauri::command]
+pub async fn backup_retry_now<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<RunReport, BackupWireError> {
+    let handle = app.clone();
+    run_backup(app, "backup_retry_now", move |ctx| {
+        auth::require(ctx)?;
+        Ok(service_of(&handle)?.retry_now()?)
+    })
+    .await
+}
+
 /// What a restore of one copy would do: its date, its books, the books now, and what would be
 /// lost (FR-20.9). Changes nothing. Errors: `ERR_BACKUP_NOT_FOUND`, `ERR_BACKUP_KEY_REQUIRED`,
 /// `ERR_BACKUP_KEY_FORMAT`, `ERR_BACKUP_KEY_WRONG` (field `key`), `ERR_BACKUP_CORRUPT`,

@@ -26,6 +26,7 @@ pub(super) fn counted(kind: AttentionKind, count: i64) -> AttentionItem {
         qty: None,
         days: None,
         first: None,
+        problem: None,
     }
 }
 

@@ -156,10 +156,14 @@ err-out-of-range = { $reason ->
 }
 # review: pending
 err-not-logged-in = پہلے لاگ ان کریں۔
-# The Mac asked for the password to open the app's key in Mac Keychain and was refused or left unanswered.
-# Only on a Mac (plan 75 7.8). It says what to do, so it has no reference number.
+# The computer's key store refused the app its own key: Keychain on a Mac, where the person did not allow
+# it or left its box unanswered, or Credential Manager on Windows (plan 75 7.8, plan 104). It says what to
+# do, so it has no reference number.
 # review: pending
-err-keystore-denied = Mac Keychain نے ایپ کو اجازت نہیں دی۔ Keychain کے باکس میں اپنے Mac کا پاس ورڈ لکھیں اور Always Allow چنیں، پھر دوبارہ لاگ ان کریں۔
+err-keystore-denied = { $platform ->
+    [mac] Mac Keychain نے ایپ کو اجازت نہیں دی۔ Keychain کے باکس میں اپنے Mac کا پاس ورڈ لکھیں اور Always Allow چنیں، پھر دوبارہ لاگ ان کریں۔
+   *[windows] Windows Credential Manager نے ایپ کو اجازت نہیں دی۔ Windows میں اسی صارف سے لاگ ان کریں، پھر دوبارہ کوشش کریں۔
+}
 # PRD FR-8.4.
 # review: pending
 err-session-locked = ایپ لاک ہے۔ پاس ورڈ لکھ کر کھولیں۔

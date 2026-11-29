@@ -52,12 +52,6 @@ backup-state-off = Switched off
 backup-state-usb-missing = The USB drive is not plugged in
 
 # review: pending
-backup-state-cloud-old = Older than one day
-
-# review: pending
-backup-state-cloud-fresh = Up to date
-
-# review: pending
 backup-state-running = A backup or restore is running. This page follows it.
 
 # review: pending
@@ -445,22 +439,126 @@ backup-wizard-key-title = Print the backup key and keep it safe
 ## The status bar (PRD FR-5.5, NFR-BAK-10).
 
 # review: pending
-backup-bar-ok = Cloud backup: <num>{ $date }</num>
-
-# review: pending
-backup-bar-ok-queue = Cloud backup: <num>{ $date }</num>, <num>{ $queued }</num> waiting
-
-# review: pending
-backup-bar-old = Cloud backup is old: <num>{ $date }</num>
-
-# review: pending
-backup-bar-never = No cloud backup yet
-
-# review: pending
 backup-bar-check-failed = A backup failed its check
 
 # review: pending
 backup-bar-unknown = Backup: state unknown
+
+## The state of the cloud copy (PRD FR-20.3, FR-20.6, plan 104). The status bar and the backup screen say the same words.
+
+# $day: the day the cloud copy is fresh up to. $time: when its upload was confirmed, for example "1:08 am".
+# review: pending
+backup-cloud-fresh = up to <num>{ $day }</num> ✓ (<time>{ $time }</time>)
+
+# review: pending
+backup-cloud-fresh-undated = up to date ✓
+
+# review: pending
+backup-cloud-waiting = upload waiting
+
+# review: pending
+backup-cloud-new-entries = new entries not backed up yet
+
+# review: pending
+backup-cloud-failed = failed
+
+# review: pending
+backup-cloud-old = out of date, only up to <num>{ $day }</num>
+
+# review: pending
+backup-cloud-never = no cloud copy yet
+
+# The reason, after the state.
+# review: pending
+backup-cloud-reason = ({ $reason })
+
+# review: pending
+backup-bar-cloud = Cloud backup: <state></state>
+
+# review: pending
+backup-problem-offline = No internet
+
+# review: pending
+backup-problem-refused = The cloud keys are wrong or expired
+
+# review: pending
+backup-problem-not-found = The cloud bucket was not found
+
+# review: pending
+backup-problem-not-set-up = The cloud settings are not complete
+
+# review: pending
+backup-problem-cloud = The copy did not reach the cloud
+
+# review: pending
+backup-problem-no-key = No backup key yet
+
+# review: pending
+backup-problem-keychain = Access to the saved key was refused
+
+# review: pending
+backup-problem-disk-full = The disk is full
+
+# review: pending
+backup-problem-check = The copy failed its check
+
+# A waiting copy whose file is damaged: it is not sent.
+# review: pending
+backup-waiting-damaged = Damaged file, skipped. It goes once a later upload holds its data.
+
+# review: pending
+backup-problem-local = The copy on this computer was not made
+
+# review: pending
+backup-problem-usb = The USB drive copy was not made
+
+# review: pending
+backup-problem-other = The backup had a problem
+
+## The copy of an earlier day, before the first save of today.
+
+# review: pending
+backup-catch-up = Making the previous day's backup
+
+# review: pending
+backup-catch-up-help = The entry is saved by itself right after.
+
+# review: pending
+backup-catch-up-failed = The previous day's backup could not be made. The entry is being saved, and the copy will be tried again.
+
+# $days: the days with two copies kept.
+# review: pending
+backup-state-conflict = The cloud keeps two copies for these days: <num>{ $days }</num>. Either one can be restored or tested.
+
+# The books hold an entry dated after today, so the computer's date is behind (NFR-REL-11).
+# review: pending
+backup-clock-behind-short = The computer's date is behind. Set the right date and time.
+
+# review: pending
+backup-clock-behind = The books have an entry dated after today, so the computer's date is behind. Set the right date and time. Until then, a copy takes the date of that entry.
+
+# review: pending
+backup-col-day = Day
+
+# review: pending
+backup-col-waiting = Waiting
+
+# review: pending
+backup-retry = Try again
+
+# review: pending
+backup-status-waiting = Waiting to upload
+
+# review: pending
+backup-status-conflict = Two copies
+
+# $count: the tries so far.
+# review: pending
+backup-waiting-tries = { $count ->
+    [0] Not tried yet
+    [one] { $count } try
+   *[other] { $count } tries
+}
 
 ## The copy at exit (PRD FR-20.3).
 

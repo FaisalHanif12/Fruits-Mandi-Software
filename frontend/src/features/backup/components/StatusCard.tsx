@@ -5,12 +5,15 @@
 // with it (NFR-USE-12).
 
 import { Localized } from '@fluent/react';
-import { Check, CircleAlert } from 'lucide-react';
+import { CircleAlert, Cloud, CloudUpload } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { utcToLocalDisplay } from '../../../shared/format';
+import { isoDayToDisplay } from '../../../shared/format';
 import { Button, ErrorMessage, Notice, Num } from '../../../shared/ui';
+import { TONE_CLASS, cloudWords } from '../cloud-words';
 import { kindId } from '../format';
 import type { BackupStatus } from '../types';
+import { CloudStateText } from './CloudStateText';
 
 interface StatusCardProps {
   status: BackupStatus;
@@ -43,8 +46,24 @@ function When({ at }: { at: string | null }) {
   );
 }
 
+/** The cloud copy as the status bar says it: green, amber or red, with why (plan 104). */
+function CloudState({ status }: { status: BackupStatus }) {
+  const words = cloudWords(status);
+  const Icon = words.tone === 'bad' ? CircleAlert : words.tone === 'warn' ? CloudUpload : Cloud;
+  return (
+    <span
+      className={`flex items-center gap-2 ${TONE_CLASS[words.tone]}`}
+      data-cloud-tone={words.tone}
+    >
+      <Icon aria-hidden="true" className="size-icon-sm shrink-0" />
+      <span>
+        <CloudStateText words={words} />
+      </span>
+    </span>
+  );
+}
+
 export function StatusCard({ status, onTest }: StatusCardProps) {
-  const cloudBad = status.cloud_level === 'red' || status.cloud_level === 'alert';
   return (
     <section aria-labelledby="backup-state-heading" className="flex shrink-0 flex-col gap-2">
       <Localized id="backup-state-title">
@@ -77,17 +96,7 @@ export function StatusCard({ status, onTest }: StatusCardProps) {
               <span className="text-ink-muted" />
             </Localized>
           ) : (
-            <>
-              {cloudBad ? (
-                <CircleAlert aria-hidden="true" className="size-icon-sm shrink-0 text-due" />
-              ) : (
-                <Check aria-hidden="true" className="size-icon-sm shrink-0 text-money-in" />
-              )}
-              <When at={status.last_cloud_at} />
-              <Localized id={cloudBad ? 'backup-state-cloud-old' : 'backup-state-cloud-fresh'}>
-                <span className={cloudBad ? 'text-due' : 'text-money-in'} />
-              </Localized>
-            </>
+            <CloudState status={status} />
           )}
         </Chip>
         {status.queue_len > 0 ? (
@@ -104,6 +113,29 @@ export function StatusCard({ status, onTest }: StatusCardProps) {
           <Localized id="backup-state-running" />
         </Notice>
       ) : null}
+      {/* The books hold an entry dated after today: the computer's date is behind (NFR-REL-11). */}
+      {status.clock_behind ? (
+        <Notice tone="warn">
+          <Localized id="backup-clock-behind" />
+        </Notice>
+      ) : null}
+      {status.catch_up_running ? (
+        <Notice tone="info">
+          <Localized id="backup-catch-up" />
+        </Notice>
+      ) : null}
+      {/* Two copies kept for a day: a newer one that may not replace the older one (plan 104). */}
+      {status.cloud_conflict_days.length === 0 ? null : (
+        <Notice tone="warn">
+          <Localized
+            id="backup-state-conflict"
+            vars={{ days: status.cloud_conflict_days.map(isoDayToDisplay).join('، ') }}
+            elems={{ num: <Num inherit /> }}
+          >
+            <span />
+          </Localized>
+        </Notice>
+      )}
       {status.errors.map((problem, index) => (
         <Notice key={`${problem.kind}-${problem.at}-${String(index)}`} tone="error">
           <span className="flex flex-wrap items-baseline gap-x-2">

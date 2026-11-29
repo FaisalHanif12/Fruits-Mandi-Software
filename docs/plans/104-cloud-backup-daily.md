@@ -179,3 +179,171 @@ Umar: "can't afford the failure here." Every rule below must hold, and each has 
 - rule 8: shop day at TZ=UTC 20:30 is the next Pakistan day; at 00:30 Pakistan time it is still the previous shop day.
 
 The money agent is not needed. The robustness tester reviews this plan at the gate (fault injection) once Umar says go.
+
+## 10. The screen updates on its own (Umar, 29-11-2026)
+
+The status must change by itself the moment the backup state changes. For example, red turns green as soon as the upload is confirmed, and amber shows the moment a new entry makes the day's copy out of date. The user never refreshes or reopens a page.
+- Backend emits one event, `backup_state_changed`, when the copy, upload or queue state changes, with the new status.
+- Frontend listens for it and updates the status bar, the bell item and the backup screen at once.
+- A slow poll (60 s) stays as a safety net.
+- Tests:
+  - backend: the event is emitted on upload success, failure and a new queue entry;
+  - frontend: an event turns red into green with no reload.
+
+## 11. Contract (T1, backend, 29-11-2026)
+
+**A) Names and the copy's day**
+- Names stay flat: `mandi-<stamp>_<YYYYMMDD shop day>.mbk` and `.json`. Old names stay listed and restorable.
+- The shop day of a copy is the shop day of the newest data change inside it.
+  - A copy at 01:08 after yesterday's entries belongs to yesterday.
+  - A holiday makes no new day.
+- A data change is a new journal entry, or an audit row other than sign-in, lock, a wrong code or sign, and backup rows.
+
+**B) The label (.json) and the replace rule**
+- The label adds: shop_day, install_id (kept in backup_state.json), restore_generation, high_water {journal_id, audit_id, at} and data_mark.
+- The replace rule (pure, tested):
+  - a newer generation replaces the old copy;
+  - the same install and generation replaces only if journal_id and audit_id are the same or higher;
+  - a label from before plan 104 is replaced by a copy made later;
+  - in any other case both copies are kept, and the screen warns.
+
+**C) Rules already met and new work**
+- Already met: rules 2, 3 and 9, the 10-minute retry and the new-laptop restore.
+- New:
+  - rule 1;
+  - rule 4: the attention item, and red with the reason;
+  - rules 5 and 8: the catch-up;
+  - rules 6 and 7;
+  - no cloud copy on a day with no data change;
+  - retry at every start;
+  - a newer same-day copy replaces the queued one;
+  - retried uploads write backup_log rows;
+  - local copies never set last_cloud_at;
+  - the new-laptop end-to-end test.
+- Rule 3 change: a failed state write is now loud.
+
+**D) Catch-up**
+- It is due when the newest daily copy misses the newest data change and that change is from an earlier shop day.
+- It runs at app start, in the background, and before the first save of a new shop day.
+- It holds the write lock, so a save waits only while it runs.
+- If it fails, saves go ahead, the status turns red, and it is retried every 10 minutes.
+
+**E) Types**
+- `BackupStatus` adds:
+  - cloud_state: off, uploaded, waiting, new_entries, failed or old;
+  - cloud_fresh_day, cloud_copy_made_at, cloud_failure {code, reason}, catch_up_running and cloud_conflict_days.
+- `last_cloud_at` is the time the upload was confirmed.
+- Colours: green for uploaded; amber for waiting or new_entries; red for failed or old.
+- "old" means something not backed up is more than 24 hours old, or there is no cloud copy at all. The lead accepted this, so a holiday with everything uploaded stays green.
+- `BackupRow` shows one cloud row per day, with shop_day, attempts and last_reason. Its status can also be waiting or conflict.
+- New command `backup_retry_now`.
+- Events: `backup-catch-up` {phase} and `backup_state_changed` (Section 10).
+- New attention kind: backup_failed.
+
+## 12. Contract corrections (T2, 29-11-2026, lead decisions)
+
+These replace the matching parts of Section 11.
+1. **The copy's day** is the shop day when the copy is made. Before 05:00 it counts as the day before (FR-20.3 as written). Only a catch-up uses the last day with entries. The T1 rule "newest data change" let copies made on different days share one day.
+2. **Saves wait on their own gate** while the snapshot runs, not on the DB write lock. The effect is the same.
+3. **No new attention kind** (it would break a robustness file). The existing backup_old line carries the problem and its reason.
+4. **Keychain refused** uses the existing code ERR_KEYSTORE_DENIED. It already has ur and en words telling the user what to do. No new ERR_BACKUP_KEYCHAIN.
+5. **Other changes:**
+   - `BackupStatus` adds cloud_behind_hours.
+   - `BackupRow` last_reason and last_code are typed codes, never English text.
+   - The restore generation lives in the backup state file, not in the books, so a restore keeps every setting exact (FR-20.11).
+   - After a restore, no copy is made until there is a new entry.
+6. **Colours of a failure:**
+   - No internet (or a temporary cloud error): amber, with the reason and an attention line. It turns red after 24 hours (FR-20.6, NFR-BAK-10).
+   - A failure the user must fix turns **red at once**, with its reason and an attention line: Keychain refused, no backup key, disk full, wrong or expired cloud keys, the bucket missing. It is still retried every 10 minutes.
+7. **The event `backup_state_changed`** carries the new BackupStatus. It is emitted on upload success or failure, a new queue entry, the end of a run, a restore, and after each entry save, so amber shows at once.
+
+## 13. Backend hand-off (T2, 29-11-2026)
+
+**Checks:**
+- fmt passes. Clippy on the whole workspace passes.
+- backup: 157 passed and 0 failed, including every existing robustness backup file.
+- app, reports, db, golden_day and the dashboard and attention targets: 792 passed. golden_day: 176/176.
+- plan104 covers Sections 6 to 10, every Section 9 rule and the new-laptop end-to-end test.
+- gen:types passes.
+
+**The 01:14 cause** was found in the code: retried uploads wrote no log row. It was not checked on Umar's data.
+
+**Behaviour:**
+- After a restore, no copy is made until there is a new entry or a backup now.
+- While a day's newer copy waits to upload, the list shows two rows for that day.
+
+**Test changes:**
+- The colour test in faults.rs now follows v1.62.
+- robustness_security has the command `backup_retry_now`.
+
+**Next:** the robustness fault test of the backup (Umar approved it on 29-11). Then the frontend's T3, and the lead commits.
+
+## 14. Frontend hand-off (T3, 29-11-2026)
+
+**What is built:**
+- The status bar reads "کلاؤڈ بیک اپ: 28-11-2026 تک ✓ (رات 1:08)". It is green when uploaded, amber while waiting or with new entries, and red when failed or old, each with its reason.
+- The catch-up message shows while the catch-up runs.
+- The backup screen has a Day column. A waiting row shows its tries, the reason and a retry button, and there is a warning when a day has two copies.
+- The bell and dashboard lines give the reason.
+- The live event updates everything, with the 60 s poll kept as a safety net.
+- The first-screen restore shows the newest day first.
+
+**Checks:** the affected tests pass, 2,381 of 2,381. i18n, typecheck, lint and prettier pass.
+
+**Lead decision:** the ERR_KEYSTORE_DENIED advice depends on the platform, through a Fluent selector. The Mac wording stays, and Windows names the Credential Manager.
+
+**Still to check (LOCAL-ONLY):** Windows, and the real app with a real cloud.
+
+## 15. Robustness fault test: FAIL, 7 major and 5 minor (29-11-2026)
+
+No saved entry was lost from the live books in any test. But cloud copies could be missed, hidden or deleted. robustness added 3 test files (35 + 17 tests); 18 of them fail until the fixes land. All findings go to backend, in this order: 2, 3, 1, 4 with 5, 6, 7, then the minor ones.
+
+**Findings:**
+1. The S3 adapter files every upload error as offline. Wrong keys, an expired token and a missing bucket must be red at once.
+2. A catch-up that fails after its snapshot deletes that snapshot, so the missed day is lost. Keep it until a copy is queued.
+3. A closing-time copy that fails before it is queued is never retried, because the local copy that worked marked the day as done.
+4. A wrong future date, once put right, stops the automatic copies, because a stored time later than now never counts as due. A stored time later than now must count as due.
+5. After an upload made with a wrong date, the status and the new-laptop list show the stale copy. Order by the high-water mark and confirmed upload, not by the stamp or the name.
+6. **Lead decision (the spec contradicted itself):** a newer restore generation must NOT replace on its own.
+   - The label carries the chain hash of its high-water journal entry and audit row.
+   - A new copy may replace a cloud copy only when its books contain both rows with the same hashes, so it holds everything the old copy held.
+   - Otherwise both copies are kept, the day shows a conflict warning, and the event is logged. This applies after a restore and on a new laptop alike.
+   - This replaces the "or a newer generation" sentence of Section 9 rule 1.
+7. A race: a save can slip in while the catch-up is still deciding. Return "due" on WouldBlock.
+8. (minor) An older waiting upload clears a failure that is still there.
+9. (minor) An offline retry hides a full disk.
+10. (minor) One damaged waiting copy blocks every copy behind it. Skip it, mark it, and send the others.
+11. (minor) **Lead decision:**
+   - A copy's day may never be earlier than the newest entry date in its books. If the clock says earlier, label the copy with that entry date, warn that the clock is behind, and log it (NFR-REL-11).
+   - It never replaces an earlier day's copy.
+12. (minor) bikri_cancel, vouchers_cancel and accounts_save with an opening use `run`, not `run_save`, so they skip missed_copy_first. Switch them, and every other command that posts.
+
+**What held:**
+- network cuts at every step;
+- 16 kill points;
+- a real disk-full;
+- damaged copies;
+- bad .mbk files;
+- failed listings;
+- retention over 800 days;
+- the old laptop turning up again;
+- restore during a catch-up;
+- late entries;
+- the offline colours;
+- TZ=UTC and New York.
+
+**Correction to decision #11 (lead, after robustness's note, 29-11-2026):** the clock counts as behind only when the newest entry date in the books is later than the Pakistan **calendar** date now, not the shop day. No entry can be saved with a date after the calendar today, so only then is the clock wrong. In that case, label the copy with the entry date, warn and log. Otherwise the 05:00 shop-day rule stays: a copy at 01:08 on 11-10, after an after-hours entry dated 11-10, is still the 10-10 copy. A guard test covers this case.
+
+### 15.1 Contract addition (lead, 29-11-2026)
+
+`BackupStatus.clock_behind: boolean` (backend, finding fix). It is true only when the newest entry date is later than the Pakistan calendar date now (decision #11). The frontend shows the clock-behind warning from this field and works out nothing itself. Agreed by backend and frontend.
+
+### 15.2 Frontend hand-off of the finding fixes (29-11-2026)
+
+- clock_behind: an amber line above the status bar on every screen, and a longer note on the backup screen.
+- A damaged waiting copy (ERR_BACKUP_CHECK_FAILED) shows as skipped, with no try-again button.
+- Restore on a new laptop: a note names the days with two copies and says to choose by time.
+- At 1024 in English only the backup words wrap; the status bar no longer breaks.
+- Checks: 9 backup and restore test files 255/255, i18n:check, typecheck, lint and prettier pass. Screenshots in Urdu and English at 1024 and 1366, with no sideways scroll.
+- After the StatusBar change: app-shell, app-layout, day and urdu-in-english, 4 files, 168/168 pass.
+- LOCAL-ONLY: Windows, and the real app with a real cloud.

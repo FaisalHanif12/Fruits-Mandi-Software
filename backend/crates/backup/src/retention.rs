@@ -4,9 +4,10 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Datelike, Duration, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 
-use crate::names::parse_stamp;
+use crate::label::shop_day_of;
+use crate::names::{name_day, parse_stamp};
 
 /// Local copies kept (NFR-BAK-8).
 pub const KEEP_LOCAL: usize = 48;
@@ -17,10 +18,13 @@ pub const KEEP_CLOUD_DAILY: usize = 30;
 /// Monthly cloud copies kept.
 pub const KEEP_CLOUD_MONTHLY: usize = 12;
 
-/// Pakistan time is UTC+5 (Code Standards G9): a copy made at 02:00 on the 11th belongs to the
-/// 11th for the shop, even though it is the 10th in UTC.
-fn shop_day(time: DateTime<Utc>) -> DateTime<Utc> {
-    time + Duration::hours(5)
+/// The opening time assumed for a bundle made before plan 104, whose name has no shop day.
+const OLD_OPENING_MINUTES: u32 = 5 * 60;
+
+/// The shop day of a cloud copy: the one in its name, else the one of the time it was made.
+#[must_use]
+pub fn cloud_day(name: &str) -> Option<NaiveDate> {
+    name_day(name).or_else(|| parse_stamp(name).map(|time| shop_day_of(time, OLD_OPENING_MINUTES)))
 }
 
 /// The names to delete so that only the newest `keep` remain. Names that carry no time in them
@@ -40,24 +44,24 @@ pub fn newest_n_delete(names: &[String], keep: usize) -> Vec<String> {
         .collect()
 }
 
-/// The cloud names to delete: keep the newest copy of each of the 30 newest days, the newest
+/// The cloud names to delete: keep the newest copy of each of the 30 newest shop days, the newest
 /// copy of each of the 12 newest months, and the newest copy of every year. Everything else
-/// goes. The newest copy is always kept.
+/// goes. The newest copy is always kept. Whether an older copy of a kept day may really go is
+/// checked against its label before it is deleted (plan 104 rule 1).
 pub fn cloud_delete(names: &[String]) -> Vec<String> {
-    let mut dated: Vec<(DateTime<Utc>, &String)> = names
+    let mut dated: Vec<(NaiveDate, DateTime<Utc>, &String)> = names
         .iter()
-        .filter_map(|name| parse_stamp(name).map(|time| (time, name)))
+        .filter_map(|name| Some((cloud_day(name)?, parse_stamp(name)?, name)))
         .collect();
-    // Newest first.
+    // The newest day first, and within a day the copy made last.
     dated.sort_by(|a, b| b.cmp(a));
 
     let mut keep: BTreeSet<&String> = BTreeSet::new();
-    let mut days: BTreeSet<(i32, u32, u32)> = BTreeSet::new();
+    let mut days: BTreeSet<NaiveDate> = BTreeSet::new();
     let mut months: BTreeSet<(i32, u32)> = BTreeSet::new();
     let mut years: BTreeSet<i32> = BTreeSet::new();
-    for (time, name) in &dated {
-        let local = shop_day(*time);
-        let day = (local.year(), local.month(), local.day());
+    for (day, _, name) in &dated {
+        let (day, local) = (*day, *day);
         let month = (local.year(), local.month());
         // The first copy seen of a period is the newest of it.
         if days.len() < KEEP_CLOUD_DAILY && days.insert(day) {
@@ -72,8 +76,8 @@ pub fn cloud_delete(names: &[String]) -> Vec<String> {
     }
     dated
         .into_iter()
-        .filter(|(_, name)| !keep.contains(name))
-        .map(|(_, name)| name.clone())
+        .filter(|(_, _, name)| !keep.contains(name))
+        .map(|(_, _, name)| name.clone())
         .collect()
 }
 
@@ -81,7 +85,7 @@ pub fn cloud_delete(names: &[String]) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::names::{bundle_name, local_name, stamp};
-    use chrono::TimeZone;
+    use chrono::{Duration, TimeZone};
 
     fn at(y: i32, m: u32, d: u32, h: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(y, m, d, h, 0, 0).unwrap()

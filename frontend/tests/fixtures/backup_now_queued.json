@@ -12,7 +12,7 @@
     },
     {
       "code": "ERR_BACKUP_CLOUD_FAILED",
-      "file": "mandi-20261010T090000000Z.mbk",
+      "file": "mandi-20261010T090000000Z_20261010.mbk",
       "kind": "cloud",
       "ok": false,
       "queued": true,

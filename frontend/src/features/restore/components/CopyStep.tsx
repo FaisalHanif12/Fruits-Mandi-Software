@@ -15,7 +15,7 @@ import {
   listHeightMode,
   type ListColumn,
 } from '../../../shared/grid';
-import { utcToLocalDisplay } from '../../../shared/format';
+import { isoDayToDisplay, utcToLocalDisplay } from '../../../shared/format';
 import { useFocusFirstField } from '../../../shared/hooks';
 import { SHORTCUTS, useFormNavigation } from '../../../shared/keyboard';
 import {
@@ -25,6 +25,8 @@ import {
   EmptyState,
   ErrorNotice,
   Field,
+  Notice,
+  Num,
   PasswordInput,
   fieldError,
 } from '../../../shared/ui';
@@ -51,6 +53,13 @@ export function CopyStep() {
   const newest = copies?.[0]?.name;
   const columns = useMemo<readonly ListColumn<BackupRow>[]>(
     () => [
+      // The cloud keeps one copy a day (plan 104): the day it holds, newest first.
+      {
+        field: 'day',
+        type: 'date',
+        headerId: 'backup-col-day',
+        value: (row) => (row.shop_day === null ? '' : isoDayToDisplay(row.shop_day)),
+      },
       {
         field: 'created',
         type: 'datetime',
@@ -107,6 +116,14 @@ export function CopyStep() {
   }
 
   const chosen = copies.find((row) => row.name === copyName);
+  // Days with two copies kept (plan 104): he chooses one by its time.
+  const twice = [
+    ...new Set(
+      copies.flatMap((row) =>
+        row.status === 'conflict' && row.shop_day !== null ? [isoDayToDisplay(row.shop_day)] : [],
+      ),
+    ),
+  ];
   return (
     <Card>
       <div className="flex flex-col gap-4">
@@ -122,6 +139,17 @@ export function CopyStep() {
             <p className="type-body text-ink-muted" />
           </Localized>
         </div>
+        {twice.length === 0 ? null : (
+          <Notice tone="warn">
+            <Localized
+              id="restore-copy-conflict"
+              vars={{ days: twice.join('، ') }}
+              elems={{ num: <Num inherit /> }}
+            >
+              <span />
+            </Localized>
+          </Notice>
+        )}
         {/* A long list scrolls inside a box of its own, so the key field stays close (plan 38 G2). */}
         <div className={isLongList(copies.length) ? 'flex h-list-region flex-col' : undefined}>
           <ListRegion rowCount={copies.length}>

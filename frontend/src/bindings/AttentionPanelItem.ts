@@ -35,4 +35,8 @@ export type AttentionPanelItem = {
    * The most urgent record.
    */
   first: AttentionFirst | null;
+  /**
+   * For `backup_old` when the last copy failed (plan 104): as `AttentionItem::problem`.
+   */
+  problem?: string;
 };

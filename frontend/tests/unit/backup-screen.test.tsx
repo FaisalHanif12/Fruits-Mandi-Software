@@ -45,9 +45,12 @@ vi.mock('../../src/features/settings/api');
 vi.mock('../../src/features/backup/api');
 
 const LOCAL = 'local:mandi-local-20261010T090100000Z.db';
-const USB = 'usb:mandi-20261010T090100000Z.mbk';
-const CLOUD = 'cloud:mandi-20261010T090100000Z.mbk';
+const USB = 'usb:mandi-20261010T090100000Z_20261010.mbk';
+const CLOUD = 'cloud:mandi-20261010T090100000Z_20261010.mbk';
 const MADE = utcToLocalDisplay('2026-10-10T09:01:00.000Z');
+/** The cloud chip's words for the uploaded copy of the fixtures: 09:01 UTC is 2:01 pm in Pakistan. */
+const freshWords = (language: Language) =>
+  language === 'ur' ? '10-10-2026 تک ✓ (دوپہر 2:01)' : 'up to 10-10-2026 ✓ (2:01 pm)';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -143,7 +146,8 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
         .getByText(named(message(language, 'backup-state-title')))
         .closest('section');
       expect(visible(state?.textContent)).toContain(MADE);
-      expect(visible(state?.textContent)).toContain(message(language, 'backup-state-cloud-fresh'));
+      // The cloud chip says the day it is fresh up to, with the time of the confirmed upload.
+      expect(visible(state?.textContent)).toContain(freshWords(language));
       // The pack and the test restore are still to do, and the screen says so.
       expect(visible(state?.textContent)).toContain(message(language, 'backup-state-pack-pending'));
       expect(visible(state?.textContent)).toContain(message(language, 'backup-state-test-due'));
@@ -195,7 +199,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
               code: 'ERR_BACKUP_CHECK_FAILED',
               at: '2026-10-10T09:02:00.000Z',
               check_failed: true,
-              file: 'mandi-20261010T090100000Z.mbk',
+              file: 'mandi-20261010T090100000Z_20261010.mbk',
               reason: null,
             },
           ],
@@ -385,7 +389,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       const { dialog } = await startRestore(CLOUD);
       await shows(dialog, message(language, 'backup-restore-made-on', { date: MADE }));
       expect(backupApi.backupRestorePreview).toHaveBeenCalledWith({
-        backup: { kind: 'cloud', name: 'mandi-20261010T090100000Z.mbk' },
+        backup: { kind: 'cloud', name: 'mandi-20261010T090100000Z_20261010.mbk' },
         key: null,
       });
       const totals = within(dialog).getByRole('table', {
@@ -476,7 +480,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       );
       await waitFor(() => {
         expect(backupApi.backupRestore).toHaveBeenCalledWith({
-          backup: { kind: 'cloud', name: 'mandi-20261010T090100000Z.mbk' },
+          backup: { kind: 'cloud', name: 'mandi-20261010T090100000Z_20261010.mbk' },
           key: null,
           confirmed: true,
         });
@@ -595,7 +599,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       await user.keyboard('{Enter}');
       await waitFor(() => {
         expect(backupApi.backupRestorePreview).toHaveBeenCalledWith({
-          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z.mbk' },
+          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z_20261010.mbk' },
           key: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ',
         });
       });
@@ -628,7 +632,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       );
       await waitFor(() => {
         expect(backupApi.backupRestore).toHaveBeenCalledWith({
-          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z.mbk' },
+          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z_20261010.mbk' },
           key: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',
           confirmed: true,
         });
@@ -707,7 +711,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       await screen.findByRole('dialog');
       await waitFor(() => {
         expect(backupApi.backupTestRestore).toHaveBeenCalledWith({
-          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z.mbk' },
+          backup: { kind: 'usb', name: 'mandi-20261010T090100000Z_20261010.mbk' },
           key: null,
         });
       });

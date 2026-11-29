@@ -3,10 +3,13 @@
 //! every 10 minutes, and a USB copy when a drive is plugged in. The app calls [`BackupService::tick`]
 //! about every 30 seconds from one background thread.
 
+use std::sync::atomic::Ordering;
+
 use chrono::{DateTime, Duration, Timelike, Utc};
 
 use crate::api::RunReport;
 use crate::error::BackupError;
+use crate::model::BackupKind;
 use crate::run::{Scope, shop_day};
 use crate::service::{BackupService, lock, usb_present};
 use crate::settings::closing_minutes;
@@ -33,9 +36,14 @@ pub enum Job {
     UsbPlugged,
 }
 
+/// How long ago a stored time was. `None` for no time, and for a time later than now: it was
+/// written while the clock was wrong, so it counts as long ago and its job is due (plan 104
+/// Section 15 #4).
 fn age(now: DateTime<Utc>, text: Option<&String>) -> Option<Duration> {
-    let at = DateTime::parse_from_rfc3339(text?).ok()?;
-    Some(now - at.with_timezone(&Utc))
+    let at = DateTime::parse_from_rfc3339(text?)
+        .ok()?
+        .with_timezone(&Utc);
+    (at <= now).then(|| now - at)
 }
 
 impl BackupService {
@@ -61,7 +69,8 @@ impl BackupService {
 
         let queue_wait = age(now, state.last_queue_try.as_ref())
             .is_none_or(|a| a >= Duration::minutes(RETRY_EVERY_MINUTES));
-        if settings.cloud_enabled && !state.queue.is_empty() && queue_wait {
+        let first_since_start = !self.queue_tried.load(Ordering::SeqCst);
+        if settings.cloud_enabled && !state.queue.is_empty() && (queue_wait || first_since_start) {
             jobs.push(Job::RetryQueue);
         }
 
@@ -97,12 +106,41 @@ impl BackupService {
         Ok(jobs)
     }
 
+    /// A cloud copy that could not be made is tried again every 10 minutes while the app is
+    /// open, until one is safe in the queue (plan 104 Section 15 #3).
+    fn retry_failed_copy(&self) -> Result<Option<RunReport>, BackupError> {
+        if !self.settings()?.cloud_enabled {
+            return Ok(None);
+        }
+        let Some(failed_at) = self
+            .state_copy()
+            .cloud_making_failure()
+            .map(|f| f.at.clone())
+        else {
+            return Ok(None);
+        };
+        let wait = age(self.now(), Some(&failed_at))
+            .is_some_and(|a| a < Duration::minutes(RETRY_EVERY_MINUTES));
+        if wait {
+            return Ok(None);
+        }
+        let cloud_only = Scope {
+            local: false,
+            usb: false,
+            cloud: true,
+        };
+        // A running backup is not an error: the next round tries again.
+        Ok(self.run_automatic(cloud_only).ok())
+    }
+
     /// Runs what is due. Returns the reports of the runs. A busy service does nothing.
     ///
     /// # Errors
     /// `ERR_INTERNAL` if the settings cannot be read.
     pub fn tick(&self) -> Result<Vec<RunReport>, BackupError> {
-        let mut reports = Vec::new();
+        // The copy of an earlier day that was missed comes before anything else (plan 104).
+        let mut reports: Vec<RunReport> = self.catch_up().into_iter().collect();
+        reports.extend(self.retry_failed_copy()?);
         for job in self.due_jobs()? {
             match job {
                 Job::RetryQueue => {
@@ -114,12 +152,18 @@ impl BackupService {
                     let at = self.now_text();
                     let today = shop_day(self.now());
                     self.update_state(|s| s.last_daily_try = Some(at));
-                    if let Ok(report) = self.run(Scope::ALL) {
-                        // A run that got as far as a snapshot is the day's run, whatever its
-                        // outcome; a failed upload waits in the queue.
-                        if report.snapshot_ms > 0
-                            || report.check_ms > 0
-                            || report.results.iter().any(|r| r.ok || r.queued)
+                    if let Ok(report) = self.run_automatic(Scope::ALL) {
+                        // A run that got as far as a snapshot is the day's run; a failed
+                        // upload waits in the queue. But a cloud copy that was never queued
+                        // (no key, Keychain, full disk) is tried again (plan 104 #3).
+                        let lost_cloud_copy = report
+                            .results
+                            .iter()
+                            .any(|r| r.kind == BackupKind::Cloud && !r.ok && !r.queued);
+                        if !lost_cloud_copy
+                            && (report.snapshot_ms > 0
+                                || report.check_ms > 0
+                                || report.results.iter().any(|r| r.ok || r.queued))
                         {
                             self.update_state(|s| s.last_daily_day = Some(today));
                         }

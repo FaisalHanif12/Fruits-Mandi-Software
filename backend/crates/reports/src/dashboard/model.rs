@@ -260,7 +260,8 @@ pub enum AttentionKind {
     DuesOld,
     /// Seller payables older than 7 days.
     PayablesOld,
-    /// The last cloud backup is older than 24 hours, or there is none.
+    /// An entry older than 24 hours is in no uploaded cloud copy, there is no cloud copy, or the
+    /// last copy failed (see `AttentionItem::problem`).
     BackupOld,
     /// Money lent past its return-by day.
     LoansOverdue,
@@ -352,6 +353,11 @@ pub struct AttentionItem {
     pub days: Option<i64>,
     /// The most urgent record.
     pub first: Option<AttentionFirst>,
+    /// For `BackupOld` when the last copy failed (PRD FR-20.3, plan 104): `offline`, `refused`,
+    /// `not_found`, or the error code, for example `ERR_BACKUP_KEY_NOT_SET` or `ERR_DISK_FULL`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub problem: Option<String>,
 }
 
 /// The attention list and its count (PRD FR-7.44). Read only (Code Standards B29).
@@ -365,6 +371,41 @@ pub struct AttentionList {
     /// True while the partner section is locked (PRD FR-17.11): the partner figures of this answer
     /// are left out (empty lists, zero amounts) and the screen shows "کوڈ درج کریں" in their place.
     pub partners_locked: bool,
+}
+
+impl AttentionList {
+    /// A backup that failed is on the list with its reason (PRD FR-20.3, plan 104 rule 4): on the
+    /// `BackupOld` line, added in its place in the list if it is not there yet. The backup keeps
+    /// its problems outside the books, so the app adds this after the list is read.
+    pub fn add_backup_problem(&mut self, problem: String) {
+        let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
+        if let Some(item) = self
+            .items
+            .iter_mut()
+            .find(|item| item.kind == AttentionKind::BackupOld)
+        {
+            item.problem = Some(problem);
+            return;
+        }
+        let at = self
+            .items
+            .iter()
+            .position(|item| order(item.kind) > order(AttentionKind::BackupOld))
+            .unwrap_or(self.items.len());
+        self.items.insert(
+            at,
+            AttentionItem {
+                kind: AttentionKind::BackupOld,
+                count: 1,
+                amount_paisa: None,
+                qty: None,
+                days: None,
+                first: None,
+                problem: Some(problem),
+            },
+        );
+        self.total_count = self.total_count.saturating_add(1);
+    }
 }
 
 impl AttentionList {
@@ -439,5 +480,48 @@ impl Dashboard {
         self.partners.clear();
         self.partners_locked = true;
         self.attention.hide_partners();
+    }
+}
+
+#[cfg(test)]
+mod backup_problem_tests {
+    use super::{AttentionItem, AttentionKind, AttentionList};
+
+    fn item(kind: AttentionKind) -> AttentionItem {
+        AttentionItem {
+            kind,
+            count: 1,
+            amount_paisa: None,
+            qty: None,
+            days: None,
+            first: None,
+            problem: None,
+        }
+    }
+
+    /// Plan 104 rule 4: a failed backup is on the list in its place, with its reason, once.
+    #[test]
+    fn a_failed_backup_is_added_in_its_place_once() {
+        let mut list = AttentionList {
+            items: vec![
+                item(AttentionKind::Drafts),
+                item(AttentionKind::LoansOverdue),
+            ],
+            total_count: 2,
+            partners_locked: false,
+        };
+        list.add_backup_problem("offline".to_owned());
+        list.add_backup_problem("refused".to_owned());
+        let kinds: Vec<_> = list.items.iter().map(|i| i.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                AttentionKind::Drafts,
+                AttentionKind::BackupOld,
+                AttentionKind::LoansOverdue
+            ]
+        );
+        assert_eq!(list.items[1].problem.as_deref(), Some("refused"));
+        assert_eq!(list.total_count, 3);
     }
 }

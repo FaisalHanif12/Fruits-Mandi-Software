@@ -7,7 +7,7 @@ import { messageVars as messageVarsWithReason } from '../../src/shared/api';
 type Vars = ReturnType<typeof messageVarsWithReason>;
 
 /**
- * The variables a message reads, without `reason`. Every error has `reason`, empty when the backend
+ * The variables a message reads, without `reason` and `platform`, which every error has. `reason` is empty when the backend
  * sends none, so the out-of-range message reads its plain range and Fluent never reports a missing
  * variable; each test below checks that default, and the `reason` tests at the end check the rest.
  */
@@ -15,8 +15,10 @@ function messageVars(
   values: Parameters<typeof messageVarsWithReason>[0],
   grouping: Parameters<typeof messageVarsWithReason>[1],
 ): Vars {
-  const { reason, ...rest } = messageVarsWithReason(values, grouping);
+  const { reason, platform, ...rest } = messageVarsWithReason(values, grouping);
   expect(reason).toBe('');
+  // The tests run with a user agent that is not a Mac's.
+  expect(platform).toBe('windows');
   return rest;
 }
 
@@ -145,11 +147,16 @@ describe('messageVars', () => {
     });
   });
   it('passes the reason the backend sends (the cloud address) as it is, and is empty with none', () => {
-    expect(messageVarsWithReason({ reason: 'https' }, 'lakh')).toEqual({ reason: 'https' });
+    const platform = 'windows';
+    expect(messageVarsWithReason({ reason: 'https' }, 'lakh')).toEqual({
+      reason: 'https',
+      platform,
+    });
     expect(messageVarsWithReason({ reason: 'https', max: 5 }, 'international')).toEqual({
       reason: 'https',
+      platform,
       max: '5',
     });
-    expect(messageVarsWithReason({}, 'international')).toEqual({ reason: '' });
+    expect(messageVarsWithReason({}, 'international')).toEqual({ reason: '', platform });
   });
 });

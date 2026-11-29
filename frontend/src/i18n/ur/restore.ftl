@@ -95,6 +95,10 @@ restore-where-endpoint-https = کلاؤڈ کا پتہ https سے شروع ہون
 # review: pending
 restore-copy-title = کاپی چنیں
 
+# $days: the days with two copies kept.
+# review: pending
+restore-copy-conflict = ان دنوں کی دو کاپیاں رکھی گئی ہیں: <num>{ $days }</num>۔ بننے کا وقت دیکھ کر ایک چنیں۔ بحال کرنے سے پہلے اس کا حساب دکھایا جاتا ہے۔
+
 # review: pending
 restore-copy-help =
     { $count ->

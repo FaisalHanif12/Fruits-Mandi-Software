@@ -52,12 +52,6 @@ backup-state-off = بند ہے
 backup-state-usb-missing = یو ایس بی ڈرائیو لگی ہوئی نہیں
 
 # review: pending
-backup-state-cloud-old = ایک دن سے زیادہ پرانی
-
-# review: pending
-backup-state-cloud-fresh = تازہ ہے
-
-# review: pending
 backup-state-running = بیک اپ یا بحالی چل رہی ہے۔ یہ صفحہ اسے دیکھتا رہتا ہے۔
 
 # review: pending
@@ -443,22 +437,126 @@ backup-wizard-key-title = بیک اپ کی چابی پرنٹ کر کے محفو�
 ## سٹیٹس بار۔
 
 # review: pending
-backup-bar-ok = کلاؤڈ بیک اپ: <num>{ $date }</num>
-
-# review: pending
-backup-bar-ok-queue = کلاؤڈ بیک اپ: <num>{ $date }</num>، <num>{ $queued }</num> انتظار میں
-
-# review: pending
-backup-bar-old = کلاؤڈ بیک اپ پرانا ہے: <num>{ $date }</num>
-
-# review: pending
-backup-bar-never = ابھی کلاؤڈ بیک اپ نہیں ہوا
-
-# review: pending
 backup-bar-check-failed = ایک بیک اپ جانچ میں ناکام رہا
 
 # review: pending
 backup-bar-unknown = بیک اپ: حالت معلوم نہیں
+
+## کلاؤڈ کاپی کی حالت (PRD FR-20.3, FR-20.6, plan 104)۔ سٹیٹس بار اور بیک اپ کی اسکرین ایک ہی الفاظ دکھاتے ہیں۔
+
+# $day: وہ دن جس تک کلاؤڈ کی کاپی تازہ ہے۔ $time: اپ لوڈ کی تصدیق کا وقت، مثلاً "رات 1:08"۔
+# review: pending
+backup-cloud-fresh = <num>{ $day }</num> تک ✓ (<time>{ $time }</time>)
+
+# review: pending
+backup-cloud-fresh-undated = تازہ ہے ✓
+
+# review: pending
+backup-cloud-waiting = اپ لوڈ باقی
+
+# review: pending
+backup-cloud-new-entries = نئے اندراج کا بیک اپ باقی ہے
+
+# review: pending
+backup-cloud-failed = ناکام
+
+# review: pending
+backup-cloud-old = پرانا ہے، صرف <num>{ $day }</num> تک
+
+# review: pending
+backup-cloud-never = ابھی کوئی کلاؤڈ کاپی نہیں
+
+# حالت کے بعد وجہ۔
+# review: pending
+backup-cloud-reason = ({ $reason })
+
+# review: pending
+backup-bar-cloud = کلاؤڈ بیک اپ: <state></state>
+
+# review: pending
+backup-problem-offline = انٹرنیٹ نہیں چل رہا
+
+# review: pending
+backup-problem-refused = کلاؤڈ کی چابیاں غلط یا پرانی ہیں
+
+# review: pending
+backup-problem-not-found = کلاؤڈ کا بکٹ نہیں ملا
+
+# review: pending
+backup-problem-not-set-up = کلاؤڈ کی ترتیبات مکمل نہیں
+
+# review: pending
+backup-problem-cloud = کاپی کلاؤڈ تک نہیں پہنچی
+
+# review: pending
+backup-problem-no-key = بیک اپ کی چابی نہیں بنی
+
+# review: pending
+backup-problem-keychain = محفوظ چابی کی اجازت نہیں ملی
+
+# review: pending
+backup-problem-disk-full = ڈسک بھر گئی ہے
+
+# review: pending
+backup-problem-check = کاپی جانچ میں ناکام رہی
+
+# A waiting copy whose file is damaged: it is not sent.
+# review: pending
+backup-waiting-damaged = فائل خراب ہے، چھوڑ دی گئی۔ بعد کی کاپی میں اس کا ڈیٹا اپ لوڈ ہونے پر یہ ہٹ جائے گی۔
+
+# review: pending
+backup-problem-local = اس کمپیوٹر پر کاپی نہیں بنی
+
+# review: pending
+backup-problem-usb = یو ایس بی ڈرائیو پر کاپی نہیں بنی
+
+# review: pending
+backup-problem-other = بیک اپ میں مسئلہ آیا
+
+## پچھلے دن کی کاپی، آج کے پہلے اندراج سے پہلے۔
+
+# review: pending
+backup-catch-up = پچھلے دن کا بیک اپ بن رہا ہے
+
+# review: pending
+backup-catch-up-help = اس کے بعد اندراج خود محفوظ ہو جائے گا۔
+
+# review: pending
+backup-catch-up-failed = پچھلے دن کا بیک اپ نہیں بن سکا۔ اندراج محفوظ ہو رہا ہے، اور کاپی دوبارہ بنائی جائے گی۔
+
+# $days: جن دنوں کی دو کاپیاں رکھی گئی ہیں۔
+# review: pending
+backup-state-conflict = ان دنوں کی کلاؤڈ میں دو کاپیاں رکھی گئی ہیں: <num>{ $days }</num>۔ دونوں میں سے کوئی بھی بحال یا جانچی جا سکتی ہے۔
+
+# The books hold an entry dated after today, so the computer's date is behind (NFR-REL-11).
+# review: pending
+backup-clock-behind-short = کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔
+
+# review: pending
+backup-clock-behind = کھاتوں میں آج کے بعد کی تاریخ کا اندراج ہے، اس لیے کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔ تب تک کاپی پر اسی اندراج کی تاریخ لگتی ہے۔
+
+# review: pending
+backup-col-day = دن
+
+# review: pending
+backup-col-waiting = انتظار کی تفصیل
+
+# review: pending
+backup-retry = دوبارہ کوشش کریں
+
+# review: pending
+backup-status-waiting = اپ لوڈ باقی
+
+# review: pending
+backup-status-conflict = دو کاپیاں
+
+# $count: اب تک کی کوششیں۔
+# review: pending
+backup-waiting-tries = { $count ->
+    [0] ابھی کوشش نہیں ہوئی
+    [one] { $count } کوشش
+   *[other] { $count } کوششیں
+}
 
 ## بند کرتے وقت کی کاپی۔
 

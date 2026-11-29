@@ -149,6 +149,10 @@ pub struct Manifest {
     pub integrity_ok: bool,
     /// Counts and totals. Only for a plain copy.
     pub inner: Option<InnerManifest>,
+    /// The shop day, install and high-water mark of the books (PRD FR-20.3, plan 104). Missing in
+    /// a label made before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<crate::label::CopyLabel>,
 }
 
 /// The format number written to every manifest.

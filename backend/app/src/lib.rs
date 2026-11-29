@@ -348,6 +348,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::backup::backup_status,
         commands::backup::backup_list,
         commands::backup::backup_now,
+        commands::backup::backup_retry_now,
         commands::backup::backup_restore_preview,
         commands::backup::backup_restore,
         commands::backup::backup_test_restore,
@@ -487,7 +488,10 @@ fn start_backup<R: tauri::Runtime>(app: &tauri::App<R>) {
     let version = app.package_info().version.to_string();
     match backup_runtime::BackupRuntime::real(&state, &version) {
         Ok(runtime) => {
+            runtime.watch(app.handle().clone());
             runtime.start_scheduler();
+            // A day that was never copied is copied at once (PRD FR-20.3, plan 104).
+            runtime.catch_up_at_start(app.handle().clone());
             app.manage(runtime);
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 backup_runtime::hold_close_for_backup(app.handle(), &window);

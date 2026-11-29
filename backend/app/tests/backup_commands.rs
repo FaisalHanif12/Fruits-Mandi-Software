@@ -620,3 +620,179 @@ fn inputs_hide_their_keys_in_debug_text() {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
 }
+
+/// Plan 104 through the real commands: the next day, the first save makes the missed copy of the
+/// day before and tells the screen (`backup-catch-up`); a copy that cannot upload is on the bell
+/// and the dashboard with its reason; `backup_retry_now` sends it and the bell clears.
+#[test]
+fn a_save_makes_the_missed_copy_first_and_a_waiting_copy_rings_the_bell() {
+    use tauri::Listener;
+
+    let h = Harness::new(true);
+    h.sign_in();
+    let usb = h.root.path().join("usb").join("MandiBackup");
+    let mut cloud_only = settings(&usb, json!({}));
+    cloud_only["usb_enabled"] = json!(false);
+    h.ok(
+        "backup_settings_set",
+        json!({ "input": { "settings": cloud_only, "cloud_access_key_id": "AKIA-EXAMPLE",
+            "cloud_secret_access_key": "example-secret" } }),
+    );
+    h.ok("backup_key_setup", json!({}));
+    let buyer = h.ok(
+        "accounts_save",
+        json!({ "input": { "id": null, "version": null, "account_type": "buyer", "control_id": null,
+            "code": "", "name_ur": "اکرم", "name_en": "Akram", "confirmed_rules_words": [],
+            "father_or_firm_ur": "", "father_or_firm_en": "", "city_id": null, "adda_id": null,
+            "phone1": "", "phone2": "", "address": "", "linked_account_id": null,
+            "opening_date": "", "opening_dr": "", "opening_cr": "", "opening_is_advance": false,
+            "credit_allowed": true, "credit_limit": "", "default_marka_id": null,
+            "collector_staff_id": null, "is_active": true, "note": "" } }),
+    )["id"]
+        .as_i64()
+        .unwrap();
+    let receipt = |date: &str, amount: &str| {
+        json!({ "input": { "date": date, "account_id": buyer, "amount": amount,
+            "collector_staff_id": null, "narration": "" } })
+    };
+    let phases = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = Arc::clone(&phases);
+    h._app.listen_any("backup-catch-up", move |event| {
+        heard.lock().unwrap().push(event.payload().to_owned());
+    });
+    let states = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard_states = Arc::clone(&states);
+    h._app.listen_any("backup_state_changed", move |event| {
+        let status: Value = serde_json::from_str(event.payload()).unwrap();
+        heard_states.lock().unwrap().push(status);
+    });
+    BackupRuntime::of(h._app.handle())
+        .unwrap()
+        .watch(h._app.handle().clone());
+    let last_state = || states.lock().unwrap().last().cloned().unwrap();
+    h.ok("vouchers_save_receipt", receipt("10-10-2026", "1,000"));
+    assert_eq!(
+        last_state()["cloud_state"],
+        "old",
+        "sent right after a save"
+    );
+    assert!(
+        phases.lock().unwrap().is_empty(),
+        "nothing is missed on the first day"
+    );
+
+    h.env.clock.advance_seconds(24 * 3600);
+    h.ok("vouchers_save_receipt", receipt("11-10-2026", "250"));
+    assert_eq!(
+        *phases.lock().unwrap(),
+        [r#"{"phase":"running"}"#, r#"{"phase":"done"}"#]
+    );
+    let finished = (0..600).any(|_| {
+        let status = h.ok("backup_status", json!({}));
+        let done = status["catch_up_running"] == false && !status["cloud_fresh_day"].is_null();
+        if !done {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        done
+    });
+    assert!(finished, "the missed copy is uploaded");
+    let status = h.ok("backup_status", json!({}));
+    assert_eq!(status["cloud_fresh_day"], "2026-10-10");
+    assert_eq!(status["cloud_state"], "new_entries");
+
+    h.cloud.set_offline(true);
+    h.ok(
+        "backup_now",
+        json!({ "input": { "local": false, "usb": false, "cloud": true } }),
+    );
+    assert_eq!(h.ok("backup_status", json!({}))["cloud_state"], "waiting");
+    assert_eq!(last_state()["cloud_state"], "waiting");
+    let backup_line = |lines: &Value| {
+        lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|line| line["kind"] == "backup_old")
+            .cloned()
+    };
+    let bell = h.ok("assist_attention", json!({}));
+    assert_eq!(backup_line(&bell["general"]).unwrap()["problem"], "offline");
+    let dashboard = h.ok("dashboard_get", json!({}));
+    assert_eq!(
+        backup_line(&dashboard["attention"]["items"]).unwrap()["problem"],
+        "offline"
+    );
+
+    h.cloud.set_offline(false);
+    let report = h.ok("backup_retry_now", json!({}));
+    assert_eq!(report["results"][0]["ok"], true, "{report}");
+    assert_eq!(h.ok("backup_status", json!({}))["cloud_state"], "uploaded");
+    assert_eq!(
+        last_state()["cloud_state"],
+        "uploaded",
+        "red to green by itself"
+    );
+    let bell = h.ok("assist_attention", json!({}));
+    assert!(backup_line(&bell["general"]).is_none(), "{bell}");
+}
+
+/// Plan 104 Section 15 #12: a command that posts without the shop-hours gate, here a new account
+/// with an opening balance, also makes the missed copy of the day before first.
+#[test]
+fn any_command_that_posts_makes_the_missed_copy_first() {
+    use tauri::Listener;
+
+    let h = Harness::new(true);
+    h.sign_in();
+    let usb = h.root.path().join("usb").join("MandiBackup");
+    let mut cloud_only = settings(&usb, json!({}));
+    cloud_only["usb_enabled"] = json!(false);
+    h.ok(
+        "backup_settings_set",
+        json!({ "input": { "settings": cloud_only, "cloud_access_key_id": "AKIA-EXAMPLE",
+            "cloud_secret_access_key": "example-secret" } }),
+    );
+    h.ok("backup_key_setup", json!({}));
+    BackupRuntime::of(h._app.handle())
+        .unwrap()
+        .watch(h._app.handle().clone());
+    let phases = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = Arc::clone(&phases);
+    h._app.listen_any("backup-catch-up", move |event| {
+        heard.lock().unwrap().push(event.payload().to_owned());
+    });
+
+    h.env.clock.advance_seconds(24 * 3600);
+    h.ok(
+        "accounts_save",
+        json!({ "input": { "id": null, "version": null, "account_type": "buyer", "control_id": null,
+            "code": "", "name_ur": "اکرم", "name_en": "Akram", "confirmed_rules_words": [],
+            "father_or_firm_ur": "", "father_or_firm_en": "", "city_id": null, "adda_id": null,
+            "phone1": "", "phone2": "", "address": "", "linked_account_id": null,
+            "opening_date": "11-10-2026", "opening_dr": "", "opening_cr": "500",
+            "opening_is_advance": false, "credit_allowed": true, "credit_limit": "",
+            "default_marka_id": null, "collector_staff_id": null, "is_active": true,
+            "note": "" } }),
+    );
+    assert_eq!(
+        phases.lock().unwrap().first().map(String::as_str),
+        Some(r#"{"phase":"running"}"#),
+        "{:?}",
+        phases.lock().unwrap()
+    );
+    let uploaded = (0..600).any(|_| {
+        let status = h.ok("backup_status", json!({}));
+        let done = status["catch_up_running"] == false && !status["cloud_fresh_day"].is_null();
+        if !done {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        done
+    });
+    assert!(uploaded);
+    let status = h.ok("backup_status", json!({}));
+    assert_eq!(status["cloud_fresh_day"], "2026-10-10", "{status}");
+    assert_eq!(
+        status["cloud_state"], "new_entries",
+        "the account is not in it: {status}"
+    );
+}

@@ -5,11 +5,13 @@
 //! data file did not open there is no service and every backup command answers `ERR_INTERNAL`
 //! (the screen already shows the data error from `app_data_status`).
 
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
+use mandi_backup::api::BackupStatus;
 use mandi_backup::run::Scope;
 use mandi_backup::service::{BackupConfig, BackupParts, BackupService};
 use serde::Serialize;
@@ -25,6 +27,10 @@ const TICK: Duration = Duration::from_secs(30);
 const EXIT_WAIT: Duration = Duration::from_secs(120);
 /// The event the screen listens to while the copy at exit runs.
 pub const EXIT_EVENT: &str = "backup-exit";
+/// The event the screen listens to while the missed copy of an earlier day is made.
+pub const CATCH_UP_EVENT: &str = "backup-catch-up";
+/// The event with the new backup status, sent whenever it changes (plan 104 Section 10).
+pub const STATE_EVENT: &str = "backup_state_changed";
 
 /// The service, managed by Tauri.
 #[derive(Clone)]
@@ -46,6 +52,37 @@ impl BackupRuntime {
     /// The service.
     pub fn service(&self) -> &Arc<BackupService> {
         &self.service
+    }
+
+    /// Watches the backups and the saves. After every change the status goes to the screens, when
+    /// it differs from the one sent last, so the status bar turns from red to green by itself
+    /// (plan 104 Section 10). And every write of the data, whichever command makes it, first
+    /// makes the missed copy of an earlier day (PRD FR-20.3, plan 104 Section 15 #12).
+    pub fn watch<R: tauri::Runtime>(&self, app: tauri::AppHandle<R>) {
+        let handle = app.clone();
+        self.service.db().set_before_write(move || {
+            WROTE.set(true);
+            if let Ok(runtime) = BackupRuntime::of(&handle) {
+                runtime.catch_up(&handle);
+            }
+        });
+        let service = Arc::downgrade(&self.service);
+        let sent: Mutex<Option<BackupStatus>> = Mutex::new(None);
+        self.service.on_change(move || {
+            let Some(service) = service.upgrade() else {
+                return;
+            };
+            // Held while the status is read and sent, so an older one never goes after a newer.
+            let mut sent = sent.lock().unwrap_or_else(PoisonError::into_inner);
+            match service.status() {
+                Ok(status) if sent.as_ref() != Some(&status) => {
+                    app.emit(STATE_EVENT, &status).ok();
+                    *sent = Some(status);
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!("cannot read the backup status: {error}"),
+            }
+        });
     }
 
     /// The real runtime for the open data file: the Credential Manager, S3, the real disk. The
@@ -100,6 +137,8 @@ impl BackupRuntime {
                         waited += Duration::from_secs(1);
                     }
                     let round = catch_unwind(AssertUnwindSafe(|| runtime.service.tick()));
+                    // The colours also change with time alone (an entry now over 24 hours).
+                    runtime.service.announce();
                     match round {
                         Ok(Ok(reports)) => {
                             for report in reports {
@@ -119,6 +158,45 @@ impl BackupRuntime {
         }
     }
 
+    /// The missed copy of an earlier day (PRD FR-20.3 v1.62, plan 104): every write calls this
+    /// before it happens. The caller waits only while the snapshot is taken (the screen shows
+    /// "پچھلے دن کا بیک اپ بن رہا ہے" from the `backup-catch-up` event); the check and the upload
+    /// go on a thread. A snapshot that fails never stops the save.
+    pub fn catch_up<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>) {
+        if !self.service.catch_up_due() {
+            return;
+        }
+        app.emit(CATCH_UP_EVENT, CatchUpProgress { phase: "running" })
+            .ok();
+        let taken = self.service.catch_up_snapshot();
+        let phase = if taken.is_err() { "failed" } else { "done" };
+        app.emit(CATCH_UP_EVENT, CatchUpProgress { phase }).ok();
+        let Ok(Some(pending)) = taken else {
+            return;
+        };
+        let service = Arc::clone(&self.service);
+        let spawned = std::thread::Builder::new()
+            .name("mandi-backup-catch-up".to_owned())
+            .spawn(move || {
+                service.finish_catch_up(pending);
+            });
+        if let Err(error) = spawned {
+            // The snapshot waits in its folder and is finished at the next round.
+            tracing::error!("cannot finish the missed copy now: {error}");
+        }
+    }
+
+    /// [`BackupRuntime::catch_up`] when the app opens, without holding up the window.
+    pub fn catch_up_at_start<R: tauri::Runtime>(&self, app: tauri::AppHandle<R>) {
+        let runtime = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("mandi-backup-start".to_owned())
+            .spawn(move || runtime.catch_up(&app));
+        if let Err(error) = spawned {
+            tracing::error!("cannot check for a missed copy: {error}");
+        }
+    }
+
     /// Stops the scheduler thread.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -132,7 +210,7 @@ impl BackupRuntime {
         let spawned = std::thread::Builder::new()
             .name("mandi-backup-now".to_owned())
             .spawn(move || {
-                if let Err(error) = service.run(Scope::ALL) {
+                if let Err(error) = service.run_automatic(Scope::ALL) {
                     tracing::warn!("backup after day close: {error}");
                 }
             });
@@ -140,6 +218,33 @@ impl BackupRuntime {
             tracing::error!("cannot start the backup: {error}");
         }
     }
+}
+
+thread_local! {
+    /// True once this thread wrote to the data since [`forget_writes`].
+    static WROTE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Starts looking for a write by this thread.
+pub(crate) fn forget_writes() {
+    WROTE.set(false);
+}
+
+/// After a command that wrote: the new entry can make the day's cloud copy out of date, so the
+/// status is sent again at once (plan 104 Section 10).
+pub(crate) fn announce_writes<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if WROTE.replace(false)
+        && let Ok(runtime) = BackupRuntime::of(app)
+    {
+        runtime.service().announce();
+    }
+}
+
+/// What the screen hears while the missed copy of an earlier day is made.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct CatchUpProgress {
+    /// `running` while the snapshot is taken (saves wait), then `done` or `failed`.
+    pub phase: &'static str,
 }
 
 /// What the screen hears while the copy at exit runs.

@@ -810,6 +810,9 @@ export function checkBackendTemplates(root, defined) {
     'verify-{}',
     'mandi-local-{}.{}',
     'mandi-{}.{}',
+    // A cloud copy's file name with its shop day, and the temporary file of its label (plan 104).
+    'mandi-{}_{}.{}',
+    'label-{}',
     'lot-{}',
     's-{}-{}',
     'person-{}',

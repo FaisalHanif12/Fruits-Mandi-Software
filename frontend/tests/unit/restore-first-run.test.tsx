@@ -239,6 +239,23 @@ describe.each(LANGUAGES)('restore on a new computer (%s)', (language) => {
     });
   });
 
+  describe('a day with two copies (plan 104)', () => {
+    it('names the day and says to choose by time', async () => {
+      vi.mocked(restoreApi.backupFirstRunList).mockResolvedValue({
+        rows: [
+          { ...NEWEST, status: 'conflict' },
+          { ...NEWEST, name: 'other_20280314.mbk', status: 'conflict' },
+          OLDER,
+        ],
+        total_count: 3,
+      });
+      const user = await start();
+      await toCopyPage(user);
+      const words = say('restore-copy-conflict', { days: '14-03-2028' });
+      expect(visible(document.body.textContent)).toContain(words);
+    });
+  });
+
   describe('the where page', () => {
     it('asks for the cloud fields with the words of Settings, and masks both keys', async () => {
       const user = await start();
@@ -440,6 +457,11 @@ describe.each(LANGUAGES)('restore on a new computer (%s)', (language) => {
       const rows = document.querySelectorAll('.ag-row');
       expect(rows).toHaveLength(2);
       expect(rows[0]).toHaveAttribute('row-id', NEWEST.name);
+      // Each copy shows the day it holds; the newest day is first and chosen (plan 104).
+      const dayOf = (index: number) =>
+        visible(rows[index]?.querySelector('[col-id="day"]')?.textContent);
+      expect([dayOf(0), dayOf(1)]).toEqual(['14-03-2028', '13-03-2028']);
+      expect(useRestoreStore.getState().copyName).toBe(NEWEST.name);
       const older = document.querySelector(`.ag-row[row-id="${OLDER.name}"] [col-id="created"]`);
       if (older === null) throw new Error('no older row');
       await user.click(older);

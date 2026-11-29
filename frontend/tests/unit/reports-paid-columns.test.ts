@@ -149,7 +149,7 @@ describe('the words of the paid amount are in both languages', () => {
 describe('the mark on the credit line of money paid on the spot (R13, R14)', () => {
   const context = (language: Language) => ({
     language,
-    text: (id: string, vars?: Record<string, string>) => message(language, id, vars),
+    text: (id: string, vars?: Record<string, string | number>) => message(language, id, vars),
     money: () => '',
     signedMoney: () => '',
   });

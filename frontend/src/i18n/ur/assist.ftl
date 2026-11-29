@@ -328,6 +328,10 @@ attention-payables-old-aged = <num>{ $count }</num> { -beopari } ادائیگی 
 # review: pending
 attention-backup-old = آخری کلاؤڈ بیک اپ <num>{ $days }</num> دن پرانا ہے
 
+# $problem: why, for example "No internet" (plan 104).
+# review: pending
+attention-backup-problem = کلاؤڈ بیک اپ رکا ہوا ہے: { $problem }
+
 # review: pending
 attention-backup-never = ابھی تک کلاؤڈ بیک اپ نہیں بنا
 

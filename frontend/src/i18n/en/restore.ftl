@@ -95,6 +95,10 @@ restore-where-endpoint-https = The cloud address must start with https://, for e
 # review: pending
 restore-copy-title = Choose the copy
 
+# $days: the days with two copies kept.
+# review: pending
+restore-copy-conflict = Two copies are kept for these days: <num>{ $days }</num>. Choose one by its time. Its totals are shown before anything is restored.
+
 # review: pending
 restore-copy-help =
     { $count ->

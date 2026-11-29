@@ -4,7 +4,7 @@
 // record itself (a ledger, a statement, a بکری). ↑ ↓ move between the buttons and Enter opens
 // (PRD FR-7.17). Colour is never the only signal: every line has its icon and its words.
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AttentionItem } from '../../../bindings/AttentionItem';
@@ -35,7 +35,12 @@ function Line({
 }) {
   const language = useLanguage();
   const grouping = useGrouping();
-  const words = wordsOfItem(item, (amount) => formatPaisa(amount, { grouping }));
+  const { l10n } = useLocalization();
+  const words = wordsOfItem(
+    item,
+    (amount) => formatPaisa(amount, { grouping }),
+    (id) => l10n.getString(id),
+  );
   const first = item.first;
   const firstName =
     first === null

@@ -24,6 +24,36 @@ pub struct Stamp {
     pub file: String,
     /// Size in bytes.
     pub size_bytes: u64,
+    /// When the upload was confirmed (cloud only).
+    #[serde(default)]
+    pub uploaded_at: Option<String>,
+    /// The shop day of the copy's books, `YYYY-MM-DD` (plan 104).
+    #[serde(default)]
+    pub shop_day: Option<String>,
+    /// How far a cloud copy's books go (`CopyLabel::reach`), to keep the furthest one.
+    #[serde(default)]
+    pub reach: Option<crate::label::Reach>,
+}
+
+/// How far the books of a copy go: the restore generation and the newest data change inside it
+/// (plan 104). A mark of an older generation says nothing about the books now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mark {
+    /// The restore generation of the books.
+    pub generation: i64,
+    /// The newest audit row that changed the books.
+    pub data_mark: i64,
+}
+
+impl Mark {
+    /// The mark that goes further: a newer generation, or the same one with a later change.
+    #[must_use]
+    pub fn furthest(old: Option<Mark>, new: Mark) -> Mark {
+        match old {
+            Some(old) if (old.generation, old.data_mark) > (new.generation, new.data_mark) => old,
+            _ => new,
+        }
+    }
 }
 
 /// A cloud copy that is waiting for the internet (NFR-BAK-9).
@@ -35,8 +65,18 @@ pub struct Queued {
     pub queued_at: String,
     /// Tries so far.
     pub attempts: u32,
-    /// The reason of the last failure: `offline` or `refused`.
+    /// The reason of the last failure: `offline`, `refused`, `not_found` or `failed`.
     pub last_reason: String,
+    /// The code of the last failure.
+    #[serde(default)]
+    pub last_code: Option<BackupCode>,
+    /// The file in the outbox is damaged: it is never sent, the copies behind it go on, and it
+    /// leaves the queue once a later upload holds its books (plan 104 Section 15).
+    #[serde(default)]
+    pub damaged: bool,
+    /// The shop day of the copy's books, `YYYY-MM-DD` (plan 104).
+    #[serde(default)]
+    pub shop_day: Option<String>,
 }
 
 /// A problem the screen shows (FR-20.7, NFR-BAK-10).
@@ -89,15 +129,29 @@ pub struct State {
     pub failures: Vec<Failure>,
     /// The date of the last readable pack that reached the cloud.
     pub last_pack_day: Option<String>,
+    /// Raised by every restore on this computer, past the restored copy's own (plan 104 rule 1).
+    pub restore_generation: i64,
+    /// A random id of this install, made once. It is kept here, not in the data, so a restore
+    /// on another computer never carries it (plan 104 rule 1).
+    pub install_id: Option<String>,
+    /// Shop days where the cloud keeps two copies because the newer one may not replace the
+    /// older one (plan 104 rule 1), `YYYY-MM-DD`.
+    pub conflict_days: Vec<String>,
+    /// How far the newest cloud copy already made goes, queued or uploaded (plan 104).
+    pub covered: Option<Mark>,
+    /// How far the newest uploaded and checked cloud copy goes.
+    pub uploaded: Option<Mark>,
 }
 
 impl State {
     /// Remembers a problem; the list stays short. A new problem replaces an older one of the same
     /// place and code, so a queue that fails every 10 minutes shows one line, not hundreds.
     pub fn add_failure(&mut self, failure: Failure) {
+        // The same problem twice is one line; "no internet" does not replace "wrong keys".
         self.failures.retain(|f| {
             !(f.kind == failure.kind
                 && f.code == failure.code
+                && f.reason == failure.reason
                 && f.check_failed == failure.check_failed)
         });
         self.failures.push(failure);
@@ -110,6 +164,40 @@ impl State {
     /// A good copy of `kind` clears the problems of that kind.
     pub fn clear_failures(&mut self, kind: BackupKind) {
         self.failures.retain(|f| f.kind != kind);
+    }
+
+    /// A new cloud copy of the books as they are is safe in the queue: the problems of making
+    /// one (no key, Keychain, disk full) are over. Upload problems stay.
+    pub fn clear_cloud_making_failures(&mut self) {
+        self.failures
+            .retain(|f| f.kind != BackupKind::Cloud || f.file.is_some());
+    }
+
+    /// An upload worked: the problems of uploading are over. Those of a damaged waiting copy and
+    /// those of making a copy stay.
+    pub fn clear_cloud_upload_failures(&mut self) {
+        let damaged: Vec<String> = self
+            .queue
+            .iter()
+            .filter(|q| q.damaged)
+            .map(|q| q.file.clone())
+            .collect();
+        self.failures.retain(|f| {
+            let upload = f.kind == BackupKind::Cloud
+                && f.file
+                    .as_ref()
+                    .is_some_and(|name| name.ends_with(".mbk") && !damaged.contains(name));
+            !upload
+        });
+    }
+
+    /// The newest problem of making a cloud copy (not of uploading one), if any.
+    #[must_use]
+    pub fn cloud_making_failure(&self) -> Option<&Failure> {
+        self.failures
+            .iter()
+            .rev()
+            .find(|f| f.kind == BackupKind::Cloud && f.file.is_none())
     }
 }
 
@@ -153,6 +241,13 @@ mod tests {
                 at: "2026-10-10T16:00:00.000Z".into(),
                 file: "mandi-x.mbk".into(),
                 size_bytes: 5,
+                uploaded_at: None,
+                shop_day: Some("2026-10-10".into()),
+                reach: Some((0, 7, 3)),
+            }),
+            covered: Some(Mark {
+                generation: 1,
+                data_mark: 7,
             }),
             ..State::default()
         };
@@ -161,6 +256,9 @@ mod tests {
             queued_at: "2026-10-10T16:00:00.000Z".into(),
             attempts: 2,
             last_reason: "offline".into(),
+            last_code: None,
+            damaged: false,
+            shop_day: Some("2026-10-10".into()),
         });
         save(dir.path(), &state).unwrap();
         assert_eq!(load(dir.path()), state);

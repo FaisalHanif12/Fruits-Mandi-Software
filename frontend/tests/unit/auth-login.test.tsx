@@ -192,14 +192,17 @@ describe.each(LANGUAGES)('sign in (%s)', (language) => {
     expect(alert.querySelector('bdi[dir="ltr"]')).toHaveTextContent(TEST_REFERENCE);
   });
 
-  it('a refusal by the Mac key store is told with what to do, without a reference number, and the typing stays (plan 75 7.8)', async () => {
+  it('a refusal by the key store is told with what to do, without a reference number, and the typing stays (plan 75 7.8)', async () => {
     vi.mocked(authApi.authLogin).mockRejectedValue(fail({ code: 'ERR_KEYSTORE_DENIED' }));
     await renderApp();
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: message(language, 'auth-login-title') });
     await user.keyboard(`${USERNAME}{Enter}${PASSWORD}{Enter}`);
     const alert = await screen.findByRole('alert');
-    expect(visible(alert.textContent)).toContain(message(language, 'err-keystore-denied'));
+    // The tests run with a user agent that is not a Mac's, as on the shop's computer.
+    expect(visible(alert.textContent)).toContain(
+      message(language, 'err-keystore-denied', { platform: 'windows' }),
+    );
     // Not the "something went wrong" of an unknown error, and no reference line.
     expect(visible(alert.textContent)).not.toContain(message(language, 'err-internal'));
     expect(alert.querySelector('bdi[dir="ltr"]')).toBeNull();

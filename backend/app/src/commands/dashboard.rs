@@ -5,6 +5,8 @@
 //! service knows (the backup state is kept by that service, not in the database), and calls one
 //! function.
 
+use mandi_backup::BackupCode;
+use mandi_backup::model::BackupKind;
 use mandi_reports::dashboard::{
     self, AttentionPanel, BackupFacts, BuyerDuesInput, BuyerDuesPage, BuyerDuesPrintInput,
     CashSalesDay, CashSalesDayInput, CashSalesDayPrintInput, CashSalesMonth, CashSalesMonthInput,
@@ -34,6 +36,24 @@ pub struct AttentionSnoozeInput {
     pub item_key: String,
 }
 
+/// The newest problem of the backups, for the attention list (PRD FR-20.3, plan 104 rule 4):
+/// the reason of a failed upload (`offline`, `refused`, `not_found`), else the error code. A USB
+/// drive that is not plugged in is not a problem.
+pub(super) fn backup_problem<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<String> {
+    let status = BackupRuntime::of(app).ok()?.service().status().ok()?;
+    let newest = status.errors.iter().rev().find(|e| {
+        e.code != BackupCode::ErrBackupUsbNotPresent
+            && (e.kind != BackupKind::Cloud || status.cloud_enabled)
+    })?;
+    match newest.reason {
+        Some(reason) => Some(reason.as_text().to_owned()),
+        // The code as it travels to the screen, for example `ERR_DISK_FULL`.
+        None => serde_json::to_value(newest.code)
+            .ok()
+            .and_then(|code| code.as_str().map(str::to_owned)),
+    }
+}
+
 /// What the backup service says about the cloud copy. If the service is not running, the cloud
 /// copy counts as off: no old-backup item is made up for a copy that cannot run.
 pub(super) fn backup_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> BackupFacts {
@@ -43,7 +63,12 @@ pub(super) fn backup_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Back
     match status {
         Some(status) => BackupFacts {
             cloud_on: status.cloud_enabled,
-            cloud_age_hours: status.cloud_age_hours,
+            // An old copy is a problem only while an entry is in no uploaded copy: a day with
+            // no entry makes no copy (PRD FR-20.3, plan 104). None when there is no copy yet.
+            cloud_age_hours: status
+                .cloud_copy_made_at
+                .as_ref()
+                .map(|_| status.cloud_behind_hours.unwrap_or(0)),
         },
         None => BackupFacts {
             cloud_on: false,
@@ -60,9 +85,13 @@ pub async fn dashboard_get<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Dashboard, UiError> {
     let backup = backup_facts(&app);
+    let problem = backup_problem(&app);
     run(app, "dashboard_get", move |ctx| {
         auth::require(ctx)?;
         let mut shown = dashboard::get(ctx.db(), backup).map_err(engine_error)?;
+        if let Some(problem) = problem {
+            shown.attention.add_backup_problem(problem);
+        }
         if partner_code::is_locked(ctx)? {
             shown.hide_partners();
         }
@@ -79,11 +108,17 @@ pub async fn assist_attention<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<AttentionPanel, UiError> {
     let backup = backup_facts(&app);
+    let problem = backup_problem(&app);
     run(app, "assist_attention", move |ctx| {
         let actor = auth::require(ctx)?;
         let hidden = assist::snoozed_keys(ctx, &actor)?;
         let mut shown =
             dashboard::attention_panel(ctx.db(), backup, &hidden).map_err(engine_error)?;
+        if let Some(problem) = problem {
+            shown
+                .add_backup_problem(problem, &hidden)
+                .map_err(engine_error)?;
+        }
         if partner_code::is_locked(ctx)? {
             shown.hide_partners();
         }

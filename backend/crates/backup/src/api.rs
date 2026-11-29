@@ -39,6 +39,34 @@ pub enum CloudLevel {
     Alert,
 }
 
+/// What the status bar says about the cloud copy (PRD FR-20.3 v1.62, plan 104). A day with no
+/// entries makes no copy, so a shop that was closed stays `uploaded`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudState {
+    /// The cloud copy is off.
+    Off,
+    /// Every entry is in an uploaded and checked copy: green.
+    Uploaded,
+    /// A copy waits to upload (for example no internet): amber.
+    Waiting,
+    /// There are entries after the newest copy ("نئے اندراج کا بیک اپ باقی ہے"): amber.
+    NewEntries,
+    /// The last copy or upload failed (see `cloud_failure`): red.
+    Failed,
+    /// An entry older than 24 hours is in no uploaded copy, or there is no cloud copy: red.
+    Old,
+}
+
+/// Why the cloud copy is not up to date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub struct CloudFailure {
+    /// The code for the message, for example `ERR_BACKUP_KEY_NOT_SET` or `ERR_DISK_FULL`.
+    pub code: BackupCode,
+    /// For a failed upload: offline, refused or not found. Null otherwise.
+    pub reason: Option<CloudReason>,
+}
+
 /// A problem to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct StatusError {
@@ -70,13 +98,35 @@ pub struct BackupStatus {
     pub last_local_at: Option<String>,
     /// When the last good USB copy was made (UTC), if ever.
     pub last_usb_at: Option<String>,
-    /// When the last good cloud copy was made (UTC), if ever.
+    /// When the upload of the newest cloud copy was confirmed (UTC), if ever: the same time as
+    /// its row in the backup log.
     pub last_cloud_at: Option<String>,
-    /// Whole hours since the last good cloud copy. Null when there is none.
+    /// Whole hours since the newest uploaded cloud copy was made. Null when there is none.
     #[ts(type = "number | null")]
     pub cloud_age_hours: Option<i64>,
-    /// The colour state of the cloud copy (NFR-BAK-10).
+    /// The colour state of the cloud copy (NFR-BAK-10). It counts only entries that are in no
+    /// uploaded copy: with everything uploaded it is green, however old the copy is.
     pub cloud_level: CloudLevel,
+    /// What the status bar says about the cloud copy (plan 104).
+    pub cloud_state: CloudState,
+    /// The shop day the newest uploaded cloud copy goes up to, `YYYY-MM-DD`.
+    pub cloud_fresh_day: Option<String>,
+    /// When that copy was made (UTC). `last_cloud_at` is when its upload was confirmed.
+    pub cloud_copy_made_at: Option<String>,
+    /// Why the cloud copy is not up to date, if something failed.
+    pub cloud_failure: Option<CloudFailure>,
+    /// Hours since the oldest entry that is in no uploaded copy. Null when everything is
+    /// uploaded.
+    #[ts(type = "number | null")]
+    pub cloud_behind_hours: Option<i64>,
+    /// True while the copy of an earlier day is being made (saves wait for its snapshot).
+    pub catch_up_running: bool,
+    /// True when the books hold an entry dated after today: the computer's clock is behind
+    /// (NFR-REL-11). Copies then take the date of that entry.
+    pub clock_behind: bool,
+    /// Shop days where the cloud keeps two copies because the newer one may not replace the
+    /// other (a restore, another computer, a clock gone wrong), `YYYY-MM-DD`.
+    pub cloud_conflict_days: Vec<String>,
     /// Cloud copies waiting for the internet.
     #[ts(type = "number")]
     pub queue_len: i64,
@@ -124,6 +174,11 @@ pub enum RowStatus {
     Bad,
     /// Found, but nothing says it was checked (no manifest next to it).
     Unchecked,
+    /// A cloud copy that waits to upload: it is not in the cloud yet (plan 104).
+    Waiting,
+    /// One of two or more cloud copies of a day that may not replace each other (plan 104): all
+    /// are kept and the Owner chooses.
+    Conflict,
 }
 
 /// One copy in the list.
@@ -142,6 +197,14 @@ pub struct BackupRow {
     pub encrypted: bool,
     /// The result of its check.
     pub status: RowStatus,
+    /// The shop day of a USB or cloud copy, `YYYY-MM-DD`. Null for a local copy.
+    pub shop_day: Option<String>,
+    /// For a waiting copy: the tries so far.
+    pub attempts: Option<u32>,
+    /// For a waiting copy whose upload failed: why (offline, refused, not found).
+    pub last_reason: Option<CloudReason>,
+    /// For a waiting copy: the code of the last failure.
+    pub last_code: Option<BackupCode>,
 }
 
 /// A page of the list, newest first, with the number of all rows (Code Standards B31).

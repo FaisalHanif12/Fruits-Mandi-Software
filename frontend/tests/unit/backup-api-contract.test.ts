@@ -117,10 +117,18 @@ const keysOf = (value: object) => Object.keys(value).sort();
 describe('the answers carry exactly the fields of the generated types', () => {
   it('BackupStatus', () => {
     const fields = [
+      'catch_up_running',
+      'clock_behind',
       'cloud_age_hours',
+      'cloud_behind_hours',
+      'cloud_conflict_days',
+      'cloud_copy_made_at',
       'cloud_enabled',
+      'cloud_failure',
+      'cloud_fresh_day',
       'cloud_level',
       'cloud_ready',
+      'cloud_state',
       'errors',
       'key_confirm_due',
       'key_confirmed',
@@ -144,10 +152,14 @@ describe('the answers carry exactly the fields of the generated types', () => {
     expect(keysOf(LIST_ALL)).toEqual(['cloud_reachable', 'rows', 'total_count']);
     for (const row of LIST_ALL.rows) {
       expect(keysOf(row)).toEqual([
+        'attempts',
         'created_at',
         'encrypted',
         'kind',
+        'last_code',
+        'last_reason',
         'name',
+        'shop_day',
         'size_bytes',
         'status',
       ]);

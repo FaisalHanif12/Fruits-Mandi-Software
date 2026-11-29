@@ -90,6 +90,10 @@ pub struct AttentionPanelItem {
     pub days: Option<i64>,
     /// The most urgent record.
     pub first: Option<AttentionFirst>,
+    /// For `backup_old` when the last copy failed (plan 104): as `AttentionItem::problem`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub problem: Option<String>,
 }
 
 /// What `assist_attention` gives back.

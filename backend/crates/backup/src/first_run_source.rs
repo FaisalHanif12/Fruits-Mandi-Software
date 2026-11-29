@@ -19,6 +19,7 @@ use crate::first_run_api::{CloudAccountInput, FirstRunCheckName, RestoreSource};
 use crate::key::BackupKey;
 use crate::model::{BackupKind, Manifest};
 use crate::names::{manifest_name, parse_stamp};
+use crate::retention::cloud_day;
 use crate::settings::BackupSettings;
 
 /// The longest path accepted from the screen.
@@ -280,6 +281,7 @@ pub(crate) fn file_row(path: &Path) -> Result<BackupRow, BackupError> {
         Some(_) => RowStatus::Bad,
         None => RowStatus::Unchecked,
     };
+    let shop_day = cloud_day(&name).map(|day| day.format("%Y-%m-%d").to_string());
     Ok(BackupRow {
         kind: BackupKind::Usb,
         name,
@@ -287,6 +289,10 @@ pub(crate) fn file_row(path: &Path) -> Result<BackupRow, BackupError> {
         size_bytes: meta.len(),
         encrypted: true,
         status,
+        shop_day,
+        attempts: None,
+        last_reason: None,
+        last_code: None,
     })
 }
 

@@ -10,6 +10,7 @@ import {
   backupKeySetup,
   backupList,
   backupNow,
+  backupRetryNow,
   backupRestore,
   backupRestorePreview,
   backupSettingsGet,
@@ -29,7 +30,7 @@ import type {
 } from './types';
 
 export const BACKUP_STATUS_KEY = ['backup_status'] as const;
-const LIST_KEY = ['backup_list'] as const;
+export const BACKUP_LIST_KEY = ['backup_list'] as const;
 const SETTINGS_KEY = ['backup_settings'] as const;
 
 /** How often the state is read: the status bar needs a fresh time about once a minute. */
@@ -55,7 +56,7 @@ export function useBackupStatus() {
 export function useBackupList(kind: BackupKind | null) {
   return usePagedQuery({
     screen: 'backup.list',
-    queryKey: [...LIST_KEY, kind],
+    queryKey: [...BACKUP_LIST_KEY, kind],
     fetchPage: (offset, limit) => backupList({ kind, offset, limit }),
     rowsIn: (page) => page.rows.length,
     totalOf: (page) => page.total_count,
@@ -68,7 +69,7 @@ function useRefreshBackups() {
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }),
-      queryClient.invalidateQueries({ queryKey: LIST_KEY }),
+      queryClient.invalidateQueries({ queryKey: BACKUP_LIST_KEY }),
     ]);
   };
 }
@@ -79,6 +80,12 @@ export function useBackupNow() {
     mutationFn: (input: BackupNowInput) => backupNow(input),
     onSettled: refresh,
   });
+}
+
+/** Tries the copies that wait for the cloud again now (plan 104). */
+export function useRetryBackups() {
+  const refresh = useRefreshBackups();
+  return useMutation({ mutationFn: backupRetryNow, onSettled: refresh });
 }
 
 /**
