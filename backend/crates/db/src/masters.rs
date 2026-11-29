@@ -788,6 +788,25 @@ pub fn collector_sources(conn: &Connection) -> rusqlite::Result<Vec<SearchSource
     rows.collect()
 }
 
+/// The active accounts of one control as the search index sees them, in code order: the payable
+/// khatas of the خرچہ screen (control 0201, PRD FR-16.15). The columns are those of
+/// [`search_sources`].
+///
+/// # Errors
+/// Any SQLite error.
+pub fn control_account_sources(
+    conn: &Connection,
+    control_code: &str,
+) -> rusqlite::Result<Vec<SearchSource>> {
+    let mut statement = conn.prepare(
+        "SELECT a.id, a.code, a.name_ur, a.name_en, NULL, NULL, NULL, a.search_ur, a.search_en, a.search_phonetic, a.is_active, 0
+         FROM accounts a JOIN account_controls k ON k.id = a.control_id
+         WHERE k.code = ?1 AND a.is_active = 1 ORDER BY a.code",
+    )?;
+    let rows = statement.query_map([control_code], source_from)?;
+    rows.collect()
+}
+
 /// The records of one kind as the search index sees them: the columns are code, both names, the
 /// two second lines, extra keys, the three search columns, the active flag and "sold by weight". `only_id` limits
 /// it to one record (after a save).

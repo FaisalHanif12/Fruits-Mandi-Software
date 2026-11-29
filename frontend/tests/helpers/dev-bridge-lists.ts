@@ -196,9 +196,42 @@ function rules(): RuleRow[] {
   }).flat();
 }
 
+/** The day closed again just after midnight (Umar's row 539), with dates and fields to name (plan 101 T6). */
+function timesRow(base: AuditRow | undefined): AuditRow {
+  if (base === undefined) throw new Error('no audit row');
+  const text = (value: string) => ({ kind: 'text' as const, text: value });
+  const change = (path: string, before: string, after: string) => ({
+    path,
+    old: text(before),
+    new: text(after),
+  });
+  return {
+    ...base,
+    id: 539,
+    at: '2026-11-27T19:36:12Z',
+    date: '2026-11-28',
+    time: '00:36:12',
+    action: 'day_fix_close',
+    entity: 'day',
+    changes: [
+      change('closed_up_to_date', '2026-11-23', '2026-11-24'),
+      change('closed_at', '2026-11-26T16:00:00Z', '2026-11-27T19:36:12Z'),
+      change('lots[0].sales[1].buyer_comm.amount_paisa', '1,044', '1,062'),
+      change('return_by_date', '2026-11-30', '2026-12-05'),
+      change('closing_time', '20:15', '21:00'),
+    ],
+    changes_truncated: false,
+  };
+}
+
 function auditRows(): AuditRow[] {
   const real = auditFirstPage.rows as unknown as AuditRow[];
   if (flag('empty')) return [];
+  if (flag('times')) {
+    // The recorded rows share one made-up id: each gets its own, so the grid draws them apart.
+    const others = real.map((row, index) => ({ ...row, id: 600 + index }));
+    return [timesRow(real[0]), ...others];
+  }
   if (!flag('many')) return real;
   return Array.from({ length: MANY }, (_, index) => {
     const base = real[index % real.length] ?? real[0];

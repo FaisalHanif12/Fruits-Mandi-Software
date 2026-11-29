@@ -7,11 +7,11 @@ use mandi_services::core::expenses::{
     PersonalExpenseInput, PersonalReturnInput, RepeatLastMonth, RepeatLastMonthInput,
     ShopExpenseInput,
 };
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::VoucherSaved;
-use mandi_services::partner_code;
 use mandi_services::{auth, masters, partners, vouchers};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Saves a دکان خرچہ (PRD 16.2): the head بنام, روکڑ جمع, split between the partners by the shares
@@ -23,8 +23,9 @@ use crate::error::UiError;
 pub async fn vouchers_save_shop_expense<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ShopExpenseInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_shop_expense", move |ctx| {
+    run_save(app, "vouchers_save_shop_expense", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_shop_expense(ctx, &actor, &input)
     })
@@ -39,11 +40,17 @@ pub async fn vouchers_save_shop_expense<R: tauri::Runtime>(
 pub async fn vouchers_save_personal_expense<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PersonalExpenseInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_personal_expense", move |ctx| {
-        let actor = auth::require(ctx)?;
-        vouchers::save_personal_expense(ctx, &actor, &input)
-    })
+    run_save(
+        app,
+        "vouchers_save_personal_expense",
+        after_hours,
+        move |ctx| {
+            let actor = auth::require(ctx)?;
+            vouchers::save_personal_expense(ctx, &actor, &input)
+        },
+    )
     .await
 }
 
@@ -54,11 +61,17 @@ pub async fn vouchers_save_personal_expense<R: tauri::Runtime>(
 pub async fn vouchers_save_personal_return<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PersonalReturnInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_personal_return", move |ctx| {
-        let actor = auth::require(ctx)?;
-        vouchers::save_personal_return(ctx, &actor, &input)
-    })
+    run_save(
+        app,
+        "vouchers_save_personal_return",
+        after_hours,
+        move |ctx| {
+            let actor = auth::require(ctx)?;
+            vouchers::save_personal_return(ctx, &actor, &input)
+        },
+    )
     .await
 }
 
@@ -71,12 +84,10 @@ pub async fn vouchers_preview_expense<R: tauri::Runtime>(
     input: ExpensePreviewInput,
 ) -> Result<ExpensePreview, UiError> {
     run(app, "vouchers_preview_expense", move |ctx| {
+        // A personal expense shows the partner's کل رقم now and after without the partner code
+        // (PRD FR-16.8, FR-17.11 v1.61).
         auth::require(ctx)?;
-        let mut shown = vouchers::preview_expense(ctx, &input)?;
-        if partner_code::is_locked(ctx)? {
-            shown.hide_partners();
-        }
-        Ok(shown)
+        vouchers::preview_expense(ctx, &input)
     })
     .await
 }
@@ -89,8 +100,8 @@ pub async fn partner_takes<R: tauri::Runtime>(
     input: PartnerTakesInput,
 ) -> Result<PartnerTakes, UiError> {
     run(app, "partner_takes", move |ctx| {
+        // Open without the partner code: personal expense is not behind it (PRD FR-17.11 v1.61).
         auth::require(ctx)?;
-        partner_code::require_unlocked(ctx)?;
         partners::takes(ctx, &input)
     })
     .await

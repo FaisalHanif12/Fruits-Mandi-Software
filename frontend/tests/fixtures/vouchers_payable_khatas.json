@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "account_id": 3,
+      "code": "02010001",
+      "name_ur": "مزدوری کھاتہ",
+      "name_en": "Labour Payable",
+      "owes": {
+        "amount_paisa": 25000,
+        "side": "cr"
+      }
+    },
+    {
+      "account_id": 4,
+      "code": "02010002",
+      "name_ur": "کرایہ کھاتہ",
+      "name_en": "Freight Payable",
+      "owes": {
+        "amount_paisa": 300000,
+        "side": "cr"
+      }
+    },
+    {
+      "account_id": 5,
+      "code": "02010003",
+      "name_ur": "کرایہ سٹور کھاتہ",
+      "name_en": "Store Rent Payable",
+      "owes": {
+        "amount_paisa": 0,
+        "side": "zero"
+      }
+    },
+    {
+      "account_id": 6,
+      "code": "02010004",
+      "name_ur": "منشیانہ کھاتہ",
+      "name_en": "Munshiana Payable",
+      "owes": {
+        "amount_paisa": 5000,
+        "side": "cr"
+      }
+    }
+  ]
+}

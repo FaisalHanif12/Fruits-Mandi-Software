@@ -164,12 +164,7 @@ const LINKS: readonly {
     search: `from=${MONTH.from}&to=${MONTH.to}`,
     filters: { ...MONTH },
   },
-  {
-    id: 'R11',
-    asked: 'the day book of one day',
-    search: `from=${DAY}&to=${DAY}`,
-    filters: { from: DAY, to: DAY },
-  },
+  // R11 opens the day book page (plan 103): its link is tested in roznamcha-page.test.tsx (R2).
   {
     id: 'R18',
     asked: 'the trial balance as of a day',

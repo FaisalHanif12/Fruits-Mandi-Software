@@ -252,13 +252,12 @@ struct Loaded {
     main: Sums,
     dead: Option<Sums>,
     credit: Option<Sums>,
-    /// The buyers who owe at the start of the day and bought nothing that day: only in the
-    /// `DayBuyers` scope (plan 78 A5), where they are not rows but one total.
+    /// The sums of the buyers who owe at the start of the day and bought nothing that day: only in
+    /// the `DayBuyers` scope (plan 78 A5).
     others: Option<Sums>,
-    others_count: i64,
-    /// The same buyers one by one, by name in the Urdu order (plan 97 item 6): the rows of the
-    /// "other buyers" part of the sheet. Only in the `DayBuyers` scope.
-    other_rows: Vec<AdhariOtherRow>,
+    /// The same buyers one by one, by name in the Urdu order: the second group of the list. Only in
+    /// the `DayBuyers` scope.
+    other_rows: Vec<AdhariSheetRow>,
 }
 
 /// Which buyers are the rows of the sheet.
@@ -391,7 +390,6 @@ fn load_all(db: &Db, input: &CollectionSheetInput, scope: Scope) -> Result<Loade
             let parties = parties_for(conn, &keys)?;
             let dead = mandi_db::dead::dead_set(conn, Some(&iso))?;
             let mut others_sums = Sums::default();
-            let mut others_count = 0_i64;
             let mut other_keys: Vec<(i64, Option<String>)> = Vec::new();
             let mut other_dues: HashMap<i64, Paisa> = HashMap::new();
             for (account, prev) in &others {
@@ -401,9 +399,6 @@ fn load_all(db: &Db, input: &CollectionSheetInput, scope: Scope) -> Result<Loade
                     continue;
                 }
                 others_sums.add_row(*prev, Paisa::ZERO, Paisa::ZERO)?;
-                others_count = others_count
-                    .checked_add(1)
-                    .ok_or_else(|| ReportsError::Data("too many buyers".to_owned()))?;
                 other_keys.push((*account, None));
                 other_dues.insert(*account, *prev);
             }
@@ -424,11 +419,7 @@ fn load_all(db: &Db, input: &CollectionSheetInput, scope: Scope) -> Result<Loade
                         let due = Balance::from_net(
                             other_dues.get(&key.0).copied().unwrap_or(Paisa::ZERO),
                         )?;
-                        Ok(AdhariOtherRow {
-                            party,
-                            previous_due: due,
-                            total_due: due,
-                        })
+                        Ok(adhari_other_row(party, due))
                     })
                     .collect::<Result<Vec<_>, ReportsError>>()?,
                 &other_parties,
@@ -545,8 +536,7 @@ fn load_all(db: &Db, input: &CollectionSheetInput, scope: Scope) -> Result<Loade
                 main,
                 dead: any_dead.then_some(dead_sums),
                 credit: any_credit.then_some(credit_sums),
-                others: (others_count > 0).then_some(others_sums),
-                others_count,
+                others: (!other_rows.is_empty()).then_some(others_sums),
                 other_rows,
             })
         })
@@ -799,38 +789,31 @@ pub struct AdhariSheetInput {
     pub limit: u32,
 }
 
-/// One buyer of the ادھاری تفصیل: a buyer who bought that day.
+/// One buyer of the ادھاری تفصیل: first the buyers who bought that day, then the other buyers who
+/// owed at its start and bought nothing, each group by name in the Urdu order (PRD R5 v1.62, plan
+/// 101).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct AdhariSheetRow {
     /// The buyer, a چکتا buyer by his own names.
     pub party: PartyRef,
-    /// What he bought that day, in short.
+    /// True for a buyer who bought that day. When false, آج کا مال, آج کا بل and آج کا ادھار show
+    /// "-".
+    pub bought_today: bool,
+    /// What he bought that day, in short. Empty when he bought nothing.
     pub lines: Vec<CollectionLine>,
-    /// Today's bill.
-    #[ts(type = "Paisa")]
-    pub bill_paisa: Paisa,
+    /// Today's bill. Null when he bought nothing.
+    #[ts(type = "Paisa | null")]
+    pub bill_paisa: Option<Paisa>,
     /// آج کا ادھار: today's bill less what he paid on the spot (PRD FR-12.44). The sheet has no نقد
-    /// column of its own (PRD R5 v1.57, plan 95 item 17).
-    #[ts(type = "Paisa")]
-    pub today_credit_paisa: Paisa,
+    /// column of its own (PRD R5 v1.57, plan 95 item 17). Null when he bought nothing.
+    #[ts(type = "Paisa | null")]
+    pub today_credit_paisa: Option<Paisa>,
     /// پچھلا بقایا: what he owed at the start of the day (an opening dated today counts).
     pub previous_due: Balance,
     /// کل ادھار: پچھلا بقایا + آج کا ادھار.
     pub total_due: Balance,
     /// True when he is in the dead amount (PRD FR-10.10).
     pub is_dead: bool,
-}
-
-/// One buyer of the ادھاری تفصیل who owed at the start of the day and bought nothing that day (plan 97
-/// item 6). He has no bill, so his کل ادھار is his پچھلا بقایا.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct AdhariOtherRow {
-    /// The buyer: account id, code, short code, names and tag.
-    pub party: PartyRef,
-    /// پچھلا بقایا: what he owed at the start of the day (an opening dated today counts).
-    pub previous_due: Balance,
-    /// کل ادھار: the same amount, because he bought nothing today.
-    pub total_due: Balance,
 }
 
 /// The five figures of the ادھاری تفصیل added up.
@@ -853,31 +836,25 @@ pub struct AdhariSheetTotals {
 pub struct AdhariSheet {
     /// The day, `YYYY-MM-DD`.
     pub date: String,
-    /// One page of the buyers who bought that day, by name in the Urdu order.
+    /// One page of the one list: today's buyers, then the other buyers who owe, each group by name
+    /// in the Urdu order.
     pub rows: Vec<AdhariSheetRow>,
-    /// How many buyers bought that day (the dead ones included).
+    /// How many rows the list has, both groups (the dead ones who bought included).
     #[ts(type = "number")]
     pub total_count: i64,
-    /// The total of today's buyers (not the dead amount, not those whose کل ادھار ends in جمع).
-    pub totals: AdhariSheetTotals,
-    /// The buyers who owe at the start of the day and bought nothing today, as one total: their
-    /// پچھلا بقایا is their کل ادھار. Null when there is none.
-    pub others: Option<AdhariSheetTotals>,
-    /// How many buyers are in `others`.
-    #[ts(type = "number")]
-    pub others_count: i64,
-    /// The same buyers one by one (plan 97 item 6), by name in the Urdu order, every one of them
-    /// (not paged: they are one list with the print, and their sums are `others`). A person in the
-    /// dead amount and a چکتا buyer are not here, as in `others`. Empty when `others` is null.
-    pub other_rows: Vec<AdhariOtherRow>,
-    /// کل ادھار: today's buyers and the others together. On a day with no sale, no وصولی and no other entry of a buyer it is the total of R20
-    /// (PRD FR-19.9).
+    /// The one total row, کل ادھار، سب گاہک: today's buyers and the others together (not the dead
+    /// amount, not those whose کل ادھار ends in جمع). On a day with no sale, no وصولی and no other
+    /// entry of a buyer its کل ادھار is the total of R20 (PRD FR-19.9).
     pub all_totals: AdhariSheetTotals,
     /// The people in the dead amount who bought that day, as a total of their own; null when none.
     pub dead_totals: Option<AdhariSheetTotals>,
     /// The buyers whose کل ادھار ends in جمع, as a total of their own; null when none.
     pub credit_totals: Option<AdhariSheetTotals>,
 }
+
+/// What a column of today shows for a buyer who bought nothing today, the same on screen, print
+/// and Excel.
+const NOTHING_TODAY: &str = "-";
 
 fn adhari_totals(sums: &Sums) -> Result<AdhariSheetTotals, ReportsError> {
     let due = sums
@@ -909,13 +886,29 @@ fn adhari_row(entry: &Entry) -> Result<AdhariSheetRow, ReportsError> {
     let row = &entry.row;
     Ok(AdhariSheetRow {
         party: row.party.clone(),
+        bought_today: true,
         lines: row.lines.clone(),
-        bill_paisa: row.bill_paisa,
-        today_credit_paisa: row.bill_paisa.checked_sub(row.paid_paisa)?,
+        bill_paisa: Some(row.bill_paisa),
+        today_credit_paisa: Some(row.bill_paisa.checked_sub(row.paid_paisa)?),
         previous_due: row.previous_due,
         total_due: row.total_due,
         is_dead: row.is_dead,
     })
+}
+
+/// The row of a buyer who bought nothing today: his کل ادھار is his پچھلا بقایا. A person in the
+/// dead amount and a چکتا buyer are never among them.
+fn adhari_other_row(party: PartyRef, due: Balance) -> AdhariSheetRow {
+    AdhariSheetRow {
+        party,
+        bought_today: false,
+        lines: Vec::new(),
+        bill_paisa: None,
+        today_credit_paisa: None,
+        previous_due: due,
+        total_due: due,
+        is_dead: false,
+    }
 }
 
 /// A page of the ادھاری تفصیل of a day (plan 78 A5, PRD R5). Rows are the buyers who bought that
@@ -937,7 +930,6 @@ pub fn adhari_sheet(db: &Db, input: &AdhariSheetInput) -> Result<AdhariSheet, Re
         dead,
         credit,
         others,
-        others_count,
         other_rows,
     } = load_all(
         db,
@@ -947,26 +939,26 @@ pub fn adhari_sheet(db: &Db, input: &AdhariSheetInput) -> Result<AdhariSheet, Re
         },
         Scope::DayBuyers,
     )?;
-    let total_count = i64::try_from(entries.len()).unwrap_or(i64::MAX);
+    let mut list = entries
+        .iter()
+        .map(adhari_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    list.extend(other_rows);
+    let total_count = i64::try_from(list.len()).unwrap_or(i64::MAX);
     let limit = match input.limit as usize {
         0 => PAGE,
         n => n.min(PAGE),
     };
-    let rows = entries
-        .iter()
+    let rows = list
+        .into_iter()
         .skip(input.offset as usize)
         .take(limit)
-        .map(adhari_row)
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
     let all = all_sums(&main, others.as_ref())?;
     Ok(AdhariSheet {
         date,
         rows,
         total_count,
-        totals: adhari_totals(&main)?,
-        others: others.as_ref().map(adhari_totals).transpose()?,
-        others_count,
-        other_rows,
         all_totals: adhari_totals(&all)?,
         dead_totals: dead.as_ref().map(adhari_totals).transpose()?,
         credit_totals: credit.as_ref().map(adhari_totals).transpose()?,
@@ -986,8 +978,7 @@ pub struct AdhariSheetPrintInput {
     pub paper: Option<Paper>,
 }
 
-/// The print of the ادھاری تفصیل: every buyer of the day on one table, then the total of today's
-/// buyers, the others, and کل ادھار (plan 78 A5).
+/// The print of the ادھاری تفصیل: the one list on one table, then کل ادھار، سب گاہک (plan 101).
 ///
 /// # Errors
 /// As [`adhari_sheet`]; a stored amount that cannot be written in words.
@@ -999,23 +990,17 @@ pub fn adhari_sheet_print_data(
     table_print_data(db, input.language, input.paper, spec)
 }
 
-/// The table of the ادھاری تفصیل for print and Excel.
+/// The table of the ادھاری تفصیل for print and Excel (PRD R5 v1.62, plan 101).
 ///
-/// The layout, top to bottom (plan 97 item 6):
+/// One list with no heading row and no subtotal row: one `Normal` row for each buyer who bought
+/// that day, by name, then one for each other buyer who owes, by name, with "-" for today's goods,
+/// bill and آج کا ادھار. Then the totals row, labelled `print-adhari-sheet-all` (کل ادھار، سب گاہک):
+/// today's buyers and the others together. Then the extra totals: the dead amount and the buyers
+/// whose کل ادھار ends in جمع.
 ///
-/// 1. one `Normal` row for each buyer who bought that day, by name;
-/// 2. a `Group` row labelled `print-adhari-sheet-total` (آج کے گاہک) with the sums of those buyers;
-/// 3. when other buyers owe: a `Group` row labelled `print-adhari-sheet-others` (دوسرے گاہک جنہوں
-///    نے آج نہیں خریدا), then one `Normal` row for each of them, by name, with only پچھلا بقایا and
-///    کل ادھار filled;
-/// 4. the totals row, labelled `print-adhari-sheet-all` (کل ادھار، سب گاہک): today's buyers and the
-///    others together;
-/// 5. the extra totals: the dead amount and the buyers whose کل ادھار ends in جمع, as before.
-///
-/// `total_count` counts the `Normal` rows of 1 and 3. A `Group` row is a heading or a sum, never a
-/// buyer. The sums row of 2 is the main total of the sheet: a person in the dead amount and a buyer
-/// whose کل ادھار ends in جمع who bought today are listed among the rows of 1 but are not in it; each
-/// group has its own total row at the bottom (5).
+/// `total_count` counts every row. A person in the dead amount and a buyer whose کل ادھار ends in
+/// جمع who bought today are listed, but are not in the totals row; each group has its own total row
+/// at the bottom.
 ///
 /// # Errors
 /// As [`adhari_sheet`]; a stored amount that cannot be written in words.
@@ -1073,11 +1058,15 @@ pub fn adhari_sheet_spec(
         paisa: b.amount_paisa,
         side: b.side,
     };
-    let todays_count = i64::try_from(entries.len()).unwrap_or(i64::MAX);
+    let dash = || Cell::Text {
+        text: NOTHING_TODAY.to_owned(),
+    };
     let mut rows = entries
         .into_iter()
         .map(|e| {
             let row = adhari_row(&e)?;
+            let money =
+                |amount: Option<Paisa>| amount.map_or_else(dash, |paisa| Cell::Money { paisa });
             Ok(Row {
                 cells: vec![
                     Cell::Party { party: row.party },
@@ -1086,12 +1075,8 @@ pub fn adhari_sheet_spec(
                     } else {
                         Cell::Detail { parts: e.parts }
                     },
-                    Cell::Money {
-                        paisa: row.bill_paisa,
-                    },
-                    Cell::Money {
-                        paisa: row.today_credit_paisa,
-                    },
+                    money(row.bill_paisa),
+                    money(row.today_credit_paisa),
                     balance(row.previous_due),
                     balance(row.total_due),
                 ],
@@ -1100,6 +1085,18 @@ pub fn adhari_sheet_spec(
             })
         })
         .collect::<Result<Vec<_>, ReportsError>>()?;
+    rows.extend(other_rows.into_iter().map(|other| Row {
+        cells: vec![
+            Cell::Party { party: other.party },
+            dash(),
+            dash(),
+            dash(),
+            balance(other.previous_due),
+            balance(other.total_due),
+        ],
+        source: None,
+        kind: RowKind::Normal,
+    }));
     // The cells of a row of sums; the first cell is the label of the row or empty.
     let sum_cells = |first: Cell, t: &AdhariSheetTotals| -> Vec<Cell> {
         vec![
@@ -1115,45 +1112,7 @@ pub fn adhari_sheet_spec(
             balance(t.total_due),
         ]
     };
-    let totals = adhari_totals(&main)?;
     let all = adhari_totals(&all_sums(&main, others.as_ref())?)?;
-    // The sums of today's buyers sit right under them, so the others never read as part of them.
-    rows.push(Row {
-        cells: sum_cells(
-            Cell::Label {
-                id: "print-adhari-sheet-total".to_owned(),
-            },
-            &totals,
-        ),
-        source: None,
-        kind: RowKind::Group,
-    });
-    let others_count = i64::try_from(other_rows.len()).unwrap_or(i64::MAX);
-    if !other_rows.is_empty() {
-        let mut heading = vec![Cell::Empty; columns.len()];
-        if let Some(first) = heading.first_mut() {
-            *first = Cell::Label {
-                id: "print-adhari-sheet-others".to_owned(),
-            };
-        }
-        rows.push(Row {
-            cells: heading,
-            source: None,
-            kind: RowKind::Group,
-        });
-        rows.extend(other_rows.into_iter().map(|other| Row {
-            cells: vec![
-                Cell::Party { party: other.party },
-                Cell::Empty,
-                Cell::Empty,
-                Cell::Empty,
-                balance(other.previous_due),
-                balance(other.total_due),
-            ],
-            source: None,
-            kind: RowKind::Normal,
-        }));
-    }
     let mut extra_totals = Vec::new();
     for (label, sums) in [
         ("print-collection-sheet-dead-total", &dead),
@@ -1176,10 +1135,10 @@ pub fn adhari_sheet_spec(
         }],
         column_names: vec![None; columns.len()],
         columns,
+        total_count: i64::try_from(rows.len()).unwrap_or(i64::MAX),
         rows,
         totals_label_id: "print-adhari-sheet-all".to_owned(),
         totals: sum_cells(Cell::Empty, &all),
-        total_count: todays_count.saturating_add(others_count),
         words_of: Some(all.total_due.amount_paisa)
             .filter(|a| *a != Paisa::ZERO && all.total_due.side == BalanceSide::Dr),
         plain_sale: true,

@@ -9,12 +9,13 @@
 //! `{ month: "2026-10", entry_id, total_paisa: 548800 }` (5,488 rupees).
 
 use mandi_services::auth;
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::month::{
     self, MonthClosed, MonthInput, MonthList, MonthPreview, MonthReverseInput, MonthReversed,
 };
 use mandi_services::partner_code;
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// The months from the first entry to this month, each with where it stands. Read only.
@@ -49,8 +50,9 @@ pub async fn month_close_preview<R: tauri::Runtime>(
 pub async fn month_close_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MonthInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<MonthClosed, UiError> {
-    run(app, "month_close_save", move |ctx| {
+    run_save(app, "month_close_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         month::close(ctx, &actor, &input)
     })
@@ -62,8 +64,9 @@ pub async fn month_close_save<R: tauri::Runtime>(
 pub async fn month_close_reverse<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MonthReverseInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<MonthReversed, UiError> {
-    run(app, "month_close_reverse", move |ctx| {
+    run_save(app, "month_close_reverse", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         month::reverse(ctx, &actor, &input)
     })

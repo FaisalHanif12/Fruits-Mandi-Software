@@ -3,16 +3,18 @@
 //! Standards B29); the others are one transaction each (Code Standards B3). Until plan 17d T2 each
 //! command answers `ERR_NOT_IMPLEMENTED`.
 
+use mandi_services::cancel_guard;
 use mandi_services::core::accounts::AccountRow;
+use mandi_services::core::cancel::FruitCancelRequest;
 use mandi_services::core::fruit::{
-    AgentShopInput, FruitCancelInput, FruitCancelled, FruitEditInput, FruitEdited, FruitGetInput,
-    FruitInput, FruitList, FruitListInput, FruitLots, FruitLotsInput, FruitPreview, FruitRow,
-    FruitSaved,
+    AgentShopInput, FruitCancelled, FruitEditInput, FruitEdited, FruitGetInput, FruitInput,
+    FruitList, FruitListInput, FruitLots, FruitLotsInput, FruitPreview, FruitRow, FruitSaved,
 };
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::partner_code;
 use mandi_services::{auth, fruit};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Works out a fruit entry before it is saved: the value, each partner's part, who is credited and
@@ -42,8 +44,9 @@ pub async fn fruit_preview<R: tauri::Runtime>(
 pub async fn fruit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<FruitSaved, UiError> {
-    run(app, "fruit_save", move |ctx| {
+    run_save(app, "fruit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         let mut shown = fruit::save(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {
@@ -62,8 +65,9 @@ pub async fn fruit_save<R: tauri::Runtime>(
 pub async fn fruit_edit<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<FruitEdited, UiError> {
-    run(app, "fruit_edit", move |ctx| {
+    run_save(app, "fruit_edit", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         let mut shown = fruit::edit(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {
@@ -77,14 +81,18 @@ pub async fn fruit_edit<R: tauri::Runtime>(
 /// Cancels an entry by reversal while its day is open (PRD FR-16.12). Errors: `ERR_NOT_FOUND`,
 /// `ERR_FRUIT_CANCELLED` and `ERR_DATE_CLOSED` on `id`; `ERR_VERSION_CHANGED` on `version`;
 /// `ERR_REASON_REQUIRED` on `reason`.
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn fruit_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: FruitCancelInput,
+    input: FruitCancelRequest,
 ) -> Result<FruitCancelled, UiError> {
     run(app, "fruit_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
-        fruit::cancel(ctx, &actor, &input)
+        cancel_guard::cancel_fruit(ctx, &actor, &input)
     })
     .await
 }

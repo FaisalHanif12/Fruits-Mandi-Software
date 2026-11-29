@@ -3,7 +3,7 @@
 //! deleted: a cancelled voucher keeps its number and its row (Code Standards D3).
 
 use crate::listing::{MonthSums, like_contains, like_prefix, month_sums};
-use mandi_core::accounts::{AccountType, RecordRef};
+use mandi_core::accounts::{AccountType, PAYABLE_CONTROL_CODE, RecordRef};
 use mandi_core::edit::EntryFlags;
 use mandi_core::money::Paisa;
 use mandi_core::vouchers::{LastAdvance, VoucherEnteredAs, VoucherMode, VoucherRow, VoucherType};
@@ -263,6 +263,8 @@ fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VoucherRow> {
 pub struct ListFilter<'a> {
     /// Only this kind.
     pub voucher_type: Option<VoucherType>,
+    /// Only these kinds, when not empty (plan 100 F); `voucher_type` is then not read.
+    pub voucher_types: &'a [VoucherType],
     /// First day, `YYYY-MM-DD`, included.
     pub from: Option<&'a str>,
     /// Last day, `YYYY-MM-DD`, included.
@@ -282,15 +284,31 @@ pub struct ListFilter<'a> {
     /// True for the پیشگی list (PRD FR-15.11, v1.51): with `voucher_type` `advance`, the payments to
     /// a buyer are listed too. Ignored for any other type.
     pub advance_view: bool,
+    /// True for the دکان خرچہ list of the خرچہ screen (PRD FR-16.15, v1.62): with `voucher_type`
+    /// `shop_expense`, the payments on a payable khata (control 0201) are listed too. Their money
+    /// is not in `saved_paisa`: they are not a shop expense. Ignored for any other type.
+    pub khata_payments: bool,
+}
+
+/// True when the filter is the shop expense list with the khata payments.
+fn with_khata_payments(filter: &ListFilter<'_>) -> bool {
+    filter.khata_payments
+        && filter.voucher_types.is_empty()
+        && filter.voucher_type == Some(VoucherType::ShopExpense)
+}
+
+/// The condition of a row whose saved amount counts in the list's own total. In the shop expense
+/// list with the khata payments, those payments do not count.
+fn main_total_of(filter: &ListFilter<'_>) -> &'static str {
+    if with_khata_payments(filter) {
+        " AND v.type <> 'payment'"
+    } else {
+        ""
+    }
 }
 
 /// The voucher types that hold a partner's own money (PRD FR-17.11): kept apart for the lock.
-pub const PARTNER_MONEY_TYPES: [VoucherType; 4] = [
-    VoucherType::PersonalExpense,
-    VoucherType::PersonalReturn,
-    VoucherType::CapitalIn,
-    VoucherType::CapitalOut,
-];
+pub const PARTNER_MONEY_TYPES: [VoucherType; 2] = [VoucherType::CapitalIn, VoucherType::CapitalOut];
 
 /// The columns a list can be sorted by: the name of the field of the row, and its SQL expression.
 /// The first four are indexed or small; `account` sorts by the account code.
@@ -338,6 +356,9 @@ pub struct ListTotals {
     pub cancelled: i64,
     /// `SUM(amount_paisa)` of the saved ones: a cancelled voucher no longer moves money.
     pub saved_paisa: i64,
+    /// `SUM(amount_paisa)` of the saved payments on payable khatas, which are not in
+    /// `saved_paisa`. 0 unless the filter asks for them (PRD FR-16.15).
+    pub khata_paisa: i64,
 }
 
 /// The `WHERE` of the list and the values it binds, in order. Only the conditions the filter
@@ -348,7 +369,16 @@ pub struct ListTotals {
 fn list_where(filter: &ListFilter<'_>, hide: bool) -> (String, Vec<Value>) {
     let mut conditions: Vec<String> = Vec::new();
     let mut binds: Vec<Value> = Vec::new();
-    if let Some(kind) = filter.voucher_type {
+    if !filter.voucher_types.is_empty() {
+        let marks = vec!["?"; filter.voucher_types.len()].join(", ");
+        conditions.push(format!("v.type IN ({marks})"));
+        binds.extend(
+            filter
+                .voucher_types
+                .iter()
+                .map(|kind| Value::Text(kind.as_str().to_owned())),
+        );
+    } else if let Some(kind) = filter.voucher_type {
         if filter.advance_view && kind == VoucherType::Advance {
             // A buyer's advance is saved as a payment to him (cash lent, PRD FR-15.11), so the
             // پیشگی list holds the advances and the payments on a buyer account. The buyer test
@@ -360,6 +390,18 @@ fn list_where(filter: &ListFilter<'_>, hide: bool) -> (String, Vec<Value>) {
             );
             binds.push(Value::Text(VoucherType::Advance.as_str().to_owned()));
             binds.push(Value::Text(VoucherType::Payment.as_str().to_owned()));
+        } else if with_khata_payments(filter) {
+            // `+v.type` keeps the type index out of it, so a month of the list searches the date
+            // index and not every shop expense of all years (Code Standards B18, NFR-SPD-24). The
+            // payable accounts are read once, a few rows.
+            conditions.push(
+                "(+v.type = ? OR (+v.type = ? AND v.account_id IN (SELECT b.id FROM accounts b
+                    JOIN account_controls k ON k.id = b.control_id WHERE k.code = ?)))"
+                    .to_owned(),
+            );
+            binds.push(Value::Text(VoucherType::ShopExpense.as_str().to_owned()));
+            binds.push(Value::Text(VoucherType::Payment.as_str().to_owned()));
+            binds.push(Value::Text(PAYABLE_CONTROL_CODE.to_owned()));
         } else {
             conditions.push("v.type = ?".to_owned());
             binds.push(Value::Text(kind.as_str().to_owned()));
@@ -378,7 +420,17 @@ fn list_where(filter: &ListFilter<'_>, hide: bool) -> (String, Vec<Value>) {
         binds.push(Value::Text(to.to_owned()));
     }
     if let Some(account) = filter.account_id {
-        conditions.push("v.account_id = ?".to_owned());
+        // A جنرل entry has no account of its own: "only this account" means an entry with a line
+        // on it (plan 100 F). The lines of the posting now in force are read by their index.
+        if only_general(filter) {
+            conditions.push(
+                "EXISTS (SELECT 1 FROM journal_lines g
+                    WHERE g.entry_id = v.current_entry_id AND g.account_id = ?)"
+                    .to_owned(),
+            );
+        } else {
+            conditions.push("v.account_id = ?".to_owned());
+        }
         binds.push(Value::Integer(account));
     }
     if let Some(text) = filter.search.map(str::trim).filter(|t| !t.is_empty()) {
@@ -409,17 +461,37 @@ fn list_where(filter: &ListFilter<'_>, hide: bool) -> (String, Vec<Value>) {
     }
 }
 
+/// True when the filter lists جنرل entries only.
+fn only_general(filter: &ListFilter<'_>) -> bool {
+    if filter.voucher_types.is_empty() {
+        filter.voucher_type == Some(VoucherType::General)
+    } else {
+        filter
+            .voucher_types
+            .iter()
+            .all(|k| *k == VoucherType::General)
+    }
+}
+
 /// The totals query of [`list_totals`] and the values it binds, so a test can read its plan
 /// (Code Standards B18).
 pub fn list_totals_query(filter: &ListFilter<'_>) -> (String, Vec<Value>) {
     // The cancelled ones are counted even when they are hidden, so the screen can say how many
     // are hidden. The caller takes them off the count (see `ListTotals::count`).
     let (condition, binds) = list_where(filter, false);
+    let khata = if with_khata_payments(filter) {
+        "SUM(CASE WHEN v.status = 'saved' AND v.type = 'payment' THEN v.amount_paisa ELSE 0 END)"
+    } else {
+        "0"
+    };
     (
         format!(
             "SELECT COUNT(*), COALESCE(SUM(v.status = 'cancelled'), 0),
-                    COALESCE(SUM(CASE WHEN v.status = 'saved' THEN v.amount_paisa ELSE 0 END), 0)
+                    COALESCE(SUM(CASE WHEN v.status = 'saved'{main} THEN v.amount_paisa
+                                 ELSE 0 END), 0),
+                    COALESCE({khata}, 0)
              FROM vouchers v{join}{condition}",
+            main = main_total_of(filter),
             join = account_join(filter)
         ),
         binds,
@@ -453,6 +525,7 @@ pub fn list_totals(conn: &Connection, filter: &ListFilter<'_>) -> rusqlite::Resu
             },
             cancelled,
             saved_paisa: r.get(2)?,
+            khata_paisa: r.get(3)?,
         })
     })
 }
@@ -522,6 +595,10 @@ pub fn list_months(conn: &Connection, filter: &ListFilter<'_>) -> rusqlite::Resu
     // months equals `ListTotals::cancelled`); when they are hidden they are taken off the count.
     let (condition, binds) = list_where(filter, false);
     let from = format!("vouchers v{}", account_join(filter));
+    let saved = format!(
+        "CASE WHEN v.status = 'saved'{} THEN v.amount_paisa ELSE 0 END",
+        main_total_of(filter)
+    );
     let mut months = month_sums(
         conn,
         &from,
@@ -529,7 +606,7 @@ pub fn list_months(conn: &Connection, filter: &ListFilter<'_>) -> rusqlite::Resu
         "v.entry_date",
         &[
             "CASE WHEN v.status = 'cancelled' THEN 1 ELSE 0 END",
-            "CASE WHEN v.status = 'saved' THEN v.amount_paisa ELSE 0 END",
+            saved.as_str(),
         ],
         &binds,
     )?;

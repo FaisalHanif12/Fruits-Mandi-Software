@@ -268,7 +268,16 @@ pub fn load(conn: &Connection) -> Result<BackupSettings, BackupError> {
 /// database codes.
 pub fn save(db: &Db, user_id: Option<i64>, new: &BackupSettings) -> Result<(), BackupError> {
     new.validate()?;
-    db.write(|tx| save_in(db, tx, user_id, new))
+    db.write(|tx| {
+        // The closing time is also the shop's: it stays after the opening time (PRD FR-21.5).
+        let opening = crate::day_settings::load_opening(tx)?;
+        if let Some(problem) =
+            crate::day_settings::order_problem(&opening, &new.closing_time, "closing_time")
+        {
+            return Err(problem);
+        }
+        save_in(db, tx, user_id, new)
+    })
 }
 
 /// Writes the settings row and its audit row inside the caller's transaction. The caller has

@@ -193,8 +193,10 @@ pub fn save_payment(
     input: &PaymentInput,
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
-    ctx.db
-        .write(|tx| save_payment_in(ctx, actor, tx, window, input, None))
+    ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
+        save_payment_in(ctx, actor, tx, window, input, None)
+    })
 }
 
 /// The save of a payment inside the transaction of the caller. [`save_payment`] and the پیشگی to a

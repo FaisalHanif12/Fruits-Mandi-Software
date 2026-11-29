@@ -17,14 +17,14 @@ import {
   FormSpan,
   FreeTextInput,
   MoneyInput,
-  Picker,
   Select,
   fieldError,
   fieldMark,
 } from '../../../shared/ui';
 import type { EntryMarks } from '../../../shared/edit';
 import { usePartnerList } from '../../partners';
-import type { ExpenseDraft } from '../expense-draft';
+import { chosenKhata, type ExpenseDraft } from '../expense-draft';
+import { ExpenseHeadPicker } from './ExpenseHeadPicker';
 
 interface ExpenseFormProps {
   draft: ExpenseDraft;
@@ -33,9 +33,11 @@ interface ExpenseFormProps {
   error: UiError | null;
   /** The marks of the edits this entry went through ("Before ...", plan 44); none when new. */
   marks?: EntryMarks | undefined;
+  /** A saved entry open for edit: a shop expense never becomes a khata payment (PRD FR-16.15). */
+  editing?: boolean;
 }
 
-export function ExpenseForm({ draft, onChange, error, marks }: ExpenseFormProps) {
+export function ExpenseForm({ draft, onChange, error, marks, editing = false }: ExpenseFormProps) {
   const language = useLanguage();
   const partners = usePartnerList();
   const shop = draft.type === 'shop_expense';
@@ -43,19 +45,30 @@ export function ExpenseForm({ draft, onChange, error, marks }: ExpenseFormProps)
 
   // The head is chosen from the expense heads with the shared picker: a head that is missing is
   // added from its list (PRD FR-7.69), so the user never goes to the Index for it.
+  const khata = chosenKhata(draft);
   const headField = shop ? (
     <Field
       label={<Localized id="cashbook-field-head" />}
       mark={fieldMark(marks, 'expense_head_id')}
-      error={fieldError(error, 'expense_head_id')}
+      error={fieldError(error, 'expense_head_id') ?? fieldError(error, 'account_id')}
+      info={editing ? <Localized id="cashbook-khata-edit-info" /> : undefined}
     >
       {(props) => (
-        <Picker
+        <ExpenseHeadPicker
           {...props}
-          scope="expense_head"
-          value={draft.head}
-          onChange={(hit) => {
-            onChange({ head: hit === null ? null : pickedOf(hit) });
+          head={draft.head}
+          khata={khata}
+          withKhatas={!editing}
+          onChange={(choice) => {
+            if ('khata' in choice) {
+              // A khata payment has no "paid to": it goes to the khata itself.
+              onChange({ khata: choice.khata, head: null, paidTo: '' });
+              return;
+            }
+            onChange({
+              head: choice.head === null ? null : pickedOf(choice.head),
+              khata: null,
+            });
           }}
         />
       )}
@@ -122,7 +135,7 @@ export function ExpenseForm({ draft, onChange, error, marks }: ExpenseFormProps)
           />
         )}
       </Field>
-      {shop ? (
+      {shop && khata === null ? (
         <Field
           label={<Localized id="cashbook-field-paid-to" />}
           error={fieldError(error, 'paid_to')}

@@ -756,14 +756,6 @@ print-sale-col-credit = Credit
 # review: pending
 print-adhari-sheet-title = { report-r5-title }
 
-# The totals row of today's buyers.
-# review: pending
-print-adhari-sheet-total = Today's buyers
-
-# The buyers who owed at the start of the day and bought nothing today, as one total.
-# review: pending
-print-adhari-sheet-others = Other buyers who did not buy today
-
 # Everything every buyer owes the shop.
 # review: pending
 print-adhari-sheet-all = Total credit, all buyers
@@ -872,3 +864,14 @@ print-cash-sales-col-bikri = { -bikri }
 
 # review: pending
 print-cash-sales-col-bill = Bill
+
+## The print of Total Worth (plan 100 B, PRD FR-9.10): the title and the two column headings.
+
+# review: pending
+print-total-worth-title = Total Worth
+
+# review: pending
+print-total-worth-col-party = Account
+
+# review: pending
+print-total-worth-col-amount = Amount

@@ -326,16 +326,29 @@ pub async fn backup_settings_get<R: tauri::Runtime>(
 /// Saves the backup settings (audited) and the cloud keys (Credential Manager only). A key left
 /// null stays; an empty text removes it. Errors: `ERR_REQUIRED` and `ERR_OUT_OF_RANGE`, each on
 /// its field (`closing_time`, `local_dir`, `usb_folder`, `cloud_endpoint`, `cloud_bucket`,
-/// `cloud_region`, `cloud_prefix`), all together; `ERR_BACKUP_BUSY`.
+/// `cloud_region`, `cloud_prefix`), all together; `ERR_BACKUP_BUSY`. Changing the closing time,
+/// which is also the shop's, needs the Owner's password (PRD FR-21.5): `ERR_REQUIRED` or
+/// `ERR_WRONG_PASSWORD` on `password`, `ERR_LOCKED_WAIT`. It must stay after the opening time.
 #[tauri::command]
 pub async fn backup_settings_set<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BackupSettingsInput,
+    password: Option<String>,
 ) -> Result<BackupSettingsView, BackupWireError> {
     let handle = app.clone();
     run_backup(app, "backup_settings_set", move |ctx| {
         let actor = auth::require(ctx)?;
-        Ok(service_of(&handle)?.settings_set(Some(actor.user_id), &input)?)
+        let service = service_of(&handle)?;
+        // Every wrong field is shown at once, before the password is asked.
+        input.settings.validate()?;
+        let old = ctx.db().read(mandi_backup::settings::load)?;
+        mandi_services::hours::prove_time_change(
+            ctx,
+            &actor,
+            old.closing_time != input.settings.closing_time,
+            &Secret::new(password.unwrap_or_default().as_str()),
+        )?;
+        Ok(service.settings_set(Some(actor.user_id), &input)?)
     })
     .await
 }

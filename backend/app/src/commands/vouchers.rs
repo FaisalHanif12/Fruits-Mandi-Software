@@ -2,18 +2,21 @@
 //! (PRD FR-7.67). The other kinds use the same list and numbering in later plans. A voucher is
 //! never deleted; it is cancelled by a reversal.
 
+use mandi_services::cancel_guard;
+use mandi_services::core::cancel::VoucherCancelRequest;
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::links::Link;
 use mandi_services::core::vouchers::{
     AdvanceInput, AdvancesInput, AdvancesPreview, AdvancesReport, AdvancesReportInput,
-    AdvancesSaved, PaymentInput, ReceiptInput, ReceiptsInput, ReceiptsSaved, VoucherCancelInput,
-    VoucherCancelled, VoucherEditInput, VoucherEditable, VoucherGetInput, VoucherPreview,
-    VoucherPreviewInput, VoucherRow, VoucherSaved, VouchersList, VouchersListInput,
+    AdvancesSaved, PayableKhatas, PayableKhatasInput, PaymentInput, ReceiptInput, ReceiptsInput,
+    ReceiptsSaved, VoucherCancelled, VoucherEditInput, VoucherEditable, VoucherGetInput,
+    VoucherPreview, VoucherPreviewInput, VoucherRow, VoucherSaved, VouchersList, VouchersListInput,
 };
 use mandi_services::{auth, vouchers};
 use serde::Deserialize;
 use ts_rs::TS;
 
-use super::run;
+use super::{run, run_save, run_save_with_box};
 use crate::error::UiError;
 
 /// Input of `vouchers_preview`: the entry as before and, since plan 76 point 10, the link typed on
@@ -40,8 +43,9 @@ pub struct VouchersPreviewRequest {
 pub async fn vouchers_save_advance<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AdvanceInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_advance", move |ctx| {
+    run_save(app, "vouchers_save_advance", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_advance(ctx, &actor, &input)
     })
@@ -69,8 +73,9 @@ pub async fn vouchers_preview_advances<R: tauri::Runtime>(
 pub async fn vouchers_save_advances<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AdvancesInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<AdvancesSaved, UiError> {
-    run(app, "vouchers_save_advances", move |ctx| {
+    run_save(app, "vouchers_save_advances", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_advances(ctx, &actor, &input)
     })
@@ -90,6 +95,20 @@ pub async fn vouchers_list<R: tauri::Runtime>(
     .await
 }
 
+/// The payable khatas the خرچہ screen can pay (PRD FR-16.15, plan 101), each with what it owes.
+/// Paying one is `vouchers_save_payment` on its account. Read only.
+#[tauri::command]
+pub async fn vouchers_payable_khatas<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PayableKhatasInput,
+) -> Result<PayableKhatas, UiError> {
+    run(app, "vouchers_payable_khatas", move |ctx| {
+        auth::require(ctx)?;
+        vouchers::payable_khatas(ctx, &input)
+    })
+    .await
+}
+
 /// Receives money (PRD 15.2): روکڑ بنام, the account جمع. From a buyer it settles his
 /// oldest open bills first and the extra stays as his credit (FR-15.4, FR-15.5); the account
 /// چکتا کھاتہ takes no receipt, he has no ledger (FR-13.6). From a seller it is an advance
@@ -103,8 +122,9 @@ pub async fn vouchers_list<R: tauri::Runtime>(
 pub async fn vouchers_save_receipt<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ReceiptInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_receipt", move |ctx| {
+    run_save(app, "vouchers_save_receipt", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_receipt(ctx, &actor, &input)
     })
@@ -122,8 +142,9 @@ pub async fn vouchers_save_receipt<R: tauri::Runtime>(
 pub async fn vouchers_save_payment<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PaymentInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_payment", move |ctx| {
+    run_save(app, "vouchers_save_payment", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_payment(ctx, &actor, &input)
     })
@@ -158,8 +179,9 @@ pub async fn vouchers_preview<R: tauri::Runtime>(
 pub async fn vouchers_edit<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: VoucherEditInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_edit", move |ctx| {
+    run_save_with_box(app, "vouchers_edit", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::edit(ctx, &actor, &input)
     })
@@ -171,14 +193,18 @@ pub async fn vouchers_edit<R: tauri::Runtime>(
 /// credit again and is matched to his oldest bills (FR-12.22). Errors: `ERR_NOT_FOUND` (`id`),
 /// `ERR_VERSION_CHANGED`, `ERR_VOUCHER_CANCELLED`, `ERR_REASON_REQUIRED` (`reason`),
 /// `ERR_DATE_CLOSED`, `ERR_CASH_BELOW_ZERO_NOT_CONFIRMED`.
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn vouchers_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: VoucherCancelInput,
+    input: VoucherCancelRequest,
 ) -> Result<VoucherCancelled, UiError> {
     run(app, "vouchers_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
-        vouchers::cancel(ctx, &actor, &input)
+        cancel_guard::cancel_voucher(ctx, &actor, &input)
     })
     .await
 }
@@ -219,11 +245,17 @@ pub async fn vouchers_open_for_edit<R: tauri::Runtime>(
 pub async fn vouchers_save_receipts_batch<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ReceiptsInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<ReceiptsSaved, UiError> {
-    run(app, "vouchers_save_receipts_batch", move |ctx| {
-        let actor = auth::require(ctx)?;
-        vouchers::save_receipts_batch(ctx, &actor, &input)
-    })
+    run_save(
+        app,
+        "vouchers_save_receipts_batch",
+        after_hours,
+        move |ctx| {
+            let actor = auth::require(ctx)?;
+            vouchers::save_receipts_batch(ctx, &actor, &input)
+        },
+    )
     .await
 }
 

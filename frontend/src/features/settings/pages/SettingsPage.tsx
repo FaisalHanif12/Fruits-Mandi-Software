@@ -67,7 +67,9 @@ export function SettingsPage() {
   // against the screen (`main`) instead, outside this box: `main` gets a tall overflow, the title and the tabs
   // scroll away and a blank band shows under the panel (plan 92, Umar's report; finding 29 is the same cause).
   const scrolls = (content: ReactNode) => (
-    <div className="no-scrollbar relative min-h-0 flex-1 overflow-auto pb-4 pe-corner">
+    // A little room at the start side too: a Nastaliq letter and a focus ring reach past their box, and the
+    // scroll area would cut them (plan 101 T5). The negative margin keeps the fields where they were.
+    <div className="no-scrollbar relative -ms-2 min-h-0 flex-1 overflow-auto ps-2 pb-4 pe-corner">
       {content}
     </div>
   );

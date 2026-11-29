@@ -176,6 +176,7 @@ pub fn save_advance(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         // PRD FR-15.11 (v1.51): an advance to a buyer is cash lent to him. It is saved by the
         // function of a payment to a buyer, in this transaction: same checks, same posting, same
         // voucher type and number series.
@@ -535,6 +536,7 @@ pub fn save_advances(
     input: &AdvancesInput,
 ) -> Result<AdvancesSaved, ServiceError> {
     check_list_size(input)?;
+    let _batch = crate::hours::batch(ctx)?;
     let mut rows = Vec::with_capacity(input.lines.len());
     let mut saved_total = Paisa::ZERO;
     for (index, line) in input.lines.iter().enumerate() {
@@ -552,6 +554,12 @@ pub fn save_advances(
                 });
             }
             Err(ServiceError::Rejected(items)) => {
+                // Each line is its own save: one refused on a closed day is audited.
+                let refused = ServiceError::Rejected(items);
+                crate::audit::note_refused_save(ctx, "vouchers_save_advances", &refused);
+                let ServiceError::Rejected(items) = refused else {
+                    return Err(refused);
+                };
                 let errors = items
                     .into_iter()
                     .map(|item| LineError {

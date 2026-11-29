@@ -2,16 +2,18 @@
 //! trip costs and sales in other shops. Every command needs the signed-in Owner. The reads and the
 //! previews only read (Code Standards B29); the others are one transaction each (Code Standards B3).
 
+use mandi_services::cancel_guard;
+use mandi_services::core::cancel::TripEntryCancelRequest;
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::trips::{
     OtherSaleInput, OtherSalePreview, OtherSaleSaved, TripCostInput, TripCostPreview,
-    TripCostSaved, TripDefaults, TripDetail, TripEntryCancelInput, TripEntryCancelled,
-    TripGetInput, TripInput, TripRow, TripSetPartnersInput, TripsList, TripsListInput,
-    TripsSummary,
+    TripCostSaved, TripDefaults, TripDetail, TripEntryCancelled, TripGetInput, TripInput, TripRow,
+    TripSetPartnersInput, TripsList, TripsListInput, TripsSummary,
 };
 use mandi_services::partner_code;
 use mandi_services::{auth, trips};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// The form of a new trip: the partners with the % and the sources of the last trip, else the
@@ -35,8 +37,9 @@ pub async fn trips_defaults<R: tauri::Runtime>(
 pub async fn trips_create<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<TripRow, UiError> {
-    run(app, "trips_create", move |ctx| {
+    run_save(app, "trips_create", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         trips::create(ctx, &actor, &input)
     })
@@ -50,8 +53,9 @@ pub async fn trips_create<R: tauri::Runtime>(
 pub async fn trips_set_partners<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripSetPartnersInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<TripRow, UiError> {
-    run(app, "trips_set_partners", move |ctx| {
+    run_save(app, "trips_set_partners", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         trips::set_partners(ctx, &actor, &input)
     })
@@ -121,8 +125,9 @@ pub async fn trips_cost_preview<R: tauri::Runtime>(
 pub async fn trips_cost_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripCostInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<TripCostSaved, UiError> {
-    run(app, "trips_cost_save", move |ctx| {
+    run_save(app, "trips_cost_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         trips::cost_save(ctx, &actor, &input)
     })
@@ -133,14 +138,18 @@ pub async fn trips_cost_save<R: tauri::Runtime>(
 /// or written off. Errors: `ERR_NOT_FOUND`, `ERR_TRIP_ENTRY_CANCELLED`, `ERR_TRIP_COST_HAS_SALES`
 /// on `id`; `ERR_VERSION_CHANGED` on `version`; `ERR_REASON_REQUIRED` on `reason`;
 /// `ERR_DATE_CLOSED` on `id`.
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn trips_cost_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: TripEntryCancelInput,
+    input: TripEntryCancelRequest,
 ) -> Result<TripEntryCancelled, UiError> {
     run(app, "trips_cost_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
-        trips::cost_cancel(ctx, &actor, &input)
+        cancel_guard::cancel_trip_cost(ctx, &actor, &input)
     })
     .await
 }
@@ -166,8 +175,9 @@ pub async fn trips_other_sale_preview<R: tauri::Runtime>(
 pub async fn trips_other_sale_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: OtherSaleInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<OtherSaleSaved, UiError> {
-    run(app, "trips_other_sale_save", move |ctx| {
+    run_save(app, "trips_other_sale_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         trips::other_sale_save(ctx, &actor, &input)
     })
@@ -178,14 +188,18 @@ pub async fn trips_other_sale_save<R: tauri::Runtime>(
 /// Errors: `ERR_NOT_FOUND`, `ERR_TRIP_ENTRY_CANCELLED` on `id`; `ERR_VERSION_CHANGED` on `version`;
 /// `ERR_REASON_REQUIRED` on `reason`; `ERR_DATE_CLOSED` on `id`;
 /// `ERR_CASH_BELOW_ZERO_NOT_CONFIRMED` (value `cash_after_paisa`).
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn trips_other_sale_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: TripEntryCancelInput,
+    input: TripEntryCancelRequest,
 ) -> Result<TripEntryCancelled, UiError> {
     run(app, "trips_other_sale_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
-        trips::other_sale_cancel(ctx, &actor, &input)
+        cancel_guard::cancel_trip_other_sale(ctx, &actor, &input)
     })
     .await
 }

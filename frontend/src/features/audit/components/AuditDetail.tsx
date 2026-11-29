@@ -8,9 +8,9 @@ import { ArrowLeft } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import type { AuditRow } from '../../../bindings/AuditRow';
 import { withoutSignChanges } from '../../../shared/edit';
-import { ListGrid } from '../../../shared/grid';
-import { Button, Card, Code, Num } from '../../../shared/ui';
-import { actionWord, entityWord } from '../words';
+import { ListGrid, NumberRuns } from '../../../shared/grid';
+import { Button, Card, Code } from '../../../shared/ui';
+import { actionWord, entityWord, kindMessageId } from '../words';
 import { CHANGE_COLUMNS, whenText, type ChangeRow } from '../columns';
 
 interface AuditDetailProps {
@@ -31,7 +31,7 @@ function DetailFact({ labelId, children }: { labelId: string; children: ReactNod
 
 export function AuditDetail({ row, onBack }: AuditDetailProps) {
   const { l10n } = useLocalization();
-  const text = (id: string) => l10n.getString(id);
+  const text = (id: string, vars?: Record<string, string>) => l10n.getString(id, vars);
   const changes = useMemo<ChangeRow[]>(
     // The Owner's sign is a secret, never shown even when an old row still holds it (PRD FR-7.71, v1.58).
     () => withoutSignChanges(row.changes).map((change, index) => ({ key: String(index), change })),
@@ -51,21 +51,28 @@ export function AuditDetail({ row, onBack }: AuditDetailProps) {
       <Card compact>
         <dl className="grid grid-cols-3 gap-x-6 gap-y-3">
           <DetailFact labelId="audit-col-when">
-            <Num>{whenText(row)}</Num>
+            <NumberRuns text={whenText(row, text)} />
           </DetailFact>
           <DetailFact labelId="audit-col-user">
             {row.user?.display_name ?? text('audit-system-user')}
           </DetailFact>
           <DetailFact labelId="audit-col-action">{actionWord(row.action, text)}</DetailFact>
+          {row.kind === null ? null : (
+            <DetailFact labelId="audit-filter-kind">{text(kindMessageId(row.kind))}</DetailFact>
+          )}
           <DetailFact labelId="audit-col-entity">{entityWord(row.entity, text)}</DetailFact>
           {row.entity_id === null ? null : (
             <DetailFact labelId="audit-col-record">
               <Code>{String(row.entity_id)}</Code>
             </DetailFact>
           )}
-          {row.reason === null ? null : (
-            <DetailFact labelId="audit-col-reason">{row.reason}</DetailFact>
-          )}
+          <DetailFact labelId="audit-col-reason">
+            {row.reason === null || row.reason === '' ? (
+              <span className="text-ink-muted">{text('audit-value-none')}</span>
+            ) : (
+              row.reason
+            )}
+          </DetailFact>
         </dl>
       </Card>
       {changes.length === 0 ? (

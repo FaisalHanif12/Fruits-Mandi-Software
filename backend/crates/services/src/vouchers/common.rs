@@ -28,7 +28,7 @@ use crate::matching;
 
 /// The control code of the payable accounts: labour, freight, store rent, munshiana (PRD
 /// FR-10.4, FR-14.2).
-pub(super) const PAYABLE_CONTROL: &str = "0201";
+pub(super) const PAYABLE_CONTROL: &str = mandi_domain::core::accounts::PAYABLE_CONTROL_CODE;
 /// The cash buyer with no name. It holds no balance, so no voucher goes to it (PRD FR-10.4).
 const NAQDI_MANDI_CODE: &str = "03040000";
 /// The firm as the seller of its own goods. It never holds a balance (PRD FR-12.26, plan 16b).

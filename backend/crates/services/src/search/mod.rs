@@ -25,7 +25,9 @@ use mandi_domain::core::masters::MasterKind;
 use mandi_domain::core::search::{SearchHit, SearchScope};
 use serde_json::{Value, json};
 
-pub use index::{AccountPage, Index, MAX_FULL_LIST, MAX_HITS, RECENT_KEPT, Usage, short_running};
+pub use index::{
+    AccountPage, Index, MAX_FULL_LIST, MAX_HITS, MOST_USED_FIRST, RECENT_KEPT, Usage, short_running,
+};
 
 use crate::auth::Actor;
 use crate::context::Context;
@@ -357,7 +359,7 @@ pub const MAX_QUERY_CHARS: usize = 200;
 /// The most accounts `balances` answers for in one call.
 pub const MAX_BALANCES: usize = 500;
 
-fn check_text(text: &str) -> Result<(), ServiceError> {
+pub(crate) fn check_text(text: &str) -> Result<(), ServiceError> {
     if text.chars().take(MAX_QUERY_CHARS.saturating_add(1)).count() > MAX_QUERY_CHARS {
         return Err(ServiceError::reject_with(
             ErrorCode::ErrTextTooLong,

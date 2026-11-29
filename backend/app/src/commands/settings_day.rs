@@ -31,15 +31,28 @@ pub async fn settings_day_get<R: tauri::Runtime>(
     .await
 }
 
-/// Saves the Day group with an audit row of the old and the new value. Errors:
-/// `ERR_OUT_OF_RANGE` on `closing_time` (values `min` `00:00` and `max` `23:59`).
+/// Saves the Day group with an audit row of the old and the new value. Changing the opening or the
+/// closing time needs the Owner's password (PRD FR-21.5); `password` may be null otherwise.
+/// Errors: `ERR_OUT_OF_RANGE` on `opening_time` or `closing_time` (values `min`, `max`; also when
+/// the opening time is not before the closing time); `ERR_REQUIRED` or `ERR_WRONG_PASSWORD`
+/// (value `tries_left`) on `password`; `ERR_LOCKED_WAIT` (value `seconds`).
 #[tauri::command]
 pub async fn settings_day_set<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DaySettings,
+    password: Option<String>,
 ) -> Result<DaySettings, BackupWireError> {
     run_backup(app, "settings_day_set", move |ctx| {
         let actor = auth::require(ctx)?;
+        // A wrong time is shown before the password is asked.
+        day_settings::check(&input)?;
+        let old = ctx.db().read(day_settings::load)?;
+        mandi_services::hours::prove_time_change(
+            ctx,
+            &actor,
+            old.opening_time != input.opening_time || old.closing_time != input.closing_time,
+            &Secret::new(password.unwrap_or_default().as_str()),
+        )?;
         Ok(day_settings::save(ctx.db(), Some(actor.user_id), &input)?)
     })
     .await

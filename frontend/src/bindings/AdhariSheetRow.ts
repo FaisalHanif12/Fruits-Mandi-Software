@@ -5,7 +5,9 @@ import type { CollectionLine } from './CollectionLine';
 import type { ReportParty } from './ReportParty';
 
 /**
- * One buyer of the ادھاری تفصیل: a buyer who bought that day.
+ * One buyer of the ادھاری تفصیل: first the buyers who bought that day, then the other buyers who
+ * owed at its start and bought nothing, each group by name in the Urdu order (PRD R5 v1.62, plan
+ * 101).
  */
 export type AdhariSheetRow = {
   /**
@@ -13,18 +15,23 @@ export type AdhariSheetRow = {
    */
   party: ReportParty;
   /**
-   * What he bought that day, in short.
+   * True for a buyer who bought that day. When false, آج کا مال, آج کا بل and آج کا ادھار show
+   * "-".
+   */
+  bought_today: boolean;
+  /**
+   * What he bought that day, in short. Empty when he bought nothing.
    */
   lines: Array<CollectionLine>;
   /**
-   * Today's bill.
+   * Today's bill. Null when he bought nothing.
    */
-  bill_paisa: Paisa;
+  bill_paisa: Paisa | null;
   /**
    * آج کا ادھار: today's bill less what he paid on the spot (PRD FR-12.44). The sheet has no نقد
-   * column of its own (PRD R5 v1.57, plan 95 item 17).
+   * column of its own (PRD R5 v1.57, plan 95 item 17). Null when he bought nothing.
    */
-  today_credit_paisa: Paisa;
+  today_credit_paisa: Paisa | null;
   /**
    * پچھلا بقایا: what he owed at the start of the day (an opening dated today counts).
    */

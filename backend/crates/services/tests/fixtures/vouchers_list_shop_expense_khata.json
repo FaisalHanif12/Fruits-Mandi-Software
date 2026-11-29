@@ -1,0 +1,75 @@
+{
+  "rows": [
+    {
+      "id": 1,
+      "voucher_type": "payment",
+      "entered_as": null,
+      "number": 1,
+      "entry_date": "2026-10-10",
+      "account": {
+        "id": 4,
+        "code": "02010002",
+        "name_ur": "کرایہ کھاتہ",
+        "name_en": "Freight Payable"
+      },
+      "account_type": "other",
+      "amount_paisa": 100000,
+      "mode": "cash",
+      "bank_account_id": null,
+      "cheque_no": "",
+      "cheque_date": null,
+      "expected_goods": "",
+      "narration": "",
+      "status": "saved",
+      "version": 2,
+      "collector_staff_id": null,
+      "reason": "",
+      "cancel_reason": "",
+      "entry_id": 4,
+      "can_edit": true,
+      "can_cancel": true,
+      "locked_reason": null,
+      "needs_reopen": false,
+      "edited": null
+    },
+    {
+      "id": 2,
+      "voucher_type": "shop_expense",
+      "entered_as": null,
+      "number": 1,
+      "entry_date": "2026-10-10",
+      "account": {
+        "id": 35,
+        "code": "05010001",
+        "name_ur": "بجلی",
+        "name_en": "Electricity"
+      },
+      "account_type": "other",
+      "amount_paisa": 50000,
+      "mode": "cash",
+      "bank_account_id": null,
+      "cheque_no": "",
+      "cheque_date": null,
+      "expected_goods": "",
+      "narration": "",
+      "status": "saved",
+      "version": 2,
+      "collector_staff_id": null,
+      "reason": "",
+      "cancel_reason": "",
+      "entry_id": 5,
+      "can_edit": true,
+      "can_cancel": true,
+      "locked_reason": null,
+      "needs_reopen": false,
+      "edited": null
+    }
+  ],
+  "total_count": 2,
+  "totals": {
+    "cancelled_count": 0,
+    "total_paisa": 50000,
+    "khata_payments_paisa": 100000
+  },
+  "months": []
+}

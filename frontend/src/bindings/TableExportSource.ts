@@ -8,9 +8,11 @@ import type { CollectionSheetPrintInput } from './CollectionSheetPrintInput';
 import type { CommissionPrintInput } from './CommissionPrintInput';
 import type { LentOpenPrintInput } from './LentOpenPrintInput';
 import type { PartnersStatementMonthPrintInput } from './PartnersStatementMonthPrintInput';
+import type { RoznamchaPrintInput } from './RoznamchaPrintInput';
 import type { SalesPrintInput } from './SalesPrintInput';
 import type { SellerDuesPrintInput } from './SellerDuesPrintInput';
 import type { TotalDuesPrintInput } from './TotalDuesPrintInput';
+import type { TotalWorthPrintInput } from './TotalWorthPrintInput';
 
 /**
  * The table to export as a sheet (plan 76): the same filter the screen and its print have, with the
@@ -22,10 +24,12 @@ export type TableExportSource =
   | ({ kind: 'buyer_dues' } & BuyerDuesPrintInput)
   | ({ kind: 'seller_dues' } & SellerDuesPrintInput)
   | ({ kind: 'total_dues' } & TotalDuesPrintInput)
+  | ({ kind: 'total_worth' } & TotalWorthPrintInput)
   | ({ kind: 'lent_open' } & LentOpenPrintInput)
   | ({ kind: 'advances_open' } & AdvancesReportPrintInput)
   | ({ kind: 'cash_sales_month' } & CashSalesMonthPrintInput)
   | ({ kind: 'cash_sales_day' } & CashSalesDayPrintInput)
   | ({ kind: 'collection_sheet' } & CollectionSheetPrintInput)
   | ({ kind: 'adhari_sheet' } & AdhariSheetPrintInput)
-  | ({ kind: 'partner_statement_month' } & PartnersStatementMonthPrintInput);
+  | ({ kind: 'partner_statement_month' } & PartnersStatementMonthPrintInput)
+  | ({ kind: 'roznamcha' } & RoznamchaPrintInput);

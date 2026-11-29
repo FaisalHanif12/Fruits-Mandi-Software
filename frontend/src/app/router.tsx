@@ -17,6 +17,7 @@ import { parseKharchSearch } from '../features/dashboard/kharch-search';
 import { parseSalesSearch } from '../features/dashboard/sales-search';
 import { parseSellerDuesSearch } from '../features/dashboard/seller-dues-search';
 import { parseReportSearch } from '../features/reports/search';
+import { parseRoznamchaSearch, roznamchaSearchOfReport } from '../features/roznamcha/search';
 import { parseMonthSearch } from '../features/month';
 import { parseLedgerSearch } from '../features/party_ledgers';
 import {
@@ -235,6 +236,16 @@ const totalDuesRoute = createRoute({
   component: lazyRouteComponent(
     () => import('../features/dashboard/pages/TotalDuesPage'),
     'TotalDuesPage',
+  ),
+});
+
+// کل مالیت (plan 100 B, PRD FR-9.10): every rupee the shop has or must take, what it must give, and the net.
+const totalWorthRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/total-worth',
+  component: lazyRouteComponent(
+    () => import('../features/dashboard/pages/TotalWorthPage'),
+    'TotalWorthPage',
   ),
 });
 
@@ -645,14 +656,33 @@ const adhariSheetRoute = createRoute({
   ),
 });
 
+// روزنامچہ, the day book (plan 103, PRD FR-19.18). Its own address, found before `/reports/$id`; the old
+// day book report (R11) and every link that names it lands here.
+const roznamchaRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/reports/roznamcha',
+  validateSearch: (search: Record<string, unknown>) => parseRoznamchaSearch(search),
+  component: lazyRouteComponent(
+    () => import('../features/roznamcha/pages/RoznamchaPage'),
+    'RoznamchaPage',
+  ),
+});
+
 const reportRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/reports/$id',
   validateSearch: parseReportSearch,
   // R38 has its own screen (it can make a person active again); the catalogue, the search and the
   // links that name `R38` all land on it.
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, search }) => {
     // Like the voucher addresses above: the redirect is returned, which the router follows.
+    if (params.id === 'R11') {
+      return redirect({
+        to: '/reports/roznamcha',
+        search: roznamchaSearchOfReport(search),
+        replace: true,
+      });
+    }
     if (params.id === 'R38') return redirect({ to: '/reports/dead-amount', replace: true });
     if (params.id === 'R5') return redirect({ to: '/reports/adhari-sheet', replace: true });
     return undefined;
@@ -715,6 +745,7 @@ const appRoutes = [
   buyerDuesRoute,
   sellerDuesRoute,
   totalDuesRoute,
+  totalWorthRoute,
   lentOpenRoute,
   advancesOpenRoute,
   cashSalesRoute,
@@ -746,6 +777,7 @@ const appRoutes = [
   reportsRoute,
   deadAmountRoute,
   adhariSheetRoute,
+  roznamchaRoute,
   reportRoute,
 ];
 
@@ -857,6 +889,13 @@ const reportsDevRoutes = import.meta.env.DEV
         getParentRoute: () => rootRoute,
         path: '/dev/reports/$id',
         component: lazyRouteComponent(() => import('./dev/ReportsPage'), 'ReportsPage'),
+      }),
+      // Plan 103: the day book with the numbers of the worked day.
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/dev/roznamcha',
+        validateSearch: (search: Record<string, unknown>) => parseRoznamchaSearch(search),
+        component: lazyRouteComponent(() => import('./dev/RoznamchaDevPage'), 'RoznamchaDevPage'),
       }),
     ]
   : [];

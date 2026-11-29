@@ -2,10 +2,11 @@
 //! Every command needs the signed-in Owner.
 
 use mandi_services::core::general::{GeneralInput, GeneralPreview, GeneralPreviewInput};
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::VoucherSaved;
 use mandi_services::{auth, vouchers};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Checks the lines as typed and gives the totals, the difference, whether the entry can be saved
@@ -31,8 +32,9 @@ pub async fn general_preview<R: tauri::Runtime>(
 pub async fn general_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GeneralInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "general_save", move |ctx| {
+    run_save(app, "general_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::general_save(ctx, &actor, &input)
     })

@@ -13,6 +13,7 @@ import { leaveAppWindow, renderApp, resetClientState } from '../helpers/app';
 import { printData as collectionPrintData } from '../helpers/collection-sheet';
 import { adhariPrintData, daySlipsData, salePrintData } from '../helpers/day-slips';
 import { statementRowsPrintAnswer } from '../helpers/party-statement-rows';
+import { roznamchaPrintDataOf } from '../helpers/roznamcha-print-data';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ emit: vi.fn(() => Promise.resolve()) }));
@@ -180,6 +181,27 @@ const CASES = [
     answer: () => collectionPrintData('en'),
     sees: '.print-doc table',
   },
+  // Plan 103: the day book of one day, every entry of the filters.
+  {
+    kind: 'roznamcha',
+    command: 'roznamcha_print_data',
+    input: {
+      date: '2026-10-10',
+      filters: { entry_type: 'bikri' },
+      show_history: false,
+      language: 'en',
+      paper: 'a4',
+    },
+    answer: () =>
+      roznamchaPrintDataOf({
+        date: '2026-10-10',
+        filters: {},
+        show_history: false,
+        language: 'en',
+        paper: 'a4',
+      }),
+    sees: '.print-roznamcha-day',
+  },
 ] as const;
 
 describe('the address of a print', () => {
@@ -201,6 +223,8 @@ describe('the address of a print', () => {
       'cash-sales-month',
       'cash-sales-day',
       'sales',
+      'total-worth',
+      'roznamcha',
     ]);
     expect(isKindAddress('print=parchi&job=a')).toBe(true);
     expect(isKindAddress('print=nothing&job=a')).toBe(true);

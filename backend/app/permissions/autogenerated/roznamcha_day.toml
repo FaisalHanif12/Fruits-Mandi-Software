@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-roznamcha-day"
+description = "Enables the roznamcha_day command without any pre-configured scope."
+commands.allow = ["roznamcha_day"]
+
+[[permission]]
+identifier = "deny-roznamcha-day"
+description = "Denies the roznamcha_day command without any pre-configured scope."
+commands.deny = ["roznamcha_day"]

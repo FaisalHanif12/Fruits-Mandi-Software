@@ -569,9 +569,10 @@ pub fn edit_save(
     let rule_set = rules::rule_set(ctx)?;
     let settings = rules::overrides(ctx)?;
     let switches = switches(&settings);
-    let saved = ctx
-        .db
-        .write(|tx| edit_in(ctx, actor, tx, window, &rule_set, switches, input))?;
+    let saved = ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
+        edit_in(ctx, actor, tx, window, &rule_set, switches, input)
+    })?;
     refresh_chukta_index(ctx, &input.draft);
     Ok(saved)
 }

@@ -1,0 +1,35 @@
+{
+  "account": {
+    "id": 4,
+    "code": "02010002",
+    "name_ur": "کرایہ کھاتہ",
+    "name_en": "Freight Payable"
+  },
+  "amount_paisa": 100000,
+  "current_balance": {
+    "amount_paisa": 300000,
+    "side": "cr"
+  },
+  "new_balance": {
+    "amount_paisa": 200000,
+    "side": "cr"
+  },
+  "bill_effects": [],
+  "extra_credit_paisa": 0,
+  "advance_effects": [],
+  "owes_settled_paisa": 0,
+  "return_limit_paisa": null,
+  "payable_open_paisa": 300000,
+  "payable_is_zero_for_seller": false,
+  "cash": {
+    "cash_before_paisa": 4500000,
+    "change_paisa": -100000,
+    "cash_after_paisa": 4400000,
+    "below_zero": false,
+    "lowers_cash": true,
+    "needs_confirm": false
+  },
+  "linked_parts": [],
+  "errors": [],
+  "warnings": []
+}

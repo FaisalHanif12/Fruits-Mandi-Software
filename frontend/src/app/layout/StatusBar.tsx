@@ -1,13 +1,20 @@
 // The bar at the bottom of every screen (PRD FR-5.5, design system 6): the user, today's date,
-// the state of the day, and the last cloud backup. Colour always has a word and an icon with it
-// (NFR-USE-12). The date arrives as DD-MM-YYYY text from the backend.
+// the state of the day, a notice while it is outside the shop hours (PRD FR-21.5), and the last cloud
+// backup. Colour always has a word and an icon with it (NFR-USE-12). The date arrives as DD-MM-YYYY
+// text from the backend.
 
 import { Localized } from '@fluent/react';
-import { Check, Lock } from 'lucide-react';
+import { Check, Clock, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Num, ScriptText } from '../../shared/ui';
+import { Num, ScriptText, useShopTimeText } from '../../shared/ui';
 
 export type DayState = 'open' | 'closed';
+
+/** The shop hours, `HH:MM`, given only while it is outside them. */
+export interface ShopHoursOver {
+  opening: string;
+  closing: string;
+}
 
 interface StatusBarProps {
   userName: string;
@@ -19,6 +26,8 @@ interface StatusBarProps {
   closedUpTo?: string | null;
   /** The day state opens the screen where days are closed and reopened. */
   onOpenDay?: () => void;
+  /** While it is outside the shop hours: the hours to name in the notice (PRD FR-21.5). */
+  shopHoursOver?: ShopHoursOver | null;
   /**
    * The last good cloud backup, drawn by the backup module (PRD FR-20.6, NFR-BAK-10). Without it
    * (a screen with no backend, the component gallery) the bar says the backup is not set up.
@@ -38,6 +47,7 @@ export function StatusBar({
   day,
   closedUpTo = null,
   onOpenDay,
+  shopHoursOver = null,
   backup,
   assistant,
 }: StatusBarProps) {
@@ -45,34 +55,43 @@ export function StatusBar({
     <footer
       // A dropdown list never goes under the status bar (shared/ui/dropdown-position.ts, plan 86).
       data-dropdown-avoid=""
-      className="type-body flex min-h-statusbar shrink-0 items-center gap-5 border-t border-border bg-surface-sunken px-4 text-ink"
+      className="type-body shrink-0 border-t border-border bg-surface-sunken text-ink"
     >
-      <Localized id="layout-status-user" vars={{ name: userName }} elems={{ name: <ScriptText /> }}>
-        <span />
-      </Localized>
-      {date === '' ? null : (
-        <Localized id="layout-status-date" vars={{ date }} elems={{ num: <Num /> }}>
-          <span />
-        </Localized>
-      )}
-      {day === null ? null : <DayStatusItem day={day} onOpenDay={onOpenDay} />}
-      {closedUpTo === null ? null : (
+      {/* A line of its own, so the items below keep their room at every width, in both languages. */}
+      {shopHoursOver === null ? null : <ShopHoursLine hours={shopHoursOver} />}
+      <div className="flex min-h-statusbar items-center gap-5 px-4">
         <Localized
-          id="layout-status-closed-up-to"
-          vars={{ date: closedUpTo }}
-          elems={{ num: <Num /> }}
+          id="layout-status-user"
+          vars={{ name: userName }}
+          elems={{ name: <ScriptText /> }}
         >
           <span />
         </Localized>
-      )}
-      <span className="flex-1" />
-      {assistant}
-      {backup ?? (
-        <span className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-2 rounded-full bg-border-control" />
-          <Localized id="layout-status-backup-none" />
-        </span>
-      )}
+        {date === '' ? null : (
+          <Localized id="layout-status-date" vars={{ date }} elems={{ num: <Num /> }}>
+            {/* A date is never broken at its dash onto two lines. */}
+            <span className="whitespace-nowrap" />
+          </Localized>
+        )}
+        {day === null ? null : <DayStatusItem day={day} onOpenDay={onOpenDay} />}
+        {closedUpTo === null ? null : (
+          <Localized
+            id="layout-status-closed-up-to"
+            vars={{ date: closedUpTo }}
+            elems={{ num: <Num /> }}
+          >
+            <span className="whitespace-nowrap" />
+          </Localized>
+        )}
+        <span className="flex-1" />
+        {assistant}
+        {backup ?? (
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-2 rounded-full bg-border-control" />
+            <Localized id="layout-status-backup-none" />
+          </span>
+        )}
+      </div>
     </footer>
   );
 }
@@ -103,5 +122,24 @@ function DayStatusItem({ day, onOpenDay }: { day: DayState; onOpenDay: (() => vo
     >
       {content}
     </button>
+  );
+}
+
+/** The amber line outside the shop hours: a save now asks for a reason and the sign (PRD FR-21.5). */
+function ShopHoursLine({ hours }: { hours: ShopHoursOver }) {
+  const shopTime = useShopTimeText();
+  return (
+    <p
+      className="flex items-center justify-center gap-1 border-b border-border px-4 text-warn"
+      data-shop-hours-over=""
+    >
+      <Clock aria-hidden="true" className="size-icon-sm" />
+      <Localized
+        id="common-after-hours-title"
+        vars={{ opening: shopTime(hours.opening), closing: shopTime(hours.closing) }}
+      >
+        <span />
+      </Localized>
+    </p>
   );
 }

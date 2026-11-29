@@ -775,6 +775,7 @@ pub(super) fn save_with(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan(tx, window)?;
         if !planned.errors.is_empty() {
             return Err(planned.errors.into());

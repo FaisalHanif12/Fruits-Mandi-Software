@@ -3,7 +3,7 @@
 // شاہد" and "باغ کی قسط 1، شاہ پور باغ". The backend says what the row is (`kind`) and sends the names (`refs`);
 // this only puts them into words. Nothing here works out money.
 
-import type { Language } from '../../i18n';
+import { withoutUrduIsolates, type Language } from '../../i18n';
 import { displayName } from '../../shared/i18n';
 import type { CashbookRow, CashGroup } from './types';
 
@@ -28,7 +28,11 @@ export function groupMessageId(group: CashGroup): string {
 const FSI = '\u2068';
 const PDI = '\u2069';
 
-const isolated = (name: string) => `${FSI}${name}${PDI}`;
+const isolated = (name: string, language: Language) => {
+  const marked = `${FSI}${name}${PDI}`;
+  // In an Urdu row an Urdu name needs no marks, and WebKit draws the words after them wrong (plan 101 T5).
+  return language === 'ur' ? withoutUrduIsolates(marked) : marked;
+};
 
 /**
  * The names a row is about. A row about one record (an expense head, a partner, a garden or a trip) is
@@ -38,9 +42,9 @@ const isolated = (name: string) => `${FSI}${name}${PDI}`;
 function namesOf(row: CashbookRow, text: Say, language: Language): string {
   const { refs } = row;
   const one = refs.expense_head ?? refs.partner ?? refs.garden ?? refs.trip;
-  if (one !== null) return isolated(displayName(one, language));
+  if (one !== null) return isolated(displayName(one, language), language);
   const names = refs.parties
-    .map((party) => isolated(displayName(party, language)))
+    .map((party) => isolated(displayName(party, language), language))
     .join(text('cashbook-row-name-gap'));
   const more = refs.party_count - refs.parties.length;
   return more > 0 ? `${names} ${text('cashbook-row-more', { count: String(more) })}` : names;

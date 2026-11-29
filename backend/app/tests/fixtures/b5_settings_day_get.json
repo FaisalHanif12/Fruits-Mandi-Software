@@ -1,4 +1,5 @@
 {
   "auto_day_close": false,
-  "closing_time": "21:00"
+  "closing_time": "21:00",
+  "opening_time": "05:00"
 }

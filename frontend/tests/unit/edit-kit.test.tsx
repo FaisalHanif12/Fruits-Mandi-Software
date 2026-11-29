@@ -357,8 +357,7 @@ describe.each(LANGUAGES)('the edit kit (%s)', (language: Language) => {
         message(language, 'edit-stamp', {
           date: '11-10-2026',
           time: message(language, 'edit-time', {
-            hour: '2',
-            minute: '00',
+            clock: '2:00',
             part: 'noon',
             meridian: 'pm',
           }),

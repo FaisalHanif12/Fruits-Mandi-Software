@@ -10,7 +10,7 @@ import { PartyReportLinks } from '../../features/reports';
 import type { VoucherSearchHit } from '../../shared/accounts';
 import { useFocusRegion } from '../../shared/keyboard';
 import { SectionTabsProvider, useWorkAreaStore } from '../../shared/ui';
-import { StatusBar, type DayState } from './StatusBar';
+import { StatusBar, type DayState, type ShopHoursOver } from './StatusBar';
 import { TopBar } from './TopBar';
 import { useTextSize } from './text-size';
 
@@ -35,6 +35,8 @@ interface AppShellProps {
   closedUpTo?: string | null;
   /** The state of the day opens the screen where days are closed and reopened. */
   onOpenDay?: () => void;
+  /** The shop hours while it is outside them (PRD FR-21.5): the status bar says so. */
+  shopHoursOver?: ShopHoursOver | null;
   /** The last good cloud backup for the status bar (PRD NFR-BAK-10). */
   backup?: ReactNode;
   /** The Back button for a page that was opened from another page (plan 78 F1); the top bar shows it. */
@@ -55,6 +57,7 @@ export function AppShell({
   day,
   closedUpTo = null,
   onOpenDay,
+  shopHoursOver = null,
   backup,
   back,
   children,
@@ -115,6 +118,7 @@ export function AppShell({
         date={date}
         day={day}
         closedUpTo={closedUpTo}
+        shopHoursOver={shopHoursOver}
         {...(onOpenDay === undefined ? {} : { onOpenDay })}
         backup={backup}
         assistant={<AssistantButton />}

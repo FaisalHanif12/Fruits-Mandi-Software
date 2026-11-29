@@ -11,6 +11,11 @@ export type VouchersListInput = {
    */
   voucher_type: VoucherType | null;
   /**
+   * Several kinds in one list, for example `money_lent` and `money_lent_return` (plan 100 F).
+   * When given and not empty it is used instead of `voucher_type`.
+   */
+  voucher_types?: Array<VoucherType>;
+  /**
    * From this day, `DD-MM-YYYY`, or empty for the start.
    */
   from: string;
@@ -55,4 +60,12 @@ export type VouchersListInput = {
    * other type.
    */
   advance_view?: boolean;
+  /**
+   * True for the دکان خرچہ list of the خرچہ screen (PRD FR-16.15, v1.62): with `voucher_type`
+   * `shop_expense`, the rows also hold the payments on a payable khata (control 0201), marked by
+   * their `voucher_type` `payment`. `totals.total_paisa` and the month subtotals stay the shop
+   * expenses only; `totals.khata_payments_paisa` is the sum of those payments. Ignored for any
+   * other type.
+   */
+  khata_payments?: boolean;
 };

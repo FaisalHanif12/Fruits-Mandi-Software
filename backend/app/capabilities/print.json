@@ -30,6 +30,7 @@
     "allow-dashboard-cash-sales-day-print-data",
     "allow-advances-report-print-data",
     "allow-partners-statement-month-print-data",
+    "allow-roznamcha-print-data",
     "allow-reports-print-header",
     "core:event:default"
   ]

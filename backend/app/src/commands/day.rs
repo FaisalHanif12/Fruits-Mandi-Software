@@ -26,6 +26,13 @@ pub struct DayStatus {
     /// or a stock move), `YYYY-MM-DD`. Null until there is one. The windows of the list screens
     /// stop here when they go back (plan 76 point 8).
     pub first_entry_date: Option<String>,
+    /// The shop's opening time, `HH:MM` shop time (PRD FR-21.5).
+    pub opening_time: String,
+    /// The shop's closing time, `HH:MM` shop time.
+    pub closing_time: String,
+    /// True when it is outside the shop hours now, so a save needs the reason and the sign
+    /// (`afterHours`).
+    pub outside_hours: bool,
 }
 
 /// Today and the day state.
@@ -43,11 +50,15 @@ fn status_of(
     ctx: &mandi_services::Context,
     info: day::DayStatusInfo,
 ) -> Result<DayStatus, mandi_services::ServiceError> {
+    let hours = mandi_services::hours::shop_hours(ctx)?;
     Ok(DayStatus {
         today: info.today,
         closed_up_to: info.closed_up_to,
         today_open: info.today_open,
         first_entry_date: day::first_book_day(ctx)?.map(|d| d.to_iso()),
+        opening_time: hours.opening_time,
+        closing_time: hours.closing_time,
+        outside_hours: hours.outside_now,
     })
 }
 

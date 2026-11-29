@@ -883,6 +883,8 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       const closing = await label('backup-set-closing-time');
       await user.clear(closing);
       await user.type(closing, '22:30');
+      // A new closing time asks for the Owner's password (PRD FR-21.5).
+      await user.type(await label('settings-day-password'), 'owner-secret');
       await user.click(
         await screen.findByRole('checkbox', {
           name: named(message(language, 'backup-set-cloud-on')),
@@ -899,21 +901,24 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
         screen.getByRole('button', { name: named(message(language, 'layout-save-save')) }),
       );
       await waitFor(() => {
-        expect(backupApi.backupSettingsSet).toHaveBeenCalledWith({
-          settings: {
-            local_dir: '',
-            usb_enabled: false,
-            usb_folder: '',
-            cloud_enabled: true,
-            cloud_endpoint: 'https://example.r2.cloudflarestorage.com',
-            cloud_bucket: 'mandi-backup',
-            cloud_region: 'auto',
-            cloud_prefix: 'mandi',
-            closing_time: '22:30',
+        expect(backupApi.backupSettingsSet).toHaveBeenCalledWith(
+          {
+            settings: {
+              local_dir: '',
+              usb_enabled: false,
+              usb_folder: '',
+              cloud_enabled: true,
+              cloud_endpoint: 'https://example.r2.cloudflarestorage.com',
+              cloud_bucket: 'mandi-backup',
+              cloud_region: 'auto',
+              cloud_prefix: 'mandi',
+              closing_time: '22:30',
+            },
+            cloud_access_key_id: 'AKIA-EXAMPLE',
+            cloud_secret_access_key: 'example-secret',
           },
-          cloud_access_key_id: 'AKIA-EXAMPLE',
-          cloud_secret_access_key: 'example-secret',
-        });
+          'owner-secret',
+        );
       });
       expect(store.settings.cloud_secret_set).toBe(true);
       expect(
@@ -1102,8 +1107,10 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
         screen.getByRole('button', { name: named(message(language, 'layout-save-save')) }),
       );
       await waitFor(() => {
+        // The closing time did not change, so no password goes.
         expect(backupApi.backupSettingsSet).toHaveBeenCalledWith(
           expect.objectContaining({ cloud_access_key_id: null, cloud_secret_access_key: '' }),
+          null,
         );
       });
     });

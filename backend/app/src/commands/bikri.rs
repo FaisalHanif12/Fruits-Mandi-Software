@@ -5,23 +5,25 @@
 use mandi_reports::reports::{
     BikriListPrintData, BikriListPrintInput, bikri_list_print_data as list_print_data,
 };
+use mandi_services::cancel_guard;
 use mandi_services::core::bikri::{
     BikriCancelled, BikriDetail, BikriEdited, BikriFindInput, BikriGetInput, BikriList,
     BikriListInput, BikriListRow, BikriNavigateInput, BikriPreview, BikriPreviewInput,
-    BikriSaveInput, BikriSaved, CancelInput, CancelPreview, CancelPreviewInput, EditOpenInput,
-    EditPreviewInput, EditSaveInput, EditableBikri, LaterSaleInput, LaterSaleSaveInput,
-    LaterSaleSaved, MixedSaleInput, MixedSalePreview, MixedSaleSaveInput, MixedSaleSaved,
-    MixedUndoInput, MixedUndoResult, SellerPaidSpread, SellerPaidSpreadInput, StockList,
-    StockListInput, UndoInput, UndoResult, WriteOffDone, WriteOffInput, WriteOffUndoInput,
-    WriteOffUndone,
+    BikriSaveInput, BikriSaved, CancelPreview, CancelPreviewInput, EditOpenInput, EditPreviewInput,
+    EditSaveInput, EditableBikri, LaterSaleInput, LaterSaleSaveInput, LaterSaleSaved,
+    MixedSaleInput, MixedSalePreview, MixedSaleSaveInput, MixedSaleSaved, MixedUndoInput,
+    MixedUndoResult, SellerPaidSpread, SellerPaidSpreadInput, StockList, StockListInput, UndoInput,
+    UndoResult, WriteOffDone, WriteOffInput, WriteOffUndone,
 };
+use mandi_services::core::cancel::{BikriCancelRequest, BikriWriteOffUndoRequest};
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::paging::PageInput;
 use mandi_services::{auth, bikri};
 use serde::Deserialize;
 use ts_rs::TS;
 
 use super::reports_engine::engine_error;
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Input of `bikri_find`: the filters and, since plan 76 point 8, the page. No page gives the
@@ -87,8 +89,9 @@ pub async fn bikri_seller_paid_spread<R: tauri::Runtime>(
 pub async fn bikri_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BikriSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<BikriSaved, UiError> {
-    run(app, "bikri_save", move |ctx| {
+    run_save(app, "bikri_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::save(ctx, &actor, &input)
     })
@@ -215,8 +218,9 @@ pub async fn bikri_later_sale_preview<R: tauri::Runtime>(
 pub async fn bikri_later_sale_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: LaterSaleSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<LaterSaleSaved, UiError> {
-    run(app, "bikri_later_sale_save", move |ctx| {
+    run_save(app, "bikri_later_sale_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::later_sale_save(ctx, &actor, &input)
     })
@@ -243,8 +247,9 @@ pub async fn bikri_mixed_preview<R: tauri::Runtime>(
 pub async fn bikri_mixed_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MixedSaleSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<MixedSaleSaved, UiError> {
-    run(app, "bikri_mixed_save", move |ctx| {
+    run_save(app, "bikri_mixed_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::mixed_save(ctx, &actor, &input)
     })
@@ -253,6 +258,9 @@ pub async fn bikri_mixed_save<R: tauri::Runtime>(
 
 /// Undoes a mixed save straight after it: the later postings are reversed and the new بکری is
 /// cancelled, in one transaction (plan 76 point 1, PRD FR-7.47).
+///
+/// Only straight after the save, in the same session (PRD FR-7.47): else `ERR_UNDO_EXPIRED`. It
+/// needs no code, sign or reason.
 #[tauri::command]
 pub async fn bikri_mixed_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -260,7 +268,7 @@ pub async fn bikri_mixed_undo<R: tauri::Runtime>(
 ) -> Result<MixedUndoResult, UiError> {
     run(app, "bikri_mixed_undo", move |ctx| {
         let actor = auth::require(ctx)?;
-        bikri::mixed_undo(ctx, &actor, &input)
+        cancel_guard::undo_mixed(ctx, &actor, &input)
     })
     .await
 }
@@ -299,8 +307,9 @@ pub async fn bikri_edit_preview<R: tauri::Runtime>(
 pub async fn bikri_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: EditSaveInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<BikriEdited, UiError> {
-    run(app, "bikri_edit_save", move |ctx| {
+    run_save(app, "bikri_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::edit_save(ctx, &actor, &input)
     })
@@ -322,20 +331,27 @@ pub async fn bikri_cancel_preview<R: tauri::Runtime>(
 
 /// Cancels a بکری with a reason (PRD FR-12.22): every posting is reversed in one transaction, the
 /// number is kept, and matching is worked out again.
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn bikri_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: CancelInput,
+    input: BikriCancelRequest,
 ) -> Result<BikriCancelled, UiError> {
     run(app, "bikri_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
-        bikri::cancel(ctx, &actor, &input)
+        cancel_guard::cancel_bikri(ctx, &actor, &input)
     })
     .await
 }
 
 /// Undoes a بکری straight after its save (PRD FR-7.47): a cancel with a fixed reason, giving back
 /// a draft with the same values.
+///
+/// Only straight after the save, in the same session (PRD FR-7.47): else `ERR_UNDO_EXPIRED`. It
+/// needs no code, sign or reason.
 #[tauri::command]
 pub async fn bikri_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -343,7 +359,7 @@ pub async fn bikri_undo<R: tauri::Runtime>(
 ) -> Result<UndoResult, UiError> {
     run(app, "bikri_undo", move |ctx| {
         let actor = auth::require(ctx)?;
-        bikri::undo(ctx, &actor, &input)
+        cancel_guard::undo_bikri(ctx, &actor, &input)
     })
     .await
 }
@@ -353,8 +369,9 @@ pub async fn bikri_undo<R: tauri::Runtime>(
 pub async fn bikri_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: WriteOffInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<WriteOffDone, UiError> {
-    run(app, "bikri_write_off", move |ctx| {
+    run_save(app, "bikri_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         bikri::write_off(ctx, &actor, &input)
     })
@@ -362,14 +379,18 @@ pub async fn bikri_write_off<R: tauri::Runtime>(
 }
 
 /// Undoes a write-off with a reason (PRD FR-12.16): the opposite stock move is recorded.
+///
+/// From PRD FR-7.93 (plan 100) the request also carries `partner_code` and `sign`; they and the
+/// reason are checked first and nothing changes on a wrong one: errors as
+/// `mandi_services::cancel_guard::confirm`.
 #[tauri::command]
 pub async fn bikri_write_off_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    input: WriteOffUndoInput,
+    input: BikriWriteOffUndoRequest,
 ) -> Result<WriteOffUndone, UiError> {
     run(app, "bikri_write_off_undo", move |ctx| {
         let actor = auth::require(ctx)?;
-        bikri::write_off_undo(ctx, &actor, &input)
+        cancel_guard::undo_bikri_write_off(ctx, &actor, &input)
     })
     .await
 }

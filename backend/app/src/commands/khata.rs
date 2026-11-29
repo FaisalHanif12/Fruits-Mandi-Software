@@ -2,6 +2,7 @@
 //! Every command needs the signed-in Owner. A khata is never income or expense, never split and
 //! never in a partner's total.
 
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::khata::{
     KhataAccount, KhataCreateRequest, KhataInInput, KhataOutInput, KhataSetLinkInput,
     KhataStatement, KhataStatementInput,
@@ -9,7 +10,7 @@ use mandi_services::core::khata::{
 use mandi_services::core::vouchers::VoucherSaved;
 use mandi_services::{auth, khata, vouchers};
 
-use super::run;
+use super::{run, run_save};
 use crate::error::UiError;
 
 /// Makes a separate khata (an account under control 0305; the `F4` of the screen), with its link
@@ -51,8 +52,9 @@ pub async fn khata_set_link<R: tauri::Runtime>(
 pub async fn vouchers_save_khata_out<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: KhataOutInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_khata_out", move |ctx| {
+    run_save(app, "vouchers_save_khata_out", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_khata_out(ctx, &actor, &input)
     })
@@ -65,8 +67,9 @@ pub async fn vouchers_save_khata_out<R: tauri::Runtime>(
 pub async fn vouchers_save_khata_in<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: KhataInInput,
+    after_hours: Option<AfterHoursPass>,
 ) -> Result<VoucherSaved, UiError> {
-    run(app, "vouchers_save_khata_in", move |ctx| {
+    run_save(app, "vouchers_save_khata_in", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
         vouchers::save_khata_in(ctx, &actor, &input)
     })

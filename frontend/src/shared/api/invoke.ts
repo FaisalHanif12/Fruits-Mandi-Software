@@ -7,6 +7,16 @@
 
 import { invoke, type InvokeArgs } from '@tauri-apps/api/core';
 import type { UiError } from '../../bindings/UiError';
+import {
+  afterHoursPrompt,
+  editReasonOf,
+  forgetHeldPass,
+  holdPass,
+  isPassProblem,
+  outsideHoursOf,
+  takeHeldPass,
+  withPass,
+} from './after-hours';
 
 /** The backend refused or failed a command. `uiError` holds the codes, fields and reference. */
 export class CommandError extends Error {
@@ -53,13 +63,54 @@ export function toUiError(error: unknown): UiError {
   };
 }
 
-/** Calls a backend command. Resolves with its result, or rejects with a CommandError. */
+/**
+ * Calls a backend command. Resolves with its result, or rejects with a CommandError. A save refused
+ * outside the shop hours asks the after-hours box for the reason and the sign, then goes again with them
+ * (PRD FR-21.5, plan 102). So every entry screen gets the box here, and no screen has its own.
+ */
 export async function callCommand<T>(command: string, args?: InvokeArgs): Promise<T> {
+  // A lock, a logout or a sign-in ends any save that was still waiting for a yes.
+  if (command.startsWith('auth_') && command !== 'auth_status') forgetHeldPass();
+  const held = takeHeldPass(command, args);
   try {
-    return await invoke<T>(command, args);
+    return await invoke<T>(command, held === null ? args : withPass(args, held));
   } catch (error: unknown) {
-    throw new CommandError(toUiError(error));
+    const failure = toUiError(error);
+    const hours = outsideHoursOf(failure);
+    const prompt = afterHoursPrompt();
+    if (hours !== null && prompt !== null) return askForPass<T>(command, args, failure, hours);
+    if (held !== null) holdPass(command, args, held);
+    throw new CommandError(failure);
   }
+}
+
+/** Asks the box for a pass until the save goes through, fails for another reason, or the user leaves. */
+function askForPass<T>(
+  command: string,
+  args: InvokeArgs | undefined,
+  refusal: UiError,
+  hours: { opening: string; closing: string },
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    afterHoursPrompt()?.({
+      ...hours,
+      reason: editReasonOf(command, args),
+      submit: async (pass) => {
+        try {
+          resolve(await invoke<T>(command, withPass(args, pass)));
+        } catch (error: unknown) {
+          const next = toUiError(error);
+          if (isPassProblem(next)) return next;
+          holdPass(command, args, pass);
+          reject(new CommandError(next));
+        }
+        return null;
+      },
+      cancel: () => {
+        reject(new CommandError(refusal));
+      },
+    });
+  });
 }
 
 /**

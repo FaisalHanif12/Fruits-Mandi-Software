@@ -446,7 +446,11 @@ describe.each(LANGUAGES)('opening an entry from the lists under the forms (%s)',
     vi.mocked(vouchersApi.vouchersList).mockResolvedValue({
       rows: [shopExpense().row],
       total_count: 1,
-      totals: { cancelled_count: 0, total_paisa: paisaForTest(300_000) },
+      totals: {
+        cancelled_count: 0,
+        total_paisa: paisaForTest(300_000),
+        khata_payments_paisa: null,
+      },
       months: [],
     });
     const { router } = await renderApp('/rokar/expense?type=shop_expense');
@@ -472,7 +476,11 @@ describe.each(LANGUAGES)('opening an entry from the lists under the forms (%s)',
     vi.mocked(vouchersApi.vouchersList).mockResolvedValue({
       rows: [closed],
       total_count: 1,
-      totals: { cancelled_count: 0, total_paisa: paisaForTest(300_000) },
+      totals: {
+        cancelled_count: 0,
+        total_paisa: paisaForTest(300_000),
+        khata_payments_paisa: null,
+      },
       months: [],
     });
     backendReopens();

@@ -756,14 +756,6 @@ print-sale-col-credit = ادھار
 # review: pending
 print-adhari-sheet-title = { report-r5-title }
 
-# The totals row of today's buyers.
-# review: pending
-print-adhari-sheet-total = آج کے { -gahak }
-
-# The buyers who owed at the start of the day and bought nothing today, as one total.
-# review: pending
-print-adhari-sheet-others = دوسرے { -gahak } جنہوں نے آج نہیں خریدا
-
 # Everything every buyer owes the shop.
 # review: pending
 print-adhari-sheet-all = کل ادھار، سب { -gahak }
@@ -872,3 +864,14 @@ print-cash-sales-col-bikri = { -bikri }
 
 # review: pending
 print-cash-sales-col-bill = بل
+
+## The print of کل مالیت (plan 100 B, PRD FR-9.10): the title and the two column headings.
+
+# review: pending
+print-total-worth-title = کل مالیت
+
+# review: pending
+print-total-worth-col-party = { -khata }
+
+# review: pending
+print-total-worth-col-amount = رقم

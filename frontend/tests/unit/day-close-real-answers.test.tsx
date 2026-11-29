@@ -52,6 +52,9 @@ describe.each(LANGUAGES)('the day close screen with the real answer (%s)', (lang
         closed_up_to: '2026-10-09',
         today_open: true,
         first_entry_date: null,
+        opening_time: '05:00',
+        closing_time: '21:00',
+        outside_hours: false,
       },
     });
     vi.mocked(dayApi.dayClosePreview).mockResolvedValue(answer);

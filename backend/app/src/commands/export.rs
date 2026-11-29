@@ -15,8 +15,9 @@
 use mandi_reports::dashboard::{
     BuyerDuesPrintInput, CashSalesDayPrintInput, CashSalesMonthPrintInput, CommissionPrintInput,
     LentOpenPrintInput, SalesPrintInput, SellerDuesPrintInput, TotalDuesPrintInput,
-    buyer_dues_spec, cash_sales_day_spec, cash_sales_month_spec, commission_month_spec,
-    lent_open_spec, sales_period_spec, seller_dues_spec, total_dues_spec,
+    TotalWorthPrintInput, buyer_dues_spec, cash_sales_day_spec, cash_sales_month_spec,
+    commission_month_spec, lent_open_spec, sales_period_spec, seller_dues_spec, total_dues_spec,
+    total_worth_spec,
 };
 use mandi_reports::export::{
     AnalyticsExportInput, BikriListExportInput, ExcelExported, ExportProgress, ExportStage,
@@ -27,6 +28,7 @@ use mandi_reports::reports::{
     AdhariSheetPrintInput, CollectionSheetPrintInput, ReportId, adhari_sheet_spec,
     collection_sheet_spec, partner_statement_month_spec,
 };
+use mandi_reports::roznamcha::{RoznamchaPrintInput, excel_spec};
 use mandi_services::ServiceError;
 use mandi_services::core::error::ErrorCode;
 use mandi_services::core::statement::{
@@ -97,6 +99,8 @@ pub enum TableExportSource {
     SellerDues(SellerDuesPrintInput),
     /// The four parts of کل اگراہی (plan 79 item 2b).
     TotalDues(TotalDuesPrintInput),
+    /// کل مالیت: every row of money to have and money to give (plan 100, PRD FR-9.10).
+    TotalWorth(TotalWorthPrintInput),
     /// The people who borrowed and still owe (plan 79 item 3).
     LentOpen(LentOpenPrintInput),
     /// The sellers with an open advance (plan 79 item 3).
@@ -111,6 +115,9 @@ pub enum TableExportSource {
     AdhariSheet(AdhariSheetPrintInput),
     /// One month of a partner's statement (point 11). Behind the partner code.
     PartnerStatementMonth(PartnersStatementMonthPrintInput),
+    /// The روزنامچہ of a day, every block of the filter (plan 103, PRD FR-19.18). Open, as the
+    /// page is. The paper is not used.
+    Roznamcha(RoznamchaPrintInput),
 }
 
 /// The input of `tables_export_excel`.
@@ -234,6 +241,10 @@ pub async fn tables_export_excel<R: tauri::Runtime>(
                 total_dues_spec(ctx.db(), i).map_err(engine_error)?,
                 i.language,
             ),
+            TableExportSource::TotalWorth(i) => (
+                total_worth_spec(ctx.db()).map_err(engine_error)?,
+                i.language,
+            ),
             TableExportSource::LentOpen(i) => (
                 lent_open_spec(ctx.db(), i).map_err(engine_error)?,
                 i.language,
@@ -257,6 +268,9 @@ pub async fn tables_export_excel<R: tauri::Runtime>(
                 adhari_sheet_spec(ctx.db(), i).map_err(engine_error)?,
                 i.language,
             ),
+            TableExportSource::Roznamcha(i) => {
+                (excel_spec(ctx.db(), i).map_err(engine_error)?, i.language)
+            }
             TableExportSource::PartnerStatementMonth(i) => {
                 partner_code::require_unlocked(ctx)?;
                 let month = partners::statement_month(

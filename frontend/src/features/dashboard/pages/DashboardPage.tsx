@@ -176,7 +176,9 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+        {/* A tall Nastaliq stroke ("علیکم") rises above its line: in a short window the page's top
+            padding is small, so the greeting keeps a little room of its own (plan 101 T5). */}
+        <div className="flex flex-col gap-1 short:pt-4">
           <Localized id="dashboard-greeting" vars={{ name }} elems={{ name: <ScriptText /> }}>
             <h1 className="type-title" />
           </Localized>

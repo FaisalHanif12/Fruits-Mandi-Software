@@ -239,6 +239,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assist::assist_advances,
         commands::assist::assist_open_bills,
         commands::assist::assist_open_payables,
+        commands::vouchers::vouchers_payable_khatas,
         commands::assist::assist_collection_list,
         commands::day::day_close_preview,
         commands::day::day_close,
@@ -415,6 +416,10 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::dashboard::dashboard_cash_sales_day_print_data,
         commands::vouchers::advances_report_print_data,
         commands::dashboard::assist_attention,
+        commands::dashboard::assist_snooze,
+        commands::dashboard::dashboard_total_worth,
+        commands::dashboard::dashboard_total_worth_print_data,
+        commands::report_print::dashboard_total_worth_print,
         commands::screen_prefs::prefs_screen_get,
         commands::screen_prefs::prefs_screen_set,
         // Run B, D5 round 12 (append-only block).
@@ -464,6 +469,10 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assistant::assistant_log_list,
         // Plan 82: the warm-up call when the panel opens.
         commands::assistant::assistant_warm,
+        // Plan 103, the روزنامچہ page.
+        commands::roznamcha::roznamcha_day,
+        commands::roznamcha::roznamcha_print_data,
+        commands::roznamcha::roznamcha_print,
     ]
 }
 

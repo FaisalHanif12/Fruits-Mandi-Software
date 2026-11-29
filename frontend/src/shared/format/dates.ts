@@ -94,26 +94,44 @@ function two(value: number): string {
   return String(value).padStart(2, '0');
 }
 
+/** Pakistan is UTC+5 all year, with no daylight saving (Code Standards G9). */
+const PAKISTAN_OFFSET_MS = 5 * 3_600_000;
+/** The start of a stored time: a date, then `T` or a space, then hours and minutes. */
+const STORED_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+/** A zone written at the end of a time: `Z` or `+05:00`. A time without one is UTC, as the backend stores it. */
+const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
 /**
- * A time from the backend (UTC, ISO text) shown as DD-MM-YYYY HH:MM in the computer's own time,
- * which is Pakistan time on the client's machine (Code Standards G9). Anything unreadable is
- * shown as it is.
+ * A UTC time from the backend as the Pakistan wall clock, held in the UTC fields of a Date, so the
+ * computer's own time zone never comes into it (plan 101 T6). Null when the text is not such a time.
  */
-export function utcToLocalDisplay(iso: string): string {
-  const moment = new Date(iso);
-  if (Number.isNaN(moment.getTime())) return iso;
-  return `${two(moment.getDate())}-${two(moment.getMonth() + 1)}-${String(moment.getFullYear())} ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+function pakistanMoment(text: string): Date | null {
+  const trimmed = text.trim();
+  if (!STORED_TIME.test(trimmed)) return null;
+  const zoned = HAS_ZONE.test(trimmed) ? trimmed : `${trimmed}Z`;
+  const moment = new Date(zoned.replace(' ', 'T'));
+  return Number.isNaN(moment.getTime()) ? null : new Date(moment.getTime() + PAKISTAN_OFFSET_MS);
 }
 
 /**
- * The time of day (HH:MM) of a time from the backend (UTC, ISO text), in the computer's own time,
- * which is Pakistan time on the client's machine (Code Standards G9). Unreadable text is shown as
- * it is.
+ * A time from the backend (UTC, ISO text; with no "Z" it is UTC too) shown as DD-MM-YYYY HH:MM in
+ * Pakistan time, whatever zone the computer is set to (Code Standards G9, plan 101 T6). Anything
+ * unreadable is shown as it is. Example: "2026-11-28T00:36:12Z" is "28-11-2026 05:36".
+ */
+export function utcToLocalDisplay(iso: string): string {
+  const moment = pakistanMoment(iso);
+  if (moment === null) return iso;
+  const day = `${two(moment.getUTCDate())}-${two(moment.getUTCMonth() + 1)}-${String(moment.getUTCFullYear())}`;
+  return `${day} ${two(moment.getUTCHours())}:${two(moment.getUTCMinutes())}`;
+}
+
+/**
+ * The time of day (HH:MM) of a time from the backend, in Pakistan time as in `utcToLocalDisplay`.
+ * Unreadable text is shown as it is.
  */
 export function utcToLocalTime(iso: string): string {
-  const moment = new Date(iso);
-  if (Number.isNaN(moment.getTime())) return iso;
-  return `${two(moment.getHours())}:${two(moment.getMinutes())}`;
+  const moment = pakistanMoment(iso);
+  return moment === null ? iso : `${two(moment.getUTCHours())}:${two(moment.getUTCMinutes())}`;
 }
 
 /** The computer's local date as DD-MM-YYYY, for a new record's date (PRD FR-6.6). */

@@ -5,8 +5,9 @@
 //! `mandi_reports::pack` and hands them over. The sheets are built from the SNAPSHOT of the copy
 //! the pack travels with, opened read-only, never from the live books: a pack must hold the
 //! numbers of the backup next to it. The روزنامچہ PDF needs WebView2 printing and comes
-//! with the Windows phase, so [`PackSource::pending`] stays true: the pack is not whole until
-//! the PDF is part of it. A pack that cannot be built never stops the backup itself.
+//! with the Windows phase. It will be the روزنامچہ page's print (plan 103), from
+//! `mandi_reports::roznamcha::print_data` on the same snapshot. Until then
+//! [`PackSource::pending`] stays true: the pack is not whole without the PDF. A pack that cannot be built never stops the backup itself.
 
 use std::path::Path;
 use std::sync::Arc;

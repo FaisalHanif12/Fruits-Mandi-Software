@@ -5,10 +5,11 @@
 pub mod accounts;
 pub mod assist;
 pub mod assistant;
-mod audit;
+pub mod audit;
 pub mod auth;
 pub mod backup_key;
 pub mod bikri;
+pub mod cancel_guard;
 pub mod cash;
 pub mod cashbook;
 pub mod chukta;
@@ -45,6 +46,7 @@ pub mod secret;
 pub mod settings;
 // Run B, plan 22 (append-only block).
 pub mod health;
+pub mod hours;
 pub mod month;
 pub mod owner_sign;
 pub mod screen_prefs;

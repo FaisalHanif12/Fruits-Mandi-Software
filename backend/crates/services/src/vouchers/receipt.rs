@@ -336,6 +336,7 @@ pub fn save_receipt(
 ) -> Result<VoucherSaved, ServiceError> {
     let window = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan_receipt(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(planned.errors.into());
@@ -460,6 +461,7 @@ pub fn save_receipts_batch(
     if input.rows.len() > MAX_LIST_LINES {
         return Err(ServiceError::reject_field(ErrorCode::ErrOutOfRange, "rows"));
     }
+    let _batch = crate::hours::batch(ctx)?;
     let mut rows = Vec::with_capacity(input.rows.len());
     let mut saved_total = Paisa::ZERO;
     for (index, row) in input.rows.iter().enumerate() {
@@ -496,6 +498,12 @@ pub fn save_receipts_batch(
                 });
             }
             Err(ServiceError::Rejected(items)) => {
+                // Each line is its own save: one refused on a closed day is audited.
+                let refused = ServiceError::Rejected(items);
+                crate::audit::note_refused_save(ctx, "vouchers_save_receipts_batch", &refused);
+                let ServiceError::Rejected(items) = refused else {
+                    return Err(refused);
+                };
                 rows.push(ReceiptRowResult {
                     saved: None,
                     skipped: false,

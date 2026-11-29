@@ -4,17 +4,17 @@
 
 import { isoToDisplayDate } from '../../shared/format';
 import type { ListColumn } from '../../shared/grid';
-import { actionWord, entityWord, valueText } from './words';
+import { fieldName } from './field-names';
+import { actionWord, clockWords, entityWord, valueText, type Say } from './words';
 import type { AuditChange, AuditRow } from './types';
 
-/** The time of an entry in full: the Pakistan day and time the backend worked out (the detail). */
-export function whenText(row: AuditRow): string {
-  return `${isoToDisplayDate(row.date)} ${row.time}`;
-}
-
-/** The same without the seconds, so it fits the width of a date and time column in the list. */
-export function whenListText(row: AuditRow): string {
-  return `${isoToDisplayDate(row.date)} ${row.time.slice(0, 5)}`;
+/**
+ * When an entry was made: the Pakistan day and time the backend worked out, on the 12 hour clock with
+ * the part of the day, in the same words as an edit stamp and without seconds (PRD FR-7.71, plan 101
+ * T6). Example: 28-11-2026 12:36 رات, in English 12:36 am.
+ */
+export function whenText(row: AuditRow, say: Say): string {
+  return `${isoToDisplayDate(row.date)} ${clockWords(row.time, say)}`;
 }
 
 /** How many fields changed; a trailing plus says the backend listed only the first ones. */
@@ -25,10 +25,10 @@ export function fieldsText(row: AuditRow): string {
 export const AUDIT_COLUMNS: readonly ListColumn<AuditRow>[] = [
   {
     field: 'when',
-    type: 'datetime',
+    type: 'moment',
     headerId: 'audit-col-when',
     sortKey: 'at',
-    value: (row) => whenListText(row),
+    value: (row, context) => whenText(row, context.text),
   },
   {
     field: 'user',
@@ -39,10 +39,13 @@ export const AUDIT_COLUMNS: readonly ListColumn<AuditRow>[] = [
     value: (row, context) => row.user?.display_name ?? context.text('audit-system-user'),
   },
   {
+    // An action is a few words ("Save refused: the day is closed"), so it grows and wraps.
     field: 'action',
-    type: 'choice',
+    type: 'text',
     headerId: 'audit-col-action',
     sortKey: 'action',
+    grow: true,
+    wrap: true,
     value: (row, context) => actionWord(row.action, context.text),
   },
   {
@@ -92,7 +95,7 @@ export const CHANGE_COLUMNS: readonly ListColumn<ChangeRow>[] = [
     headerId: 'audit-detail-field',
     grow: true,
     wrap: true,
-    value: (item) => item.change.path,
+    value: (item, context) => fieldName(item.change.path, context.text),
   },
   {
     field: 'old',

@@ -299,6 +299,11 @@ pub struct VouchersListInput {
     /// The kind, or null for all.
     #[serde(default)]
     pub voucher_type: Option<VoucherType>,
+    /// Several kinds in one list, for example `money_lent` and `money_lent_return` (plan 100 F).
+    /// When given and not empty it is used instead of `voucher_type`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub voucher_types: Option<Vec<VoucherType>>,
     /// From this day, `DD-MM-YYYY`, or empty for the start.
     pub from: String,
     /// To this day, `DD-MM-YYYY`, or empty for no end.
@@ -334,6 +339,14 @@ pub struct VouchersListInput {
     #[serde(default)]
     #[ts(optional)]
     pub advance_view: Option<bool>,
+    /// True for the دکان خرچہ list of the خرچہ screen (PRD FR-16.15, v1.62): with `voucher_type`
+    /// `shop_expense`, the rows also hold the payments on a payable khata (control 0201), marked by
+    /// their `voucher_type` `payment`. `totals.total_paisa` and the month subtotals stay the shop
+    /// expenses only; `totals.khata_payments_paisa` is the sum of those payments. Ignored for any
+    /// other type.
+    #[serde(default)]
+    #[ts(optional)]
+    pub khata_payments: Option<bool>,
 }
 
 /// One page of vouchers with the totals over the whole filter (PRD FR-15.1, FR-19.11, B31).
@@ -353,6 +366,38 @@ pub struct VouchersList {
     pub months: Vec<MonthSubtotal>,
 }
 
+/// Input of `vouchers_payable_khatas` (PRD FR-16.15).
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+pub struct PayableKhatasInput {
+    /// What is typed in the خرچہ مد box, matched like a master search (FR-7.40). Empty gives all.
+    #[serde(default)]
+    pub text: String,
+}
+
+/// One payable khata the خرچہ screen can pay (PRD FR-16.15): an account of the payables control
+/// 0201 (کرایہ, مزدوری, منشیانہ, کرایہ سٹور).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PayableKhata {
+    /// The account, to send as `account_id` of the payment (`vouchers_save_payment`).
+    #[ts(type = "number")]
+    pub account_id: i64,
+    /// Its code, for example `02010002`.
+    pub code: String,
+    /// Urdu name.
+    pub name_ur: String,
+    /// English name.
+    pub name_en: String,
+    /// What it owes: its جمع balance. A بنام side means it was paid above what it owed.
+    pub owes: crate::accounts::Balance,
+}
+
+/// The payable khatas that match, in code order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PayableKhatas {
+    /// The khatas. The screen shows them under the expense heads, each marked ادائیگی.
+    pub rows: Vec<PayableKhata>,
+}
+
 /// The totals of the voucher list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct VouchersTotals {
@@ -365,6 +410,10 @@ pub struct VouchersTotals {
     /// means nothing.
     #[ts(type = "Paisa | null")]
     pub total_paisa: Option<Paisa>,
+    /// The saved payments on payable khatas in the list (`khata_payments`, PRD FR-16.15). Not part
+    /// of `total_paisa`, because they are not a shop expense. Null for every other list.
+    #[ts(type = "Paisa | null")]
+    pub khata_payments_paisa: Option<Paisa>,
 }
 
 /// How a voucher was typed, when that differs from what it posts as (PRD FR-15.11 v1.60).
@@ -515,9 +564,17 @@ pub struct AdvancesInfo {
     pub total_count: i64,
     /// True if there are more open advances after this page.
     pub truncated: bool,
-    /// Their total over all of them, not only the page: given less adjusted.
+    /// Their total over all of them, not only the page: given less adjusted. It is the working of
+    /// the listed rows, not what the card shows as پیشگی باقی.
     #[ts(type = "Paisa")]
     pub open_paisa: Paisa,
+    /// The part of `open_paisa` his own credit does not cover: the card's پیشگی باقی (PRD FR-9.6
+    /// v1.61). Equal to the party card's `advance_open`.
+    #[ts(type = "Paisa")]
+    pub uncovered_paisa: Paisa,
+    /// The part of `open_paisa` his credit already covers ("بقایا میں سے کٹ چکی"). Null when 0.
+    #[ts(type = "Paisa | null")]
+    pub advance_covered: Option<Paisa>,
     /// The last پیشگی voucher, or null if there is none.
     pub last: Option<LastAdvance>,
 }

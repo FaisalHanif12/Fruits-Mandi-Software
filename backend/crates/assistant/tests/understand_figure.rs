@@ -463,7 +463,7 @@ const WORKED_DAY: &[(&str, &str, &str, &str, &str)] = &[
     ("kal ki bikri", "sale[role=shop,period=day]", "r1.from r2.totals.gross", "0", "view A R34"),
     ("kal ka commission", "commission[role=shop,period=day]", "r1.from r2.totals.total_comm", "0", "view A R34"),
     ("yesterday's sale", "sale[role=shop,period=day]", "r1.from r2.totals.gross", "0", "view A R34"),
-    ("byopariyon ko kitna dena hai", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
+    ("byopariyon ko kitna dena hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
     ("gahakon se kitna lena hai", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
     // A seller's commission is two labelled lines (Umar's ruling): charged to him, and the total on his goods.
     ("rahim ka commission aaj kitna hai", "commission[role=seller-own,period=today] + commission[role=seller,period=today]", "r2.matches.0.name r3.rows.a19.seller_comm r2.matches.0.name r3.rows.a19.total_comm", "1764 3928", "commission seller"),
@@ -543,10 +543,10 @@ const WORKED_DAY: &[(&str, &str, &str, &str, &str)] = &[
     ("dues kitne hain", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
     ("gahakon ke kul bakaya", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
     ("ugrahi kitni hai", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
-    ("sellers ka payable kitna hai", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
-    ("beopariyon ko kul kitna dena hai", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
-    ("payable kitna hai", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
-    ("adaigi kitni baqi hai", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
+    ("sellers ka payable kitna hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
+    ("beopariyon ko kul kitna dena hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
+    ("payable kitna hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
+    ("adaigi kitni baqi hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
     ("kitni peshgi baqi hai", "shop[kind=advances]", "r1.advances_open.amount", "0", "tiles"),
     ("doobi raqam kitni hai", "shop[kind=dead]", "r1.dead_amount.amount", "0✓", "tiles"),
     ("dead amount", "shop[kind=dead]", "r1.dead_amount.amount", "0✓", "tiles"),
@@ -590,7 +590,7 @@ const WORKED_DAY: &[(&str, &str, &str, &str, &str)] = &[
     ("aaj ki bikri kitni hai", "sale[role=shop,period=today]", "r1.today_sales.amount", "41400✓", "tiles"),
     ("aaj ka kamishan", "commission[role=shop,period=today]", "r1.today_commission.amount", "5448✓", "tiles"),
     ("cash balance", "shop[kind=cash]", "r1.cash_in_hand.amount", "58484✓", "tiles"),
-    ("how much payable to sellers", "shop[kind=payable]", "r1.totals.payable", "10160", "R24"),
+    ("how much payable to sellers", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
     ("how much did rahim sell this month", "sale[role=seller,period=range]", "r2.matches.0.name r1.from r1.to r3.rows.a19.gross", "29400", "view B"),
     ("how much commission from akram this month", "commission[role=buyer,period=range] + laga[role=buyer,period=range] + commission[role=buyer-total,period=range]", "r2.matches.0.name r1.from r1.to r3.totals.buyer_comm r2.matches.0.name r1.from r1.to r3.totals.laga r2.matches.0.name r1.from r1.to r3.totals.total_comm", "720 160 880", "commission buyer"),
     ("kitna commission mila is mahine", "commission[role=shop,period=range]", "r1.from r1.to r2.totals.total_comm", "5448", "view A"),
@@ -626,7 +626,7 @@ const YEAR: &[(&str, &str, &str, &str, &str)] = &[
     ("agrahi wale ke hisab se kul baqaya kitna hai", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "9670140✓", "tiles R20"),
     ("total dues by collector", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "9670140✓", "tiles R20"),
     ("buyers ke dues kitne hain", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "9670140✓", "tiles R20"),
-    ("sellers ka payable kitna hai", "shop[kind=payable]", "r1.totals.payable", "5454508", "R24"),
+    ("sellers ka payable kitna hai", "shop[kind=payable]", "r1.sellers_payable.amount", "5454508", "tiles R24"),
     ("kitni peshgi baqi hai", "shop[kind=advances]", "r1.advances_open.amount", "30000", "tiles"),
     ("doobi raqam kitni hai", "shop[kind=dead]", "r1.dead_amount.amount", "1426952✓", "tiles"),
     ("udhar raqam kitni hai", "shop[kind=lent]", "r1.money_lent_open.amount", "10000", "tiles"),
@@ -660,8 +660,8 @@ const YEAR: &[(&str, &str, &str, &str, &str)] = &[
     ("partners ki kul raqam", "partner-total[] + partner-total[] + partner-total[]", "r1.rows.s1.name r1.rows.s1.total r1.rows.s2.name r1.rows.s2.total r1.rows.s3.name r1.rows.s3.total", "2563113✓ 2902581✓ 2506856✓", "R31 R31 R31"),
     ("rahim ki peshgi kitni hai", "party[kind=advance]", "r2.party.name r2.open_advance", "0", "party_card"),
     ("rahim ka payable kitna hai", "party[kind=payable]", "r2.party.name r2.balance", "2268537cr✓", "party_card"),
-    // Q610 (live run 2): "li hui hai" is the state, so it is the advance still open.
-    ("tahir ne kitni peshgi li hui hai", "party[kind=advance]", "r2.party.name r2.open_advance", "30000", "party_card"),
+    // Q610 ("tahir ne kitni peshgi li hui hai") left this list with plan 100: Tahir's credit covers
+    // his advance, so the model answers with both figures (PRD FR-9.6 v1.61).
 ];
 
 /// The rows that ask two different measures in one question (the sale and the commission, of one scope). They are

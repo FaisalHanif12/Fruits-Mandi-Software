@@ -103,6 +103,7 @@ const EXPECTED_FILES: &[&str] = &[
     "ItemInput.ts",
     "PackingInput.ts",
     "AddaInput.ts",
+    "AfterHoursPass.ts",
     "MarkaInput.ts",
     "StoreInput.ts",
     "NarrationInput.ts",
@@ -188,6 +189,9 @@ const EXPECTED_FILES: &[&str] = &[
     "VouchersList.ts",
     "VouchersTotals.ts",
     "VouchersListInput.ts",
+    "PayableKhatasInput.ts",
+    "PayableKhata.ts",
+    "PayableKhatas.ts",
     "VoucherRow.ts",
     "VoucherEnteredAs.ts",
     "AssistAdvancesInput.ts",
@@ -875,6 +879,35 @@ const EXPECTED_FILES: &[&str] = &[
     "AttentionFirst.ts",
     "AttentionItem.ts",
     "AttentionList.ts",
+    // Plan 100 (append-only block).
+    "CancelProof.ts",
+    "BikriCancelRequest.ts",
+    "BikriWriteOffUndoRequest.ts",
+    "VoucherCancelRequest.ts",
+    "FruitCancelRequest.ts",
+    "PurchaseCancelRequest.ts",
+    "PurchaseWriteOffUndoRequest.ts",
+    "TripEntryCancelRequest.ts",
+    "GardenEntryCancelRequest.ts",
+    "ArrivalCancelRequest.ts",
+    "GardenReopenRequest.ts",
+    "ArrivalWriteOffUndoRequest.ts",
+    "AuditEventKind.ts",
+    "TotalWorthTile.ts",
+    "TotalWorthSide.ts",
+    "TotalWorthSource.ts",
+    "TotalWorthRow.ts",
+    "TotalWorthPart.ts",
+    "TotalWorthInput.ts",
+    "TotalWorthPage.ts",
+    "TotalWorthPrintInput.ts",
+    "PrintTotalWorthInput.ts",
+    "AttentionPanel.ts",
+    "AttentionPartyGroup.ts",
+    "AttentionPartyRow.ts",
+    "AttentionPayableRow.ts",
+    "AttentionPanelItem.ts",
+    "AttentionSnoozeInput.ts",
     "ScreenStateGetInput.ts",
     "ScreenStateSetInput.ts",
     "ScreenState.ts",
@@ -1015,6 +1048,27 @@ const EXPECTED_FILES: &[&str] = &[
     "PrintCommissionInput.ts",
     "PrintSalesInput.ts",
     "PrintPartnerMonthInput.ts",
+    // Plan 103 (append-only block).
+    "RoznamchaType.ts",
+    "RoznamchaKind.ts",
+    "RoznamchaFilters.ts",
+    "RoznamchaDayInput.ts",
+    "RoznamchaDayState.ts",
+    "RoznamchaKindTotal.ts",
+    "RoznamchaTypeTotal.ts",
+    "RoznamchaSummary.ts",
+    "RoznamchaLine.ts",
+    "RoznamchaEntry.ts",
+    "RoznamchaDay.ts",
+    "RoznamchaPrintInput.ts",
+    "RoznamchaPrintKindTotal.ts",
+    "RoznamchaPrintTypeTotal.ts",
+    "RoznamchaPrintSummary.ts",
+    "RoznamchaPrintLine.ts",
+    "RoznamchaPrintEdited.ts",
+    "RoznamchaPrintEntry.ts",
+    "RoznamchaPrintData.ts",
+    "PrintRoznamchaInput.ts",
 ];
 
 fn export_dir() -> PathBuf {
@@ -1132,6 +1186,9 @@ fn export_bindings() {
     vouchers::AdvancesPreview::export_all(&cfg).unwrap();
     vouchers::AdvancesSaved::export_all(&cfg).unwrap();
     vouchers::VouchersListInput::export_all(&cfg).unwrap();
+    vouchers::PayableKhatasInput::export_all(&cfg).unwrap();
+    vouchers::PayableKhata::export_all(&cfg).unwrap();
+    vouchers::PayableKhatas::export_all(&cfg).unwrap();
     vouchers::VouchersList::export_all(&cfg).unwrap();
     vouchers::VouchersTotals::export_all(&cfg).unwrap();
     vouchers::VoucherRow::export_all(&cfg).unwrap();
@@ -1243,6 +1300,7 @@ fn export_bindings() {
     khata::KhataStatement::export_all(&cfg).unwrap();
     general::GeneralLineInput::export_all(&cfg).unwrap();
     general::GeneralInput::export_all(&cfg).unwrap();
+    mandi_services::core::hours::AfterHoursPass::export_all(&cfg).unwrap();
     general::GeneralPreviewInput::export_all(&cfg).unwrap();
     general::GeneralLinePreview::export_all(&cfg).unwrap();
     general::GeneralPreview::export_all(&cfg).unwrap();
@@ -1648,6 +1706,25 @@ fn export_bindings() {
     // Run B, plan 19 (append-only block).
     mandi_reports::dashboard::Dashboard::export_all(&cfg).unwrap();
     mandi_reports::dashboard::AttentionList::export_all(&cfg).unwrap();
+    // Plan 100 (append-only block).
+    mandi_services::core::cancel::CancelProof::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::BikriCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::BikriWriteOffUndoRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::VoucherCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::FruitCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::PurchaseCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::PurchaseWriteOffUndoRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::TripEntryCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::GardenEntryCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::ArrivalCancelRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::GardenReopenRequest::export_all(&cfg).unwrap();
+    mandi_services::core::cancel::ArrivalWriteOffUndoRequest::export_all(&cfg).unwrap();
+    mandi_reports::dashboard::TotalWorthInput::export_all(&cfg).unwrap();
+    mandi_reports::dashboard::TotalWorthPage::export_all(&cfg).unwrap();
+    mandi_reports::dashboard::TotalWorthPrintInput::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintTotalWorthInput::export_all(&cfg).unwrap();
+    mandi_reports::dashboard::AttentionPanel::export_all(&cfg).unwrap();
+    mandi_app_lib::commands::dashboard::AttentionSnoozeInput::export_all(&cfg).unwrap();
     mandi_app_lib::commands::screen_prefs::ScreenStateGetInput::export_all(&cfg).unwrap();
     mandi_app_lib::commands::screen_prefs::ScreenStateSetInput::export_all(&cfg).unwrap();
     mandi_app_lib::commands::screen_prefs::ScreenState::export_all(&cfg).unwrap();
@@ -1746,6 +1823,27 @@ fn export_bindings() {
     mandi_app_lib::print_report::PrintCommissionInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintSalesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintPartnerMonthInput::export_all(&cfg).unwrap();
+    // Plan 103, the روزنامچہ page (append-only block).
+    mandi_reports::roznamcha::RoznamchaType::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaKind::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaFilters::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDayInput::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDayState::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaKindTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaTypeTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaSummary::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaLine::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaEntry::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaDay::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintInput::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintKindTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintTypeTotal::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintSummary::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintLine::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintEdited::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintEntry::export_all(&cfg).unwrap();
+    mandi_reports::roznamcha::RoznamchaPrintData::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintRoznamchaInput::export_all(&cfg).unwrap();
     for file in EXPECTED_FILES {
         assert!(
             dir.join(file).is_file(),
@@ -1938,7 +2036,7 @@ fn plan_04_contract_shapes() {
             "mandi_ur: string",
             "mandi_en: string",
             "address: string",
-            "phone: string",
+            "phones: Array<string>",
             "firm_contacts: Array<FirmContact>",
             "trade_mark: string",
             "confirmed_rules_words: Array<string>",

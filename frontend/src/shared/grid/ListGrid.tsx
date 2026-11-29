@@ -38,6 +38,7 @@ import { FillCell, FillNumberCell, NumberRuns, NumberRunsCell, hasNumberRun } fr
 import {
   LIST_COLUMN_WIDTHS,
   LIST_GROW_MIN_WIDTH,
+  isListCentred,
   isListNumberLike,
   type ListColumnType,
 } from './columnTypes';
@@ -406,6 +407,7 @@ function toColDef<T>(
       ...(column.wrap === true ? ['cell-wrap'] : []),
       ...(column.control === undefined ? [] : ['cell-control']),
       ...(column.chip === undefined ? [] : ['cell-center', 'cell-chip']),
+      ...(isListCentred(column.type) ? ['cell-center'] : []),
     ],
     ...(column.tip === undefined
       ? {}
@@ -439,7 +441,7 @@ function toColDef<T>(
     // The heading of a number column is centred over its figures (NFR-USE-19, plan 39 R1).
     headerClass: isListNumberLike(column.type)
       ? ['header-num']
-      : column.chip === undefined
+      : column.chip === undefined && !isListCentred(column.type)
         ? []
         : ['header-center'],
     ...(column.script === undefined

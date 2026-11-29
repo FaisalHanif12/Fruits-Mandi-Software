@@ -8,7 +8,7 @@ import { History } from 'lucide-react';
 import { useState } from 'react';
 import type { EditEntity } from '../../bindings/EditEntity';
 import type { EditStamp } from '../../bindings/EditStamp';
-import { clockPartsOf } from '../edit/time';
+import { clockPartsOf, clockVars } from '../edit/time';
 import { isoToDisplayDate } from '../format';
 import { Button } from './Button';
 import { EditHistoryDialog } from './EditHistoryDialog';
@@ -16,14 +16,7 @@ import { EditHistoryDialog } from './EditHistoryDialog';
 /** The clock of a stamp in words: "4:35 pm". The backend's local time is shown as it is on a bad shape. */
 export function stampTimeText(localTime: string, l10n: ReactLocalization): string {
   const clock = clockPartsOf(localTime);
-  return clock === null
-    ? localTime
-    : l10n.getString('edit-time', {
-        hour: clock.hour,
-        minute: clock.minute,
-        part: clock.part,
-        meridian: clock.meridian,
-      });
+  return clock === null ? localTime : l10n.getString('edit-time', clockVars(clock));
 }
 
 /**

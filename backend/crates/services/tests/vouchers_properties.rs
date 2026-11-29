@@ -122,6 +122,7 @@ fn live_vouchers(w: &World, kinds: &[VoucherType]) -> Vec<(i64, VoucherType)> {
     vouchers::list(
         &w.env.ctx,
         &mandi_services::core::vouchers::VouchersListInput {
+            voucher_types: None,
             sort: None,
             group_by_month: false,
             search: None,
@@ -133,6 +134,7 @@ fn live_vouchers(w: &World, kinds: &[VoucherType]) -> Vec<(i64, VoucherType)> {
             offset: 0,
             limit: 0,
             advance_view: None,
+            khata_payments: None,
         },
     )
     .unwrap()

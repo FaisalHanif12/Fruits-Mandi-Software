@@ -265,6 +265,7 @@ pub(super) fn save(
     let window = day::window(ctx)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan_entry(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(plan::rejected(planned.errors));

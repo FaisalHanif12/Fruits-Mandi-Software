@@ -124,6 +124,9 @@ describe.each(LANGUAGES)('the commission button of an answer (%s)', (language) =
       closed_up_to: null,
       today_open: true,
       first_entry_date: '2026-09-20',
+      opening_time: '05:00',
+      closing_time: '21:00',
+      outside_hours: false,
     };
     withFirstDay.setQueryData(['day_status'], status);
     await renderShellRouted(withFirstDay);

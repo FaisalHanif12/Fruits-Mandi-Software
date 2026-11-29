@@ -472,6 +472,7 @@ pub fn close(
     let span = span_of(&input.month)?;
     let (_, today) = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         // Everything is read inside the transaction that writes, so nothing moves in between.
         check_ready(tx, &span, today)?;
         let plan = plan(tx, &span)?;
@@ -545,6 +546,7 @@ pub fn reverse(
     }
     let (_, today) = day::window(ctx)?;
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let found = repo::active(tx, &span.month)?
             .ok_or_else(|| ServiceError::reject_field(ErrorCode::ErrNotFound, "month"))?;
         let stored = ledger_repo::get_entry(tx, found.journal_entry_id)?.ok_or_else(|| {

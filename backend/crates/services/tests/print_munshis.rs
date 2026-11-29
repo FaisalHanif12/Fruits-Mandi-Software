@@ -60,6 +60,7 @@ fn contact(ur: &str, en: &str, role: FirmRole, phone: &str) -> FirmContact {
 fn set_people(w: &World, people: Vec<FirmContact>) {
     let firm = settings::get(&w.env.ctx).unwrap().firm;
     let info = FirmPrintInfo {
+        more_phones: Vec::new(),
         firm_contacts: people,
         trade_mark: "RH".into(),
     };
@@ -243,7 +244,8 @@ fn a_munshi_in_both_lists_prints_once_and_the_limits_hold() {
         "Asif is the settings one; of the staff the new Asif, One and Two are the first 3 that are not already printed"
     );
 
-    // At most 6 people in all: Settings holds 5, so only one munshi of the staff fits.
+    // At most 8 people in all (PRD v1.61, plan 100 H): Settings holds 5, and of the staff only the
+    // first 3 munshis print.
     set_people(
         &w,
         (1..=5)
@@ -258,6 +260,6 @@ fn a_munshi_in_both_lists_prints_once_and_the_limits_hold() {
             .collect(),
     );
     let all = names(&w);
-    assert_eq!(all.len(), 6, "{all:?}");
-    assert_eq!(all[5], "Asif");
+    assert_eq!(all.len(), 8, "{all:?}");
+    assert_eq!(all[5..], ["Asif", "Asif Two", "One"]);
 }

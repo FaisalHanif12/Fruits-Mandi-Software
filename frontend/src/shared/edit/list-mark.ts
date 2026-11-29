@@ -5,7 +5,7 @@
 import type { EditStamp } from '../../bindings/EditStamp';
 import type { ListContext } from '../grid/ListGrid';
 import { isoToDisplayDate } from '../format';
-import { clockPartsOf } from './time';
+import { clockPartsOf, clockVars } from './time';
 
 /** The words of a status, with "Edited" after them when the entry was edited. */
 export function statusWithEdited(
@@ -23,15 +23,7 @@ export function statusWithEdited(
 export function editedTip(edited: EditStamp | null, context: ListContext): string | undefined {
   if (edited === null) return undefined;
   const clock = clockPartsOf(edited.local_time);
-  const time =
-    clock === null
-      ? edited.local_time
-      : context.text('edit-time', {
-          hour: clock.hour,
-          minute: clock.minute,
-          part: clock.part,
-          meridian: clock.meridian,
-        });
+  const time = clock === null ? edited.local_time : context.text('edit-time', clockVars(clock));
   const vars = { date: isoToDisplayDate(edited.local_date), time, by: edited.by };
   return edited.reason === null || edited.reason.trim() === ''
     ? context.text('edit-mark-tip', vars)

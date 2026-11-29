@@ -559,6 +559,7 @@ pub(super) fn save(
         GardenEntryInput::OtherSale(_) | GardenEntryInput::Refund(_) => false,
     };
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let planned = plan(tx, window, input)?;
         if !planned.errors.is_empty() {
             return Err(ServiceError::from(planned.errors.clone()));
@@ -703,6 +704,7 @@ pub(super) fn cancel(
     let reason = required_reason(&input.reason)?;
     let now = ctx.now_text();
     ctx.db.write(|tx| {
+        crate::hours::gate(ctx, tx)?;
         let entry = vrepo::get_entry(tx, input.id)?
             .filter(|e| {
                 matches!(

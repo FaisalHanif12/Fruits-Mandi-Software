@@ -267,6 +267,7 @@ fn capability_allows_only_our_command_and_shell_plugins() {
             "allow-assist-advances",
             "allow-assist-open-bills",
             "allow-assist-open-payables",
+            "allow-vouchers-payable-khatas",
             "allow-assist-collection-list",
             "allow-day-close-preview",
             "allow-day-close",
@@ -440,6 +441,10 @@ fn capability_allows_only_our_command_and_shell_plugins() {
             "allow-month-close-reverse",
             "allow-dashboard-get",
             "allow-assist-attention",
+            "allow-assist-snooze",
+            "allow-dashboard-total-worth",
+            "allow-dashboard-total-worth-print-data",
+            "allow-dashboard-total-worth-print",
             "allow-prefs-screen-get",
             "allow-prefs-screen-set",
             "allow-reports-buyer-bills-print-data",
@@ -484,6 +489,9 @@ fn capability_allows_only_our_command_and_shell_plugins() {
             "allow-assistant-test",
             "allow-assistant-log-list",
             "allow-assistant-warm",
+            "allow-roznamcha-day",
+            "allow-roznamcha-print-data",
+            "allow-roznamcha-print",
             "core:event:default",
             "window-state:default",
             "updater:allow-check",
@@ -538,6 +546,7 @@ fn print_capability_is_small_and_only_for_print_windows() {
             "allow-dashboard-cash-sales-day-print-data",
             "allow-advances-report-print-data",
             "allow-partners-statement-month-print-data",
+            "allow-roznamcha-print-data",
             "allow-reports-print-header",
             "core:event:default"
         ])
@@ -579,7 +588,8 @@ fn print_capability_is_small_and_only_for_print_windows() {
             "allow-dashboard-cash-sales-month-print-data",
             "allow-dashboard-cash-sales-day-print-data",
             "allow-advances-report-print-data",
-            "allow-partners-statement-month-print-data"
+            "allow-partners-statement-month-print-data",
+            "allow-roznamcha-print-data"
         ]
     );
     let others: Vec<&str> = cap["permissions"]

@@ -551,12 +551,13 @@ fn r26_shows_rahims_advance_fully_adjusted_e2e_7() {
     assert_eq!(page.total_count, 1);
     let row = &page.rows[0].cells;
     assert_eq!(code_of(&row[0]), "0010");
-    // Given 15,000, returned 0, adjusted 15,000, open 0, last advance 01-09-26.
+    // Given 15,000, returned 0, adjusted 15,000, open 0, last advance 01-09-26; nothing open, so
+    // nothing covered or uncovered (the columns of PRD FR-9.6 v1.61, plan 100 A).
     assert_eq!(
-        row[1..5].iter().map(money).collect::<Vec<_>>(),
-        vec![15_000, 0, 15_000, 0]
+        row[1..7].iter().map(money).collect::<Vec<_>>(),
+        vec![15_000, 0, 15_000, 0, 0, 0]
     );
-    assert_eq!(date_of(&row[5]).as_deref(), Some("2026-09-01"));
+    assert_eq!(date_of(&row[7]).as_deref(), Some("2026-09-01"));
     assert_eq!(
         page.totals[1..5].iter().map(money).collect::<Vec<_>>(),
         vec![15_000, 0, 15_000, 0]

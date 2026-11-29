@@ -3,8 +3,9 @@
 //!
 //! Plan 18 builds the place for it and the upload. The files themselves come from a
 //! [`PackSource`]:
-//! - the روزنامچہ PDF needs the report engine (plan 20, R11) and WebView2 printing, which live in
-//!   the app crate, so the app gives a source that hands over a PDF;
+//! - the روزنامچہ PDF is the روزنامچہ page's print (plan 103, PRD FR-19.18): its data comes from
+//!   `mandi_reports::roznamcha::print_data` on the snapshot, and WebView2 prints it in the app
+//!   crate, so the app gives a source that hands over a PDF;
 //! - the spreadsheets come from the report engine too. They are built from the snapshot of the
 //!   very copy the pack travels with (see [`PackSource::build`]), so the pack and the backup
 //!   always hold the same numbers.
@@ -29,7 +30,7 @@ use crate::pack::WORK_FACTOR;
 /// What kind of file a pack file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackPart {
-    /// The روزنامچہ PDF of the day (R11).
+    /// The روزنامچہ PDF of the day (PRD FR-19.18).
     JournalPdf,
     /// A spreadsheet (buyers, sellers, دکان خرچہ, ذاتی خرچہ, partner shares).
     Sheet,

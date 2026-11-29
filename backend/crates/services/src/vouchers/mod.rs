@@ -15,6 +15,7 @@ pub(crate) mod edit;
 mod expense_reads;
 mod general_kind;
 mod khata_kinds;
+mod khatas;
 mod kinds;
 mod open_edit;
 mod payment;
@@ -30,7 +31,9 @@ use mandi_domain::core::error::ErrorCode;
 use mandi_domain::core::money::Paisa;
 use mandi_domain::core::paging::SortDirection;
 use mandi_domain::core::validate;
-use mandi_domain::core::vouchers::{VoucherRow, VouchersList, VouchersListInput, VouchersTotals};
+use mandi_domain::core::vouchers::{
+    VoucherRow, VoucherType, VouchersList, VouchersListInput, VouchersTotals,
+};
 
 pub use advance::{preview_advances, save_advance, save_advances};
 pub use capital_kinds::{save_capital_in, save_capital_out};
@@ -43,6 +46,7 @@ pub use edit::{cancel, edit, get};
 pub use expense_reads::{preview_expense, repeat_last_month_preview};
 pub use general_kind::{general_preview, general_save};
 pub use khata_kinds::{save_khata_in, save_khata_out};
+pub use khatas::payable_khatas;
 pub use open_edit::open_for_edit;
 pub use payment::save_payment;
 pub use preview::{preview, preview_with_link};
@@ -69,10 +73,25 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
     // S8): while locked, a list of ذاتی خرچہ, its واپسی, سرمایہ جمع or سرمایہ واپسی is refused, and
     // the list of every type leaves those vouchers out of its rows, count and total.
     let locked = crate::partner_code::is_locked(ctx)?;
+    // Several kinds at once take the place of `voucher_type` (plan 100 F). The same kind twice is
+    // one kind.
+    let mut kinds: Vec<VoucherType> = input.voucher_types.clone().unwrap_or_default();
+    kinds.sort_by_key(|kind| kind.as_str());
+    kinds.dedup();
+    let asked: &[VoucherType] = if kinds.is_empty() {
+        input.voucher_type.as_slice()
+    } else {
+        &kinds
+    };
+    // The one kind of the list, when there is only one: its money total means something.
+    let single = match asked {
+        [only] => Some(*only),
+        _ => None,
+    };
     if locked
-        && input
-            .voucher_type
-            .is_some_and(|kind| repo::PARTNER_MONEY_TYPES.contains(&kind))
+        && asked
+            .iter()
+            .any(|kind| repo::PARTNER_MONEY_TYPES.contains(kind))
     {
         return Err(ServiceError::reject(ErrorCode::ErrPartnerLocked));
     }
@@ -103,7 +122,8 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
         .as_ref()
         .is_some_and(|s| s.column == "entry_date" && s.direction == SortDirection::Desc);
     let filter = repo::ListFilter {
-        voucher_type: input.voucher_type,
+        voucher_type: single,
+        voucher_types: if single.is_some() { &[] } else { &kinds },
         from: from.as_deref(),
         to: to.as_deref(),
         account_id: input.account_id,
@@ -112,6 +132,7 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
         hide_cancelled: !input.show_finished,
         hide_partner_money: locked,
         advance_view: input.advance_view.unwrap_or(false),
+        khata_payments: input.khata_payments.unwrap_or(false),
     };
     // One page and the totals over the whole filter, each from one query (PRD FR-19.11, B31).
     let (mut rows, totals, months) = ctx.db.read(|conn| {
@@ -134,8 +155,15 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
     // The total is of what is saved: a cancelled voucher no longer moves money. It is given only
     // for one type (PRD FR-15.1).
     let saved = Paisa::try_from_paisa(totals.saved_paisa).map_err(money_error)?;
+    // PRD FR-16.15: the khata payments of the دکان خرچہ list have a total of their own.
+    let khata_payments_paisa = if filter.khata_payments && single == Some(VoucherType::ShopExpense)
+    {
+        Some(Paisa::try_from_paisa(totals.khata_paisa).map_err(money_error)?)
+    } else {
+        None
+    };
     // The money total of a month is given only for one type, like the list's own total.
-    let figures: &[(&str, bool)] = if input.voucher_type.is_some() {
+    let figures: &[(&str, bool)] = if single.is_some() {
         &[("cancelled_count", false), ("total_paisa", true)]
     } else {
         &[("cancelled_count", false)]
@@ -146,7 +174,8 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
         total_count: totals.count,
         totals: VouchersTotals {
             cancelled_count: totals.cancelled,
-            total_paisa: input.voucher_type.map(|_| saved),
+            total_paisa: single.map(|_| saved),
+            khata_payments_paisa,
         },
         months: month_rows,
     })

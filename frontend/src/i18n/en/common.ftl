@@ -287,3 +287,21 @@ ui-multi-remove = Remove { $name }
 
 # review: pending
 ui-multi-hint = You can choose more than one. Each one you choose is added to the list.
+
+## Saving outside the shop hours (PRD FR-21.5, plan 102).
+
+# A shop time in the after-hours title, for example "5 am" or "9:30 pm".
+# review: pending
+common-shop-time = { $clock } { $meridian }
+
+# review: pending
+common-after-hours-title = Shop hours are over ({ $opening } to { $closing })
+
+# review: pending
+common-after-hours-text = At this time an entry is saved only with a reason and the { -dastakhat }. This permission is for this one entry only.
+
+# review: pending
+common-after-hours-reason = Reason for saving now
+
+# review: pending
+common-after-hours-confirm = Save with reason and { -dastakhat }

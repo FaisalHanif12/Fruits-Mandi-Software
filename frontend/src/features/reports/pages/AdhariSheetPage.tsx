@@ -1,15 +1,17 @@
-// ادھاری تفصیل (route /reports/adhari-sheet, found by R5; PRD R5 v1.43, FR-19.11, FR-19.15, plan 80 Q-R5-2): how
-// much the shop has to take from its buyers, on one compact page. One row for each buyer who bought on the
-// day, also one who paid in full, sorted by name: what he bought in short ("(Banana 20 . 600)"), today's
-// bill, today's credit, what he owed at the start of the day and what he owes now (no cash column or cash total,
-// PRD R5 v1.57). A وصولی of the day is not on the sheet: it shows in the next day's previous balance. Under the table
-// are the buyers who owed but bought nothing today, one row each by name (plan 97 item 6) with their total, and the total credit of all buyers; a
-// person in the dead amount and a buyer whose credit ends in جمع are listed apart. The rows, the counts and
-// every total are the backend's; the rows on screen are never added up (CLAUDE.md rule 1).
+// ادھاری تفصیل (route /reports/adhari-sheet, found by R5; PRD R5 v1.62, FR-19.11, FR-19.15, plan 80 Q-R5-2,
+// plan 101): how much the shop has to take from its buyers, on one compact page. It is one list: one row for
+// each buyer who bought on the day, also one who paid in full, then one for each buyer who owes but did not
+// buy today, each group sorted by name (the backend's order). A row shows what he bought in short
+// ("(Banana 20 . 600)"), today's bill, today's credit, what he owed at the start of the day and what he owes
+// now (no cash column or cash total, PRD R5 v1.57); the three columns of today show a dash for a buyer who
+// did not buy. A وصولی of the day is not on the sheet: it shows in the next day's previous balance. The one
+// total row is "total credit, all buyers" (no subtotal rows); a person in the dead amount and a buyer whose
+// credit ends in جمع are listed apart under it. The rows, the counts and every total are the backend's; the
+// rows on screen are never added up (CLAUDE.md rule 1).
 //
 // - The day is in the address (`?date=2026-10-10`), so a language switch, a reload and the way back from a
 //   ledger land on the same day.
-// - Excel writes every buyer of the day (the backend's `adhari_sheet` kind), the same table as the print.
+// - Excel writes every buyer of the sheet (the backend's `adhari_sheet` kind), the same table as the print.
 // - ↑ ↓ choose a buyer; Enter opens his ledger (R13), except a چکتا buyer, who has none (FR-13.6). Page Up
 //   and Page Down turn the pages. F9 or the button shows the print preview (A4 or A5, Urdu or English, PDF),
 //   which is the print of ادھاری تفصیل: the same day, the whole day.
@@ -18,7 +20,6 @@
 import { Localized, useLocalization } from '@fluent/react';
 import { FileText, Printer } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import type { AdhariOtherRow } from '../../../bindings/AdhariOtherRow';
 import type { AdhariSheetRow } from '../../../bindings/AdhariSheetRow';
 import type { AdhariSheetTotals } from '../../../bindings/AdhariSheetTotals';
 import { uiErrorOf } from '../../../shared/api';
@@ -40,7 +41,6 @@ import {
 } from '../../../shared/ui';
 import { useDayStatus } from '../../../app/use-day-status';
 import { reportsAdhariSheetPrint, reportsAdhariSheetPrintData } from '../api';
-import { AdhariOthers } from '../components/AdhariOthers';
 import { TablePrintPreview } from '../components/TablePrintPreview';
 import { ADHARI_COLUMNS } from '../adhari-columns';
 import { useAdhariSheet } from '../adhari-hooks';
@@ -58,13 +58,11 @@ function rowId(row: AdhariSheetRow): string {
 }
 
 /** One apart-line under the table: the figures of a group of buyers, from the backend's totals. */
-function TotalsLine({ id, sums, count }: { id: string; sums: AdhariSheetTotals; count?: number }) {
+function TotalsLine({ id, sums }: { id: string; sums: AdhariSheetTotals }) {
   return (
     <Localized
       id={id}
-      vars={count === undefined ? {} : { count: String(count) }}
       elems={{
-        count: <Num inherit />,
         prev: <Balance balance={sums.previous_due} inherit />,
         bill: <Num paisa={sums.bill_paisa} />,
         credit: <Num paisa={sums.today_credit_paisa} />,
@@ -121,25 +119,18 @@ export function AdhariSheetPage() {
     [open],
   );
 
-  // The ledger of an other buyer: he has an account, so the ledger of the party always opens (R13).
-  const openOtherLedger = useCallback(
-    (row: AdhariOtherRow) => {
-      open?.('R13', { party: row.party.account_id });
-    },
-    [open],
-  );
-
-  // The totals row is the backend's: today's buyers, not the dead amount and not those whose credit ends in جمع.
+  // The one total row is the backend's total of every buyer (PRD R5 v1.62): today's buyers and the others
+  // together, not the dead amount and not those whose credit ends in جمع, which have their own lines under it.
   const totals = useCallback(
     (context: ListContext) => {
-      const sums = first?.totals;
+      const sums = first?.all_totals;
       return {
         labelField: 'party',
         values:
           sums === undefined
             ? {}
             : {
-                party: context.text('glossary-meezan'),
+                party: context.text('print-adhari-sheet-all'),
                 bill: context.money(sums.bill_paisa),
                 today_credit: context.money(sums.today_credit_paisa),
                 previous: context.money(sums.previous_due.amount_paisa),
@@ -264,13 +255,6 @@ export function AdhariSheetPage() {
         focusRowId={focusId}
         totals={totals}
       />
-      {first === undefined ? null : (
-        <AdhariOthers rows={first.other_rows} onOpen={openOtherLedger} />
-      )}
-      {first?.others === null || first?.others === undefined ? null : (
-        <TotalsLine id="adhari-others-line" sums={first.others} count={first.others_count} />
-      )}
-      {first === undefined ? null : <TotalsLine id="adhari-all-line" sums={first.all_totals} />}
       {first?.dead_totals === null || first?.dead_totals === undefined ? null : (
         <TotalsLine id="adhari-dead-line" sums={first.dead_totals} />
       )}

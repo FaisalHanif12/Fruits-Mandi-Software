@@ -27,8 +27,12 @@ import type { ReactNode } from 'react';
 
 export type TableColumnKind = 'text' | 'number' | 'centre' | 'action';
 
-/** The kinds of column that have one width everywhere (plan 39 R5, `--col-*-w` in tokens.css). */
-export type TableColumnSize = 'code' | 'money' | 'qty' | 'date' | 'datetime' | 'status';
+/**
+ * The kinds of column that have one width everywhere (plan 39 R5, `--col-*-w` in tokens.css).
+ * `ledger` is an amount column of a block of journal lines (the day book): a sixth of the table, so
+ * بنام and جمع stand close to the account names in every block, at every window size.
+ */
+export type TableColumnSize = 'code' | 'money' | 'qty' | 'date' | 'datetime' | 'status' | 'ledger';
 
 export interface TableColumn<Row> {
   id: string;
@@ -79,6 +83,7 @@ const SIZE_CLASS: Record<TableColumnSize, string> = {
   date: 'w-col-date',
   datetime: 'w-col-datetime',
   status: 'w-col-status',
+  ledger: 'w-1/6',
 };
 
 /** The sizes a dense table narrows (plan 75). The others keep their width. */
@@ -95,6 +100,7 @@ const MIN_SIZE_CLASS: Record<TableColumnSize, string> = {
   date: 'min-w-col-date',
   datetime: 'min-w-col-datetime',
   status: 'min-w-col-status',
+  ledger: 'min-w-col-money',
 };
 
 /** What the alignment check reads: which edge the column's words and figures stand on. */

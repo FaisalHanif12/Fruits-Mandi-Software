@@ -1,6 +1,7 @@
 // Backup settings (PRD FR-20.2 to FR-20.4, FR-20.6, Section 21 "Backup"): the folder of the local
 // copies, the USB copy, the cloud account and the closing time. The cloud keys are secrets: they are
-// never shown, only whether they are stored; a new one replaces the old, and "remove" deletes it.
+// never shown, only whether they are stored; a new one replaces the old, and "remove" deletes it. The
+// closing time is one of the shop hours, so changing it asks for the Owner's password (PRD FR-21.5).
 // Everything is text, as typed (CLAUDE.md rule 1); the backend checks all of it and shows every
 // problem at its own field. Unsaved changes are guarded when the user leaves (FR-7.9).
 
@@ -39,6 +40,7 @@ const SETTINGS_FIELDS = [
   'cloud_region',
   'cloud_prefix',
   'closing_time',
+  'password',
   'cloud_access_key_id',
   'cloud_secret_access_key',
 ];
@@ -74,6 +76,7 @@ export function SettingsCard() {
   const [edits, setEdits] = useState<BackupSettings | null>(null);
   const [keyId, setKeyId] = useState<KeyEdit>(NO_EDIT);
   const [secret, setSecret] = useState<KeyEdit>(NO_EDIT);
+  const [password, setPassword] = useState('');
   const saved = view.data?.settings;
   const draft = edits ?? saved;
 
@@ -81,6 +84,8 @@ export function SettingsCard() {
   // The cloud address was written with a path after the host: the backend names the address to use.
   const pathFix = cloudAddressPathOf(error, 'cloud_endpoint');
   const flight = useSingleFlight();
+  const timeChanged =
+    draft !== undefined && saved !== undefined && draft.closing_time !== saved.closing_time;
   const dirty =
     draft !== undefined &&
     saved !== undefined &&
@@ -94,12 +99,16 @@ export function SettingsCard() {
     if (draft === undefined) return Promise.resolve(false);
     return save
       .mutateAsync({
-        settings: draft,
-        cloud_access_key_id: keyToSend(keyId),
-        cloud_secret_access_key: keyToSend(secret),
+        input: {
+          settings: draft,
+          cloud_access_key_id: keyToSend(keyId),
+          cloud_secret_access_key: keyToSend(secret),
+        },
+        password: timeChanged ? password : null,
       })
       .then(() => {
         setEdits(null);
+        setPassword('');
         setKeyId(NO_EDIT);
         setSecret(NO_EDIT);
         showToast('success', l10n.getString('backup-settings-saved'));
@@ -190,6 +199,22 @@ export function SettingsCard() {
           )}
         </Field>
         {text('closing_time', 'backup-set-closing-time', 'backup-set-closing-time-hint', 'en')}
+        {timeChanged ? (
+          <Field
+            label={<Localized id="settings-day-password" />}
+            hint={<Localized id="settings-day-password-hint" />}
+            error={fieldError(error, 'password')}
+          >
+            {(control) => (
+              <PasswordInput
+                {...control}
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+              />
+            )}
+          </Field>
+        ) : null}
         <Checkbox
           checked={draft.usb_enabled}
           onChange={(next) => {
