@@ -1740,8 +1740,6 @@ impl<'a> Run<'a> {
                 }
                 // A list names at most 5 rows; the app says how many more (plan 108).
                 wrong.extend(lists::failures(&state, &parsed));
-                // What is still out as an advance, never an advance already covered (FR-9.6).
-                wrong.extend(measure_guard::advance_failures(&state, &parsed));
                 // The model asks back only when the words do not decide (plan 107 section 2b).
                 if parsed.kind == AnswerKind::Confirm && !turn.may_confirm {
                     wrong.push(Failure::new("confirm", "kind"));

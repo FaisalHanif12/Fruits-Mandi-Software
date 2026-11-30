@@ -103,6 +103,7 @@ pub fn worked_day() -> world::World {
             expected_goods: String::new(),
             narration: String::new(),
             reason: None,
+            take_off_balance: false,
         },
     )
     .unwrap();

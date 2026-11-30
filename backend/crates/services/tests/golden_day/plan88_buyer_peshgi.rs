@@ -19,6 +19,7 @@ const REASON: &str = "نقد ادھار";
 
 fn advance_to(account: i64, amount: &str, reason: Option<&str>) -> AdvanceInput {
     AdvanceInput {
+        take_off_balance: false,
         date: "10-10-2026".into(),
         seller_account_id: account,
         amount: amount.into(),

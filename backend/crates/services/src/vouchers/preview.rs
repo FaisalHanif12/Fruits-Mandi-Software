@@ -16,10 +16,9 @@ use mandi_domain::core::dates::BusinessDate;
 use mandi_domain::core::error::{ErrorCode, ErrorValue, FieldError};
 use mandi_domain::core::money::Paisa;
 use mandi_domain::core::vouchers::{
-    AdvanceEffect, BillEffect, LinkedPart, OpenAdvance, OpenBill, VoucherPreview,
+    AdvanceEffect, BillEffect, LinkedPart, OpenAdvance, OpenBill, VoucherEntry, VoucherPreview,
     VoucherPreviewInput, VoucherRow, VoucherType,
 };
-use mandi_domain::payables;
 
 use super::common::{Role, balance_of_net, cash_change, stored_cash_change};
 use super::kinds::Planned;
@@ -49,8 +48,30 @@ fn old_effect(old: &VoucherRow) -> Result<Paisa, ServiceError> {
     }
 }
 
-/// The amber warning of a payment above what is payable (PRD FR-15.7, FR-16.15). It never stops
-/// the save.
+/// What is payable to a seller before this voucher (PRD FR-7.59). For an edit of a voucher of his,
+/// as if the old posting were not there: the working the edit makes after its reversal, with the
+/// advances matched again (an old unticked پیشگی may have been adjusted against a credit). A new
+/// voucher reads the totals from sums, which costs a few milliseconds on years of postings.
+fn payable_before(
+    conn: &Connection,
+    account_id: i64,
+    replacing: Option<&Replacing>,
+) -> Result<Paisa, ServiceError> {
+    match replacing {
+        Some(old) if old.row.account.as_ref().map(|a| a.id) == Some(account_id) => {
+            let inputs = matching::load_adv(conn, account_id)?;
+            let change = matching::AdvChange {
+                remove_entry: Some(old.entry.id),
+                ..matching::AdvChange::default()
+            };
+            Ok(matching::seller_view(&inputs, None, &change)?.work.open)
+        }
+        _ => Ok(super::reads::seller_totals(conn, account_id, None, Paisa::ZERO)?.open),
+    }
+}
+
+/// The amber warning of a payment, or a ticked پیشگی, above what is payable (PRD FR-15.7,
+/// FR-16.15). It never stops the save.
 fn above_payable(amount: Paisa, payable: Paisa) -> Result<Option<FieldError>, ServiceError> {
     if amount <= payable {
         return Ok(None);
@@ -160,6 +181,11 @@ pub fn preview_with_link(
             Some(_) => None,
         };
         let buyer_advance = routed.is_some();
+        // The tick is for a seller only: a buyer's پیشگی with it is refused, as the save does.
+        let tick_refusal = match (&input.entry, buyer_advance) {
+            (VoucherEntry::Advance(typed), true) => super::advance::buyer_tick_refusal(typed),
+            _ => None,
+        };
         let routed_input = routed.map(|entry| VoucherPreviewInput {
             entry,
             replacing_voucher_id: None,
@@ -177,6 +203,7 @@ pub fn preview_with_link(
         )?;
         let mut errors: Vec<FieldError> = planned.errors().to_vec();
         errors.extend(replacing_errors);
+        errors.extend(tick_refusal);
         let mut warnings: Vec<FieldError> = Vec::new();
         // A take or a loan that an edit would leave with returns above it says so now, like the
         // edit does; the old account is checked too (money agent, plan 17).
@@ -430,21 +457,17 @@ pub fn preview_with_link(
                 }
                 // PRD FR-7.59, FR-15.7, FR-7.68: what is payable, and the warning above it.
                 (Planned::Payment(_), Some(Role::Seller)) => {
-                    // The totals come from sums, so a seller with years of postings costs a few
-                    // milliseconds. An edit takes the old payment out first.
-                    let minus = match &replacing {
-                        Some(old) if old.row.account.as_ref().map(|a| a.id) == Some(account.id) => {
-                            old.row.amount_paisa
-                        }
-                        _ => Paisa::ZERO,
-                    };
-                    let totals = super::reads::seller_totals(conn, account.id, None, minus)?;
-                    // Net everywhere (PRD v1.61, plan 100 A): his payable less his open advance.
-                    let open = payables::net_of(totals.open, totals.advances_open)
-                        .map_err(money_error)?
-                        .payable;
+                    // In full: an open advance is not taken off it (plan 110).
+                    let open = payable_before(conn, account.id, replacing.as_ref())?;
                     payable_open = Some(open);
                     payable_is_zero = open == Paisa::ZERO;
+                    warnings.extend(above_payable(amount, open)?);
+                }
+                // Plan 110: a ticked پیشگی comes off what is payable like a payment, so it shows
+                // the same figure and the same warning. What is above it the seller owes the shop.
+                (Planned::Advance(p), Some(Role::Seller)) if p.take_off_balance => {
+                    let open = payable_before(conn, account.id, replacing.as_ref())?;
+                    payable_open = Some(open);
                     warnings.extend(above_payable(amount, open)?);
                 }
                 // PRD FR-16.15: a payable khata (کرایہ, مزدوری ...) shows what it owes before this

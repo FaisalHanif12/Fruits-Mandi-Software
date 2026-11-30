@@ -1290,6 +1290,7 @@ fn nothing_but_an_own_lot_can_use_the_own_goods_account() {
         "{e:?}"
     );
     let advance = AdvanceInput {
+        take_off_balance: false,
         date: "10-10-2026".into(),
         seller_account_id: own,
         amount: "100".into(),

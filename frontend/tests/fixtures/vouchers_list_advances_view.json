@@ -18,6 +18,7 @@
       "bank_account_id": null,
       "cheque_no": "",
       "cheque_date": null,
+      "take_off_balance": false,
       "expected_goods": "",
       "narration": "",
       "status": "saved",

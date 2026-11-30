@@ -212,6 +212,20 @@ describe('build', () => {
     expect(entryOf(built)).toMatchObject({ type: 'advance', seller_account_id: 31 });
   });
 
+  it("a seller's advance takes nothing off what we owe him unless ticked, and a buyer's never carries the tick (plan 110)", () => {
+    const seller = { account: RAHIM, accountType: 'seller' as const, amount: '15000' };
+    expect(build(draft('advance', seller), false)?.input).toMatchObject({
+      take_off_balance: false,
+    });
+    expect(
+      build(draft('advance', { ...seller, take_off_balance: true }), false)?.input,
+    ).toMatchObject({ take_off_balance: true });
+    const buyer = { account: AKRAM, accountType: 'buyer' as const, amount: '3000' };
+    expect(
+      build(draft('advance', { ...buyer, take_off_balance: true }), false)?.input,
+    ).toMatchObject({ take_off_balance: false });
+  });
+
   it('sends the reason and no expected goods for an advance to a buyer, and no reason for a seller (plan 88)', () => {
     const toBuyer = build(
       draft('advance', {

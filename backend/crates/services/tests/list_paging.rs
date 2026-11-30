@@ -394,6 +394,7 @@ fn the_stock_list_can_ask_for_one_lot_and_a_master_list_for_one_record() {
 
 fn advance(w: &World, amount: &str) -> AdvanceInput {
     AdvanceInput {
+        take_off_balance: false,
         confirm_cash_below_zero: false,
         date: "10-10-2026".into(),
         seller_account_id: w.rahim,

@@ -251,6 +251,7 @@ fn a_partner_month_with_the_advance_lines() {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "01-09-2026".into(),
             seller_account_id: w.rahim,

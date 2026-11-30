@@ -43,12 +43,11 @@ export type AdvancesReport = {
    */
   open_paisa: Paisa;
   /**
-   * Σ of the uncovered parts (the tile پیشگی باقی when the filter is all sellers). Null as on
-   * the rows.
+   * Equal to `open_paisa` (the tile پیشگی باقی when the filter is all sellers); never null.
    */
   uncovered_paisa: Paisa | null;
   /**
-   * Σ of the covered parts over every seller of the filter. Null when 0 and as on the rows.
+   * Always null since plan 110.
    */
   advance_covered: Paisa | null;
 };

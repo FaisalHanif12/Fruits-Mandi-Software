@@ -1400,8 +1400,7 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     if page.total_count > i64::try_from(crate::lists::MAX_LISTED).unwrap_or(i64::MAX) {
         super::typed::add_note(&mut draft.node, crate::lists::LIST_NOTE);
     }
-    // An advance the seller's own credit covers is not پیشگی باقی (PRD FR-9.6; live gate of
-    // 30-11-2026: "پیشگی باقی 100,000" where the tile said 0).
+    // The payable and the open advance stand apart (plan 110).
     if matches!(id, ReportId::R24 | ReportId::R26) {
         super::typed::add_note(&mut draft.node, ADVANCE_NOTE);
     }
@@ -1430,7 +1429,6 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     Ok(draft)
 }
 
-/// What the advance columns of R24 and R26 mean.
 /// The history reports that list by date: read newest first when no order is asked. The ledgers
 /// R11 to R13 already give their latest rows first.
 const NEWEST_FIRST: [ReportId; 8] = [
@@ -1444,12 +1442,11 @@ const NEWEST_FIRST: [ReportId; 8] = [
     ReportId::R37,
 ];
 
-const ADVANCE_NOTE: &str = "advance columns here (`open`, `advance_open`) still count an advance \
-                            the shop's own credit to that seller already covers: that is NOT پیشگی \
-                            باقی. What is still out is R26 `uncovered` (the tile advances_open); \
-                            when it is 0, say the advance is covered by what the shop owes him. \
-                            R24 `payable` is BEFORE advances: what the shop still has to pay is a \
-                            row's `balance` when جمع, and for all sellers the tile sellers_payable";
+/// What the advance columns of R24 and R26 mean (plan 110, Umar 01-12-2026: show both).
+const ADVANCE_NOTE: &str = "what the shop owes a seller (`payable`, the tile sellers_payable) \
+                            is in full, and an open advance (`open`, `advance_open`, the tile \
+                            advances_open) is kept apart, not taken off it: when a seller has \
+                            one, give both, each on its own, and never take one off the other";
 
 /// The rows that pass `where`, sorted by up to two keys, cut to the rows wanted; and `matched`.
 fn filter_and_sort(

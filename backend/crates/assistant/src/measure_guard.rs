@@ -27,7 +27,6 @@
 //! `{{r4.totals.buyer_comm}}` and the answer shows 7,586.
 
 use mandi_services::core::auth::Language;
-use mandi_services::core::money::Paisa;
 
 use crate::check::Failure;
 use crate::measure_labels::{LOOKALIKE, cell_of};
@@ -254,52 +253,6 @@ pub fn party_failures(hold: &PartyHold, state: &State, answer: &ModelAnswer) -> 
     out
 }
 
-/// What is still out as an advance is the advance report's `uncovered`: its `open` also counts an
-/// advance the shop's own credit to the seller already covers, which is not پیشگی باقی anywhere
-/// (PRD FR-9.6; live gate of 30-11-2026). An `open` that differs from `uncovered` is refused unless
-/// `uncovered` stands beside it.
-pub fn advance_failures(state: &State, answer: &ModelAnswer) -> Vec<Failure> {
-    let cited: Vec<String> = pieces(&answer.text)
-        .into_iter()
-        .filter_map(|p| match p {
-            Piece::Ref(r) => Some(r.path),
-            Piece::Words(_) => None,
-        })
-        .collect();
-    let mut out = Vec::new();
-    for path in &cited {
-        if let Some(right) = payable_before_advance(state, &cited, path) {
-            out.push(Failure::measure(path, Some(right)));
-            continue;
-        }
-        let Some((id, row, "open")) = cell_of(path) else {
-            continue;
-        };
-        let Some(read) = state.find(id).filter(|r| {
-            r.turn == state.turn
-                && r.tool == "report"
-                && r.input.get("id").and_then(serde_json::Value::as_str) == Some("R26")
-        }) else {
-            continue;
-        };
-        let value = |column: &str| match row {
-            Some(key) => read.node.get(&["rows", key, column]),
-            None => read.node.get(&["totals", column]),
-        };
-        let uncovered = match row {
-            Some(key) => format!("{id}.rows.{key}.uncovered"),
-            None => format!("{id}.totals.uncovered"),
-        };
-        if value("uncovered").is_some()
-            && value("open") != value("uncovered")
-            && !cited.contains(&uncovered)
-        {
-            out.push(Failure::measure(path, Some(uncovered)));
-        }
-    }
-    out
-}
-
 /// The columns of R10 that name the goods of a row: its lot name, or its item.
 const GOODS_COLUMNS: [&str; 3] = ["lot", "item", "name"];
 
@@ -508,57 +461,6 @@ fn lot_row_of_a_seller(
         let (first, _) = rows.first()?;
         Some(format!("{}.rows.{first}.{}", read.id, read.column))
     }))
-}
-
-/// What the shop still has to pay is net of the advances (PRD FR-9.6). R24's `payable` is before
-/// them, so where there is an advance it is shown only beside it, or when it equals the tile
-/// `sellers_payable` (live gate, 30-11-2026: "ادائیگی باقی 440,840" where the tile said 340,840).
-/// `Some` with the cell to cite instead. The cells are only compared, never worked out.
-fn payable_before_advance(state: &State, cited: &[String], path: &str) -> Option<String> {
-    let (id, row, "payable") = cell_of(path)? else {
-        return None;
-    };
-    let read = state.find(id).filter(|r| {
-        r.turn == state.turn
-            && r.tool == "report"
-            && r.input.get("id").and_then(serde_json::Value::as_str) == Some("R24")
-    })?;
-    let money = |node: Option<&Node>| match node {
-        Some(Node::Val(Val::Money(m))) => Some(m.paisa),
-        _ => None,
-    };
-    let cell = |column: &str| match row {
-        Some(key) => money(read.node.get(&["rows", key, column])),
-        None => money(read.node.get(&["totals", column])),
-    };
-    let at = |column: &str| match row {
-        Some(key) => format!("{id}.rows.{key}.{column}"),
-        None => format!("{id}.totals.{column}"),
-    };
-    let advance = cell("advance_open")?;
-    if advance == Paisa::ZERO || cited.contains(&at("advance_open")) {
-        return None;
-    }
-    // A seller's row has its balance; the totals and a section's heading row have none to cite.
-    let has_balance = row.is_some_and(|key| {
-        read.node
-            .get(&["rows", key, "balance"])
-            .is_some_and(is_value)
-    });
-    if has_balance {
-        return Some(at("balance"));
-    }
-    let tile = state.results.iter().find_map(|r| {
-        (r.turn == state.turn && r.tool == "tiles")
-            .then(|| money(r.node.get(&["sellers_payable", "amount"])))
-            .flatten()
-            .map(|amount| (r.id.clone(), amount))
-    });
-    match tile {
-        Some((_, amount)) if cell("payable") == Some(amount) => None,
-        Some((tiles, _)) => Some(format!("{tiles}.sellers_payable.amount")),
-        None => Some(at("advance_open")),
-    }
 }
 
 fn is_value(node: &Node) -> bool {

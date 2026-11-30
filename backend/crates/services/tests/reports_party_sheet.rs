@@ -896,6 +896,7 @@ fn an_advance_given_to_a_seller_is_not_a_payment() {
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,

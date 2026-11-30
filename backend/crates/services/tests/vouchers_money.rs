@@ -51,6 +51,7 @@ fn payment(account: i64, amount: &str, reason: &str) -> PaymentInput {
 
 fn advance(seller: i64, amount: &str) -> AdvanceInput {
     AdvanceInput {
+        take_off_balance: false,
         date: "10-10-2026".into(),
         seller_account_id: seller,
         amount: amount.into(),

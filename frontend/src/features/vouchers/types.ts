@@ -79,5 +79,7 @@ export interface VoucherDraft {
   reason: string;
   /** Advance only: expected goods or season (PRD 15.4). */
   expected_goods: string;
+  /** A seller's پیشگی only: take it off what we owe him, as an ادائیگی does. Off by default (plan 110). */
+  take_off_balance: boolean;
   narration: string;
 }

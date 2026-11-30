@@ -47,6 +47,7 @@ const ADVANCE: AdvanceInput = {
   seller_account_id: 31,
   amount: '15000',
   expected_goods: 'mango',
+  take_off_balance: false,
   narration: '',
   confirm_cash_below_zero: true,
 };

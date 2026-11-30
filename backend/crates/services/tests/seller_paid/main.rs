@@ -113,6 +113,7 @@ fn owes_on(w: &World, rupees: &str, date: &str) {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: date.into(),
             seller_account_id: w.rahim,

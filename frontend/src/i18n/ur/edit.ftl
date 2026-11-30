@@ -363,6 +363,9 @@ edit-field-store-rent = { -kiraya-store }
 edit-field-adjust-advance = پیشگی سے کاٹیں
 
 # review: pending
+edit-field-take-off-balance = پچھلے { -baqaya } سے کاٹیں
+
+# review: pending
 edit-field-paid = { -mauqa-par-jama }
 
 # review: pending

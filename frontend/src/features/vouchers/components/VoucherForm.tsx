@@ -16,6 +16,7 @@ import type { EntryMarks } from '../../../shared/edit';
 import { formatPaisa, useGrouping } from '../../../shared/format';
 import {
   AccountPicker,
+  Checkbox,
   DateInput,
   Field,
   FreeTextInput,
@@ -28,6 +29,7 @@ import {
   fieldMark,
   type SegmentedOption,
   FormGrid,
+  FormSpan,
 } from '../../../shared/ui';
 import { accountPath, accountScope, helperTarget, isCashLent, pickerValueOf } from '../draft';
 import { useOpenBills, useOpenPayables } from '../hooks';
@@ -271,6 +273,28 @@ export function VoucherForm({
         )}
       </Field>
     ) : null;
+  // A seller's پیشگی (plan 110): an open advance kept on its own, unless ticked; ticked, it is taken off
+  // what we owe him, as an ادائیگی is. It can be changed later by an edit.
+  const takeOffField =
+    draft.type === 'advance' && draft.accountType === 'seller' ? (
+      <FormSpan>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Checkbox
+            checked={draft.take_off_balance}
+            onChange={(take_off_balance) => {
+              onChange({ take_off_balance });
+            }}
+            label={<Localized id="vouchers-field-take-off" />}
+          />
+          {fieldMark(marks, 'take_off_balance')}
+          <Localized
+            id={draft.take_off_balance ? 'vouchers-take-off-hint-on' : 'vouchers-take-off-hint-off'}
+          >
+            <span className="type-body text-ink-muted" />
+          </Localized>
+        </div>
+      </FormSpan>
+    ) : null;
   const narrationField = (
     <Field
       label={<Localized id="vouchers-field-narration" />}
@@ -298,6 +322,7 @@ export function VoucherForm({
         {accountField}
         {amountField}
         {fromField}
+        {takeOffField}
         {collectorField}
         {reasonField}
         {expectedField}
@@ -311,6 +336,7 @@ export function VoucherForm({
       {fromField}
       {accountField}
       {amountField}
+      {takeOffField}
       {collectorField}
       {reasonField}
       {expectedField}

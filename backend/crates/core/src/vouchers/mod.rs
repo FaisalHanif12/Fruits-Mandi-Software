@@ -214,6 +214,13 @@ pub struct AdvanceInput {
     /// `ERR_CASH_BELOW_ZERO_NOT_CONFIRMED` and nothing is written.
     #[serde(default)]
     pub confirm_cash_below_zero: bool,
+    /// The tick "پچھلے بقایا سے کاٹیں" (take it off what we owe him), for a seller only (plan 110,
+    /// PRD FR-15.4). False (the default): an open advance, shown on its own; what the shop owes him
+    /// does not change. True: it is taken off what the shop owes him, exactly like an ادائیگی, and
+    /// it is not an open advance. A پیشگی to a buyer always takes off what the shop owes him first,
+    /// so the tick is refused on a buyer (`ERR_FORMAT_INVALID` at `take_off_balance`).
+    #[serde(default)]
+    pub take_off_balance: bool,
     /// Why, when the account is a buyer: a پیشگی to a buyer is cash lent to him and is saved as a
     /// payment to him (PRD 15.4, FR-15.11, v1.51) marked `entered_as` `advance`. Optional (v1.60).
     /// Ignored for a seller. Missing or empty means none.
@@ -479,6 +486,11 @@ pub struct VoucherRow {
     pub cheque_no: String,
     /// The cheque date, `YYYY-MM-DD`, or null.
     pub cheque_date: Option<String>,
+    /// A seller's پیشگی only: its tick "پچھلے بقایا سے کاٹیں" (plan 110). True: it was taken off what
+    /// the shop owes him; false: it is an open advance. Absent for every other voucher.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub take_off_balance: Option<bool>,
     /// The expected goods of an advance. Empty if none.
     pub expected_goods: String,
     /// The note. Empty if none.
@@ -568,11 +580,11 @@ pub struct AdvancesInfo {
     /// the listed rows, not what the card shows as پیشگی باقی.
     #[ts(type = "Paisa")]
     pub open_paisa: Paisa,
-    /// The part of `open_paisa` his own credit does not cover: the card's پیشگی باقی (PRD FR-9.6
-    /// v1.61). Equal to the party card's `advance_open`.
+    /// Equal to `open_paisa` since plan 110 (nothing is netted), and to the party card's
+    /// `advance_open`.
     #[ts(type = "Paisa")]
     pub uncovered_paisa: Paisa,
-    /// The part of `open_paisa` his credit already covers ("بقایا میں سے کٹ چکی"). Null when 0.
+    /// Always null since plan 110.
     #[ts(type = "Paisa | null")]
     pub advance_covered: Option<Paisa>,
     /// The last پیشگی voucher, or null if there is none.

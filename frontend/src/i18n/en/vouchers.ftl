@@ -148,6 +148,16 @@ vouchers-field-expected = Expected goods or season
 # review: pending
 vouchers-field-expected-hint = For example, the mango season.
 
+# The tick of a seller's پیشگی (plan 110): off, it is an open advance kept on its own; on, it is taken off what we owe him.
+# review: pending
+vouchers-field-take-off = Take it off what we owe him
+
+# review: pending
+vouchers-take-off-hint-off = This { -peshgi } is kept on its own. What we owe him does not go down.
+
+# review: pending
+vouchers-take-off-hint-on = This money is taken off what we owe him, like a { -adaigi }.
+
 # review: pending
 vouchers-field-narration = Narration
 

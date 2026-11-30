@@ -30,7 +30,7 @@ use mandi_assistant::ask::{AskOutcome, AskReply, PickChoice};
 use mandi_assistant::results::Words;
 use mandi_services::assistant;
 use mandi_services::bikri;
-use mandi_services::core::accounts::AccountType;
+use mandi_services::core::accounts::{AccountType, BalanceSide};
 use mandi_services::core::auth::Language;
 use mandi_services::core::bikri::{BikriDraft, BikriSaveInput};
 use mandi_services::core::capital::CapitalInput;
@@ -642,11 +642,10 @@ fn m12_the_sale_books_commission_total_says_it_is_the_sellers() {
     assert!(text.contains("5,580 (کمیشن بیوپاری)"), "{text}");
 }
 
-#[test]
-fn m13_an_advance_the_shops_credit_covers_is_never_shown_as_still_out() {
-    let s = shop();
+/// احسان takes 1,000 as an advance with the tick off: an open advance, and what the shop owes him
+/// is unchanged (plan 110).
+fn ehsan_takes_an_advance(s: &Shop) {
     let seller: i64 = s.ehsan[1..].parse().unwrap();
-    // The shop owes احسان far more than 1,000, so the advance is covered (PRD FR-9.6).
     mandi_services::vouchers::save_advance(
         &s.h.world.env.ctx,
         &s.h.world.owner,
@@ -659,31 +658,43 @@ fn m13_an_advance_the_shops_credit_covers_is_never_shown_as_still_out() {
             narration: String::new(),
             confirm_cash_below_zero: false,
             reason: None,
+            take_off_balance: false,
         },
     )
     .expect("the advance");
-    let register = json!({
-        "id": "R26", "from": null, "to": null, "period": null, "as_of": null, "party": null,
+}
+
+/// A read of a balance report with no filter.
+fn whole_report(id: &str) -> Value {
+    json!({
+        "id": id, "from": null, "to": null, "period": null, "as_of": null, "party": null,
         "item": null, "item_group": null, "city": null, "adda": null, "collector": null,
         "partner": null, "trip": null, "garden": null, "bikri": null, "seller": null,
         "zamindar": null, "status": null, "voucher_type": null, "layout": null,
         "group_by": null, "where": null, "sort": null, "rows": null
-    });
+    })
+}
+
+#[test]
+fn m13_an_unticked_advance_stays_open_beside_what_the_shop_owes() {
+    // Plan 110 (Umar, 01-12-2026: show both): an advance is open in full even when the shop owes
+    // the seller more, so it is shown as پیشگی باقی.
+    let s = shop();
+    ehsan_takes_an_advance(&s);
     let (reply, requests) = s.h.ask(
         "tamam beopariyon ki peshgi baqi kitni hai xyzzy",
         None,
         vec![
-            calls(vec![tool_call("c1", "report", &register)]),
+            calls(vec![tool_call("c1", "report", &whole_report("R26"))]),
             says("پیشگی باقی: {{r1.totals.open}}۔"),
-            says("پیشگی باقی: {{r1.totals.uncovered}}۔"),
         ],
     );
     assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
-    assert_eq!(requests.len(), 3, "the covered figure is refused once");
+    assert_eq!(requests.len(), 2, "the open figure is accepted at once");
     let read = result_of(&requests[1], "r1").to_string();
-    assert!(read.contains("NOT پیشگی"), "the note: {read}");
-    // رحیم's 15,000 of the opening books is still out; احسان's 1,000 is covered.
-    assert_eq!(money(figures(answer_of(&reply))[0].0), 15_000);
+    assert!(read.contains("kept apart"), "the note: {read}");
+    // رحیم's 15,000 of the opening books and احسان's 1,000.
+    assert_eq!(money(figures(answer_of(&reply))[0].0), 16_000);
 }
 
 // ---- 14 to 16: the lead's rule decisions of 30-11-2026 ------------------------------------------
@@ -936,63 +947,61 @@ fn m20_the_biggest_buyer_asked_with_his_bill_is_ranked_by_bill() {
 }
 
 #[test]
-fn m21_the_payable_before_advances_is_never_shown_as_still_to_pay() {
-    // Live repeat, 30-11-2026: R24's payable before advances (440,840) was shown as "ادائیگی
-    // باقی", where the tile said 340,840.
+fn m21_the_payable_is_in_full_and_the_open_advance_is_its_own_line() {
+    // Plan 110 replaces the net sides of plan 100: what the shop owes is not less the open advance.
     let s = shop();
     let seller: i64 = s.ehsan[1..].parse().unwrap();
-    mandi_services::vouchers::save_advance(
-        &s.h.world.env.ctx,
-        &s.h.world.owner,
-        &AdvanceInput {
-            date: "10-10-2026".into(),
-            seller_account_id: seller,
-            amount: "1000".into(),
-            removed: RemovedPaymentFields::default(),
-            expected_goods: String::new(),
-            narration: String::new(),
-            confirm_cash_below_zero: false,
-            reason: None,
-        },
-    )
-    .expect("the advance");
-    let register = json!({
-        "id": "R24", "from": null, "to": null, "period": null, "as_of": null, "party": null,
-        "item": null, "item_group": null, "city": null, "adda": null, "collector": null,
-        "partner": null, "trip": null, "garden": null, "bikri": null, "seller": null,
-        "zamindar": null, "status": null, "voucher_type": null, "layout": null,
-        "group_by": null, "where": null, "sort": null, "rows": null
-    });
-    let reads = || {
-        calls(vec![
-            tool_call("c1", "tiles", &json!({})),
-            tool_call("c2", "report", &register),
-        ])
+    let owed = || {
+        mandi_services::vouchers::open_payables(
+            &s.h.world.env.ctx,
+            &mandi_services::core::vouchers::OpenPayablesInput {
+                seller_id: seller,
+                include_settled: false,
+            },
+        )
+        .expect("his payables")
     };
-    let row = format!("r2.rows.{}", s.ehsan);
-    for (wrong, right) in [
-        (
-            "r2.totals.payable".to_owned(),
-            "r1.sellers_payable.amount".to_owned(),
-        ),
-        (format!("{row}.payable"), format!("{row}.balance")),
-    ] {
-        let (reply, requests) = s.h.ask(
-            "beopariyon ko kitna dena hai xyzzy",
-            None,
-            vec![
-                reads(),
-                says(&format!("ادائیگی باقی {{{{{wrong}}}}}۔")),
-                says(&format!("ادائیگی باقی {{{{{right}}}}}۔")),
-            ],
-        );
-        assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
-        assert_eq!(requests.len(), 3, "{wrong} is refused once");
-        assert!(
-            requests[2].to_string().contains(&right),
-            "the rewrite names {right}"
-        );
-    }
+    let before = owed().net_payable_paisa;
+    ehsan_takes_an_advance(&s);
+    assert_eq!(
+        owed().net_payable_paisa,
+        before,
+        "the advance takes nothing off"
+    );
+    // The shop's payable: R24's total, accepted at once, is the tile's figure.
+    let (reply, requests) = s.h.ask(
+        "beopariyon ko kitna dena hai xyzzy",
+        None,
+        vec![
+            calls(vec![
+                tool_call("c1", "tiles", &json!({})),
+                tool_call("c2", "report", &whole_report("R24")),
+            ]),
+            says("ادائیگی باقی {{r2.totals.payable}}۔"),
+        ],
+    );
+    assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
+    assert_eq!(requests.len(), 2, "the full payable is accepted at once");
+    let tiles = result_of(&requests[1], "r1");
+    let list = result_of(&requests[1], "r2");
+    assert_eq!(
+        tiles["sellers_payable"]["amount"]["rs"], list["totals"]["payable"]["rs"],
+        "{tiles} {list}"
+    );
+    // "How much do I owe احسان": the app answers his payable, with the open advance named apart.
+    let (reply, requests) = s.h.ask("ehsan ko kitne paise dene hain", None, Vec::new());
+    assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
+    assert!(requests.is_empty(), "the app answers it");
+    // His payable in full, the open advance on its own line, and the ledger balance (the two
+    // together, PRD FR-7.76 side word on the balance).
+    let figs = figures(answer_of(&reply));
+    assert_eq!(money(figs[0].0), before.rupees(), "{reply:#?}");
+    assert_eq!(money(figs[1].0), 1_000, "{reply:#?}");
+    assert_eq!(
+        harness::balance(figs[2].0),
+        (before.rupees() - 1_000, BalanceSide::Cr),
+        "{reply:#?}"
+    );
 }
 
 #[test]

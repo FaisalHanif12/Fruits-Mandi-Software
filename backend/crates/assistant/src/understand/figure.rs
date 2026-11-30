@@ -489,9 +489,9 @@ impl Cx<'_> {
         if flag(card, "active") == Some(false) || flag(card, "dead") == Some(true) || warned {
             return None;
         }
-        // A seller with an open advance has a ledger balance that is not what he is owed (his advance
-        // is taken off it, and not at all when it was not deducted, E2E-28): the answer gives his ledger
-        // balance and his open advance as two labelled lines, and the Owner reads which he means.
+        // A seller with an open advance: the shop owes him his payable in full, the advance is kept
+        // apart (plan 110), and his ledger balance is the two together. The answer gives each its own
+        // label, and the Owner reads which he means.
         let advance_open = matches!(
             card.node.get(&["open_advance"]),
             Some(Node::Val(Val::Money(m))) if m.paisa != Paisa::ZERO
@@ -503,13 +503,6 @@ impl Cx<'_> {
             (Some(Node::Val(Val::Money(b))), Some(Node::Val(Val::Money(p))))
                 if b.side == Some(Side::Cr) && b.paisa == p.paisa && b.paisa != Paisa::ZERO
         );
-        // A covered advance (PRD FR-9.6 v1.61) is not open, yet it was taken: a peshgi question
-        // needs both figures, which the model writes.
-        if what == What::Advance
-            && matches!(card.node.get(&["advance_covered"]), Some(Node::Val(_)))
-        {
-            return None;
-        }
         let (kind, path): (&str, &[&str]) = match what {
             What::Payable if credit_balance => ("payable", &["balance"]),
             What::Payable => ("payable", &["payable"]),
@@ -521,7 +514,8 @@ impl Cx<'_> {
         // ledger balance already includes the advance, so two bare lines would read as two debts): what is
         // payable now (left out when 0), the open advance, and the ledger balance (D7, plan 59 S-A10, money
         // review: the figures are cells of his card, nothing is computed).
-        if what == What::Balance && advance_open {
+        // A payable question too: what the shop owes him and his open advance, both (plan 110).
+        if matches!(what, What::Balance | What::Payable) && advance_open {
             let payable_open = matches!(
                 card.node.get(&["payable"]),
                 Some(Node::Val(Val::Money(m))) if m.paisa != Paisa::ZERO
@@ -559,7 +553,7 @@ impl Cx<'_> {
             What::AdvancesOpen => ("advances", self.tiles(), &["advances_open", "amount"]),
             What::DeadAmount => ("dead", self.tiles(), &["dead_amount", "amount"]),
             What::MoneyLent => ("lent", self.tiles(), &["money_lent_open", "amount"]),
-            // The tile, netted for each seller (PRD 9.1 v1.61): R24's payable column stays gross.
+            // The tile: what the shop owes every seller, in full (plan 110).
             What::ShopPayable => ("payable", self.tiles(), &["sellers_payable", "amount"]),
             _ => return None,
         };

@@ -969,6 +969,7 @@ fn a_general_on_a_buyer_is_a_bill_and_a_seller_advance_is_never_adjusted() {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,

@@ -148,6 +148,16 @@ vouchers-field-expected = متوقع مال یا موسم
 # review: pending
 vouchers-field-expected-hint = مثلاً آم کا موسم۔
 
+# The tick of a seller's پیشگی (plan 110): off, it is an open advance kept on its own; on, it is taken off what we owe him.
+# review: pending
+vouchers-field-take-off = پچھلے { -baqaya } سے کاٹیں
+
+# review: pending
+vouchers-take-off-hint-off = یہ { -peshgi } الگ رہے گی۔ جو رقم اسے دینا باقی ہے وہ کم نہیں ہو گی۔
+
+# review: pending
+vouchers-take-off-hint-on = یہ رقم { -adaigi } کی طرح اس رقم سے کٹ جائے گی جو اسے دینا باقی ہے۔
+
 # review: pending
 vouchers-field-narration = تفصیل
 

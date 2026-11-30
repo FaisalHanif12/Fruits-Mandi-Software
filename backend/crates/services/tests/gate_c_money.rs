@@ -446,6 +446,7 @@ fn r4_4_changing_an_opening_in_cash_asks_the_cash_box_instead_of_refusing() {
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,
@@ -499,6 +500,7 @@ fn advance(w: &World, amount: &str) -> Result<(), ServiceError> {
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,
@@ -567,6 +569,7 @@ fn q_r1_3_before_any_partner_exists_an_advance_still_saves_as_in_the_worked_day(
         &env.ctx,
         &owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "10-10-2026".into(),
             seller_account_id: rahim,

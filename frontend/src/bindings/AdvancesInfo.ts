@@ -26,12 +26,12 @@ export type AdvancesInfo = {
    */
   open_paisa: Paisa;
   /**
-   * The part of `open_paisa` his own credit does not cover: the card's پیشگی باقی (PRD FR-9.6
-   * v1.61). Equal to the party card's `advance_open`.
+   * Equal to `open_paisa` since plan 110 (nothing is netted), and to the party card's
+   * `advance_open`.
    */
   uncovered_paisa: Paisa;
   /**
-   * The part of `open_paisa` his credit already covers ("بقایا میں سے کٹ چکی"). Null when 0.
+   * Always null since plan 110.
    */
   advance_covered: Paisa | null;
   /**

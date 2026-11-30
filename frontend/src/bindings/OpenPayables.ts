@@ -28,8 +28,7 @@ export type OpenPayables = {
    */
   truncated: boolean;
   /**
-   * Σ still to pay on ALL his postings, not only on `postings` (the working; the "پورا بقایا"
-   * button fills `net_payable_paisa`).
+   * Σ still to pay on ALL his postings, not only on `postings`.
    */
   open_paisa: Paisa;
   /**
@@ -37,17 +36,16 @@ export type OpenPayables = {
    */
   advances_open_paisa: Paisa;
   /**
-   * What the shop really owes him: `open_paisa` less `advances_open_paisa`, never below 0
-   * (PRD v1.61, plan 100 A). The "پورا بقایا" button fills this.
+   * Equal to `open_paisa` since plan 110 (no open advance is taken off). The "پورا بقایا"
+   * button fills this.
    */
   net_payable_paisa: Paisa;
   /**
-   * The part of `advances_open_paisa` his payable does not cover, shown as پیشگی باقی (PRD
-   * FR-9.6 v1.61, "covered advance").
+   * Equal to `advances_open_paisa` since plan 110.
    */
   uncovered_advance_paisa: Paisa;
   /**
-   * The part of his open advances his payable covers ("بقایا میں سے کٹ چکی"). Null when 0.
+   * Always null since plan 110.
    */
   advance_covered: Paisa | null;
   /**

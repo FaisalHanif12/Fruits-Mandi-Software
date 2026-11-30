@@ -50,6 +50,7 @@ pub use khatas::payable_khatas;
 pub use open_edit::open_for_edit;
 pub use payment::save_payment;
 pub use preview::{preview, preview_with_link};
+pub(crate) use reads::seller_payable;
 pub use reads::{
     advances_report, collection_list, open_bills, open_bills_page, open_payables,
     open_payables_page,

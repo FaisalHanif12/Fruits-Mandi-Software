@@ -130,6 +130,7 @@ fn set_opening(env: &TestEnv, owner: &auth::Actor, id: i64, dr: &str, cr: &str, 
 
 fn advance(seller: i64, amount: &str) -> AdvanceInput {
     AdvanceInput {
+        take_off_balance: false,
         confirm_cash_below_zero: false,
         date: "10-10-2026".into(),
         seller_account_id: seller,

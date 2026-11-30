@@ -200,6 +200,7 @@ fn voucher_speed(c: &mut Criterion) {
     let (env, actor) = open(copy.path());
     let seller = volume.busy_seller;
     let input = AdvanceInput {
+        take_off_balance: false,
         confirm_cash_below_zero: false,
         date: "10-10-2026".into(),
         seller_account_id: seller,
@@ -227,6 +228,7 @@ fn voucher_speed(c: &mut Criterion) {
         .flatten()
         .unwrap_or(seller);
     let ordinary_input = AdvanceInput {
+        take_off_balance: false,
         confirm_cash_below_zero: false,
         seller_account_id: ordinary,
         ..input.clone()

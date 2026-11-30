@@ -213,17 +213,12 @@ fn working_from(
     }
     for seller in sellers {
         let Some(w) = seller.working else { continue };
-        let net = w.net()?;
         let id = seller.party.account_id;
         let party = || Some(seller.party.clone());
         explained.put(TotalWorthSource::SellersDues, id, w.owes_firm, party())?;
-        explained.put(
-            TotalWorthSource::OpenAdvances,
-            id,
-            net.uncovered_advance,
-            party(),
-        )?;
-        explained.put(TotalWorthSource::SellersPayable, id, net.payable, party())?;
+        // Both in full (plan 110): each side grows by the same amount, so the net is the books'.
+        explained.put(TotalWorthSource::OpenAdvances, id, w.advances_open, party())?;
+        explained.put(TotalWorthSource::SellersPayable, id, w.open, party())?;
     }
     for (account_id, still_owed) in crate::dead::still_owed_by_account(conn)? {
         explained.put(TotalWorthSource::DeadAmount, account_id, still_owed, None)?;

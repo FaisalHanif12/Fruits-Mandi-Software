@@ -954,6 +954,7 @@ fn vouchers_advance(w: &World, seller: i64, amount: &str, date: &str) {
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: date.into(),
             seller_account_id: seller,
