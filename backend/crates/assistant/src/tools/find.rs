@@ -485,6 +485,16 @@ fn partner_matches(env: &Env<'_>, query: &str) -> Result<(Vec<Node>, bool), Stop
     Ok((matches, more))
 }
 
+/// True when two account matches carry the same English or the same Urdu name.
+fn same_name_of(one: &Node, other: &Node) -> bool {
+    match (one.get(&["name"]), other.get(&["name"])) {
+        (Some(Node::Val(Val::Name(a))), Some(Node::Val(Val::Name(b)))) => {
+            a.name_en.eq_ignore_ascii_case(&b.name_en) || a.name_ur == b.name_ur
+        }
+        _ => false,
+    }
+}
+
 /// The matches of one word in one role.
 fn matches_for(env: &Env<'_>, role: Role, query: &str) -> Result<(Vec<Node>, bool), Stop> {
     Ok(match role {
@@ -498,7 +508,15 @@ fn matches_for(env: &Env<'_>, role: Role, query: &str) -> Result<(Vec<Node>, boo
             let (sellers, sellers_more) =
                 account_matches(env, role, AccountScope::Seller, None, query)?;
             buyers.extend(sellers);
-            let more = buyers_more || sellers_more || buyers.len() > MAX_OPTIONS;
+            // An الگ کھاتہ with the very name of one of them ("ans": a buyer and a khata) is listed
+            // beside him, so neither is picked unseen (PRD FR-7.77; live gate of 30-11-2026).
+            let (khatas, khatas_more) = matches_for(env, Role::SeparateKhata, query)?;
+            let namesakes: Vec<Node> = khatas
+                .into_iter()
+                .filter(|k| buyers.iter().any(|b| same_name_of(b, k)))
+                .collect();
+            buyers.extend(namesakes);
+            let more = buyers_more || sellers_more || khatas_more || buyers.len() > MAX_OPTIONS;
             buyers.truncate(MAX_OPTIONS);
             (buyers, more)
         }

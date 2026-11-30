@@ -875,6 +875,24 @@ const PARTNER_DOCS: [&str; 4] = [
 /// fruit (0604) and linked khata and money lent (0605) accounts (PRD FR-10.4).
 const PARTNER_CODES: [&str; 4] = ["0602", "0603", "0604", "0605"];
 
+/// The cash book's lines that stay out while the partner section is locked: a partner's part of a
+/// garden, a trip or fruit (0604) and his linked khata or loan (0605). Its capital rows go as the
+/// روکڑ screen shows them (Umar, 30-11-2026: "keep include in the rokar the capital rows";
+/// FR-16.14), and so does a partner's own kharch, which is open (FR-17.11 v1.61).
+const CASH_BOOK_CLOSED_CODES: [&str; 2] = ["0604", "0605"];
+
+/// True when the cash book leaves out a line of the account `code` while the section is locked.
+fn closed_in_cash_book(code: &str) -> bool {
+    CASH_BOOK_CLOSED_CODES.iter().any(|p| code.starts_with(p))
+}
+
+/// True when a row of the cash book is one it leaves out while the section is locked.
+fn cash_book_row_closed(row: &Row) -> bool {
+    row.cells
+        .iter()
+        .any(|cell| matches!(cell, Cell::Party { party } if closed_in_cash_book(&party.code)))
+}
+
 /// True when a row of the page is a line of a partner's money: its account is a partner's capital,
 /// drawings, venture or linked account (a party cell, or the code column of the balance lists), or its
 /// document is a capital or a personal-take posting.
@@ -1296,10 +1314,21 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     // partner's capital, drawings, venture or linked account: while the section is locked, a read
     // whose lines hold one pauses for the code like any partner source (PRD FR-7.82, NFR-SEC-14;
     // plan 80, T5-11). Unlocked, the result is marked so it is not sent again once locked.
-    let partner_lines =
+    let mut rows = rows;
+    let mut partner_lines =
         PARTNER_LEDGERS.contains(&id) && rows_hold_partner_lines(&page.columns, &rows);
     if partner_lines && env.partner_locked {
-        return Err(Stop::Locked);
+        // The cash book is not behind the partner code (FR-17.11) and answers as its screen does
+        // (FR-16.14): its opening, totals and closing, and its rows with the capital rows. A line
+        // of any other partner money stays out (`closed_in_cash_book`). The other ledgers pause.
+        if id != ReportId::R12 {
+            return Err(Stop::Locked);
+        }
+        let all = rows.len();
+        rows.retain(|row| !cash_book_row_closed(row));
+        hidden_parts = hidden_parts || rows.len() != all;
+        // What is left may be sent again in the conversation, as it is open.
+        partner_lines = false;
     }
     let closing = closing_check(env, id, &built, &page)?;
     let mut draft = assemble(
@@ -1362,6 +1391,11 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
             fields.push(("capital".to_owned(), capital));
         }
     }
+    // An advance the seller's own credit covers is not پیشگی باقی (PRD FR-9.6; live gate of
+    // 30-11-2026: "پیشگی باقی 100,000" where the tile said 0).
+    if matches!(id, ReportId::R24 | ReportId::R26) {
+        super::typed::add_note(&mut draft.node, ADVANCE_NOTE);
+    }
     // The fruit taken by each partner, when the register is read for everyone.
     if id == ReportId::R37 && !env.partner_locked && parsed.where_.is_none() {
         match fruit_by_for(env, &built, &page)? {
@@ -1386,6 +1420,14 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     }
     Ok(draft)
 }
+
+/// What the advance columns of R24 and R26 mean.
+const ADVANCE_NOTE: &str = "advance columns here (`open`, `advance_open`) still count an advance \
+                            the shop's own credit to that seller already covers: that is NOT پیشگی \
+                            باقی. What is still out is R26 `uncovered` (the tile advances_open); \
+                            when it is 0, say the advance is covered by what the shop owes him. \
+                            R24 `payable` is BEFORE advances: what the shop still has to pay is a \
+                            row's `balance` when جمع, and for all sellers the tile sellers_payable";
 
 /// The rows that pass `where`, sorted by up to two keys, cut to the rows wanted; and `matched`.
 fn filter_and_sort(
@@ -2310,5 +2352,21 @@ mod tests {
             Some(7_210)
         );
         assert_eq!(figure_value(&Val::Pct(7_210), ColumnUnit::Money), None);
+    }
+}
+
+#[cfg(test)]
+mod cash_book_tests {
+    use super::closed_in_cash_book;
+
+    #[test]
+    fn while_locked_the_cash_book_leaves_out_only_the_venture_and_linked_lines() {
+        // Capital (0602) is Umar's decision of 30-11-2026; a partner's own kharch (0603) is open.
+        for code in ["06020001", "06030002", "0020", "01010001", "05010001"] {
+            assert!(!closed_in_cash_book(code), "{code}");
+        }
+        for code in ["06040001", "06050002"] {
+            assert!(closed_in_cash_book(code), "{code}");
+        }
     }
 }

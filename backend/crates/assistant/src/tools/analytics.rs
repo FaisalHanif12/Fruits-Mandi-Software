@@ -105,6 +105,10 @@ pub struct Input {
     /// row of another list can be taken for the one asked; the model's schema does not have it.
     #[serde(default)]
     pub section: Option<String>,
+    /// The part of view M: `partner`, a partner's own kharch, which is open without the partner
+    /// code (PRD FR-17.11 v1.61). The app's own read sets it; the model's schema does not have it.
+    #[serde(default)]
+    pub expense_part: Option<String>,
 }
 
 fn bad(code: &str, field: &str, detail: &str) -> ToolError {
@@ -289,6 +293,12 @@ fn build_filters(
         }
         filters.side = side;
         source.side = side;
+    }
+    if let Some(word) = &parsed.expense_part {
+        takes_or(takes, K::ExpensePart, "expense_part")?;
+        let part = serde_json::from_value(Json::String(word.clone()))
+            .map_err(|_| bad("ERR_OUT_OF_RANGE", "expense_part", "shop or partner"))?;
+        filters.expense_part = Some(part);
     }
     if let Some(word) = &parsed.measure {
         if parsed.view != "H" {
@@ -727,6 +737,14 @@ fn sort_in_memory(
     Ok(rows)
 }
 
+const REASONS_NOTE: &str = "reasons and notes are never given to you; the خرچہ screen shows them. \
+                            If asked why, say you cannot see the reason, never that none was \
+                            written";
+
+const BUYER_SIDE_NOTE: &str = "`gross` here is the SELLERS' amount of the goods this buyer \
+                               bought. What he bought is view C `purchase_value` (or R2 `value`); \
+                               read one of them and cite it";
+
 /// The tool.
 pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
     let mut parsed: Input = input(args)?;
@@ -870,6 +888,14 @@ pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
     let mut draft = assemble(env, &stored, view, &built, &page, &rows, hidden_parts);
     draft.partner_data = partner_data;
     super::report::add_dated(&mut draft.node, dated.period, None);
+    // Reasons are never sent (FR-7.83), which is not the same as none written (live gate,
+    // 30-11-2026: "the reason is not recorded in the books", where a reason is required).
+    if view == AnalyticsView::M {
+        super::typed::add_note(&mut draft.node, REASONS_NOTE);
+    }
+    if view == AnalyticsView::A && parsed.buyer.is_some() {
+        super::typed::add_note(&mut draft.node, BUYER_SIDE_NOTE);
+    }
     Ok(draft)
 }
 

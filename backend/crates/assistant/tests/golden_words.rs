@@ -13,9 +13,12 @@ mod worked;
 #[allow(dead_code)]
 #[path = "../../services/tests/bikri_preview/support.rs"]
 mod world;
+#[allow(dead_code)]
+#[path = "robustness_year/mod.rs"]
+mod year;
 
 use mandi_assistant::understand::{
-    FigureKind, PartyRole, Rank, Reader, SaleMeasure, Understanding, understand,
+    FigureKind, Outcome, PartyRole, Rank, Reader, SaleMeasure, Understanding, understand,
 };
 use mandi_services::core::auth::Language;
 use mandi_services::core::dates::BusinessDate;
@@ -126,4 +129,30 @@ fn every_row_of_the_owners_words_keeps_its_meaning() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_trip_typed_by_its_own_code_is_that_trip() {
+    // "trip 0070" was read as the number 70 and answered "no such trip" (live gate, 30-11-2026).
+    let y = year::seed::build();
+    let reader = Reader {
+        ctx: &y.w.env.ctx,
+        actor: &y.w.owner,
+        language: Language::Ur,
+        today: BusinessDate::parse_iso("2026-11-05").unwrap(),
+        partner_locked: false,
+    };
+    for question in ["trip 0070 ki laagat kitni hai", "safar 0070 ka hisab"] {
+        let u = understand(&reader, question);
+        let found = u.parties.iter().find_map(|p| match &p.outcome {
+            Outcome::Found(hit) if hit.role == PartyRole::Trip => Some(hit.code.clone()),
+            _ => None,
+        });
+        assert_eq!(
+            found.as_deref(),
+            Some("0070"),
+            "{question}: {:?}",
+            u.parties
+        );
+    }
 }

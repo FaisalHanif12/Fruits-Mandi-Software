@@ -10,7 +10,9 @@
 //! - `MANDI_LIVE_DB`: a COPY of `mandi.db` (never the file the app has open). Its folder is copied
 //!   again into a temp folder for the run, so the copy itself stays as it was.
 //! - `MANDI_LIVE_QUESTIONS`: a text file, one question a line. A line that starts with `>` is a
-//!   follow-up in the same conversation as the line above it. Empty lines and `#` lines are skipped.
+//!   follow-up in the same conversation as the line above it. A line that starts with `=` clicks a
+//!   button of the reply above it: the key of a "کون سا؟" option or of a question asked back
+//!   (plan 107). Empty lines and `#` lines are skipped.
 //! - `MANDI_LIVE_OUT`: where to write one JSON line a question (default the temp folder).
 //! - `MANDI_LIVE_TODAY`: `YYYY-MM-DD`, the day the books are read as (default 2026-11-20).
 //! - `MANDI_LIVE_EFFORT`: `low` (default, the app's setting) or `medium`.
@@ -33,7 +35,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use mandi_assistant::ask::{AskOutcome, AssistantAskInput};
+use mandi_assistant::ask::{AskOutcome, AssistantAskInput, AssistantPickInput, PickChoice};
 use mandi_assistant::client::OpenRouterClient;
 use mandi_assistant::run::{self, Deps};
 use mandi_assistant::runtime::Runtime;
@@ -73,7 +75,10 @@ fn parse_today(text: &str) -> (i32, u32, u32) {
 fn shown(reply: &Value) -> Value {
     json!({
         "parts": reply["answer"]["parts"],
-        "tables": reply["answer"]["tables"].as_array().map(|t| t.len()),
+        "tables": reply["answer"]["tables"],
+        "understood": reply["answer"]["understood"],
+        "confirm": reply["confirm"],
+        "options": reply["options"],
     })
 }
 
@@ -161,6 +166,7 @@ fn live_questions_on_a_copy_of_the_dev_database() {
     let mut out = String::new();
     let mut spent = 0.0_f64;
     let mut conversation: Option<String> = None;
+    let mut last_question: Option<i64> = None;
     let mut times: Vec<i64> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
@@ -175,17 +181,29 @@ fn live_questions_on_a_copy_of_the_dev_database() {
             eprintln!("BUDGET STOP at ${spent:.4} of ${budget:.2}: not asked: {question}");
             break;
         }
-        if !follow {
+        let click = question.strip_prefix('=').map(str::trim);
+        if !follow && click.is_none() {
             conversation = None;
         }
         let started = Instant::now();
-        let reply = run::ask(
-            &deps,
-            &AssistantAskInput {
-                text: question.to_owned(),
-                conversation_id: conversation.clone(),
-            },
-        );
+        let reply = match (click, last_question) {
+            (Some(key), Some(question_id)) => run::pick(
+                &deps,
+                &AssistantPickInput {
+                    question_id,
+                    choice: PickChoice::Match {
+                        key: key.to_owned(),
+                    },
+                },
+            ),
+            _ => run::ask(
+                &deps,
+                &AssistantAskInput {
+                    text: question.to_owned(),
+                    conversation_id: conversation.clone(),
+                },
+            ),
+        };
         let millis = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
         let reply = match reply {
             Ok(r) => r,
@@ -195,6 +213,7 @@ fn live_questions_on_a_copy_of_the_dev_database() {
             }
         };
         conversation = Some(reply.conversation_id.clone());
+        last_question = Some(reply.question_id);
         let row = assistant::get_question(&env.ctx, reply.question_id)
             .expect("the log")
             .expect("the row of the question");

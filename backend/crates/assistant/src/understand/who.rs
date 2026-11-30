@@ -1407,8 +1407,19 @@ fn trip_names(look: &Lookup<'_>, scan: &Scan, periods: &[PeriodRef], names: &mut
         if number.is_none() && nth.is_none() && days.is_empty() {
             continue;
         }
+        // "trip 0070" is the trip's own code, not the number 70 (live gate of 30-11-2026: the
+        // trip was answered as not found).
+        let by_code = beside.into_iter().flatten().find_map(|at| {
+            let word = scan.word(at)?;
+            look.list(SearchScope::TripAll, "")
+                .into_iter()
+                .find(|h| h.code == word)
+        });
         let typed = number.map(|(_, n)| n.to_string()).unwrap_or_default();
-        let listed = look.list(SearchScope::TripAll, &typed);
+        let listed = match by_code {
+            Some(trip) => vec![trip],
+            None => look.list(SearchScope::TripAll, &typed),
+        };
         let listed = match nth {
             Some((_, n)) => {
                 let mut all = listed;

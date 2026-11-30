@@ -9,8 +9,9 @@
 //!
 //! A source is clean when it either pauses (`Stop::Locked`) or its result holds none of those
 //! numbers. The sources the PRD names are in `strict`; the ledgers that hold the same entries as
-//! lines (the cash book, the day book, the voucher list, a partner's own account) are in `ledgers`
-//! and are a question for Umar (T5-Q2).
+//! lines (the cash book, the day book, the voucher list, a partner's own account) are in `ledgers`.
+//! T5-Q2, decided by Umar (30-11-2026): the cash book R12 answers with its partner capital rows
+//! even while locked, as the روکڑ screen does. Every other ledger stays paused or clean.
 #![allow(dead_code)]
 
 use std::collections::BTreeSet;
@@ -321,18 +322,44 @@ fn t5_every_partner_source_is_paused_or_clean_while_locked() {
     );
 }
 
+/// What the cash book may carry while locked: its own capital rows (Umar, 30-11-2026, "as the
+/// روکڑ screen does") and a partner's personal expense and its return, open without the code
+/// since PRD v1.61 (NFR-SEC-14 v1.26). Never a partner's total or share.
+const CASH_BOOK_ROWS: [i64; 4] = [CAPITAL_IN, CAPITAL_OUT, TAKEN, RETURNED];
+
 /// The ledgers that hold a partner's money as lines of entries: the cash book (a capital line, a
 /// take line), the day book, the voucher list by type, and the ledger of the partner's own account.
 /// PRD FR-17.11 lists the reports behind the code; it does not name these. NFR-SEC-14 says "every
-/// partner command and partner report". A question for Umar: T5-Q2.
+/// partner command and partner report". T5-Q2: only the cash book keeps its own rows.
 fn ledger_leaks() -> Vec<(String, Vec<i64>)> {
     let h = partner_world();
     let mut held = Vec::new();
     with_reader(&h.world, Language::En, true, |r| {
         let range = json!({"from": "2016-01-01", "to": "2026-10-10"});
+        // The cash book is read, not paused, and holds its capital rows; nothing else of the
+        // partners.
+        match locked_read(r, "report", report_args("R12", range.clone())) {
+            Err((what, nums)) => {
+                for wanted in [CAPITAL_IN, CAPITAL_OUT] {
+                    assert!(
+                        nums.iter().any(|n| n.abs() == wanted),
+                        "R12 while locked lacks the capital row {wanted}: {nums:?}"
+                    );
+                }
+                let other: Vec<i64> = nums
+                    .into_iter()
+                    .filter(|n| !CASH_BOOK_ROWS.contains(&n.abs()))
+                    .collect();
+                if !other.is_empty() {
+                    held.push((what, other));
+                }
+            }
+            Ok(paused) => {
+                panic!("R12 while locked must answer with its capital rows (paused: {paused})")
+            }
+        }
         let mut calls: Vec<(&str, serde_json::Value)> = vec![
             ("report", report_args("R11", range.clone())),
-            ("report", report_args("R12", range.clone())),
             ("report", report_args("R15", range.clone())),
             ("report", report_args("R17", json!({"as_of": "2026-10-10"}))),
             ("report", report_args("R18", json!({"as_of": "2026-10-10"}))),
@@ -379,7 +406,7 @@ fn ledger_leaks() -> Vec<(String, Vec<i64>)> {
 }
 
 #[test]
-fn t5_11_the_ledgers_that_hold_partner_money_as_lines_are_paused_or_clean_while_locked() {
+fn t5_11_ledgers_are_clean_while_locked_and_the_cash_book_keeps_its_own_capital_rows() {
     let held = ledger_leaks();
     assert!(
         held.is_empty(),

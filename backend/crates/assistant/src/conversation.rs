@@ -250,6 +250,13 @@ pub struct Turn {
     /// True when the words of the question do not say which commission of a seller they ask, so
     /// the model may ask back (plan 107 2b).
     pub may_confirm: bool,
+    /// True when the question asks about the latest or a numbered بکری and not how many نگ: its
+    /// نگ are then never shown without its خام بکری.
+    pub bikri_value: bool,
+    /// True when the question asks about the unsold stock: its goods are named from R10.
+    pub unsold_asked: bool,
+    /// True when the question asks money paid on the spot or left on account.
+    pub paid_asked: bool,
     /// What the app understood, for the line the answer shows (plan 107 2c).
     pub record: Option<crate::understood::Record>,
     /// The lot the question is about (plan 71 L9, PRD FR-7.77), as its key (`l7`): the only lot the

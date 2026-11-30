@@ -2881,6 +2881,10 @@ fn venture_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
     if let Some(p) = period {
         reads.push(period_read(p)?);
     }
+    // The unsold stock asked beside them is its own report: a trip report holds none of it.
+    if u.unsold_asked && period.is_none() {
+        reads.push(report("R10", Rep::default()));
+    }
     let both = [(u.garden_asked, "R36", "I"), (u.trip_asked, "R33", "J")];
     for (_, id, view) in both.into_iter().filter(|(asked, _, _)| *asked) {
         reads.push(report(
@@ -3853,12 +3857,15 @@ fn party_figure(
             ));
             plan.dated = period.is_some();
         }
-        // What a buyer bought over a period: view A with the buyer holds each item with its nag and
-        // amount (a day is the day sheet above).
+        // What a buyer bought over a period (a day is the day sheet above). A list of what he
+        // bought is view A with him, each item with its nag. How MUCH he bought is view C, whose
+        // purchase value is the buyer's side: view A's `gross` is the sellers' amount, which
+        // differs wherever the two rates do (live gate, 30-11-2026), and is never shown as his
+        // (`measure_guard::buyer_side_failures`).
         FigureKind::Purchases if role == PartyRole::Buyer => {
             plan.find(text, word);
             plan.read(analytics(
-                "A",
+                if listing { "A" } else { "C" },
                 An {
                     from,
                     to,

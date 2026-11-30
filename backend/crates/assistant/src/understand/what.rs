@@ -67,6 +67,7 @@ pub(super) fn nothing(doubt: Doubt) -> Understanding {
         last_bikri: false,
         garden_asked: false,
         trip_asked: false,
+        unsold_asked: false,
         months_asked: false,
         months_range: None,
         oldest: false,
@@ -1678,6 +1679,9 @@ pub(super) fn assemble(
     let trip_asked = !explains
         && (super::reads::trip_word(scan, &names)
             || (!names_have_garden && super::reads::own_goods(scan)));
+    let unsold_asked = reader
+        .today_date()
+        .is_some_and(|today| super::unsold::asked(&scan.raw, today));
     let beyond = reader
         .today_date()
         .is_some_and(|today| beyond_estimate(&periods, today));
@@ -1718,6 +1722,7 @@ pub(super) fn assemble(
         last_bikri: super::reads::asks_last_bikri(scan),
         garden_asked,
         trip_asked,
+        unsold_asked,
         months_asked: scan.has_exact(Cue::HowManyMonths),
         months_range: scan
             .has_exact(Cue::HowManyMonths)

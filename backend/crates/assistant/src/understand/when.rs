@@ -1157,6 +1157,11 @@ fn relative_at(scan: &Scan, at: usize, today: NaiveDate) -> Option<(PeriodRef, u
     let w = words();
     let head = scan.word(at)?;
     let unit = unit_at(scan, next_index(at, 1))?;
+    // In Urdu "اس دن" is both "is din" and "us din" (that day: the day another part named), so it
+    // is not read as today, as Roman "us din" is not (live gate, 30-11-2026).
+    if head == "اس" && unit == Unit::Day {
+        return None;
+    }
     let (kind, from, to) = if w.this.contains(head) {
         this_unit(unit, today)?
     } else if w.last.contains(head) {

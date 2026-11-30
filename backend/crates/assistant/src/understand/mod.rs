@@ -55,6 +55,7 @@ mod plan;
 mod reads;
 mod sale_day;
 mod scan;
+mod unsold;
 mod what;
 mod when;
 mod who;
@@ -71,11 +72,13 @@ pub use compose_route::compose;
 pub use figure::{FigureAnswer, Sentence, compose_figure};
 pub use follow_up::follow_up_text;
 pub use measure_words::{SaleAsk, asked_sale_measure};
-pub use party_flow::which_one_party;
+pub use party_flow::{partner_kharch, which_one_party};
 pub use plan::{PlanFilters, ReportPlan};
 pub(crate) use reads::bikri_read;
 pub use reads::{PlannedRead, plan_pre_reads, plan_reads, plan_scope_reads};
-pub use sale_day::{RankAsk, RankBy, RankDays, RankRead, RankedSide};
+pub use sale_day::{
+    RankAsk, RankBy, RankDays, RankRead, RankedSide, asks_a_bikris_value, that_day,
+};
 
 /// The days the typed question asks, when it names exactly one period that the app reads with
 /// certainty and that is not in the future: its first and last day, `YYYY-MM-DD`. Read from the words
@@ -887,6 +890,9 @@ pub struct Understanding {
     /// The same for a market trip or the trips' own goods ("apna maal") with no trip named: R33 and
     /// view J.
     pub trip_asked: bool,
+    /// True when a part of the question asks about the unsold stock, apart from any garden or
+    /// trip: R10 is read for it and its goods are named.
+    pub unsold_asked: bool,
     /// True when the question asks in how many months something sold ("mooli kitne mahine biki hai"):
     /// the item's sales by month (view D) hold the answer.
     pub months_asked: bool,

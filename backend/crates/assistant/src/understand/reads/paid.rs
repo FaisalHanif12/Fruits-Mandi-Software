@@ -94,7 +94,9 @@ pub(in crate::understand) fn pre_reads(u: &Understanding) -> Option<Vec<PlannedR
         Some((party, Outcome::Found(hit))) if hit.role == PartyRole::Buyer => {
             plan.find(&party.text, "buyer");
             register.party = Some(hit.key.clone());
-            // What he bought, item by item: view A with him (a day is part of the same register).
+            // What he bought, item by item: view A with him gives each item's nag. Its `gross`
+            // is the sellers' amount, never shown as his (`measure_guard::buyer_side_failures`);
+            // R5 below holds his lines and his own value.
             if u.intent.value == Intent::List || u.figures.value.contains(&FigureKind::Purchases) {
                 plan.read(analytics(
                     "A",
