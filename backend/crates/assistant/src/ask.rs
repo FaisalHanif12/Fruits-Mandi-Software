@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::answer::{Answer, AnswerName, AnswerOption, EntryRoute};
+use crate::answer::{Answer, AnswerName, AnswerOption, ConfirmOption, EntryRoute};
 
 /// How a question ended (PRD FR-7.84). The log stores the same word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -30,6 +30,10 @@ pub enum AskOutcome {
     Advice,
     /// Two to five names fit: the panel shows a button for each (`options`).
     WhichOne,
+    /// The words could mean two figures: the app asks which, and shows no figure until the Owner
+    /// chooses (plan 107 section 2b). The question is in `answer`, the buttons in `confirm`. The
+    /// question log keeps it as `which_one`.
+    Confirm,
     /// The period is not one the app knows: ask for the dates.
     NeedDates,
     /// The question needs a party and names none.
@@ -240,6 +244,10 @@ pub struct AskReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub found_as: Option<FoundAs>,
+    /// The buttons of the outcome `confirm`, in order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub confirm: Option<Vec<ConfirmOption>>,
 }
 
 /// A typed question.

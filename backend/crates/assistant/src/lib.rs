@@ -32,6 +32,7 @@ pub mod ask;
 pub mod check;
 pub mod client;
 pub mod commission_button;
+pub mod confirm;
 pub mod conversation;
 pub mod dues_guard;
 pub mod echo;
@@ -42,6 +43,7 @@ pub mod keys;
 pub mod limits;
 pub mod log;
 pub mod measure_guard;
+pub mod measure_labels;
 pub mod model_answer;
 pub mod number_words;
 pub mod own_number_guard;
@@ -64,6 +66,7 @@ pub mod source;
 pub mod step;
 pub mod tools;
 pub mod understand;
+pub mod understood;
 pub mod warm;
 
 /// The name of this crate. Used as context in log lines and errors (Code Standards B12).

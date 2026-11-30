@@ -1,0 +1,54 @@
+{
+  "question_id": 24,
+  "conversation_id": "c-1",
+  "outcome": "confirm",
+  "answer": {
+    "parts": [
+      {
+        "type": "text",
+        "text": "کیا آپ بیوپاری "
+      },
+      {
+        "type": "name",
+        "name": {
+          "name_ur": "اکرم ٹول ٹیکس",
+          "name_en": "Akram Toll Tax",
+          "tag": null,
+          "code": "0020"
+        }
+      },
+      {
+        "type": "text",
+        "text": " سے لیا گیا اب تک کا کمیشن پوچھ رہے ہیں؟"
+      }
+    ],
+    "tables": [],
+    "charts": [],
+    "estimate": null,
+    "advice": false,
+    "general_advice": false,
+    "sources": [],
+    "how": [],
+    "differences": [],
+    "next": [],
+    "read_at": "2026-10-10T13:12:00Z"
+  },
+  "options": [],
+  "more_options": false,
+  "entry_route": null,
+  "locked": false,
+  "failure": null,
+  "stop_reason": null,
+  "count_today": 3,
+  "limit": 20,
+  "confirm": [
+    {
+      "key": "seller_comm",
+      "label_id": "report-col-seller-comm"
+    },
+    {
+      "key": "total_comm",
+      "label_id": "commission-col-goods"
+    }
+  ]
+}

@@ -66,4 +66,10 @@ export type Answer = {
    * When the books were read, UTC, `YYYY-MM-DDTHH:MM:SSZ`.
    */
   read_at: string;
+  /**
+   * What the app understood of a question about a commission or a ranking, in the app
+   * language, for one small line the Owner can check (plan 107 section 2c). The panel writes
+   * its own "سمجھا:" before it. Missing when the app did not understand the whole of it.
+   */
+  understood?: Array<AnswerPart>;
 };

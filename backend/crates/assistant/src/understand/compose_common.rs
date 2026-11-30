@@ -67,6 +67,7 @@ pub(super) fn bare(read_at: &str) -> Answer {
         differences: Vec::new(),
         next: Vec::new(),
         read_at: read_at.to_owned(),
+        understood: None,
     }
 }
 

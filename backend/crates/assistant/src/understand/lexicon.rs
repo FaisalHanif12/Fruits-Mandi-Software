@@ -422,7 +422,7 @@ const INTENT: &[Entry] = &[
         Cue::Most,
         &[
             "sab se zyada", "sab se ziada", "sab se ziyada", "sab say zyada", "sabse zyada",
-            "sabse ziada", "zyada se zyada", "top", "highest", "biggest", "largest", "most",
+            "sabse ziada", "sabse ziyada", "zyada se zyada", "top", "highest", "biggest", "largest", "most",
             "maximum", "max", "best", "sabse purana", "sab se purana", "oldest", "sab se bara", "sab se barhi", "sab se bada", "number one",
             "sabse bara", "sabse bada", "sabse barhi", "sabse badi", "sabse bade", "sab se badi",
             "sab se bade", "sab se barhe", "sabse barhe",

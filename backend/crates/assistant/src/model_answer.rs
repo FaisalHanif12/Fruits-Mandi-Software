@@ -35,6 +35,9 @@ pub enum AnswerKind {
     WhichOne,
     /// No name fits (`choose`).
     NotFound,
+    /// A seller's commission could be `seller_comm` or `total_comm`: `text` is those two
+    /// references and the app asks the Owner (plan 107 section 2b).
+    Confirm,
     /// The period is unknown.
     NeedDates,
     /// A party is needed and none was named.

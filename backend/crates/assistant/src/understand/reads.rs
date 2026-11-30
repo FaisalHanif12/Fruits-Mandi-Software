@@ -2803,18 +2803,56 @@ pub(crate) fn bikri_read(bikri: Value) -> PlannedRead {
     with_field(report("R1", Rep::default()), "bikri", bikri)
 }
 
-/// View `view` for the one day `day`, sorted by `sort`, `rows` rows (plan 106, `sale_day`).
-pub(super) fn day_ranking(view: &str, day: &str, sort: Value, rows: u32) -> PlannedRead {
+/// The rows of a ranking the app reads ahead: a day has few parties, and the totals are over all.
+const RANK_AHEAD_ROWS: u32 = 10;
+
+/// View `view` from `from` to `to`, sorted by `sort` (plans 106 and 107).
+pub(super) fn ranking(
+    view: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    sort: Option<Value>,
+) -> PlannedRead {
     analytics(
         view,
         An {
-            from: Some(day.to_owned()),
-            to: Some(day.to_owned()),
-            sort: Some(sort),
-            rows: Some(rows),
+            from: from.map(str::to_owned),
+            to: to.map(str::to_owned),
+            sort,
+            rows: Some(RANK_AHEAD_ROWS),
             ..An::default()
         },
     )
+}
+
+/// One list of view H from `from` to `to`: the biggest ten of `section` by the total commission, or
+/// by `measure`, counting the commission of `side` only (plan 107). View H ranks them itself, so it
+/// takes no sort.
+pub(super) fn top_list(
+    from: Option<&str>,
+    to: Option<&str>,
+    measure: Option<&str>,
+    side: Option<&str>,
+    section: &str,
+) -> PlannedRead {
+    let read = analytics(
+        "H",
+        An {
+            from: from.map(str::to_owned),
+            to: to.map(str::to_owned),
+            side: match side {
+                Some("buyer") => Some("buyer"),
+                Some("seller") => Some("seller"),
+                _ => None,
+            },
+            ..An::default()
+        },
+    );
+    let read = with_field(read, "section", json!(section));
+    match measure {
+        Some(measure) => with_field(read, "measure", json!(measure)),
+        None => read,
+    }
 }
 
 /// The reads of a question about the gardens or the market trips with none named: the whole books of

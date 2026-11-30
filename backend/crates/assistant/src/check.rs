@@ -1133,6 +1133,10 @@ impl Check<'_> {
             AnswerKind::ChangeRequest if answer.entry.is_none() => {
                 failures.push(Failure::new("entry", "the screen"));
             }
+            // The model asks back only with the two readings of one seller's row (plan 107 2b).
+            AnswerKind::Confirm if crate::confirm::case_of_reply(self.state, answer).is_none() => {
+                failures.push(Failure::new("confirm", "text"));
+            }
             _ => {}
         }
         if let Some(entry) = &answer.entry

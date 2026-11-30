@@ -23,6 +23,9 @@ app (commands) -> assistant -> services + reports -> domain + db -> core
 | `results.rs` | `tool_result_json()`: the one place a result becomes what the model reads (16,000 bytes at most) |
 | `check.rs` | Every rule of FR-7.76 on the text and the next questions; the word lists are `prompt/words.tsv` only |
 | `sale_day.rs`, `understand/sale_day.rs` | "The last (or a numbered) بکری ... who sold the most" with no period of its own (plan 106): the app reads that day's ranking (view B, C or A) before the first call and marks it `sale_day`; `scope_guard::sale_day_failures` refuses a ranking of any other days |
+| `understand/sale_day.rs`, `measure_guard.rs`, `measure_labels.rs` | Every figure says what it is (plan 107): the words pick the column of a commission or bill ranking, the app reads that column before the first call, the guard refuses another one (one rewrite), and the app writes the column's own words after each look-alike figure |
+| `understand/commission_words.rs`, `confirm.rs` | Ask back instead of guessing (plan 107 2b, 2c): one fixed table of the Owner's words for a seller's commission; when they do not say which of the two is meant and no period is named, the answer is a question with ہاں and نہیں and no figure; a click answers from the same read with no model call. The question log keeps it as `which_one` |
+| `understood.rs` | The one line an answer shows of what the app understood (plan 107 2c): whom, his role, which figure, which days, from the screens' own words |
 | `fill.rs` | References into the figures, names, dates and tables of the answer |
 | `service.rs`, `keys.rs`, `settings.rs`, `log.rs` | Status, on/off and model, the key in Credential Manager, the question log |
 | `limits.rs` | Every limit as a named constant (Code Standards Q9) |

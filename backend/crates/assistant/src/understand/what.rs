@@ -111,6 +111,8 @@ pub(super) fn nothing(doubt: Doubt) -> Understanding {
         paid_ask: false,
         beyond_estimate: false,
         sale_day: None,
+        ranked: None,
+        commission_words: None,
         period_after_bikri: false,
         sure: false,
         doubts: vec![doubt],
@@ -1789,6 +1791,8 @@ pub(super) fn assemble(
         paid_ask: super::reads::paid_ask(scan) || cash_and_credit_sales(&kinds_for_happened),
         beyond_estimate: beyond,
         sale_day: None,
+        ranked: None,
+        commission_words: None,
         period_after_bikri: false,
         sure: false,
         doubts,
@@ -1798,6 +1802,11 @@ pub(super) fn assemble(
         &understanding.figures.value,
         understanding.other_measure,
     );
+    understanding.commission_words = understanding
+        .figures
+        .value
+        .contains(&FigureKind::Commission)
+        .then(|| super::commission_words::read(scan));
     if understanding.intent.value == Intent::NotInApp {
         understanding.outside = outside_kind(scan);
     }
@@ -1830,6 +1839,9 @@ pub(super) fn assemble(
             understanding.report = None;
         }
     }
+    if understanding.list.is_some_and(|l| l.rank.is_some()) {
+        party_flow::drop_filler_names(&mut understanding.parties, &mut understanding.items);
+    }
     // A later "who most" part with no period of its own is about the day of the بکری asked first
     // (plan 106). It is read before a period is assumed for a ranking.
     if let Some(today) = reader.today_date() {
@@ -1843,6 +1855,10 @@ pub(super) fn assemble(
     let several_things = understanding.items.len().max(understanding.parties.len()) >= 2;
     if several_things && understanding.figures.value.len() >= 2 {
         understanding.doubts.push(Doubt::TwoParts);
+    }
+    // A ranking by commission or bill is read ahead in the column its words ask (plan 107).
+    if let Some(today) = reader.today_date() {
+        understanding.ranked = super::sale_day::standalone(&understanding, &scan.raw, today);
     }
     // A rate is the rate of an item.
     if matches!(understanding.intent.value, Intent::Figure)

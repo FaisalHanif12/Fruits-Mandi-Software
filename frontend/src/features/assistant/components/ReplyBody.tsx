@@ -1,5 +1,5 @@
 // The body of one reply (PRD FR-7.74, FR-7.76, FR-7.77, FR-7.79, FR-7.81, FR-7.82), one design for each
-// outcome: an answer (also an estimate and advice), which one, not found, need dates, need party,
+// outcome: an answer (also an estimate and advice), "do you mean ...?", which one, not found, need dates, need party,
 // locked, outside the books, change refused, not understood, checks failed, records differ, limit
 // reached, offline and error. The words of every state that is not an answer are the panel's own, from
 // Fluent (NFR-URD-4). The model's words only appear inside an answer, under the checks of FR-7.76.
@@ -18,6 +18,7 @@ import { usePartnerCodeStatus } from '../../partners';
 import { isMainScreen, useAssistantNavigation } from '../navigation';
 import type { DockEntry } from '../store';
 import { AnswerBlock } from './AnswerBlock';
+import { ConfirmChoices } from './ConfirmChoices';
 import { AnswerTableView } from './AnswerTableView';
 import { AnswerText } from './AnswerText';
 import { NameWithCode } from './AnswerText';
@@ -362,6 +363,20 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
             )
           }
         />
+      );
+    case 'confirm':
+      // Which of two readings was meant: the app asks before any figure (plan 107 2b). The question
+      // is the backend's words; Yes or No goes on with the same question, counted no more.
+      return (
+        <div className="flex flex-col gap-2">
+          <AnswerText parts={reply.answer?.parts ?? []} />
+          <ConfirmChoices
+            options={reply.confirm ?? []}
+            onPick={(key) => {
+              onPick(entry.id, { type: 'match', key });
+            }}
+          />
+        </div>
       );
     case 'which_one':
       return (

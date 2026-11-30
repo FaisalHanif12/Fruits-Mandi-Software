@@ -1,5 +1,5 @@
-// One answer (PRD FR-7.74), in this order: the advice band when it is advice, the answer text with its
-// figures, the numbered steps of a "how do I print this?" answer, the tables and charts, the estimate band, the buttons, the source line and the next
+// One answer (PRD FR-7.74), in this order: the advice band when it is advice, a small line of what the
+// app understood (plan 107 2c), the answer text with its figures, the numbered steps of a "how do I print this?" answer, the tables and charts, the estimate band, the buttons, the source line and the next
 // questions. The panel shows what the backend sent and nothing else: it never sums, never builds a
 // figure, and never fills a gap in the model's words (CLAUDE.md rule 1, Code Standards F2, M12).
 
@@ -9,7 +9,7 @@ import type { Answer } from '../../../bindings/Answer';
 import type { AskOutcome } from '../../../bindings/AskOutcome';
 import { AnswerChartView } from './AnswerChartView';
 import { AnswerTableView } from './AnswerTableView';
-import { AnswerText } from './AnswerText';
+import { AnswerText, UnderstoodLine } from './AnswerText';
 import { AdviceBand, EstimateBand, GeneralAdviceBand } from './Bands';
 import { HowSteps } from './HowSteps';
 import { RoundChip } from './RoundChip';
@@ -51,6 +51,7 @@ export function AnswerBlock({
       ) : answer.advice || outcome === 'advice' ? (
         <AdviceBand />
       ) : null}
+      <UnderstoodLine parts={answer.understood ?? []} />
       <AnswerText parts={answer.parts} />
       {afterText}
       <HowSteps steps={answer.how} />

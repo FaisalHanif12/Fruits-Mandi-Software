@@ -97,6 +97,14 @@ pub struct Input {
     /// question about one head sets it; the model's schema does not have it (plan 82, live check Y03).
     #[serde(default)]
     pub head: Option<String>,
+    /// What view H ranks by (`buyer_total`, `laga` ...), when not the total commission. The app's own read of a
+    /// ranking by a named measure sets it (plan 107); the model's schema does not have it.
+    #[serde(default)]
+    pub measure: Option<String>,
+    /// One list of view H alone: `sellers` or `buyers`. The app's own ranking read sets it (plan 107), so no
+    /// row of another list can be taken for the one asked; the model's schema does not have it.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 fn bad(code: &str, field: &str, detail: &str) -> ToolError {
@@ -281,6 +289,18 @@ fn build_filters(
         }
         filters.side = side;
         source.side = side;
+    }
+    if let Some(word) = &parsed.measure {
+        if parsed.view != "H" {
+            return Err(bad(
+                "ERR_OUT_OF_RANGE",
+                "measure",
+                "a measure is read in view H only",
+            ));
+        }
+        let measure = serde_json::from_value(Json::String(word.clone()))
+            .map_err(|_| bad("ERR_OUT_OF_RANGE", "measure", "a measure of view H"))?;
+        filters.measure = Some(measure);
     }
     let mut compare = AnalyticsCompare::Off;
     let mut notes: Vec<String> = Vec::new();
@@ -827,6 +847,10 @@ pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
         Some(head) => one_head(env, state, view, page, rows, head)?,
         None => (page, rows),
     };
+    let (page, rows) = match &parsed.section {
+        Some(section) => one_section(view, page, rows, section)?,
+        None => (page, rows),
+    };
     // The input the guards read holds the days that were read.
     let mut stored = args.clone();
     if (dated.filled || window_filled)
@@ -953,6 +977,33 @@ fn one_head(
     if let [only] = kept.as_slice() {
         page.totals = only.cells.clone();
     }
+    page.total_count = i64::try_from(kept.len()).unwrap_or(i64::MAX);
+    Ok((page, kept))
+}
+
+/// One list of view H alone (plan 107): the sellers' or the buyers' rows, without the headings and
+/// the other lists. The totals stay the engine's, over the whole filter.
+fn one_section(
+    view: AnalyticsView,
+    mut page: AnalyticsPage,
+    rows: Vec<mandi_reports::analytics::AnalyticsRow>,
+    section: &str,
+) -> Result<(AnalyticsPage, Vec<mandi_reports::analytics::AnalyticsRow>), ToolError> {
+    if view != AnalyticsView::H || !matches!(section, "sellers" | "buyers") {
+        return Err(bad(
+            "ERR_OUT_OF_RANGE",
+            "section",
+            "view H: sellers or buyers",
+        ));
+    }
+    let wanted = |key: &AnalyticsKey| match section {
+        "sellers" => key.seller_id.is_some(),
+        _ => key.buyer_id.is_some(),
+    };
+    let kept: Vec<_> = rows
+        .into_iter()
+        .filter(|row| row.key.as_ref().is_some_and(wanted))
+        .collect();
     page.total_count = i64::try_from(kept.len()).unwrap_or(i64::MAX);
     Ok((page, kept))
 }

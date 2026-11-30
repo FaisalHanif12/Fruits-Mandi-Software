@@ -204,6 +204,7 @@ fn reply(question_id: i64, outcome: AskOutcome) -> AskReply {
         limit: DAILY_LIMIT,
         asked_role: None,
         found_as: None,
+        confirm: None,
     }
 }
 
@@ -220,6 +221,7 @@ fn answer(parts: Vec<AnswerPart>) -> Answer {
         differences: Vec::new(),
         next: Vec::new(),
         read_at: READ_AT.to_owned(),
+        understood: None,
     }
 }
 
@@ -1177,6 +1179,36 @@ fn which_one() -> AskReply {
     r
 }
 
+/// The words could mean two figures (plan 107 section 2b): the app's question, no figure, and the
+/// two readings. With two, the panel shows ہاں and نہیں.
+fn asked_back() -> AskReply {
+    let mut r = reply(24, AskOutcome::Confirm);
+    r.answer = Some(answer(vec![
+        text("کیا آپ بیوپاری "),
+        AnswerPart::Name { name: akram() },
+        text(" سے لیا گیا اب تک کا کمیشن پوچھ رہے ہیں؟"),
+    ]));
+    r.confirm = Some(mandi_assistant::confirm::options());
+    r
+}
+
+/// The answer after ہاں: the figure, and the line of what the app understood.
+fn answered_back() -> AskReply {
+    let mut r = reply(25, AskOutcome::Answered);
+    let mut a = answer(vec![
+        text("بیوپاری "),
+        AnswerPart::Name { name: akram() },
+        text(" سے لیا گیا اب تک کا کمیشن: "),
+        figure(money(3_780), true),
+    ]);
+    a.understood = Some(vec![
+        AnswerPart::Name { name: akram() },
+        text(" (بیوپاری)، کمیشن بیوپاری، اب تک"),
+    ]);
+    r.answer = Some(a);
+    r
+}
+
 /// The name is not found: the three closest names.
 fn not_found() -> AskReply {
     let mut r = reply(8, AskOutcome::NotFound);
@@ -1534,6 +1566,11 @@ fn contract_fixtures_are_the_contract() {
             which_one(),
         ),
         (
+            "assistant_reply_confirm",
+            ask("akram se kitna commission bana"),
+            asked_back(),
+        ),
+        (
             "assistant_reply_not_found",
             ask("akrm ka hisab"),
             not_found(),
@@ -1652,6 +1689,10 @@ fn contract_fixtures_are_the_contract() {
     let pick_code = json!({ "question_id": 13, "choice": { "type": "partner_code" } });
     let _: AssistantPickInput = serde_json::from_value(pick_code.clone()).unwrap();
     pair("assistant_pick_partner_code", &pick_code, &answered());
+    // ہاں to a question asked back (plan 107 section 2b).
+    let yes = json!({ "question_id": 24, "choice": { "type": "match", "key": "seller_comm" } });
+    let _: AssistantPickInput = serde_json::from_value(yes.clone()).unwrap();
+    pair("assistant_pick_confirm_yes", &yes, &answered_back());
     let rerun = json!({ "question_id": 1 });
     let _: AssistantRerunInput = serde_json::from_value(rerun.clone()).unwrap();
     pair("assistant_rerun", &rerun, &checks_failed());

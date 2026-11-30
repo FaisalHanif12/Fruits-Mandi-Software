@@ -630,6 +630,7 @@ mod tests {
             differences: Vec::new(),
             next: Vec::new(),
             read_at: String::new(),
+            understood: None,
         }
     }
 
