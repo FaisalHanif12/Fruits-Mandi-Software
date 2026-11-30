@@ -64,9 +64,9 @@ use super::lexicon::{Cue, key};
 use super::scan::Scan;
 use super::who::Names;
 use super::{
-    CapitalFlow, CashDir, Doubt, FigureKind, GradeWord, GroupWord, Intent, ItemHit, ListOver,
-    Measure, Outcome, PartyHit, PartyRole, PayKind, PeriodKind, PeriodRef, Rank, RecordHit,
-    RecordKind, TrialSide, Understanding,
+    Assumed, CapitalFlow, CashDir, Doubt, FigureKind, GradeWord, GroupWord, Intent, ItemHit,
+    ListOver, Measure, Outcome, PartyHit, PartyRole, PayKind, PeriodKind, PeriodRef, Rank,
+    RecordHit, RecordKind, TrialSide, Understanding,
 };
 
 /// One read to do before the first call: a tool and its input, as the model would send it.
@@ -2713,6 +2713,12 @@ pub(super) fn last_one(scan: &Scan) -> bool {
 ///
 /// Example: "pichli bikri ki details batao" is true; "pichle mahine ki bikri" and "last rate" are not.
 pub(super) fn asks_last_bikri(scan: &Scan) -> bool {
+    last_bikri_at(scan).is_some()
+}
+
+/// The word where "the latest بکری" starts in the question, when it asks for it
+/// ([`asks_last_bikri`]).
+pub(super) fn last_bikri_at(scan: &Scan) -> Option<usize> {
     const HEAD: [&str; 14] = [
         "last",
         "latest",
@@ -2732,18 +2738,23 @@ pub(super) fn asks_last_bikri(scan: &Scan) -> bool {
     const SALE: [&str; 7] = ["bikri", "bikry", "bikree", "sale", "bakri", "بکری", "سیل"];
     const RATE: [&str; 6] = ["rate", "price", "bhao", "bhaw", "ریٹ", "بھاؤ"];
     let is = |w: &str, list: &[&str]| list.iter().any(|x| key(x) == w);
+    if scan.words.iter().any(|w| is(w, &RATE)) {
+        return None;
+    }
     // "pehli bikri" is the first one, never the last.
-    scan.words.iter().enumerate().any(|(at, w)| {
+    scan.words.iter().enumerate().position(|(at, w)| {
         is(w, &HEAD)
             && *w != key("pehli")
             && scan
                 .word(at.saturating_add(1))
                 .is_some_and(|next| is(next, &SALE))
-    }) && !scan.words.iter().any(|w| is(w, &RATE))
+    })
 }
 
 /// The reads of "the last بکری": R1 (its lots: the sellers' side) and R5 (its buyers), both with
-/// `bikri: "last"`, in the days of a period when one is named. Only reads; no instant line.
+/// `bikri: "last"`, in the days of a period when one is named of that بکری. A period the app
+/// assumed, or one named for a later part of the question (plan 106), is not the بکری's. Only
+/// reads; no instant line.
 ///
 /// Example: "pichli bikri ki details batao" reads R1 and R5 of the latest بکری.
 fn last_bikri_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
@@ -2761,7 +2772,11 @@ fn last_bikri_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
     {
         return None;
     }
-    let (from, to) = dates(u.periods.first());
+    let own = u
+        .periods
+        .first()
+        .filter(|_| !u.period_after_bikri && !u.assumed.contains(&Assumed::Period));
+    let (from, to) = dates(own);
     Some(
         ["R1", "R5"]
             .into_iter()
@@ -2780,6 +2795,25 @@ fn last_bikri_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
                 )
             })
             .collect(),
+    )
+}
+
+/// One read of the بکری asked by `bikri` ("last" or its number) as R1, with no dates (plan 106).
+pub(crate) fn bikri_read(bikri: Value) -> PlannedRead {
+    with_field(report("R1", Rep::default()), "bikri", bikri)
+}
+
+/// View `view` for the one day `day`, sorted by `sort`, `rows` rows (plan 106, `sale_day`).
+pub(super) fn day_ranking(view: &str, day: &str, sort: Value, rows: u32) -> PlannedRead {
+    analytics(
+        view,
+        An {
+            from: Some(day.to_owned()),
+            to: Some(day.to_owned()),
+            sort: Some(sort),
+            rows: Some(rows),
+            ..An::default()
+        },
     )
 }
 

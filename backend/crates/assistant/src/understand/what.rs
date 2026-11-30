@@ -110,6 +110,8 @@ pub(super) fn nothing(doubt: Doubt) -> Understanding {
         chukta_group: false,
         paid_ask: false,
         beyond_estimate: false,
+        sale_day: None,
+        period_after_bikri: false,
         sure: false,
         doubts: vec![doubt],
     }
@@ -160,7 +162,7 @@ const SHOP_WORDS: [&str; 38] = [
 ];
 
 /// The first word of `tokens` as a run in `words`: where a period's words stand in the question.
-fn find_run(words: &[String], tokens: &[String]) -> Option<usize> {
+pub(super) fn find_run(words: &[String], tokens: &[String]) -> Option<usize> {
     if tokens.is_empty() {
         return None;
     }
@@ -1786,6 +1788,8 @@ pub(super) fn assemble(
         chukta_group,
         paid_ask: super::reads::paid_ask(scan) || cash_and_credit_sales(&kinds_for_happened),
         beyond_estimate: beyond,
+        sale_day: None,
+        period_after_bikri: false,
         sure: false,
         doubts,
     };
@@ -1825,6 +1829,13 @@ pub(super) fn assemble(
         if !report_named && (!report_word || reports_screen) {
             understanding.report = None;
         }
+    }
+    // A later "who most" part with no period of its own is about the day of the بکری asked first
+    // (plan 106). It is read before a period is assumed for a ranking.
+    if let Some(today) = reader.today_date() {
+        let day = super::sale_day::read(&understanding, &scan.raw, today);
+        understanding.sale_day = day.ask;
+        understanding.period_after_bikri = day.period_after_bikri;
     }
     assume_ranking(&mut understanding, reader);
     assume_comparison(&mut understanding, reader);
@@ -1977,7 +1988,9 @@ fn assume_ranking(u: &mut Understanding, reader: &Reader<'_>) {
         u.assumed.push(Assumed::Measure);
     }
     let flow = u.figures.value.iter().all(|k| is_flow(*k));
+    // A ranking of the day of a بکری has its days already (plan 106): no year is assumed.
     if flow
+        && u.sale_day.is_none()
         && u.periods.is_empty()
         && let Some(year) = reader.today_date().and_then(super::when::this_year)
     {

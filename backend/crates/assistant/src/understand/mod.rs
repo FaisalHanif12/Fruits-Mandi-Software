@@ -52,6 +52,7 @@ mod measure_words;
 mod party_flow;
 mod plan;
 mod reads;
+mod sale_day;
 mod scan;
 mod what;
 mod when;
@@ -70,7 +71,9 @@ pub use follow_up::follow_up_text;
 pub use measure_words::{SaleAsk, asked_sale_measure};
 pub use party_flow::which_one_party;
 pub use plan::{PlanFilters, ReportPlan};
+pub(crate) use reads::bikri_read;
 pub use reads::{PlannedRead, plan_pre_reads, plan_reads, plan_scope_reads};
+pub use sale_day::{RankBy, RankedSide, SaleDayAsk, SaleOfDay};
 
 /// The days the typed question asks, when it names exactly one period that the app reads with
 /// certainty and that is not in the future: its first and last day, `YYYY-MM-DD`. Read from the words
@@ -864,6 +867,12 @@ pub struct Understanding {
     /// True when the question asks for the latest بکری ("pichli bikri", "aakhri bikri", "last sale",
     /// پچھلی بکری): R1 and R5 of it are read ahead for the model (PRD FR-7.87 v1.60).
     pub last_bikri: bool,
+    /// A later part that asks who or what sold or bought the most with no period of its own, after
+    /// the latest or a numbered بکری: it is about that بکری's day (plan 106, PRD FR-7.77).
+    pub sale_day: Option<SaleDayAsk>,
+    /// True when the period named stands in a later part than the latest بکری asked about, so it is
+    /// not that بکری's period ("last bikri kab thi aur is saal ...", plan 106).
+    pub period_after_bikri: bool,
     /// True when the question speaks of a garden and names none: R36 and view I of every garden are
     /// read ahead for the model, with no instant figure (PRD FR-7.87 v1.60).
     pub garden_asked: bool,

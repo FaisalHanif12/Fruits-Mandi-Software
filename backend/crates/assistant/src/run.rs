@@ -65,6 +65,7 @@ use crate::request::{Parts, RESULT_MARK, request_body, user_message};
 use crate::results::{Node, ToolResult, Words, fit, tool_result_json};
 use crate::route;
 use crate::runtime::Runtime;
+use crate::sale_day;
 use crate::sale_guard;
 use crate::scope_guard::{self, AskScope};
 use crate::settings::{AssistantTestResult, DEFAULT_MODEL};
@@ -194,6 +195,8 @@ struct Heard {
     written: Option<String>,
     /// The pre-reads safe for a question the app is not sure of.
     scope_reads: Option<Vec<crate::understand::PlannedRead>>,
+    /// A later "who most" part that is about the day of the بکری asked first (plan 106).
+    sale_day: Option<crate::understand::SaleDayAsk>,
 }
 
 /// The input of a logged read as it is read again: a read made with a `period` word reads that
@@ -748,6 +751,7 @@ impl<'a> Run<'a> {
         }
         understood.multi_measure = self.d.runtime.multi_measure();
         let narrows = narrows_the_tiles(&understood);
+        let sale_day = understood.sale_day.clone();
         if !understood.sure
             || (follow_up && written.is_none() && leans_on_earlier_questions(&understood))
         {
@@ -760,6 +764,7 @@ impl<'a> Run<'a> {
                 which_party: which,
                 written: None,
                 scope_reads: understand::plan_scope_reads(&understood),
+                sale_day,
             };
         }
         let kind = match understood.intent.value {
@@ -784,6 +789,7 @@ impl<'a> Run<'a> {
             which_party: None,
             written,
             scope_reads: None,
+            sale_day,
         }
     }
 
@@ -1463,10 +1469,20 @@ impl<'a> Run<'a> {
                     None => Vec::new(),
                 };
                 // The one period the question named: every cited view or report must be for those
-                // days, also when the app planned a tile and no view (plan 80, T5-2).
-                if let Some(asked) = &turn.asked_days {
-                    let more = scope_guard::period_failures(asked, &state, &parsed, &wrong, &[]);
-                    wrong.extend(more);
+                // days, also when the app planned a tile and no view (plan 80, T5-2). A later part
+                // that is about the day of a بکری holds every view and dated report to that day
+                // instead: the period the question names is then the بکری's own (plan 106).
+                match (&turn.sale_day, &turn.asked_days) {
+                    (Some(day), _) => {
+                        let more = scope_guard::sale_day_failures(day, &state, &parsed, &wrong);
+                        wrong.extend(more);
+                    }
+                    (None, Some(asked)) => {
+                        let more =
+                            scope_guard::period_failures(asked, &state, &parsed, &wrong, &[]);
+                        wrong.extend(more);
+                    }
+                    (None, None) => {}
                 }
                 // And an answer of the guide alone, when a figure was asked and read (G3).
                 wrong.extend(scope_guard::guide_only(
@@ -1748,7 +1764,12 @@ impl<'a> Run<'a> {
                         // rewrite can cite the right results (the rewrite has no tools).
                         let mut failures = failures;
                         if failures.iter().any(|x| x.rule == "scope") {
-                            let right = self.read_planned(conv, turn);
+                            // For a part about the day of a بکری, the right ones are that day's
+                            // rankings, read before the first call (plan 106).
+                            let right = match &turn.sale_day {
+                                Some(day) => day.reads.clone(),
+                                None => self.read_planned(conv, turn),
+                            };
                             for failure in failures.iter_mut().filter(|x| x.rule == "scope") {
                                 failure.instead = right.clone();
                             }
@@ -2003,6 +2024,68 @@ impl<'a> Run<'a> {
         tool: &str,
         arguments: &str,
     ) -> Option<String> {
+        self.preread_marked(conv, turn, tool, arguments, None)
+    }
+
+    /// Reads the ranking of the day of the بکری the question's first part asks about, for its later
+    /// part (plan 106, PRD FR-7.77). The بکری is read first (R1) when it is not yet. Each ranking
+    /// is read for that one day and marked with `sale_day`, and the scope guard keeps the answer on
+    /// that day. False when the بکری or the rankings cannot be read; the model then reads itself.
+    fn read_sale_day(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        asked: &crate::understand::SaleDayAsk,
+    ) -> bool {
+        use crate::understand::SaleOfDay;
+        let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
+        let day = match asked.of {
+            SaleOfDay::Latest => {
+                if sale_day::day_of_latest(&conv.results, index).is_none() {
+                    let read = crate::understand::bikri_read(json!("last"));
+                    self.preread_tool(conv, turn, read.tool, &read.input.to_string());
+                }
+                sale_day::day_of_latest(&conv.results, index)
+            }
+            SaleOfDay::Number(number) => {
+                let numbers = figures::question_numbers(&turn.question);
+                let day = tools::report::bikri_day(&self.env(&numbers, &turn.question), number);
+                if day.is_some() {
+                    let read = crate::understand::bikri_read(json!(number));
+                    self.preread_tool(conv, turn, read.tool, &read.input.to_string());
+                }
+                day
+            }
+        };
+        let Some(day) = day else {
+            return false;
+        };
+        let mut reads = Vec::new();
+        for read in asked.reads(&day) {
+            let arguments = read.input.to_string();
+            if let Some(id) =
+                self.preread_marked(conv, turn, read.tool, &arguments, Some(day.as_str()))
+            {
+                reads.push(id);
+            }
+        }
+        if reads.is_empty() {
+            return false;
+        }
+        turn.sale_day = Some(sale_day::SaleDayRead { day, reads });
+        true
+    }
+
+    /// [`Self::preread_tool`], and the result marked as the ranking of the day `sale_day`
+    /// (plan 106) when one is given.
+    fn preread_marked(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        tool: &str,
+        arguments: &str,
+        sale_day: Option<&str>,
+    ) -> Option<String> {
         let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
         let numbers = figures::question_numbers(&turn.question);
         let question = turn.question.clone();
@@ -2018,7 +2101,10 @@ impl<'a> Run<'a> {
         };
         (self.d.emit)(step_of(&call, &env, &state));
         let mut read = None;
-        if let Ok(draft) = tools::call(&env, &state, tool, arguments) {
+        if let Ok(mut draft) = tools::call(&env, &state, tool, arguments) {
+            if let Some(day) = sale_day {
+                crate::sale_day::mark(&mut draft.node, day);
+            }
             let id = state.next_id(prefix_of(draft.tool));
             let mut result = tools::stored(draft, id.clone(), index);
             fit(&mut result, &self.words);
@@ -3030,6 +3116,7 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         which_party,
         written,
         scope_reads,
+        sale_day,
     } = if d.runtime.local() || d.runtime.read_first() {
         run.understand_question(text, !conv.turns.is_empty(), earlier.as_ref())
     } else {
@@ -3039,6 +3126,7 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
             which_party: None,
             written: None,
             scope_reads: None,
+            sale_day: None,
         }
     };
     // The question the guards read: the follow-up written in full, or the question as typed.
@@ -3163,6 +3251,15 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     } else if d.runtime.prefind() {
         // A plain question about one party the app can name without a doubt (item 10).
         run.prefind(&mut conv, &mut turn);
+    }
+    // A later "who most" part with no period of its own is about the day of the بکری asked first
+    // (plan 106): the app reads that day's ranking, so no call is spent on choosing it.
+    if d.runtime.read_first()
+        && !turn.general_advice
+        && let Some(asked) = &sale_day
+        && run.read_sale_day(&mut conv, &mut turn, asked)
+    {
+        turn.read_first = true;
     }
     let finished = run.drive(&mut conv, &mut turn, Vec::new());
     run.conclude(conv, turn, finished, Source::Model, None)

@@ -22,6 +22,7 @@ app (commands) -> assistant -> services + reports -> domain + db -> core
 | `tools/` | The 8 tools: `find`, `party_card`, `report`, `analytics`, `tiles`, `period`, `calculate`, `estimate` |
 | `results.rs` | `tool_result_json()`: the one place a result becomes what the model reads (16,000 bytes at most) |
 | `check.rs` | Every rule of FR-7.76 on the text and the next questions; the word lists are `prompt/words.tsv` only |
+| `sale_day.rs`, `understand/sale_day.rs` | "The last (or a numbered) بکری ... who sold the most" with no period of its own (plan 106): the app reads that day's ranking (view B, C or A) before the first call and marks it `sale_day`; `scope_guard::sale_day_failures` refuses a ranking of any other days |
 | `fill.rs` | References into the figures, names, dates and tables of the answer |
 | `service.rs`, `keys.rs`, `settings.rs`, `log.rs` | Status, on/off and model, the key in Credential Manager, the question log |
 | `limits.rs` | Every limit as a named constant (Code Standards Q9) |

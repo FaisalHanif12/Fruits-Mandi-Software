@@ -378,6 +378,49 @@ pub fn period_failures(
     out
 }
 
+/// The failures of an answer to a question whose later part is about the day of a بکری (plan 106):
+/// every view and every dated report it cites must be for that day only. A view read with no dates
+/// is the whole books, so it fails too. A report read for one بکری (`bikri`) is that بکری, and a
+/// balance list ("as of" a day) has no period: neither is judged. The right ones are the day's
+/// rankings the app read.
+///
+/// Example: the latest بکری is of 10-10-26; an answer that cites view B of this year (01-01-26 to
+/// 10-10-26) for the top seller is refused.
+pub fn sale_day_failures(
+    day: &crate::sale_day::SaleDayRead,
+    state: &State,
+    answer: &ModelAnswer,
+    already: &[Failure],
+) -> Vec<Failure> {
+    let mut out = Vec::new();
+    for id in cited_ids(answer) {
+        if already.iter().any(|f| f.rule == "scope" && f.at == id) {
+            continue;
+        }
+        let Some(result) = state.find(&id).filter(|r| r.turn == state.turn) else {
+            continue;
+        };
+        let dated = match result.tool {
+            "analytics" => true,
+            "report" => {
+                result.input.get("bikri").is_none_or(Value::is_null)
+                    && takes_of(result.tool, &result.input).is_some_and(|t| t.period)
+            }
+            _ => false,
+        };
+        let is_day = |name: &str| {
+            matches!(
+                result.node.get(&["filters", name]),
+                Some(crate::results::Node::Str(s)) if *s == day.day
+            )
+        };
+        if dated && !(is_day("from") && is_day("to")) {
+            out.push(Failure::scope(&id, &day.reads));
+        }
+    }
+    out
+}
+
 /// The failures of an answer made only of the app's guide (`app_help`) when the question asks for a
 /// figure and a report, a view, a tile or an estimate was read for it (live run 2, G3: "total open
 /// advances" read R26 and answered with the advance screen's guide). `how_to` is true for a question
