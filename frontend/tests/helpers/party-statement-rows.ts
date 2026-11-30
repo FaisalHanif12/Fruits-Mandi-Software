@@ -39,7 +39,10 @@ interface RowSpec {
   cr: number;
   spot?: number;
   balance: [number, BalanceSide];
-  items?: readonly [ur: string, en: string, qty: number][];
+  /** The goods lines of a sale row: item, quantity, rate. */
+  goods?: readonly [ur: string, en: string, qty: number, rate: number][];
+  /** A sale row's goods value (a seller: خام بکری), commission, لاگا and other deductions. */
+  figures?: [goods: number, commission: number, laga: number, other: number];
   parts?: readonly ReportDetailPart[];
   narration?: string;
   edited?: StatementEdited;
@@ -47,6 +50,7 @@ interface RowSpec {
 }
 
 function row(spec: RowSpec): StatementRowsRow {
+  const [goodsValue, commission, laga, other] = spec.figures ?? [0, 0, 0, 0];
   return {
     date: spec.date,
     entry_id: spec.id,
@@ -57,7 +61,16 @@ function row(spec: RowSpec): StatementRowsRow {
     cr_paisa: rupees(spec.cr),
     on_spot_paisa: rupees(spec.spot ?? 0),
     balance: balance(spec.balance[0], spec.balance[1]),
-    short: (spec.items ?? []).map(([ur, en, qty]) => ({ item: names(ur, en), qty })),
+    short: (spec.goods ?? []).map(([ur, en, qty]) => ({ item: names(ur, en), qty })),
+    goods: (spec.goods ?? []).map(([ur, en, qty, rate]) => ({
+      item: names(ur, en),
+      qty,
+      rate_paisa: rupees(rate),
+    })),
+    goods_paisa: rupees(goodsValue),
+    commission_paisa: rupees(commission),
+    laga_paisa: rupees(laga),
+    other_deductions_paisa: rupees(other),
     parts: [...(spec.parts ?? [])],
     narration: spec.narration ?? null,
     edited: spec.edited ?? null,
@@ -116,7 +129,8 @@ export const ENTRIES: readonly StatementRowsRow[] = [
     cr: 10_000,
     spot: 10_000,
     balance: [0, 'zero'],
-    items: [['کیلا', 'Banana', 10]],
+    goods: [['کیلا', 'Banana', 10, 1_000]],
+    figures: [10_000, 0, 0, 0],
     parts: [sale(4, ['کیلا', 'Banana'], 10, 1_000)],
   }),
   row({
@@ -128,7 +142,8 @@ export const ENTRIES: readonly StatementRowsRow[] = [
     dr: 30_000,
     cr: 0,
     balance: [30_000, 'dr'],
-    items: [['سیب', 'Apple', 30]],
+    goods: [['سیب', 'Apple', 30, 1_000]],
+    figures: [30_000, 0, 0, 0],
     parts: [sale(7, ['سیب', 'Apple'], 30, 1_000)],
   }),
   row({
@@ -141,7 +156,8 @@ export const ENTRIES: readonly StatementRowsRow[] = [
     cr: 21_360,
     spot: 21_360,
     balance: [30_000, 'dr'],
-    items: [['سیب', 'Apple', 20]],
+    goods: [['سیب', 'Apple', 20, 1_068]],
+    figures: [21_360, 0, 0, 0],
     parts: [sale(9, ['سیب', 'Apple'], 20, 1_068)],
   }),
   row({
@@ -153,10 +169,11 @@ export const ENTRIES: readonly StatementRowsRow[] = [
     dr: 5_000,
     cr: 0,
     balance: [35_000, 'dr'],
-    items: [
-      ['مالٹا', 'Orange', 3],
-      ['کیلا', 'Banana', 2],
+    goods: [
+      ['مالٹا', 'Orange', 3, 1_000],
+      ['کیلا', 'Banana', 2, 1_000],
     ],
+    figures: [5_000, 0, 0, 0],
     parts: [sale(12, ['مالٹا', 'Orange'], 3, 1_000), sale(12, ['کیلا', 'Banana'], 2, 1_000)],
     edited: EDIT_STAMP,
   }),
@@ -181,6 +198,10 @@ export const BUYER_STATEMENT: StatementRows = {
   brought_forward: balance(0, 'zero'),
   rows: [...ENTRIES],
   count: ENTRIES.length,
+  goods_total_paisa: rupees(66_360),
+  commission_total_paisa: rupees(0),
+  laga_total_paisa: rupees(0),
+  other_deductions_total_paisa: rupees(0),
   dr_total_paisa: rupees(66_360),
   cr_total_paisa: rupees(33_360),
   on_spot_total_paisa: rupees(31_360),
@@ -189,11 +210,28 @@ export const BUYER_STATEMENT: StatementRows = {
 
 type Totals = Pick<
   StatementRows,
-  'brought_forward' | 'dr_total_paisa' | 'cr_total_paisa' | 'on_spot_total_paisa' | 'closing'
+  | 'brought_forward'
+  | 'goods_total_paisa'
+  | 'commission_total_paisa'
+  | 'laga_total_paisa'
+  | 'other_deductions_total_paisa'
+  | 'dr_total_paisa'
+  | 'cr_total_paisa'
+  | 'on_spot_total_paisa'
+  | 'closing'
 >;
+
+/** The goods figures of a period whose sales have no commission or لاگا in these doubles. */
+const goodsOnly = (value: number) => ({
+  goods_total_paisa: rupees(value),
+  commission_total_paisa: rupees(0),
+  laga_total_paisa: rupees(0),
+  other_deductions_total_paisa: rupees(0),
+});
 
 /** 11-09-2026 to 10-10-2026: nothing owed before it, 56,360 charged, 23,360 paid, 33,000 owed at its end. */
 export const WINDOW_NOW_TOTALS: Totals = {
+  ...goodsOnly(56_360),
   brought_forward: balance(0, 'zero'),
   dr_total_paisa: rupees(56_360),
   cr_total_paisa: rupees(23_360),
@@ -203,6 +241,7 @@ export const WINDOW_NOW_TOTALS: Totals = {
 
 /** 12-08-2026 to 10-09-2026: 10,000 charged and paid, nothing owed before or after. */
 export const WINDOW_BEFORE_TOTALS: Totals = {
+  ...goodsOnly(10_000),
   brought_forward: balance(0, 'zero'),
   dr_total_paisa: rupees(10_000),
   cr_total_paisa: rupees(10_000),
@@ -212,6 +251,7 @@ export const WINDOW_BEFORE_TOTALS: Totals = {
 
 /** From 01-10-2026: 30,000 was owed before it (the entry of 20-09), so the table opens with that balance. */
 export const RANGE_FROM_OCTOBER_TOTALS: Totals = {
+  ...goodsOnly(26_360),
   brought_forward: balance(30_000, 'dr'),
   dr_total_paisa: rupees(26_360),
   cr_total_paisa: rupees(23_360),
@@ -242,7 +282,8 @@ export const REPLACED_ENTRY: StatementRowsRow = row({
   dr: 4_000,
   cr: 0,
   balance: [34_000, 'dr'],
-  items: [['مالٹا', 'Orange', 3]],
+  goods: [['مالٹا', 'Orange', 4, 1_000]],
+  figures: [4_000, 0, 0, 0],
   replaced: true,
 });
 
@@ -277,7 +318,11 @@ export const SELLER_ENTRIES: readonly StatementRowsRow[] = [
     dr: 5_000,
     cr: 24_316,
     balance: [4_316, 'cr'],
-    items: [['کیلا', 'Banana', 50]],
+    goods: [
+      ['کیلا', 'Banana', 20, 600],
+      ['کیلا', 'Banana', 30, 580],
+    ],
+    figures: [29_400, 1_764, 0, 3_320],
   }),
   row({
     date: '2026-10-10',
@@ -299,6 +344,10 @@ export const SELLER_STATEMENT: StatementRows = {
   brought_forward: balance(15_000, 'dr'),
   rows: [...SELLER_ENTRIES],
   count: SELLER_ENTRIES.length,
+  goods_total_paisa: rupees(29_400),
+  commission_total_paisa: rupees(1_764),
+  laga_total_paisa: rupees(0),
+  other_deductions_total_paisa: rupees(3_320),
   dr_total_paisa: rupees(9_316),
   cr_total_paisa: rupees(24_316),
   on_spot_total_paisa: rupees(0),
@@ -318,7 +367,8 @@ export const AKRAM_ENTRIES: readonly StatementRowsRow[] = [
     dr: 12_880,
     cr: 0,
     balance: [12_880, 'dr'],
-    items: [['کیلا', 'Banana', 20]],
+    goods: [['کیلا', 'Banana', 20, 600]],
+    figures: [12_000, 720, 160, 0],
     parts: [sale(1, ['کیلا', 'Banana'], 20, 600)],
   }),
   row({
@@ -340,6 +390,10 @@ export const AKRAM_STATEMENT: StatementRows = {
   brought_forward: balance(0, 'zero'),
   rows: [...AKRAM_ENTRIES],
   count: AKRAM_ENTRIES.length,
+  goods_total_paisa: rupees(12_000),
+  commission_total_paisa: rupees(720),
+  laga_total_paisa: rupees(160),
+  other_deductions_total_paisa: rupees(0),
   dr_total_paisa: rupees(12_880),
   cr_total_paisa: rupees(10_000),
   on_spot_total_paisa: rupees(0),

@@ -32,6 +32,7 @@ use mandi_assistant::limits::DAILY_LIMIT;
 use mandi_assistant::log::{
     AssistantLogListInput, AssistantLogPage, AssistantLogRow, LogSource, LogTool,
 };
+use mandi_assistant::print_choice::AnswerPrint;
 use mandi_assistant::settings::{
     AssistantKeyRemoveInput, AssistantKeySaveInput, AssistantSettingsSetInput, AssistantStatus,
     AssistantTestResult, DEFAULT_MODEL,
@@ -220,6 +221,8 @@ fn answer(parts: Vec<AnswerPart>) -> Answer {
         how: Vec::new(),
         differences: Vec::new(),
         next: Vec::new(),
+        show_more: Vec::new(),
+        print: None,
         read_at: READ_AT.to_owned(),
         understood: None,
     }
@@ -432,6 +435,10 @@ fn answered() -> AskReply {
     ]);
     a.tables = vec![r13_table()];
     a.sources = vec![card_source("r2", 20, akram()), r13_source()];
+    // The one print of the answer: a question about one party prints his statement.
+    a.print = Some(AnswerPrint::Source {
+        source: Box::new(r13_source()),
+    });
     a.next = vec![
         "پچھلے مہینے کا حساب؟".to_owned(),
         "اکرم ٹول ٹیکس کی پرانی بکریاں".to_owned(),
@@ -513,6 +520,13 @@ fn answered_percent_more() -> AskReply {
             ..SourceAnalyticsFilters::default()
         },
     }];
+    a.print = a
+        .sources
+        .first()
+        .cloned()
+        .map(|source| AnswerPrint::Source {
+            source: Box::new(source),
+        });
     let mut r = reply(48, AskOutcome::Answered);
     r.answer = Some(a);
     r
@@ -1783,7 +1797,7 @@ fn the_replies_keep_the_contract_rules() {
         assert_eq!(r.limit, 20);
         assert!(r.count_today <= r.limit);
     }
-    // At most 7 rows in a table, at most 5 options, at most 3 next questions.
+    // At most 20 rows in a table, at most 5 options, at most 3 next questions.
     for r in [
         answered(),
         advice(),

@@ -12,6 +12,7 @@
 //! `name اکرم ٹول ٹیکس (0020)`, `text " کے ذمے "`, `figure balance 288000 paisa, side dr,
 //! checked`, `text " باقی ہیں۔"`, and one table of R13 with its last rows.
 
+use crate::print_choice::AnswerPrint;
 use mandi_reports::analytics::{AnalyticsKey, AnalyticsView};
 use mandi_reports::dashboard::CommissionSide;
 use mandi_reports::reports::{Cell, Column, MessageArg, Names, ReportId, Row};
@@ -576,6 +577,12 @@ pub struct Answer {
     /// Up to 3 suggested questions, as plain text in the app language. A click sends one as a
     /// new question.
     pub next: Vec<String>,
+    /// The one print of the answer, chosen by the app from what was asked (plan 108 section 3b).
+    /// Null when the answer has no figure of the books. Only this one is a print button.
+    pub print: Option<AnswerPrint>,
+    /// The results whose rows or items were left out of the answer: the panel calls the button
+    /// of each one "مزید دیکھیں" (show more) (plan 108). Empty when nothing was left out.
+    pub show_more: Vec<String>,
     /// When the books were read, UTC, `YYYY-MM-DDTHH:MM:SSZ`.
     pub read_at: String,
     /// What the app understood of a question about a commission or a ranking, in the app

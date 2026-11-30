@@ -27,6 +27,11 @@
       "dr_paisa": 0,
       "cr_paisa": 2000000,
       "on_spot_paisa": 0,
+      "goods": [],
+      "goods_paisa": 0,
+      "commission_paisa": 0,
+      "laga_paisa": 0,
+      "other_deductions_paisa": 0,
       "balance": {
         "amount_paisa": 2000000,
         "side": "cr"
@@ -50,6 +55,36 @@
       "dr_paisa": 0,
       "cr_paisa": 16008000,
       "on_spot_paisa": 0,
+      "goods": [
+        {
+          "item": {
+            "ur": "آم-1",
+            "en": "Mango-1"
+          },
+          "qty": 20,
+          "rate_paisa": 100000
+        },
+        {
+          "item": {
+            "ur": "آم-1",
+            "en": "Mango-1"
+          },
+          "qty": 50,
+          "rate_paisa": 90000
+        },
+        {
+          "item": {
+            "ur": "آم-1",
+            "en": "Mango-1"
+          },
+          "qty": 130,
+          "rate_paisa": 90000
+        }
+      ],
+      "goods_paisa": 18200000,
+      "commission_paisa": 1092000,
+      "laga_paisa": 0,
+      "other_deductions_paisa": 1100000,
       "balance": {
         "amount_paisa": 18008000,
         "side": "cr"
@@ -97,6 +132,11 @@
       "dr_paisa": 10000000,
       "cr_paisa": 0,
       "on_spot_paisa": 0,
+      "goods": [],
+      "goods_paisa": 0,
+      "commission_paisa": 0,
+      "laga_paisa": 0,
+      "other_deductions_paisa": 0,
       "balance": {
         "amount_paisa": 8008000,
         "side": "cr"
@@ -113,6 +153,10 @@
   "dr_total_paisa": 10000000,
   "cr_total_paisa": 18008000,
   "on_spot_total_paisa": 0,
+  "goods_total_paisa": 18200000,
+  "commission_total_paisa": 1092000,
+  "laga_total_paisa": 0,
+  "other_deductions_total_paisa": 1100000,
   "closing": {
     "amount_paisa": 8008000,
     "side": "cr"

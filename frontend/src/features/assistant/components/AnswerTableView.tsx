@@ -1,8 +1,9 @@
-// A table of an answer (PRD FR-7.74, FR-19.11): up to 7 rows of the report or view the model read,
+// A table of an answer (PRD FR-7.74, FR-19.11, plan 108): up to 20 rows of the report or view the model read,
 // with that source's own columns and its totals row over the whole filter. The cells are written by
 // the report screens' own cell renderer (`cellText`), never by the model. A row that opens a record
 // has a button on its first cell, the same record the report screen's row opens (FR-19.4). A column
-// with nothing in it in any shown row is left out, so a table of 7 columns fits the panel.
+// with nothing in it in any shown row is left out, so a table of 7 columns fits the panel. A tall table
+// scrolls inside the answer, with the mouse or the arrow keys.
 
 import { useLocalization } from '@fluent/react';
 import type { AnswerTable } from '../../../bindings/AnswerTable';
@@ -134,8 +135,9 @@ export function AnswerTableView({ table }: { table: AnswerTable }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="type-label text-ink">{title}</p>
-      {/* The table has its own rounded card and scrolls sideways inside it, so the window never does. */}
-      <div className="overflow-hidden rounded-3 border border-border">
+      {/* The table has its own rounded card and scrolls inside it, down for many rows and sideways for
+          many columns, so the window never does and the question box never moves (FR-7.73). */}
+      <div tabIndex={0} className="max-h-answer-table overflow-auto rounded-3 border border-border">
         <Table
           label={l10n.getString('assistant-table-label', { source: title })}
           columns={columns}

@@ -862,18 +862,14 @@ const PARTNER_LEDGERS: [ReportId; 7] = [
     ReportId::R18,
 ];
 
-/// The document labels of the postings that are a partner's own money: capital in and out, money
-/// taken for himself and given back.
-const PARTNER_DOCS: [&str; 4] = [
-    "report-doc-capital-in",
-    "report-doc-capital-out",
-    "report-doc-personal-expense",
-    "report-doc-personal-return",
-];
+/// The document labels of the postings that are a partner's own money and stay behind the code:
+/// capital in and out. His own kharch and its return are open (plan 108).
+const PARTNER_DOCS: [&str; 2] = ["report-doc-capital-in", "report-doc-capital-out"];
 
-/// The code prefixes of the controls of a partner's capital (0602), drawings (0603), garden, trip and
-/// fruit (0604) and linked khata and money lent (0605) accounts (PRD FR-10.4).
-const PARTNER_CODES: [&str; 4] = ["0602", "0603", "0604", "0605"];
+/// The code prefixes of the controls of a partner's capital (0602), garden, trip and fruit (0604)
+/// and linked khata and money lent (0605) accounts (PRD FR-10.4). His drawings (0603) are his own
+/// kharch, which is open (FR-17.11 v1.61).
+const PARTNER_CODES: [&str; 3] = ["0602", "0604", "0605"];
 
 /// The cash book's lines that stay out while the partner section is locked: a partner's part of a
 /// garden, a trip or fruit (0604) and his linked khata or loan (0605). Its capital rows go as the
@@ -893,9 +889,9 @@ fn cash_book_row_closed(row: &Row) -> bool {
         .any(|cell| matches!(cell, Cell::Party { party } if closed_in_cash_book(&party.code)))
 }
 
-/// True when a row of the page is a line of a partner's money: its account is a partner's capital,
-/// drawings, venture or linked account (a party cell, or the code column of the balance lists), or its
-/// document is a capital or a personal-take posting.
+/// True when a row of the page is a line of a partner's closed money: its account is a partner's
+/// capital, venture or linked account (a party cell, or the code column of the balance lists), or its
+/// document is a capital posting.
 fn rows_hold_partner_lines(columns: &[Column], rows: &[Row]) -> bool {
     rows.iter().any(|row| {
         row.cells.iter().enumerate().any(|(at, cell)| match cell {
@@ -1181,6 +1177,16 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
         return Err(bad("ERR_OUT_OF_RANGE", "rows", "1 to 100").into());
     }
     let mut keys = parsed.sort.clone().unwrap_or_default();
+    // The order the model asked for ranks the rows; the app's own newest first does not.
+    let ranked = !keys.is_empty();
+    // A history read in no asked order comes newest first, so the rows shown are the latest
+    // (plan 108; PRD A82).
+    if keys.is_empty() && parsed.where_.is_none() && NEWEST_FIRST.contains(&id) {
+        keys.push(SortKey {
+            column: "date".to_owned(),
+            order: OrderWord::Desc,
+        });
+    }
     if keys.len() > 2 {
         return Err(bad("ERR_OUT_OF_RANGE", "sort", "up to 2 keys").into());
     }
@@ -1255,7 +1261,7 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
         }
         keys = known;
     }
-    built.ranked = !keys.is_empty();
+    built.ranked = ranked;
     let in_memory = parsed.where_.is_some() || keys.len() > 1 || built.head_account.is_some();
     let (page, rows, matched) = if in_memory {
         if id == ReportId::R31 {
@@ -1391,6 +1397,9 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
             fields.push(("capital".to_owned(), capital));
         }
     }
+    if page.total_count > i64::try_from(crate::lists::MAX_LISTED).unwrap_or(i64::MAX) {
+        super::typed::add_note(&mut draft.node, crate::lists::LIST_NOTE);
+    }
     // An advance the seller's own credit covers is not پیشگی باقی (PRD FR-9.6; live gate of
     // 30-11-2026: "پیشگی باقی 100,000" where the tile said 0).
     if matches!(id, ReportId::R24 | ReportId::R26) {
@@ -1422,6 +1431,19 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
 }
 
 /// What the advance columns of R24 and R26 mean.
+/// The history reports that list by date: read newest first when no order is asked. The ledgers
+/// R11 to R13 already give their latest rows first.
+const NEWEST_FIRST: [ReportId; 8] = [
+    ReportId::R2,
+    ReportId::R3,
+    ReportId::R4,
+    ReportId::R15,
+    ReportId::R23,
+    ReportId::R25,
+    ReportId::R27,
+    ReportId::R37,
+];
+
 const ADVANCE_NOTE: &str = "advance columns here (`open`, `advance_open`) still count an advance \
                             the shop's own credit to that seller already covers: that is NOT پیشگی \
                             باقی. What is still out is R26 `uncovered` (the tile advances_open); \

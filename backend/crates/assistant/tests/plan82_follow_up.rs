@@ -248,17 +248,9 @@ fn one_head_for_each_month_reads_only_its_row_of_view_m() {
 }
 
 #[test]
-fn a_table_of_a_read_by_month_shows_the_months_of_a_year() {
-    use mandi_assistant::limits::{MAX_TABLE_ROWS, table_cap};
-    assert_eq!(table_cap(&serde_json::json!({"group_by": "month"})), 12);
-    assert_eq!(
-        table_cap(&serde_json::json!({"group_by": "day"})),
-        MAX_TABLE_ROWS
-    );
-    assert_eq!(
-        table_cap(&serde_json::json!({"group_by": null})),
-        MAX_TABLE_ROWS
-    );
+fn a_table_shows_up_to_twenty_rows_so_a_year_of_months_fits() {
+    // Plan 108 (Umar, 30-11-2026): 7 rows were very few; every table shows up to 20.
+    assert_eq!(mandi_assistant::limits::MAX_TABLE_ROWS, 20);
 }
 
 #[test]

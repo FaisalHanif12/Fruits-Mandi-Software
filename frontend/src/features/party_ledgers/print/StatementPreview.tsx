@@ -14,33 +14,25 @@ import { partyLedgersStatementRowsPrint, partyLedgersStatementRowsPrintData } fr
 
 interface StatementPreviewProps {
   accountId: number;
-  /** The period as typed, DD-MM-YYYY. */
+  /** The period as typed, DD-MM-YYYY. An empty first day is from the first entry. */
   from: string;
   to: string;
-  /** Print the items of each entry in full, one line each. */
-  items: boolean;
   /** Print the entries an edit or a cancel replaced too. */
   history: boolean;
   onBack: () => void;
 }
 
-export function StatementPreview({
-  accountId,
-  from,
-  to,
-  items,
-  history,
-  onBack,
-}: StatementPreviewProps) {
+export function StatementPreview({ accountId, from, to, history, onBack }: StatementPreviewProps) {
   const scope = useMemo(
-    () => ['party_ledgers', 'statement-rows', accountId, from, to, items, history] as const,
-    [accountId, from, to, items, history],
+    () => ['party_ledgers', 'statement-rows', accountId, from, to, history] as const,
+    [accountId, from, to, history],
   );
   const inputOf = (language: Language, paper: Paper): StatementRowsPrintInput => ({
     account_id: accountId,
-    from,
+    ...(from === '' ? {} : { from }),
     to,
-    items,
+    // Every entry's items print as "item qty . rate" now (plan 109); the old long form is not offered.
+    items: false,
     include_history: history,
     language,
     paper,

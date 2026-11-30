@@ -116,6 +116,23 @@ pub enum PrintDetailPart {
         /// The text.
         text: String,
     },
+    /// One goods line of the party statement print (plan 109): "آم 20 . 1,000".
+    Goods {
+        /// The item or the lot's name in the print language.
+        item: String,
+        /// The quality (PRD FR-12.42): the template writes its Fluent word after the item.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        grade: Option<SaleGrade>,
+        /// The quantity.
+        qty: String,
+        /// The rate.
+        rate: String,
+        /// The weight in kilos (`12.345`) of goods sold by weight; the template adds the unit.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        weight: Option<String>,
+    },
 }
 
 /// One printed cell.
@@ -483,6 +500,21 @@ impl Fmt {
                 advance: *advance,
             },
             DetailPart::Text { text } => PrintDetailPart::Text { text: text.clone() },
+            DetailPart::Goods {
+                item,
+                grade,
+                qty,
+                rate_paisa,
+                weight_grams,
+            } => PrintDetailPart::Goods {
+                item: self.names(item),
+                grade: *grade,
+                qty: self.style.count(*qty),
+                rate: self.style.money(*rate_paisa)?,
+                weight: weight_grams
+                    .map(|grams| self.style.weight(grams))
+                    .transpose()?,
+            },
         })
     }
 

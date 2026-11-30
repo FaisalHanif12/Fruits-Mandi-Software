@@ -58,6 +58,7 @@ use crate::limits::{
     MAX_OUTPUT_TOKENS, MAX_QUESTION_CHARS, MAX_REWRITES, MAX_TOOL_CALLS, QUESTION_TIMEOUT_SECS,
     RETRY_MIN_LEFT_SECS, RETRY_QUICK_MILLIS, TOOLS_OFF_AT_SECS,
 };
+use crate::lists;
 use crate::measure_guard::{self, Measure};
 use crate::measure_labels;
 use crate::model_answer::{AnswerKind, EntryScreenName, ModelAnswer, Nearest};
@@ -197,6 +198,13 @@ struct Heard {
     narrows_tiles: bool,
     /// The name several records have, for "کون سا؟" with no model call.
     which_party: Option<String>,
+    /// Outside talk with nothing about the books: refused by the app with no model call.
+    off_topic: bool,
+    /// The question says nothing about the books or the app, and asks no advice: a model answer
+    /// that reads nothing is then outside the books.
+    wordless: bool,
+    /// What the answer prints (plan 108 section 3b).
+    print_topic: Option<crate::print_choice::PrintTopic>,
     /// The follow-up written in full.
     written: Option<String>,
     /// The pre-reads safe for a question the app is not sure of.
@@ -212,8 +220,8 @@ struct Heard {
 
 /// The note on the read of a partner's own kharch.
 const KHARCH_NOTE: &str = "a partner's own kharch (ذاتی خرچہ) is open without the partner code: \
-                           answer from this read, and read no other partner source for it; \
-                           reasons are not given to you";
+                           answer from this read (what he gave back, واپسی, is in R29, also open); \
+                           read no other partner source; reasons are not given to you";
 
 /// A partner's own kharch as the app reads it ahead: the days named, if one period was.
 fn kharch_of(
@@ -815,6 +823,9 @@ impl<'a> Run<'a> {
         }
         understood.multi_measure = self.d.runtime.multi_measure();
         let narrows = narrows_the_tiles(&understood);
+        let off_topic = understood.off_topic;
+        let wordless = !understood.books_words && understood.intent.value != Intent::Advice;
+        let print_topic = crate::print_choice::topic_of(&understood);
         let ranking = understood
             .sale_day
             .clone()
@@ -839,6 +850,9 @@ impl<'a> Run<'a> {
                 understood: None,
                 narrows_tiles: narrows,
                 which_party: which,
+                off_topic,
+                wordless,
+                print_topic,
                 written: None,
                 scope_reads: understand::plan_scope_reads(&understood),
                 ranking,
@@ -871,6 +885,9 @@ impl<'a> Run<'a> {
             understood: Some(understood),
             narrows_tiles: narrows,
             which_party: None,
+            off_topic,
+            wordless,
+            print_topic,
             written,
             scope_reads: None,
             ranking,
@@ -950,6 +967,12 @@ impl<'a> Run<'a> {
         let read_at = self.read_at();
         let composed =
             crate::understand::compose(understood, self.language, &self.words, &read_at)?;
+        // "duniya ka sab se uncha pahar": with no word of the books or the app, a word taken for
+        // a name that nobody has is not said to be a missing name; the model reads the question,
+        // and a text of its own is refused as outside the books (plan 108).
+        if composed.outcome == AskOutcome::NotFound && turn.wordless {
+            return None;
+        }
         // The question log shows what the answer used (the guide topic, the report and its
         // filters), marked `local`: no tool was run for it.
         let logged = local_log(understood, &composed);
@@ -1637,6 +1660,16 @@ impl<'a> Run<'a> {
             {
                 parsed.kind = AnswerKind::GeneralAdvice;
             }
+            // A question with no word of the books or the app is never answered in the model's
+            // own words: a text that reads nothing is outside the books (plan 108).
+            if turn.wordless && parsed.kind.has_text() && !parsed.text.contains("{{") {
+                parsed.kind = AnswerKind::OutsideBooks;
+                parsed.text = String::new();
+                parsed.show = Vec::new();
+                parsed.next = Vec::new();
+                parsed.nearest = None;
+                parsed.entry = None;
+            }
             let numbers = figures::question_numbers(&turn.question);
             let state = State {
                 results: conv.results.clone(),
@@ -1705,6 +1738,8 @@ impl<'a> Run<'a> {
                         &parsed,
                     ));
                 }
+                // A list names at most 5 rows; the app says how many more (plan 108).
+                wrong.extend(lists::failures(&state, &parsed));
                 // What is still out as an advance, never an advance already covered (FR-9.6).
                 wrong.extend(measure_guard::advance_failures(&state, &parsed));
                 // The model asks back only when the words do not decide (plan 107 section 2b).
@@ -1868,6 +1903,7 @@ impl<'a> Run<'a> {
                     if let Some(answer) = f.answer.as_mut() {
                         let ranking = turn.ranking.as_ref();
                         measure_labels::apply(answer, &env, &state, &parsed, ranking);
+                        lists::apply(answer, &env, &state, &parsed);
                     }
                     f
                 }
@@ -2642,11 +2678,16 @@ impl<'a> Run<'a> {
             AnswerKind::NotUnderstood => Finished::plain(AskOutcome::NotUnderstood),
             AnswerKind::OutsideBooks => {
                 let mut f = Finished::plain(AskOutcome::OutsideBooks);
+                // The panel shows its fixed words. Only a question about a party of the books that
+                // the app cannot answer (his phone) keeps a button to his card (plan 108).
                 f.answer = parsed
                     .nearest
                     .as_ref()
+                    .filter(|n| n.party.is_some())
                     .and_then(|n| nearest_source(env, state, n))
                     .map(|source| Answer {
+                        show_more: Vec::new(),
+                        print: None,
                         parts: Vec::new(),
                         tables: Vec::new(),
                         charts: Vec::new(),
@@ -2693,6 +2734,26 @@ impl<'a> Run<'a> {
                 turn: u32::try_from(conv.turns.len()).unwrap_or(u32::MAX),
             };
             answer.understood = record.line(&self.words, self.language, &state);
+        }
+        // The one print of an answer from the books, chosen from what was asked (plan 108 3b).
+        if matches!(
+            f.outcome,
+            AskOutcome::Answered | AskOutcome::Estimate | AskOutcome::Advice
+        ) && let Some(answer) = f.answer.as_mut()
+        {
+            let first = f.model_text.as_deref().and_then(first_cited_result);
+            let today = self.today.to_iso();
+            let ask = crate::print_choice::PrintAsk {
+                topic: turn.print_topic,
+                days: turn.asked_days.as_ref(),
+                today: &today,
+                first_cited: first.as_deref(),
+            };
+            answer.print = crate::print_choice::choose(&ask, answer, &|id| {
+                mandi_services::bikri::get(self.d.ctx, id)
+                    .ok()
+                    .map(|bikri| bikri.entry_date)
+            });
         }
         let counted = source.counts() && turn.counters.model_calls > 0;
         let sources_json = f.answer.as_ref().map_or_else(
@@ -2760,6 +2821,16 @@ impl<'a> Run<'a> {
             confirm: f.confirm,
         })
     }
+}
+
+/// The result id of the first reference of an answer's logged text (`r3` of `{{r3.rows...}}`).
+fn first_cited_result(model_text: &str) -> Option<String> {
+    let (_, after) = model_text.split_once("{{")?;
+    let id: String = after
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    (!id.is_empty() && !id.starts_with('q')).then_some(id)
 }
 
 /// The id of a find made in this same reply whose match a call reads (`r1.matches.0`), when that
@@ -3414,6 +3485,9 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         understood,
         narrows_tiles,
         which_party,
+        off_topic,
+        wordless,
+        print_topic,
         written,
         scope_reads,
         ranking,
@@ -3435,6 +3509,9 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
             understood: None,
             narrows_tiles: false,
             which_party: None,
+            off_topic: false,
+            wordless: false,
+            print_topic: None,
             written: None,
             scope_reads: None,
             ranking: None,
@@ -3456,6 +3533,9 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     turn.bikri_value = crate::understand::asks_a_bikris_value(meant, run.today);
     turn.unsold_asked = understood.as_ref().is_some_and(|u| u.unsold_asked);
     turn.paid_asked = understood.as_ref().is_some_and(|u| u.paid_ask);
+    // A follow-up leans on what was asked before, so its own words decide nothing here.
+    turn.wordless = wordless && conv.turns.is_empty();
+    turn.print_topic = print_topic;
     turn.commission_laga = understood.as_ref().is_some_and(|u| {
         u.figures
             .value
@@ -3471,8 +3551,18 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
                 .collect()
         })
         .unwrap_or_default();
+    // Outside talk with nothing about the books or the app: the app refuses it with the fixed
+    // words, with no model call and no count (plan 108).
+    if d.runtime.local() && off_topic {
+        let mut finished = Finished::plain(AskOutcome::OutsideBooks);
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     if d.runtime.local()
         && let Some(u) = &understood
+        // "udhar kaise kam karun" is shop advice, not the guide of the money lent screen (PRD
+        // FR-7.88; plan 108 keeps advice allowed).
+        && !help_guard::general_advice_asked(text, &figures::question_numbers(text))
         && let Some(finished) = run.local_answer(&mut conv, &mut turn, u)
     {
         return run.conclude(conv, turn, finished, Source::Model, None);

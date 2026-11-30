@@ -649,8 +649,13 @@ pub(super) fn build(input: &Input<'_>) -> Planned {
             note(report)
         }
         [] => {
-            // A partner while the section is locked: the report opens on the code box.
-            if input.partner_locked {
+            // A partner while the section is locked: the report opens on the code box. His own
+            // kharch is open (plan 108), so it is never planned behind the code.
+            let own_kharch = input
+                .kinds
+                .iter()
+                .all(|k| matches!(k, FigureKind::Expense | FigureKind::PartnerTaken));
+            if input.partner_locked && !own_kharch {
                 return Planned {
                     report: Some(dated("R31", PlanFilters::default(), true)),
                     doubts: vec![Doubt::PartnerLocked],

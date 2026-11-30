@@ -36,6 +36,8 @@ export interface DayColumn<Row> {
   lead?: ReactNode;
   /** The column waits for this step; below it the column is not drawn. Default: always. */
   fromStep?: LayoutStep;
+  /** The column's share of the width against the others: a wider column for longer words. Default: 1. */
+  grow?: number;
 }
 
 interface DayTableProps<Row extends { date: string }> {
@@ -93,7 +95,7 @@ export function DayTable<Row extends { date: string }>({
   const shown = columns.filter(
     (column) => column.fromStep === undefined || isFromStep(step, column.fromStep),
   );
-  const template = `repeat(${String(shown.length)}, minmax(0, 1fr))`;
+  const template = shown.map((column) => `minmax(0, ${String(column.grow ?? 1)}fr)`).join(' ');
   const activeIndex = Math.max(
     rows.findIndex((row) => rowKey(row) === active),
     0,

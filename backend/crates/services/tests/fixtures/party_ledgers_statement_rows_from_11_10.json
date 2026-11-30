@@ -27,6 +27,11 @@
       "dr_paisa": 10000000,
       "cr_paisa": 0,
       "on_spot_paisa": 0,
+      "goods": [],
+      "goods_paisa": 0,
+      "commission_paisa": 0,
+      "laga_paisa": 0,
+      "other_deductions_paisa": 0,
       "balance": {
         "amount_paisa": 8008000,
         "side": "cr"
@@ -43,6 +48,10 @@
   "dr_total_paisa": 10000000,
   "cr_total_paisa": 0,
   "on_spot_total_paisa": 0,
+  "goods_total_paisa": 0,
+  "commission_total_paisa": 0,
+  "laga_total_paisa": 0,
+  "other_deductions_total_paisa": 0,
   "closing": {
     "amount_paisa": 8008000,
     "side": "cr"

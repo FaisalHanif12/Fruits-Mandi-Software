@@ -31,8 +31,8 @@ interface AnalyticsPreviewProps {
   /** The order of the screen: the print has the same (plan 38 R4). */
   sort: SortInput | null;
   onBack: () => void;
-  /** The Excel export of the screen: its button sits in the frame, with the language chosen here. */
-  exporter: ExcelExporter;
+  /** The Excel export of the screen, when it has one: its button takes the language chosen here. */
+  exporter?: ExcelExporter;
 }
 
 export function AnalyticsPreview({ view, filters, sort, onBack, exporter }: AnalyticsPreviewProps) {
@@ -89,7 +89,9 @@ export function AnalyticsPreview({ view, filters, sort, onBack, exporter }: Anal
       onLanguageChange={setLanguage}
       onPaperChange={setPaper}
       onBack={onBack}
-      excel={<ExcelExportButton exporter={exporter} language={language} />}
+      {...(exporter === undefined
+        ? {}
+        : { excel: <ExcelExportButton exporter={exporter} language={language} /> })}
       job={job}
       canPrint={query.data !== undefined && frame.data !== undefined && query.data.rows.length > 0}
     >

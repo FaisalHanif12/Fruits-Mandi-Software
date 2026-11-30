@@ -133,8 +133,18 @@ pub fn quick(d: &Deps<'_>, input: &AssistantQuickInput) -> Result<AskReply, Serv
         .runtime
         .take(&id)
         .unwrap_or_else(|| Conversation::new(&id));
+    let today = run.today.to_iso();
     let mut turn = Turn {
         question: chip_name(input.chip).to_owned(),
+        print_topic: Some(crate::print_choice::chip_topic(input.chip)),
+        asked_days: matches!(
+            input.chip,
+            QuickChip::TodaySales
+                | QuickChip::TodayCommission
+                | QuickChip::TotalDues
+                | QuickChip::CashInHand
+        )
+        .then(|| (today.clone(), today)),
         ..Turn::default()
     };
     let numbers = figures::question_numbers("");

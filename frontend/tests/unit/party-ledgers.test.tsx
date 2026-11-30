@@ -270,6 +270,10 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
       visible(head.textContent).replace(/\s+/g, ' ').trim(),
     );
 
+  /** One goods line of کیلا as the screen writes it, "(item qty . rate)" (plan 109). */
+  const goodsText = (rate: string, qty = '20') =>
+    m('report-detail-sale-short', { item: language === 'ur' ? 'کیلا' : 'Banana', qty, rate });
+
   describe('level 2, the statement of one party', () => {
     it('Enter on a buyer opens his statement: a row for each entry, the balance after each (E2E-67)', async () => {
       fakePartyLedgers();
@@ -293,11 +297,15 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
         offset: 0,
         limit: 100,
       });
-      // 10-10-26: بکری 1 charged 12,880 (Debit 12,880), then his وصولی of 10,000: balance 2,880 (Debit).
+      // 10-10-26: بکری 1 charged 12,880 (value 12,000 + commission 720 + laga 160), then his وصولی of 10,000:
+      // balance 2,880 (Debit).
       expect(cellsOf(entryRow(301))).toEqual([
         '10-10-2026',
         kind('report-doc-bikri-first', 1),
-        `${language === 'ur' ? 'کیلا' : 'Banana'} 20`,
+        goodsText('600'),
+        '12,000',
+        '720',
+        '160',
         '12,880',
         '0',
         '0',
@@ -306,6 +314,9 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
       expect(cellsOf(entryRow(302))).toEqual([
         '10-10-2026',
         kind('report-doc-receipt', 1),
+        '',
+        '',
+        '',
         '',
         '0',
         '10,000',
@@ -317,6 +328,9 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
         m('party-ledgers-col-date'),
         m('party-ledgers-col-entry'),
         m('party-ledgers-col-detail'),
+        m('party-ledgers-col-goods'),
+        m('party-ledgers-col-commission'),
+        m('party-ledgers-col-laga'),
         m('party-ledgers-col-debit'),
         m('party-ledgers-col-credit'),
         m('party-ledgers-col-cash'),
@@ -328,6 +342,9 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
         m('glossary-meezan'),
         '',
         '',
+        '12,000',
+        '720',
+        '160',
         '12,880',
         '10,000',
         '0',
@@ -348,15 +365,19 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
         expect(entryRow(202)).not.toBeNull();
       }, SLOW_MS);
       // 10-10-26: his بکری credited 24,316 and gave 5,000 نقد (Debit 5,000): 4,316 Credit; the payment brought it to 0.
+      // خام بکری 29,400 − commission 1,764 − deductions 3,320 = credit 24,316; نقد 5,000 is in Debit.
       expect(cellsOf(entryRow(202))).toEqual([
         '10-10-2026',
         kind('report-doc-bikri-first', 1),
-        `${language === 'ur' ? 'کیلا' : 'Banana'} 50`,
-        '5,000',
+        `${goodsText('600', '20')}${goodsText('580', '30')}`,
+        '29,400',
+        '1,764',
+        '3,320',
         '24,316',
+        '5,000',
         `4,316${side.cr}`,
       ]);
-      expect(cellsOf(entryRow(203))[5]).toBe('0');
+      expect(cellsOf(entryRow(203))[8]).toBe('0');
       // The advance of 01-09-26 is before this window: it is not drawn, but its balance is brought forward.
       expect(entryRow(201)).toBeNull();
       expect(cellsOf(treegrid()?.querySelectorAll('[role="row"]')[1])).toContain(
@@ -378,7 +399,7 @@ describe.each(LANGUAGES)('party ledgers (%s)', (language: Language) => {
       await user.type(screen.getByRole('textbox', { name: named(m('party-ledgers-from')) }), 'x1');
       expect(await screen.findByText(said(m('err-date-invalid')), {}, SLOW_MS)).toBeInTheDocument();
       // The page last shown stays on screen.
-      expect(cellsOf(entryRow(301))[3]).toBe('12,880');
+      expect(cellsOf(entryRow(301))[6]).toBe('12,880');
       expect(ledgersApi.partyLedgersStatementRows).toHaveBeenLastCalledWith(
         expect.objectContaining({ account_id: 21, from: 'x1' }),
       );

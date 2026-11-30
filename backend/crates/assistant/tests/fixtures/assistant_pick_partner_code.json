@@ -301,6 +301,47 @@
       "پچھلے مہینے کا حساب؟",
       "اکرم ٹول ٹیکس کی پرانی بکریاں"
     ],
+    "print": {
+      "kind": "source",
+      "source": {
+        "kind": "report",
+        "result_id": "r3",
+        "label_id": "report-r13-title",
+        "id": "R13",
+        "filters": {
+          "shortcut": null,
+          "from": "",
+          "to": "",
+          "as_of": "",
+          "party": {
+            "record": {
+              "id": 20,
+              "code": "0020",
+              "name_ur": "اکرم ٹول ٹیکس",
+              "name_en": "Akram Toll Tax",
+              "tag": null
+            },
+            "person_key": null
+          },
+          "seller": null,
+          "zamindar": null,
+          "item": null,
+          "city": null,
+          "adda": null,
+          "detail": false,
+          "group_by": null,
+          "status": null,
+          "partner": null,
+          "voucher_type": null,
+          "trip_view": null,
+          "garden": null,
+          "garden_view": null,
+          "bikri": null,
+          "guests_only": false
+        }
+      }
+    },
+    "show_more": [],
     "read_at": "2026-10-10T13:12:00Z"
   },
   "options": [],

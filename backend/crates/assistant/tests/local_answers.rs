@@ -353,25 +353,15 @@ fn a_click_on_the_name_found_in_the_other_role_gives_the_model_the_question_firs
 }
 
 #[test]
-fn a_question_about_tax_says_the_app_does_not_keep_it_and_opens_the_sales_register() {
-    // Plan 55 gate 5 and the lead's request of 04-11-2026: the real reply of the compose path for
-    // a thing the app does not keep. `answer.parts` holds the app's own sentence (the Fluent
-    // message `assistant-outside-tax`), and the nearest thing the app does keep is the button
-    // (R2). The frontend copies this fixture to test the real shape.
+fn a_question_about_tax_gets_only_the_fixed_outside_words() {
+    // Plan 108 section 3 (Umar, 30-11-2026; it replaces the sentence and R2 button of plan 55):
+    // a question outside the books has only the panel's fixed words, with no text, figure or
+    // button from the app. The frontend copies this fixture to test the real shape.
     let question = "gst kitna lagta hai";
     let (h, reply, client) = ask(question);
     assert_eq!(reply.outcome, AskOutcome::OutsideBooks, "{reply:#?}");
     no_model_call(&reply, &client);
-    let answer = reply.answer.as_ref().unwrap();
-    assert_eq!(answer.parts.len(), 1, "one sentence, written by the app");
-    assert!(
-        matches!(&answer.parts[0], mandi_assistant::answer::AnswerPart::Text { text } if !text.is_empty()),
-        "{answer:#?}"
-    );
-    let (id, filters) = report(answer, 0);
-    assert_eq!(id, ReportId::R2, "the nearest thing the app keeps");
-    assert!(filters.party.is_none());
-    assert!(answer.how.is_empty() && answer.tables.is_empty());
+    assert!(reply.answer.is_none(), "{reply:#?}");
     fixture("assistant_reply_outside_tax.json", &reply);
     fixture(
         "assistant_reply_outside_tax_request.json",

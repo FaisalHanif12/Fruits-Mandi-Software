@@ -620,8 +620,9 @@ fn an_estimate_figure_needs_the_estimate_or_advice_kind() {
 #[test]
 fn shows_and_pointers_must_name_results_of_this_question() {
     let table = |result: &str, rows: Option<i64>| json!({"text": "{{r2.balance}}", "show": [{"result": result, "as": "table", "rows": rows}]});
-    assert_eq!(verdict(table("r6", Some(7))), Verdict::Ok);
-    assert!(rules(verdict(table("r6", Some(8)))).contains(&"show"));
+    // At most 20 rows (plan 108, Umar 30-11-2026).
+    assert_eq!(verdict(table("r6", Some(20))), Verdict::Ok);
+    assert!(rules(verdict(table("r6", Some(21)))).contains(&"show"));
     assert!(rules(verdict(table("r9", None))).contains(&"show"));
     assert!(
         rules(verdict(table("r0", None))).contains(&"show"),

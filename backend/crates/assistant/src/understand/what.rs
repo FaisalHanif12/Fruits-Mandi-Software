@@ -68,6 +68,9 @@ pub(super) fn nothing(doubt: Doubt) -> Understanding {
         garden_asked: false,
         trip_asked: false,
         unsold_asked: false,
+        sale_days_asked: false,
+        books_words: false,
+        off_topic: false,
         months_asked: false,
         months_range: None,
         oldest: false,
@@ -777,6 +780,8 @@ struct Signs {
     /// A garden or a trip of the books was found by name (the words of its name are no cue).
     entry_party: bool,
     item_found: bool,
+    /// A word of the books or the app, or a record of the books, is in the question.
+    books_words: bool,
     period: bool,
     figures: bool,
     amount: bool,
@@ -934,9 +939,11 @@ fn intent_of(scan: &Scan, signs: &Signs, periods: &[PeriodRef]) -> Chosen {
         && (signs.party_found || signs.item_found || signs.period || now_words);
     let how_like = !defines_a_figure
         && (signs.how || scan.has_any(&[Cue::Where, Cue::Define, Cue::Capability]));
-    // Outside the app: only when no party of the books is named.
-    let outside = outside_kind(scan).is_some();
-    if outside && !signs.party_found {
+    // Outside the app: only when no party of the books is named; and for the weather, prices
+    // and other outside talk, only when nothing else is about the books (plan 108).
+    let outside = outside_kind(scan);
+    let mixed = outside.is_some_and(OutsideKind::is_talk) && signs.books_words;
+    if outside.is_some() && !signs.party_found && !mixed {
         return chosen(Intent::NotInApp, Confidence::High);
     }
     // An instruction to write.
@@ -1510,6 +1517,15 @@ pub(super) fn assemble(
             .iter()
             .any(|r| matches!(r, PartyRole::Garden | PartyRole::Trip)),
         item_found: names.items.iter().any(|i| i.outcome.hit().is_some()),
+        // A name or a record counts only when it is read clearly: "khabrein" is no close
+        // spelling of کریم.
+        books_words: super::topic::about_the_books(scan)
+            // "safar 99": a name asked by its role is about the books, found or not.
+            || names.parties.iter().any(|p| p.asked_role.is_some())
+            || (!names.doubts.contains(&Doubt::CloseSpelling)
+                && (names.parties.iter().any(|p| p.outcome.hit().is_some())
+                    || names.items.iter().any(|i| i.outcome.hit().is_some())
+                    || !names.records.is_empty())),
         period: !periods.is_empty(),
         figures: !kinds.is_empty(),
         amount: has_amount(scan),
@@ -1723,6 +1739,9 @@ pub(super) fn assemble(
         garden_asked,
         trip_asked,
         unsold_asked,
+        sale_days_asked: super::topic::sale_days_asked(scan),
+        books_words: signs.books_words,
+        off_topic: !signs.books_words && outside_kind(scan).is_some_and(OutsideKind::is_talk),
         months_asked: scan.has_exact(Cue::HowManyMonths),
         months_range: scan
             .has_exact(Cue::HowManyMonths)

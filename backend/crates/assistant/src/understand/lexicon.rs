@@ -938,6 +938,13 @@ const OUTSIDE: &[Entry] = &[
             "cricket", "match", "news", "khabar", "khabrein", "election", "politics", "joke",
             "latifa", "recipe", "film", "movie", "song", "gana", "namaz ka time", "prayer time",
             "azan", "مشہور", "خبریں", "خبر", "کرکٹ", "الیکشن",
+            // Plan 108: games, programming, general knowledge, translation and the like.
+            "game", "games", "snake game", "football", "hockey", "drama", "python", "javascript",
+            "programming", "coding", "ai kya", "ai kia", "ai ki definition", "what is ai", "artificial intelligence", "chatgpt", "general knowledge",
+            "wikipedia", "youtube", "prime minister", "wazir e azam", "president", "shayari",
+            "poem", "poetry", "kahani", "story", "translate", "translation", "tarjuma", "biryani",
+            "khana banane", "pakane ka tareeqa", "اے آئی", "گیم", "پروگرامنگ", "کوڈنگ", "ترجمہ",
+            "لطیفہ", "شاعری", "کہانی", "ڈرامہ", "فٹبال", "ہاکی", "وزیر اعظم",
         ],
     ),
     (

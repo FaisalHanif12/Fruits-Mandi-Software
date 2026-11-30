@@ -165,11 +165,20 @@ assistant-open-report-of = { $source }: پوری رپورٹ کھولیں
 # review: pending
 assistant-print = پرنٹ
 # review: pending
-assistant-print-of = { $source } پرنٹ کریں
-# review: pending
 assistant-next-label = اگلے سوال
 # review: pending
 assistant-rerun-note = یہ پرانا سوال آج کے کھاتوں پر دوبارہ چلایا گیا ہے۔ رقمیں اس وقت سے بدل چکی ہو سکتی ہیں۔
+
+# The button of a source when the answer left some of its rows out (plan 108); it opens the same report.
+# review: pending
+assistant-show-more = مزید دیکھیں
+
+# review: pending
+assistant-show-more-of = { $source }: مزید دیکھیں
+
+# The backend writes it at the end of a list it cut short (plan 108). $count: how many more there are.
+# review: pending
+assistant-list-more = اور { $count } مزید
 
 ## The two bands (FR-7.74, FR-7.86, FR-7.88).
 
@@ -270,7 +279,7 @@ assistant-need-dates = مدت واضح نہیں۔ شروع اور آخری تا�
 # review: pending
 assistant-need-party = کس پارٹی کا؟ اس کا نام یا کوڈ لکھیں۔
 # review: pending
-assistant-outside-books = یہ سوال کھاتوں سے باہر ہے
+assistant-outside-books = یہ سوال کھاتوں یا ایپ سے باہر ہے، براہ کرم ایپ سے متعلق پوچھیں
 # review: pending
 assistant-outside-books-nearest = سب سے قریب کی رپورٹ:
 # review: pending

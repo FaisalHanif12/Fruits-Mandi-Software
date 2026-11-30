@@ -525,7 +525,8 @@ fn the_mixed_reports_leave_out_their_partner_parts_while_locked() {
     assert_eq!(hidden.totals[4], Cell::Empty);
     assert_ne!(open.totals[3], Cell::Empty);
 
-    // R34: the partner shares, the money taken and returned and the capital rows are left out.
+    // R34: the partner shares and the capital rows are left out. The money partners took and
+    // gave back is their own kharch, which stays (PRD FR-17.11 v1.61).
     let open = reports_world::report(&w, ReportId::R34, day(), 0, 200);
     let hidden = reports_world::report(
         &w,
@@ -543,15 +544,26 @@ fn the_mixed_reports_leave_out_their_partner_parts_while_locked() {
             .filter(|r| matches!(r.cells.get(1), Some(Cell::Label { id: label }) if label == id))
             .count()
     };
-    for id in [
-        "report-r34-partner-shares",
-        "report-r34-partner-taken",
-        "report-r34-partner-returned",
-        "report-r34-capital",
-    ] {
+    for id in ["report-r34-partner-shares", "report-r34-capital"] {
         assert_eq!(count(&open, id), 1, "{id}");
         assert_eq!(count(&hidden, id), 0, "{id}");
     }
-    // Four rows fewer, and the three partners' names under the shares heading.
-    assert_eq!(hidden.rows.len() + 4 + 3, open.rows.len());
+    let amount_of = |page: &ReportPage, id: &str| {
+        page.rows
+            .iter()
+            .find(|r| matches!(r.cells.get(1), Some(Cell::Label { id: label }) if label == id))
+            .map(|r| r.cells.clone())
+    };
+    for id in ["report-r34-partner-taken", "report-r34-partner-returned"] {
+        assert_eq!(count(&hidden, id), 1, "{id}");
+        assert_eq!(amount_of(&hidden, id), amount_of(&open, id), "{id}");
+    }
+    // الف took 2,000 on the worked day.
+    let taken = amount_of(&hidden, "report-r34-partner-taken").unwrap();
+    assert!(
+        taken.contains(&Cell::Money { paisa: rs(2_000) }),
+        "{taken:?}"
+    );
+    // The shares heading, the three partners' names under it and the capital row are left out.
+    assert_eq!(hidden.rows.len() + 2 + 3, open.rows.len());
 }

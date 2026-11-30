@@ -1358,12 +1358,46 @@ pub fn plan_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
 pub fn plan_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
     let reads = last_bikri_pre_reads(u)
         .or_else(|| plan_reads(u))
+        .or_else(|| sale_days_pre_reads(u))
         .or_else(|| paid::pre_reads(u))
         .or_else(|| venture_pre_reads(u))
         .or_else(|| pre_reads(u))
         .or_else(|| both_sides_pre_reads(u))
         .or_else(|| party_finds(u))?;
     Some(with_the_gross(u, with_the_buyers_of_a_seller(u, reads)))
+}
+
+/// "Abhi tak kitne din ki bikri kar chuke hain": view G by day with the days that had a sale,
+/// newest first, so its `count` is how many days (plan 108). All the books, or the one period named.
+fn sale_days_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
+    if !u.sale_days_asked
+        || !u.parties.is_empty()
+        || !u.items.is_empty()
+        || u.periods.len() > 1
+        || u.periods.iter().any(|p| p.future)
+    {
+        return None;
+    }
+    let period = u.periods.first();
+    let (from, to) = dates(period);
+    let mut reads = Vec::new();
+    if let Some(p) = period {
+        reads.push(period_read(p)?);
+    }
+    reads.push(with_field(
+        analytics(
+            "G",
+            An {
+                from,
+                to,
+                group_by: Some("day"),
+                ..An::default()
+            },
+        ),
+        "sale_days",
+        json!(true),
+    ));
+    Some(reads)
 }
 
 /// The pre-reads that are safe even when the app is not sure of the whole question: the latest بکری,
@@ -1775,6 +1809,11 @@ pub(super) fn plan(u: &Understanding) -> Option<Planned> {
     // "The last بکری" has its own reads (R1 and R5 of it) and no instant line: the app's other
     // plans would read a sale of all the books or of today.
     if u.last_bikri && u.parties.is_empty() && u.items.is_empty() && u.records.is_empty() {
+        return None;
+    }
+    // "kitne din ki bikri" asks a count of days, which no other plan reads: its own read, and no
+    // instant line of بکری counted in their place.
+    if u.sale_days_asked && u.parties.is_empty() && u.items.is_empty() {
         return None;
     }
     let mut planned = plan_unstopped(u)?;

@@ -717,6 +717,26 @@ pub enum DetailPart {
         /// The text.
         text: String,
     },
+    /// One goods line of the party statement print (plan 109): "آم 20 . 1,000". The buyer's rate
+    /// on a buyer's statement, the seller rate on a seller's.
+    Goods {
+        /// The item; on a seller's statement the lot's name.
+        item: Names,
+        /// The quality of the goods, written after the item (PRD FR-12.42). Left out when none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        grade: Option<SaleGrade>,
+        /// The quantity, in نگ.
+        #[ts(type = "number")]
+        qty: i64,
+        /// The rate.
+        #[ts(type = "Paisa")]
+        rate_paisa: Paisa,
+        /// The weight, for goods sold by weight (the rate is then per kg).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        weight_grams: Option<i64>,
+    },
 }
 
 /// One cell of a row, in the kind of its column.

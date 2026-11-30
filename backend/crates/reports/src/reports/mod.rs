@@ -33,6 +33,7 @@ mod model;
 pub(crate) mod print_data;
 mod sales;
 pub mod statement;
+pub(crate) mod statement_figures;
 mod statement_rows;
 mod statement_rows_print;
 pub(crate) mod view;
@@ -190,6 +191,7 @@ pub use print_data::{
     build_print,
 };
 pub use statement::{StatementRequest, statement_page, statement_paging, statement_request};
+pub use statement_figures::StatementGoodsLine;
 pub use statement_month_print::{partner_statement_month_print_data, partner_statement_month_spec};
 pub use statement_rows::{
     StatementEdited, StatementRows, StatementRowsInput, StatementRowsRow, StatementShortItem,

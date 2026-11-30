@@ -1,21 +1,18 @@
-// What stands under an answer's figures (PRD FR-7.74): the buttons that open each source read, with
-// the same filters in place, "پرنٹ" for a report or a view, and the source line with the time the
+// What stands under an answer's figures (PRD FR-7.74): the one "پرنٹ" the backend chose (plan 108 3b),
+// the buttons that open each source read, with the same filters in place, and the source line with the time the
 // books were read ("ماخذ: پارٹی کارڈ، R13 کھاتہ، 10-10-26 6:12 شام"). Where the books were read from is
 // the backend's `sources`; the panel only names them and opens them.
 
 import { useLocalization, type ReactLocalization } from '@fluent/react';
-import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { FileText, Printer } from 'lucide-react';
+import type { AnswerPrint } from '../../../bindings/AnswerPrint';
 import type { AnswerSource } from '../../../bindings/AnswerSource';
 import type { ScreenRoute } from '../../../bindings/ScreenRoute';
-import { uiErrorOf } from '../../../shared/api';
 import { isoToDisplayDate, utcToLocalDisplay, utcToLocalTime } from '../../../shared/format';
-import { useLanguage } from '../../../shared/i18n';
-import { Button, ErrorNotice, showToast, stampTimeText } from '../../../shared/ui';
-import { analyticsPrintView } from '../../analytics';
-import { reportsPrintReport } from '../../reports';
-import { analyticsFiltersOf, reportFiltersOf } from '../addresses';
+import { Button, stampTimeText } from '../../../shared/ui';
 import { useAssistantNavigation } from '../navigation';
+import { AnswerPrintBox } from './AnswerPrintBox';
 
 /** The message of the name of each screen a source can send the Owner to (the screen's own title). */
 const SCREEN_LABEL_IDS: Readonly<Record<ScreenRoute, string>> = {
@@ -89,60 +86,27 @@ export function SourceLine({
   );
 }
 
-/** Prints a source with its own filters, in the app language, on A4, to the printer (FR-19.10). */
-function usePrintSource() {
-  const language = useLanguage();
-  return useMutation({
-    mutationFn: (source: AnswerSource) => {
-      if (source.kind === 'report') {
-        return reportsPrintReport({
-          report: {
-            id: source.id,
-            filters: reportFiltersOf(source.filters),
-            language,
-            paper: 'a4',
-            sort: null,
-            group_by_month: false,
-          },
-          slips: false,
-          to: 'printer',
-          copies: null,
-        });
-      }
-      if (source.kind === 'analytics') {
-        return analyticsPrintView({
-          view: {
-            view: source.view,
-            filters: analyticsFiltersOf(source.filters),
-            language,
-            paper: 'a4',
-            sort: null,
-          },
-          to: 'printer',
-          copies: null,
-        });
-      }
-      return Promise.reject(new Error('this source has no print'));
-    },
-  });
-}
-
 /** The sources a button can open: a report, a view, the dashboard or a screen. A party card has none. */
 function openable(sources: readonly AnswerSource[]): AnswerSource[] {
   return sources.filter((source) => source.kind !== 'party_card');
 }
 
-function printable(source: AnswerSource): boolean {
-  return source.kind === 'report' || source.kind === 'analytics';
-}
-
-/** The words of the button that opens a source: a screen is opened, a report is the full report. */
+/**
+ * The words of the button that opens a source: a screen is opened, a report is the full report, and a
+ * source the answer left rows out of is "show more" (plan 108). Each opens the same way.
+ */
 function buttonText(
   source: AnswerSource,
   label: string,
   several: boolean,
+  more: boolean,
   l10n: ReactLocalization,
 ): string {
+  if (more) {
+    return several
+      ? l10n.getString('assistant-show-more-of', { source: label })
+      : l10n.getString('assistant-show-more');
+  }
   if (source.kind === 'tiles') return l10n.getString('assistant-open-dashboard');
   // The commission page (PRD FR-9.3, plan 77) is a screen, opened with the party and the days the answer read.
   if (source.kind === 'commission') {
@@ -160,62 +124,68 @@ function buttonText(
     : l10n.getString('assistant-open-report');
 }
 
-export function SourceButtons({ sources }: { sources: readonly AnswerSource[] }) {
+interface SourceButtonsProps {
+  sources: readonly AnswerSource[];
+  /** The result ids the answer left rows out of (plan 108). */
+  showMore?: readonly string[];
+  /** The one print of the answer, chosen by the backend, or null for none (plan 108 3b). */
+  print?: AnswerPrint | null | undefined;
+}
+
+export function SourceButtons({ sources, showMore = [], print = null }: SourceButtonsProps) {
   const { l10n } = useLocalization();
   const navigation = useAssistantNavigation();
-  const print = usePrintSource();
+  const [printing, setPrinting] = useState(false);
   const buttons = openable(sources);
-  if (navigation === null || buttons.length === 0) return null;
+  if (navigation === null || (buttons.length === 0 && print === null)) return null;
   // With several sources each button says which one it opens; with one, the plain words do.
   const several = buttons.length > 1;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
+        {print === null ? null : (
+          <Button
+            variant="primary"
+            onClick={() => {
+              setPrinting(true);
+            }}
+          >
+            <Printer aria-hidden="true" className="size-icon-md" />
+            {l10n.getString('assistant-print')}
+          </Button>
+        )}
         {buttons.map((source, index) => {
           const label = sourceLabel(source, l10n);
+          const more = showMore.includes(source.result_id);
+          const words = buttonText(source, label, several, more, l10n);
           return (
             // Two link-only sources of one kind share an empty `result_id`, so the place is in the key.
-            <span
+            <Button
               key={`${source.kind}-${source.result_id}-${String(index)}`}
-              className="flex flex-wrap gap-2"
+              {...(several
+                ? {
+                    // The name says what the text says (the label is in the name), whatever the source is.
+                    accessibleName: words,
+                  }
+                : {})}
+              onClick={() => {
+                navigation.openSource(source);
+              }}
             >
-              <Button
-                {...(several
-                  ? {
-                      // The name says what the text says (the label is in the name), whatever the source is.
-                      accessibleName: buttonText(source, label, several, l10n),
-                    }
-                  : {})}
-                onClick={() => {
-                  navigation.openSource(source);
-                }}
-              >
-                <FileText aria-hidden="true" className="size-icon-md" />
-                {buttonText(source, label, several, l10n)}
-              </Button>
-              {printable(source) ? (
-                <Button
-                  {...(several
-                    ? { accessibleName: l10n.getString('assistant-print-of', { source: label }) }
-                    : {})}
-                  busy={print.isPending}
-                  onClick={() => {
-                    print.mutate(source, {
-                      onSuccess: () => {
-                        showToast('success', l10n.getString('report-print-sent'));
-                      },
-                    });
-                  }}
-                >
-                  <Printer aria-hidden="true" className="size-icon-md" />
-                  {l10n.getString('assistant-print')}
-                </Button>
-              ) : null}
-            </span>
+              <FileText aria-hidden="true" className="size-icon-md" />
+              {words}
+            </Button>
           );
         })}
       </div>
-      {print.isError ? <ErrorNotice error={uiErrorOf(print.error)} /> : null}
+      {print !== null && printing ? (
+        <AnswerPrintBox
+          print={print}
+          onClose={() => {
+            setPrinting(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

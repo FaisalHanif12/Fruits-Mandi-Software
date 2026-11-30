@@ -70,6 +70,10 @@
      drawn (plan 38 G2, Code Standards F34). */
   --list-region-h: 264px;
 
+  /* The tallest a table of an answer in the chat window may be: it holds up to 20 rows and scrolls
+     inside the answer, so a long one never fills the conversation (plan 108, PRD FR-7.73). */
+  --answer-table-max-h: min(360px, 45vh);
+
   /* The list of goods arrived of a busy garden (plan 96): about 90 entries, 30 to a page, so the list has a
      height of its own and the rows scroll inside it, with the page growing no further. The panel beside it
      (the details of the entry with focus) is 384 px wide: the list keeps 660 px of a 1366 px window. */
@@ -361,6 +365,7 @@
   --spacing-slip-card: 360px;
   --spacing-strip: var(--strip-clearance);
   --spacing-list-region: var(--list-region-h);
+  --spacing-answer-table: var(--answer-table-max-h);
   --spacing-arrivals-region: var(--arrivals-region-h);
   --spacing-arrivals-panel: var(--arrivals-panel-w);
   --spacing-col-code: var(--col-code-w);

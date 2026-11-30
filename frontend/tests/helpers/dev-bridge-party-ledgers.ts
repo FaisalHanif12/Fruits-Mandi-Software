@@ -12,6 +12,8 @@
 //                balance first, then his بکری and his ادائیگی (plan 78 A7); today is 31-10-2026
 //   later        with `real`: today is 09-11-2026, so the window starts on 11-10-2026 and opens with the balance brought forward
 //   four         the statement of اکرم with five entries on four dates in two windows of 30 days (plan 74, plan 78); today is 10-10-2026
+//   goods        plan 109: مانی (buyer, party=40, the plan's worked numbers) and رحیم (seller, party=41), on screen
+//                and in the statement print preview (statement-goods.ts)
 // The screen's own address (`side`, `party`, `date`) is read from the same hash.
 
 import type { PartyLedgerRow } from '../../src/bindings/PartyLedgerRow';
@@ -29,6 +31,8 @@ import {
   windowTotals,
 } from './party-statement-rows';
 import { LEDGER_BUYERS, LEDGER_SELLERS, STATEMENT_AKRAM } from './party-ledgers-real';
+import { MANI_STATEMENT, RAHIM_STATEMENT, maniPrint, rahimPrint } from './statement-goods';
+import type { StatementRowsPrintInput } from '../../src/bindings/StatementRowsPrintInput';
 
 type Input = Record<string, unknown>;
 
@@ -74,7 +78,18 @@ const handlers: Record<string, (input: Input) => unknown> = {
     today_open: true,
   }),
   party_ledgers_list: listFor,
+  party_ledgers_statement_rows_print_data: (input) => {
+    const asked = input as unknown as StatementRowsPrintInput;
+    return asked.account_id === RAHIM_STATEMENT.head.account_id
+      ? rahimPrint(asked.language)
+      : maniPrint(asked.language);
+  },
   party_ledgers_statement_rows: (input) => {
+    if (devFlag('goods')) {
+      return input['account_id'] === RAHIM_STATEMENT.head.account_id
+        ? RAHIM_STATEMENT
+        : MANI_STATEMENT;
+    }
     if (devFlag('real') && input['account_id'] === STATEMENT_ROWS_WHOLE.head.account_id) {
       // The backend's own answers: the whole period (its opening balance is the first row), or a window that
       // starts on 11-10-2026 (the balance of the day before is brought forward).

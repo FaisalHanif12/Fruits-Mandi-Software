@@ -1293,7 +1293,13 @@ fn venture_and_partner_names(
             matches!(&p.outcome, Outcome::Found(hit)
                 if matches!(hit.role, PartyRole::Buyer | PartyRole::Seller))
         });
-    if look.reader.partner_locked && (partner_cue || partner_figure) && !share_of_an_account {
+    // A partner's own kharch is open without the code (plan 108): "partner ka kharcha".
+    let own_kharch = !partner_figure && scan.has_any(&[Cue::PartnerTaken, Cue::Expense]);
+    if look.reader.partner_locked
+        && (partner_cue || partner_figure)
+        && !share_of_an_account
+        && !own_kharch
+    {
         names.doubts.push(Doubt::PartnerLocked);
     }
     // A partner is named after the word "partner" even when his name is one letter (A, الف).

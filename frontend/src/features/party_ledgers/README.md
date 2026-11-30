@@ -10,6 +10,20 @@ changes nothing and works out no figure (CLAUDE.md rule 1).
 | 2. Statement | `?party=20` (and `&end=2026-09-10`) | One row for each date with an entry, newest first, **30 days at a time**: the balance before the day, what the day charged, what was paid, the balance after it, each balance with its side word. A date opens its day **under its own row** (the R35 slip, with its own print button). "پچھلے 30 دن" and "اگلے 30 دن" under the table move the window, with its days between them; Page Up and Page Down do the same. "تاریخ پر جائیں" opens a date's window with the row open. Two date boxes (از, تا) make it a range, page by page. The footer is the window's: the balance before, the totals and the balance after. | `party_ledgers_statement`, `party_ledgers_go_to_date`; the open day: `reports_run` for R35 |
 | 3. Day slip  | `?party=20&date=2026-10-10`         | The full R35 slip of that party and that day, and its print preview (F9).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `reports_run` and `reports_print_data` for R35, by `reports/components/PartyDaySlip.tsx`   |
 
+## What makes up each total (plan 109, Umar 01-12-2026)
+
+On screen and in print, each sale row shows its goods one short line each, "(item qty . rate)" (a seller's
+item is the lot name), then the parts of its total, all the backend's figures:
+
+| Side   | Columns after the goods                                    | A sale row adds up as                |
+| ------ | ---------------------------------------------------------- | ------------------------------------ |
+| Buyer  | مال کی رقم, کمیشن, لاگا, بنام, جمع, نقد (screen), بقایا    | مال کی رقم + کمیشن + لاگا = بنام      |
+| Seller | خام بکری, کمیشن, کٹوتی, جمع, بنام, بقایا                    | خام بکری − کمیشن − کٹوتی = جمع        |
+
+A 0 is left empty, so a payment, an opening or cash lent has no goods figures. The print box starts on the
+period on the screen (its 30 days or its از / تا range), so by default the print holds the rows shown.
+On a narrow window a goods line breaks only between the item and "qty . rate".
+
 ## Rules the screen keeps
 
 - The level is in the address. Esc and the back buttons are plain steps back (slip, statement, list,

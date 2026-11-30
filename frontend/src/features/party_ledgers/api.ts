@@ -43,7 +43,10 @@ export function partyLedgersStatementRows(input: StatementRowsInput): Promise<St
   return callCommand<StatementRows>('party_ledgers_statement_rows', { input });
 }
 
-/** The same statement written for print, in the print language: six columns, every row, totals and the closing in words. */
+/**
+ * The same statement written for print, in the print language: every row, the goods of each sale as
+ * "(item qty . rate)", the columns that make up each total (plan 109), the totals and the closing in words.
+ */
 export function partyLedgersStatementRowsPrintData(
   input: StatementRowsPrintInput,
 ): Promise<TablePrintData> {

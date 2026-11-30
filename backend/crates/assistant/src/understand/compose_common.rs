@@ -56,6 +56,8 @@ impl Composed {
 /// An answer with nothing in it yet.
 pub(super) fn bare(read_at: &str) -> Answer {
     Answer {
+        show_more: Vec::new(),
+        print: None,
         parts: Vec::new(),
         tables: Vec::new(),
         charts: Vec::new(),

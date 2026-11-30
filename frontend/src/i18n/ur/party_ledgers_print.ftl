@@ -103,10 +103,14 @@ statement-print-button = اسٹیٹمنٹ پرنٹ
 statement-print-title = اسٹیٹمنٹ پرنٹ
 
 # review: pending
-statement-print-help = اس پارٹی کی اسٹیٹمنٹ کا کسی مدت کے لیے مختصر اور صاف پرنٹ: ہر اندراج کی ایک سطر، ابتدائی بقایا سب سے پہلے، پرانا پہلے۔ مدت چنیں، پھر پرنٹ کریں یا PDF محفوظ کریں۔
+statement-print-help = اس پارٹی کی اسٹیٹمنٹ کا کسی مدت کے لیے مختصر اور صاف پرنٹ: ہر اندراج کی ایک سطر، ابتدائی بقایا سب سے پہلے، پرانا پہلے۔ شروع میں صفحے والی مدت چنی ہوتی ہے۔ زیادہ دنوں کے لیے اپنی تاریخیں چنیں، پھر پرنٹ کریں یا PDF محفوظ کریں۔
 
 # review: pending
 statement-print-period = مدت
+
+# The period the statement screen shows: its 30 days, or its از and تا (plan 109).
+# review: pending
+statement-print-page = صفحے والی مدت
 
 # review: pending
 statement-print-last-10 = آخری <num>10</num> دن
@@ -129,6 +133,10 @@ statement-print-to = تا
 # The dates the print is for, under the choice of the period.
 # review: pending
 statement-print-range = <num>{ $from }</num> تا <num>{ $to }</num>
+
+# The page's period when it has no first day (only تا is typed).
+# review: pending
+statement-print-range-from-start = پہلے اندراج سے <num>{ $to }</num> تک
 
 ## Plan 78 A7, B3: the statement with one row for each entry (PRD FR-12.47, FR-19.16).
 
@@ -155,6 +163,24 @@ print-statement-rows-col-entry = اندراج
 # review: pending
 print-statement-rows-col-detail = تفصیل
 
+# Plan 109: a buyer's goods value, commission and لاگا, which add up to his بنام on a sale row.
+# review: pending
+print-statement-rows-col-goods = مال کی رقم
+
+# review: pending
+print-statement-rows-col-commission = { -commission }
+
+# review: pending
+print-statement-rows-col-laga = { -laga }
+
+# Plan 109: a seller's gross sale and his other deductions (freight, labour, munshiana, phone, store rent).
+# With his commission they explain his جمع.
+# review: pending
+print-statement-rows-col-gross = { -kham-bikri }
+
+# review: pending
+print-statement-rows-col-deductions = کٹوتی
+
 # review: pending
 print-statement-rows-col-debit = { -banaam }
 
@@ -164,9 +190,6 @@ print-statement-rows-col-credit = { -jama }
 # review: pending
 print-statement-rows-col-balance = { -baqaya }
 
-# The statement print box (plan 78 A7): two choices that start off.
-# review: pending
-statement-print-items = ہر اندراج کی اشیاء بھی چھاپیں
-
+# The statement print box (plan 78 A7, plan 109): one choice, which starts as the screen shows it.
 # review: pending
 statement-print-history = منسوخ اندراج بھی چھاپیں

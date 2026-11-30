@@ -745,7 +745,7 @@ fn t5_text_in_a_kind_that_has_no_words_of_the_model_is_never_shown() {
 
 /// `show.rows` at its edges: zero, negative, the largest integer, a float.
 #[test]
-fn t5_show_rows_at_its_edges_never_draws_more_than_seven_rows() {
+fn t5_show_rows_at_its_edges_never_draws_more_than_twenty_rows() {
     let h = Harness::day();
     let read = tool_reply(&[("report", report_args("R18", json!({"rows": 100})))]);
     for rows in [
@@ -773,7 +773,7 @@ fn t5_show_rows_at_its_edges_never_draws_more_than_seven_rows() {
         );
         if let Some(shown) = reply.answer.as_ref() {
             for table in &shown.tables {
-                assert!(table.rows.len() <= 7, "{rows}: {} rows", table.rows.len());
+                assert!(table.rows.len() <= 20, "{rows}: {} rows", table.rows.len());
             }
         }
         assert!(

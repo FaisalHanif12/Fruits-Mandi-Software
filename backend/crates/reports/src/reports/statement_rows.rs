@@ -35,11 +35,12 @@ use mandi_db::Db;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::accounts::ledger_items::{DetailQuery, LineVoucher, load};
+use super::accounts::ledger_items::{DetailQuery, LineVoucher, goods_lines, load};
 use super::accounts::lines::{self, LineFilter, RawLine};
 use super::common::{add, in_snapshot, paisa, parse_day, source_of, today as today_of};
 use super::ids;
 use super::model::{DetailPart, Names, RowSource};
+use super::statement_figures::{self, Figures, StatementGoodsLine};
 use crate::error::ReportsError;
 
 /// The most rows a page of the screen holds when no limit is sent.
@@ -123,6 +124,22 @@ pub struct StatementRowsRow {
     /// The part of `cr_paisa` a buyer paid on the spot (PRD FR-12.44). 0 on any other row.
     #[ts(type = "Paisa")]
     pub on_spot_paisa: Paisa,
+    /// The goods of a بکری row, one line each (plan 109). Empty on any other row.
+    pub goods: Vec<StatementGoodsLine>,
+    /// A buyer's goods value, or a seller's خام بکری. 0 on a row that is not a sale; negative on
+    /// a reversal, so a replaced pair nets to 0.
+    #[ts(type = "Paisa")]
+    pub goods_paisa: Paisa,
+    /// The buyer commission, or the seller commission. As `goods_paisa`.
+    #[ts(type = "Paisa")]
+    pub commission_paisa: Paisa,
+    /// لاگا, a buyer only. As `goods_paisa`.
+    #[ts(type = "Paisa")]
+    pub laga_paisa: Paisa,
+    /// A seller's other deductions: کرایہ paid by the firm, مزدوری, منشیانہ, فون, کرایہ سٹور
+    /// (نقد is in `dr_paisa`). As `goods_paisa`.
+    #[ts(type = "Paisa")]
+    pub other_deductions_paisa: Paisa,
     /// The balance after this row.
     pub balance: Balance,
     /// What the row is about in one line: the items and their quantities.
@@ -167,6 +184,18 @@ pub struct StatementRows {
     /// Σ of the money paid on the spot in the period.
     #[ts(type = "Paisa")]
     pub on_spot_total_paisa: Paisa,
+    /// Σ `goods_paisa` of all the entries of the period.
+    #[ts(type = "Paisa")]
+    pub goods_total_paisa: Paisa,
+    /// Σ `commission_paisa` of all the entries of the period.
+    #[ts(type = "Paisa")]
+    pub commission_total_paisa: Paisa,
+    /// Σ `laga_paisa` of all the entries of the period.
+    #[ts(type = "Paisa")]
+    pub laga_total_paisa: Paisa,
+    /// Σ `other_deductions_paisa` of all the entries of the period.
+    #[ts(type = "Paisa")]
+    pub other_deductions_total_paisa: Paisa,
     /// The balance at the end of the period: the brought forward balance, plus the debits, less the
     /// credits. With no `to` it is his balance now (the party card, R13).
     pub closing: Balance,
@@ -290,18 +319,48 @@ fn edit_of(
         })
 }
 
+/// The posting behind a row of a بکری: its own entry, or the one a reversal takes back.
+fn posting_of(entry: &Entry) -> Option<i64> {
+    (entry.source_type == "bikri").then(|| entry.reverses.unwrap_or(entry.id))
+}
+
+/// A buyer's goods, commission and لاگا of a posting are its بکری debit (C5). Anything else is
+/// an error, never a wrong statement.
+fn check_buyer_goods(
+    entry: &Entry,
+    kind: LedgerSide,
+    figures: Figures,
+) -> Result<(), ReportsError> {
+    if kind != LedgerSide::Buyer || entry.source_type != "bikri" || entry.reverses.is_some() {
+        return Ok(());
+    }
+    let sum = figures
+        .goods
+        .checked_add(figures.commission)?
+        .checked_add(figures.laga)?;
+    if sum != paisa(entry.dr)? {
+        return Err(ReportsError::Data(format!(
+            "the goods of entry {} do not add up to its debit",
+            entry.id
+        )));
+    }
+    Ok(())
+}
+
 /// One row of the statement: the one place a row is made, for the whole period and for a page.
-/// `money` is the debit, the credit and what was paid on the spot; `balance` is the balance after
-/// the row.
+/// `money` is the debit, the credit and what was paid on the spot; `goods` the figures and goods
+/// lines of a بکری; `balance` is the balance after the row.
 fn row_of(
     entry: &Entry,
     parts: Vec<DetailPart>,
     money: (Paisa, Paisa, Paisa),
+    goods: (Figures, Vec<StatementGoodsLine>),
     balance: Balance,
     edited: Option<StatementEdited>,
     is_replaced: bool,
 ) -> Result<StatementRowsRow, ReportsError> {
     let (dr, cr, on_spot) = money;
+    let (figures, goods) = goods;
     Ok(StatementRowsRow {
         date: entry.date.clone(),
         entry_id: entry.id,
@@ -323,6 +382,11 @@ fn row_of(
         dr_paisa: dr,
         cr_paisa: cr,
         on_spot_paisa: on_spot,
+        goods,
+        goods_paisa: figures.goods,
+        commission_paisa: figures.commission,
+        laga_paisa: figures.laga,
+        other_deductions_paisa: figures.other,
         balance,
         short: short_of(&parts)?,
         parts,
@@ -460,6 +524,7 @@ pub(crate) struct Whole {
     pub(crate) dr_total: Paisa,
     pub(crate) cr_total: Paisa,
     pub(crate) on_spot_total: Paisa,
+    pub(crate) goods_totals: Figures,
     pub(crate) closing: Balance,
 }
 
@@ -512,6 +577,11 @@ pub(crate) fn whole(db: &Db, input: &StatementRowsInput) -> Result<Whole, Report
                 })
                 .collect();
             let mut details = load(conn, &queries, kind == LedgerSide::Buyer)?;
+            let figures_of = statement_figures::by_posting(conn, input.account_id, kind)?;
+            let postings: Vec<i64> = shown.iter().filter_map(|e| posting_of(e)).collect();
+            let goods_of =
+                goods_lines(conn, &postings, input.account_id, kind == LedgerSide::Buyer)?;
+            let mut goods_totals = Figures::default();
 
             // The last edit of the records behind the entries.
             let ids_of = |source: &str| -> Vec<i64> {
@@ -570,10 +640,17 @@ pub(crate) fn whole(db: &Db, input: &StatementRowsInput) -> Result<Whole, Report
                 add(&mut sum_cr, cr)?;
                 add(&mut sum_spot, on_spot)?;
                 let edited = edit_of(&edits, entry);
+                let figures = statement_figures::of_entry(&figures_of, entry.id, entry.reverses)?;
+                check_buyer_goods(entry, kind, figures)?;
+                goods_totals.add(figures)?;
+                let goods = posting_of(entry)
+                    .and_then(|posting| goods_of.get(&posting).cloned())
+                    .unwrap_or_default();
                 rows.push(row_of(
                     entry,
                     parts,
                     (dr, cr, on_spot),
+                    (figures, goods),
                     Balance::from_totals(run_dr, run_cr)?,
                     edited,
                     replaced.contains(&entry.id),
@@ -603,6 +680,7 @@ pub(crate) fn whole(db: &Db, input: &StatementRowsInput) -> Result<Whole, Report
                 dr_total: sum_dr,
                 cr_total: sum_cr,
                 on_spot_total: sum_spot,
+                goods_totals,
                 closing,
             })
         })
@@ -617,6 +695,8 @@ struct Light {
     run: (Paisa, Paisa),
     /// What the buyer paid on the spot in it (PRD FR-12.44).
     on_spot: Paisa,
+    /// Its goods figures (plan 109).
+    figures: Figures,
     is_replaced: bool,
 }
 
@@ -633,6 +713,7 @@ struct Skeleton {
     dr_total: Paisa,
     cr_total: Paisa,
     on_spot_total: Paisa,
+    goods_totals: Figures,
     closing: Balance,
 }
 
@@ -695,6 +776,8 @@ fn skeleton(
     } else {
         HashMap::new()
     };
+    let figures_of = statement_figures::by_posting(conn, input.account_id, kind)?;
+    let mut goods_totals = Figures::default();
     let (mut run_dr, mut run_cr) = (open_dr, open_cr);
     let (mut sum_dr, mut sum_cr, mut sum_spot) = (Paisa::ZERO, Paisa::ZERO, Paisa::ZERO);
     let mut light = Vec::with_capacity(shown.len());
@@ -712,10 +795,13 @@ fn skeleton(
         add(&mut sum_dr, dr)?;
         add(&mut sum_cr, cr)?;
         add(&mut sum_spot, on_spot)?;
+        let figures = statement_figures::of_entry(&figures_of, entry.entry_id, entry.reverses)?;
+        goods_totals.add(figures)?;
         light.push(Light {
             id: entry.entry_id,
             run: (run_dr, run_cr),
             on_spot,
+            figures,
             is_replaced: replaced.contains(&entry.entry_id),
         });
     }
@@ -739,6 +825,7 @@ fn skeleton(
         dr_total: sum_dr,
         cr_total: sum_cr,
         on_spot_total: sum_spot,
+        goods_totals,
         closing,
     })
 }
@@ -818,6 +905,10 @@ pub fn statement_rows(db: &Db, input: &StatementRowsInput) -> Result<StatementRo
                 dr_total_paisa: skeleton.dr_total,
                 cr_total_paisa: skeleton.cr_total,
                 on_spot_total_paisa: skeleton.on_spot_total,
+                goods_total_paisa: skeleton.goods_totals.goods,
+                commission_total_paisa: skeleton.goods_totals.commission,
+                laga_total_paisa: skeleton.goods_totals.laga,
+                other_deductions_total_paisa: skeleton.goods_totals.other,
                 closing: skeleton.closing,
             })
         })
@@ -852,6 +943,8 @@ fn page_rows(
         })
         .collect();
     let mut details = load(conn, &queries, kind == LedgerSide::Buyer)?;
+    let postings: Vec<i64> = entries.values().filter_map(posting_of).collect();
+    let goods_of = goods_lines(conn, &postings, account_id, kind == LedgerSide::Buyer)?;
     let mut edits: HashMap<(String, i64), mandi_db::edit_stamps::LastEdit> = HashMap::new();
     for (source, entity) in [("bikri", "bikri"), ("voucher", "voucher")] {
         let mut source_ids: Vec<i64> = entries
@@ -882,10 +975,15 @@ fn page_rows(
                 }
             }
         }
+        check_buyer_goods(entry, kind, light.figures)?;
+        let goods = posting_of(entry)
+            .and_then(|posting| goods_of.get(&posting).cloned())
+            .unwrap_or_default();
         rows.push(row_of(
             entry,
             parts,
             (dr, cr, light.on_spot),
+            (light.figures, goods),
             Balance::from_totals(light.run.0, light.run.1)?,
             edit_of(&edits, entry),
             light.is_replaced,
@@ -929,6 +1027,10 @@ pub fn statement_rows_by_whole(
         dr_total_paisa: whole.dr_total,
         cr_total_paisa: whole.cr_total,
         on_spot_total_paisa: whole.on_spot_total,
+        goods_total_paisa: whole.goods_totals.goods,
+        commission_total_paisa: whole.goods_totals.commission,
+        laga_total_paisa: whole.goods_totals.laga,
+        other_deductions_total_paisa: whole.goods_totals.other,
         closing: whole.closing,
     })
 }

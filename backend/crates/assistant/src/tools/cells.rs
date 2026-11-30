@@ -168,6 +168,8 @@ fn detail_part(part: &DetailPart) -> Node {
             Node::obj(vec![("kind", Node::Str(kind.to_owned()))])
         }
         DetailPart::Text { .. } => Node::obj(vec![("kind", Node::Str("text".to_owned()))]),
+        // A goods line of the statement print (plan 109). The assistant never reads that print.
+        DetailPart::Goods { .. } => Node::obj(vec![("kind", Node::Str("goods".to_owned()))]),
     }
 }
 

@@ -132,6 +132,28 @@ impl CellContext<'_> {
                 }
             }
             P::Text { text } => text,
+            // "آم اول 20 . 1,000", with the weight before the rate for goods sold by weight.
+            P::Goods {
+                item,
+                grade,
+                qty,
+                rate,
+                weight,
+            } => {
+                let grade = grade.map(|grade| self.l10n.text(crate::reports::ids::grade_id(grade)));
+                [
+                    Some(item),
+                    grade,
+                    Some(qty),
+                    weight,
+                    Some(".".to_owned()),
+                    Some(rate),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+            }
         })
     }
 

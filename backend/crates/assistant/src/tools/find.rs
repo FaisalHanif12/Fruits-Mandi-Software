@@ -441,10 +441,11 @@ fn name_words(name_ur: &str, name_en: &str) -> Vec<String> {
 /// partner whose name, or one word of it, IS the typed word comes first and alone ("A" is Partner
 /// A, "alif" is الف); only when none is, a partner whose name merely contains it (plan 52 item 3).
 /// Without the tiers "a" would match every "Partner".
+///
+/// It gives names and keys only, never a figure, so it is not behind the partner code (PRD
+/// FR-17.11: partner names are open). Each partner figure is locked at the source that reads it;
+/// his own kharch is open (plan 108, Umar 30-11-2026: that question must never ask the code).
 fn partner_matches(env: &Env<'_>, query: &str) -> Result<(Vec<Node>, bool), Stop> {
-    if env.partner_locked {
-        return Err(Stop::Locked);
-    }
     let rows = partners::list(env.ctx).map_err(service_stop)?;
     let ur = text::search_ur(query);
     let en = text::search_en(query);

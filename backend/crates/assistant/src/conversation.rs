@@ -255,6 +255,10 @@ pub struct Turn {
     pub bikri_value: bool,
     /// True when the question asks about the unsold stock: its goods are named from R10.
     pub unsold_asked: bool,
+    /// What the answer prints, from what was asked (plan 108).
+    pub print_topic: Option<crate::print_choice::PrintTopic>,
+    /// True for a first question with no word of the books or the app that asks no advice.
+    pub wordless: bool,
     /// True when the question asks money paid on the spot or left on account.
     pub paid_asked: bool,
     /// What the app understood, for the line the answer shows (plan 107 2c).

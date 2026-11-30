@@ -235,11 +235,12 @@ pub fn partner_kharch(u: &Understanding, raw: &str) -> bool {
         p.asked_role == Some(PartyRole::Partner)
             || matches!(&p.outcome, Outcome::Found(hit) if hit.role == PartyRole::Partner)
     });
+    // "zati kharcha" and "drawings" are a partner's own kharch with no partner word (plan 108).
     partner_named
         || Scan::new(raw, chrono::NaiveDate::default())
             .hits
             .iter()
-            .any(|h| h.cue == Cue::RolePartner)
+            .any(|h| matches!(h.cue, Cue::RolePartner | Cue::PartnerTaken))
 }
 
 fn which_one_flow(u: &Understanding) -> Option<String> {

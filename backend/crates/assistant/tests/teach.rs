@@ -348,7 +348,12 @@ fn a_sort_word_is_left_out_only_when_every_row_can_be_given() {
             report("R16", json!({"sort": [{"column": word, "order": "desc"}]})),
         )
         .unwrap();
-    assert!(s.json(&ok).get("note").is_none());
+    // No sort word was left out. The only note is the long-list one (plan 108: over 20 rows).
+    let note = s.json(&ok).get("note").cloned().unwrap_or_default();
+    assert!(
+        !note.as_str().unwrap_or_default().contains("left out"),
+        "{note}"
+    );
 }
 
 // ---- up_to_now and the comparison -------------------------------------------------------------

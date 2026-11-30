@@ -17,7 +17,7 @@
 // - Esc goes back to the list (or shuts a print preview first).
 // - Four states: loading, an error with a retry (also for a party that has no ledger), nothing in the
 //   window or range (with a way out), and the rows.
-// - A place at the top is left for the statement print (plan 74 T3, `actions`).
+// - The statement print at the top starts on the period on screen (plan 109), so it holds the rows shown.
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useMutation } from '@tanstack/react-query';
@@ -406,7 +406,10 @@ export function PartyStatement({
       help={titleHelp}
       actions={
         <>
-          <StatementPrintAction accountId={accountId} />
+          <StatementPrintAction
+            accountId={accountId}
+            page={shown === null ? undefined : { from: shown.from, to: shown.to, history }}
+          />
           <Button onClick={back}>
             <ArrowLeft aria-hidden="true" className="size-icon-md rtl:rotate-180" />
             <Localized id="party-ledgers-back-list" />

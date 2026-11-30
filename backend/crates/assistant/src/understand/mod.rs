@@ -55,6 +55,7 @@ mod plan;
 mod reads;
 mod sale_day;
 mod scan;
+mod topic;
 mod unsold;
 mod what;
 mod when;
@@ -66,7 +67,7 @@ pub use compose_common::Composed;
 pub use compose_future::{FUTURE_MESSAGE, compose_future};
 pub use compose_help::{compose_help, compose_navigate};
 pub use compose_missing::compose_missing;
-pub use compose_outside::{compose_outside, outside_message};
+pub use compose_outside::compose_outside;
 pub use compose_print::compose_print;
 pub use compose_route::compose;
 pub use figure::{FigureAnswer, Sentence, compose_figure};
@@ -340,6 +341,16 @@ pub enum OutsideKind {
     Prices,
     /// Anything else the app does not keep (news, cricket, a joke).
     Other,
+}
+
+impl OutsideKind {
+    /// True for talk that has nothing to do with the shop (the weather, news, games): with no
+    /// word of the books it is refused before any model call, and with one it is a books
+    /// question. (A dollar's or another market's rate keeps the earlier rule: "rate" is a word
+    /// of the books too.)
+    pub fn is_talk(self) -> bool {
+        matches!(self, Self::Weather | Self::Other)
+    }
 }
 
 /// What the app chose because the question did not say.
@@ -893,6 +904,13 @@ pub struct Understanding {
     /// True when a part of the question asks about the unsold stock, apart from any garden or
     /// trip: R10 is read for it and its goods are named.
     pub unsold_asked: bool,
+    /// True for "kitne din ki bikri": the app reads the days that had a sale (plan 108).
+    pub sale_days_asked: bool,
+    /// True when the question says something about the books or the app (plan 108).
+    pub books_words: bool,
+    /// True for outside talk with nothing about the books: the app refuses it itself, with no
+    /// model call.
+    pub off_topic: bool,
     /// True when the question asks in how many months something sold ("mooli kitne mahine biki hai"):
     /// the item's sales by month (view D) hold the answer.
     pub months_asked: bool,

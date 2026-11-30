@@ -100,4 +100,27 @@ export type ReportDetailPart =
        * The text.
        */
       text: string;
+    }
+  | {
+      kind: 'goods';
+      /**
+       * The item; on a seller's statement the lot's name.
+       */
+      item: ReportNames;
+      /**
+       * The quality of the goods, written after the item (PRD FR-12.42). Left out when none.
+       */
+      grade?: SaleGrade;
+      /**
+       * The quantity, in نگ.
+       */
+      qty: number;
+      /**
+       * The rate.
+       */
+      rate_paisa: Paisa;
+      /**
+       * The weight, for goods sold by weight (the rate is then per kg).
+       */
+      weight_grams?: number;
     };

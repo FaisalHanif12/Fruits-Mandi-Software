@@ -179,6 +179,13 @@ fn p5_the_sixteen_examples_run_as_golden_questions() {
                     failures.push(format!("example {n} step {i}: route {got} not {route}"));
                 }
             }
+            // Plan 108 section 3: a question outside the books has only the panel's fixed words,
+            // with no nearest-report button.
+            if step["no_answer"] == true && reply.answer.is_some() {
+                failures.push(format!(
+                    "example {n} step {i}: an answer under the outside words"
+                ));
+            }
             if let Some(source) = step["source"].as_str() {
                 let answer = reply.answer.as_ref().expect("the nearest source");
                 let got = match &answer.sources[0] {
