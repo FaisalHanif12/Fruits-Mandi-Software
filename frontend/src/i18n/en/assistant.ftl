@@ -315,6 +315,27 @@ assistant-time-limit = The answer is taking too long. This is the record I have 
 # review: pending
 assistant-stopped-tables = The records I did read are below.
 
+# The app cannot tell which of two readings was meant, so it asks before any figure (plan 107 2b).
+# review: pending
+assistant-confirm-commission = Do you mean the { -commission } charged to { -beopari } { $name } { $period }? (Press No for the total { -commission } on his goods.)
+
+# review: pending
+assistant-confirm-yes = Yes
+
+# review: pending
+assistant-confirm-no = No
+
+# Before the line of what the app understood, above an answer (plan 107 2c).
+# review: pending
+assistant-understood = Understood:
+
+# The order of a ranking, inside the line of what the app understood (plan 107 2c).
+# review: pending
+assistant-understood-rank = { $direction ->
+    [lowest] lowest
+   *[top] highest
+}
+
 ## The how-to steps under an answer that shows how to print or find something (plan 54 S2). The
 ## backend sends the step ids and their values; the dates are shown as DD-MM-YYYY.
 
@@ -535,6 +556,10 @@ assistant-outcome-error = Error
 # review: pending
 assistant-outcome-time-limit = Out of time, the records read were shown
 
+# The log's outcome type has it, though the backend records a confirm as "which one?" today.
+# review: pending
+assistant-outcome-confirm = Asked to confirm
+
 ## Sources, buttons and the estimate band (FR-7.74, FR-7.86).
 
 # review: pending
@@ -745,6 +770,7 @@ assistant-instant-commission = { $role ->
     [item] { -commission } (with { -laga }) on { $name } { $period }: { $figure }
     [seller-own] { -commission } charged to { -beopari } { $name } { $period }: { $figure }
     [seller] Total { -commission } on the goods of { -beopari } { $name } { $period } (both sides and { -laga }, including the line above): { $figure }
+    [seller-goods] Total { -commission } on the goods of { -beopari } { $name } { $period } (both sides and { -laga }): { $figure }
     [buyer] { -commission } charged to { -gahak } { $name } { $period }: { $figure }
     [buyer-total] { -commission } and { -laga } together, charged to { -gahak } { $name } { $period }: { $figure }
    *[shop] { -commission } (with { -laga }) { $period }: { $figure }

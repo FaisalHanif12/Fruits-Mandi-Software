@@ -4,6 +4,7 @@ import type { AnswerOption } from './AnswerOption';
 import type { AskOutcome } from './AskOutcome';
 import type { AskedRole } from './AskedRole';
 import type { AssistantFailure } from './AssistantFailure';
+import type { ConfirmOption } from './ConfirmOption';
 import type { EntryRoute } from './EntryRoute';
 import type { FoundAs } from './FoundAs';
 import type { StopReason } from './StopReason';
@@ -89,4 +90,8 @@ export type AskReply = {
    * otherwise (no such name at all, or any other outcome).
    */
   found_as?: FoundAs;
+  /**
+   * The buttons of the outcome `confirm`, in order.
+   */
+  confirm?: Array<ConfirmOption>;
 };

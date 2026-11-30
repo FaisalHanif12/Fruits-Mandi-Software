@@ -197,9 +197,10 @@ fn a_few_names_asked_together_are_read_ahead_for_the_model() {
 
 #[test]
 fn who_gave_the_most_commission_reads_the_buyers_own_column_not_the_total_of_both_sides() {
-    // D04: view H ranks a buyer by the TOTAL commission of his lines, which holds the seller's commission on
-    // them. The commission a buyer gave is his own column of view C (buyer commission, Laga beside it), so
-    // the first request already holds view C, sorted by it.
+    // D04: a plain view H ranks a buyer by the TOTAL commission of his lines, which holds the seller's
+    // commission on them. The commission a buyer gave is his own: buyer commission and Laga (plan 107
+    // section 2 rules 1 and 3, lead decision of 30-11-2026). So the first request already holds view H
+    // for the buyer side, whose total is those two alone, and never a view H without the side.
     let h = production();
     for question in [
         "is mahine sab se zyada commission kis gahaq ne di ?",
@@ -207,15 +208,26 @@ fn who_gave_the_most_commission_reads_the_buyers_own_column_not_the_total_of_bot
     ] {
         let (_, requests) = h.ask(question, None, Vec::new());
         assert!(!requests.is_empty(), "{question}: the model was not asked");
-        let first = requests[0].to_string();
+        // The filters of every view read ahead, as the model is given them.
+        let views: Vec<Value> = requests[0]["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|m| m["tool_calls"].as_array().into_iter().flatten())
+            .filter(|call| call["function"]["name"] == "analytics")
+            .filter_map(|call| serde_json::from_str(call["function"]["arguments"].as_str()?).ok())
+            .collect();
+        let ranked: Vec<&Value> = views.iter().filter(|v| v["view"] == "H").collect();
         assert!(
-            first.contains("\\\"view\\\":\\\"C\\\"") || first.contains("\"view\":\"C\""),
-            "{question}: view C was not read ahead: {first}"
+            !ranked.is_empty(),
+            "{question}: view H of the buyer side was not read ahead: {views:?}"
         );
-        assert!(
-            !first.contains("\\\"view\\\":\\\"H\\\"") && !first.contains("\"view\":\"H\""),
-            "{question}: view H (the total of both sides) was read: {first}"
-        );
+        for view in ranked {
+            assert_eq!(
+                view["side"], "buyer",
+                "{question}: view H without the buyer side (the total of both sides): {view}"
+            );
+        }
     }
 }
 

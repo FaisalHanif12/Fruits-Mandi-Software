@@ -535,6 +535,7 @@ pub fn fill(env: &Env<'_>, state: &State, answer: &ModelAnswer, read_at: &str) -
             .map(|q| next_text(env, state, q))
             .collect(),
         read_at: read_at.to_owned(),
+        understood: None,
     };
     // A party's commission opens the commission page of that party (PRD FR-7.90, plan 77).
     crate::commission_button::apply(&mut filled, &answer.text);
@@ -567,6 +568,7 @@ pub fn plain_tables(state: &State, read_at: &str) -> Answer {
         differences: Vec::new(),
         next: Vec::new(),
         read_at: read_at.to_owned(),
+        understood: None,
     }
 }
 
@@ -727,6 +729,7 @@ pub fn differ_answer(env: &Env<'_>, state: &State, paths: &[String], read_at: &s
         differences: differences(env, state, paths),
         next: Vec::new(),
         read_at: read_at.to_owned(),
+        understood: None,
     }
 }
 

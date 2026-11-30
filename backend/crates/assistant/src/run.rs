@@ -39,13 +39,14 @@ use mandi_services::domain::figures::QuestionNumber;
 use mandi_services::{Context, ServiceError, assistant, figures};
 use serde_json::{Value, json};
 
-use crate::answer::{Answer, AnswerOption, AnswerSource, EntryRoute, EntryScreen};
+use crate::answer::{Answer, AnswerOption, AnswerSource, ConfirmOption, EntryRoute, EntryScreen};
 use crate::ask::{
     AskOutcome, AskReply, AskedRole, AssistantAskInput, AssistantFailure, AssistantPickInput,
     AssistantRerunInput, FailureKind, FoundAs, PickChoice, StopReason,
 };
 use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
+use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
 use crate::dues_guard;
 use crate::echo;
@@ -58,6 +59,7 @@ use crate::limits::{
     RETRY_MIN_LEFT_SECS, RETRY_QUICK_MILLIS, TOOLS_OFF_AT_SECS,
 };
 use crate::measure_guard::{self, Measure};
+use crate::measure_labels;
 use crate::model_answer::{AnswerKind, EntryScreenName, ModelAnswer, Nearest};
 use crate::prefetch;
 use crate::prefind;
@@ -72,6 +74,7 @@ use crate::settings::{AssistantTestResult, DEFAULT_MODEL};
 use crate::source::{AnswerRecord, SourceParty, SourceReportFilters};
 use crate::step::AssistantStep;
 use crate::tools::{self, Env, State, Stop, ToolError, cues, typed};
+use crate::understood::{Days, Record};
 
 /// What the loop needs from outside.
 pub struct Deps<'a> {
@@ -109,6 +112,8 @@ pub(crate) struct Finished {
     pub asked_role: Option<AskedRole>,
     /// For `not_found`: the name as the record of another role.
     pub found_as: Option<FoundAs>,
+    /// The buttons of a question asked back.
+    pub confirm: Option<Vec<ConfirmOption>>,
 }
 
 impl Finished {
@@ -127,6 +132,7 @@ impl Finished {
             finish_reason: None,
             asked_role: None,
             found_as: None,
+            confirm: None,
         }
     }
 
@@ -195,8 +201,39 @@ struct Heard {
     written: Option<String>,
     /// The pre-reads safe for a question the app is not sure of.
     scope_reads: Option<Vec<crate::understand::PlannedRead>>,
-    /// A later "who most" part that is about the day of the بکری asked first (plan 106).
-    sale_day: Option<crate::understand::SaleDayAsk>,
+    /// A ranking the app reads ahead: of the day of the بکری asked first (plan 106), or by
+    /// commission or bill (plan 107).
+    ranking: Option<crate::understand::RankAsk>,
+    /// What the app understood about commissions (plan 107 sections 2b and 2c).
+    commission: CommissionHeard,
+}
+
+/// What the app understood of a question about a seller's commission, and of the line it shows.
+#[derive(Default)]
+struct CommissionHeard {
+    /// The seller to ask back about: the words that named him and his key.
+    asks_back: Option<(String, String)>,
+    /// True when the words do not say which commission of a seller they ask.
+    may_confirm: bool,
+    /// The column the words ask of one seller.
+    hold: Option<measure_guard::PartyHold>,
+    /// The line an answer shows of what was understood.
+    record: Option<Record>,
+}
+
+impl CommissionHeard {
+    fn of(u: &crate::understand::Understanding) -> Self {
+        use crate::understand::{self, CommissionWords};
+        Self {
+            asks_back: understand::confirm_seller(u)
+                .map(|(name, hit)| (name.to_owned(), hit.key.clone())),
+            may_confirm: u.commission_words == Some(CommissionWords::Either),
+            hold: understand::held_seller(u).map(|(hit, words)| {
+                measure_guard::PartyHold::new(&hit.key, words == CommissionWords::OnGoods)
+            }),
+            record: Record::of_party(u),
+        }
+    }
 }
 
 /// The input of a logged read as it is read again: a read made with a `period` word reads that
@@ -260,7 +297,8 @@ fn outcome_word(outcome: AskOutcome) -> &'static str {
         AskOutcome::Answered => "answered",
         AskOutcome::Estimate => "estimate",
         AskOutcome::Advice => "advice",
-        AskOutcome::WhichOne => "which_one",
+        // A question asked back is a "which one" in the log, which has no word of its own for it.
+        AskOutcome::WhichOne | AskOutcome::Confirm => "which_one",
         AskOutcome::NeedDates => "need_dates",
         AskOutcome::NeedParty => "need_party",
         AskOutcome::NotFound => "not_found",
@@ -751,7 +789,10 @@ impl<'a> Run<'a> {
         }
         understood.multi_measure = self.d.runtime.multi_measure();
         let narrows = narrows_the_tiles(&understood);
-        let sale_day = understood.sale_day.clone();
+        let ranking = understood
+            .sale_day
+            .clone()
+            .or_else(|| understood.ranked.clone());
         if !understood.sure
             || (follow_up && written.is_none() && leans_on_earlier_questions(&understood))
         {
@@ -764,7 +805,11 @@ impl<'a> Run<'a> {
                 which_party: which,
                 written: None,
                 scope_reads: understand::plan_scope_reads(&understood),
-                sale_day,
+                ranking,
+                commission: CommissionHeard {
+                    may_confirm: CommissionHeard::of(&understood).may_confirm,
+                    ..CommissionHeard::default()
+                },
             };
         }
         let kind = match understood.intent.value {
@@ -783,13 +828,15 @@ impl<'a> Run<'a> {
                 },
             }],
         });
+        let commission = CommissionHeard::of(&understood);
         Heard {
             understood: Some(understood),
             narrows_tiles: narrows,
             which_party: None,
             written,
             scope_reads: None,
-            sale_day,
+            ranking,
+            commission,
         }
     }
 
@@ -974,6 +1021,87 @@ impl<'a> Run<'a> {
         f.model_text = Some(json_text(&content));
         f.finish_reason = Some("local".to_owned());
         Some(f)
+    }
+
+    /// Asks back which of a seller's two commission figures is meant (plan 107 section 2b), from
+    /// the app's own reads: the seller found, and view B of him for every day. `None` when the two
+    /// figures are the same or the question cannot be written, and the question goes on as before.
+    fn ask_back(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        name: &str,
+        key: &str,
+    ) -> Option<Finished> {
+        let start = turn.tool_log.len();
+        let find = json!({"text": name, "role": "seller"});
+        self.preread_tool(conv, turn, "find", &find.to_string())?;
+        let view = json!({
+            "view": "B", "from": null, "to": null, "period": null, "group_by": null,
+            "item": null, "item_group": null, "seller": key, "buyer": null, "city": null,
+            "adda": null, "garden": null, "trip": null, "goods": null, "partner": null,
+            "side": null, "compare": null, "sort": null, "rows": null
+        });
+        let id = self.preread_tool(conv, turn, "analytics", &view.to_string())?;
+        let numbers = figures::question_numbers(&turn.question);
+        let question = turn.question.clone();
+        let env = self.env(&numbers, &question);
+        let state = State {
+            results: conv.results.clone(),
+            turn: u32::try_from(conv.turns.len()).unwrap_or(u32::MAX),
+        };
+        let case = confirm::case_of(&state, &id, key)?;
+        let mut finished = confirm_finished(&env, &state, case, &self.read_at())?;
+        for entry in turn.tool_log.iter_mut().skip(start) {
+            if let Some(map) = entry.as_object_mut() {
+                map.insert("local".to_owned(), json!(true));
+            }
+        }
+        finished.finish_reason = Some("local".to_owned());
+        Some(finished)
+    }
+
+    /// The answer of the reading the Owner chose (ہاں or نہیں), from the read already made, with no
+    /// model call. `None` when it cannot be written or a check refuses it.
+    fn answer_back(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        case: &ConfirmCase,
+        column: &str,
+    ) -> Option<Finished> {
+        let numbers = figures::question_numbers(&turn.question);
+        let question = turn.question.clone();
+        let env = self.env(&numbers, &question);
+        let state = State {
+            results: conv.results.clone(),
+            turn: u32::try_from(conv.turns.len()).unwrap_or(u32::MAX),
+        };
+        let written = confirm::answer(&self.words, self.language, case, column)?;
+        let exempt = assistant::exempt_names(&self.snap).unwrap_or_default();
+        let names = NameSet::with_book(&state, &exempt, self.name_book(&exempt));
+        let verdict = Check {
+            env: &env,
+            state: &state,
+            names: &names,
+        }
+        .run(&written);
+        if !matches!(verdict, Verdict::Ok) {
+            return None;
+        }
+        let content = json!({
+            "kind": "answer", "text": written.text, "show": [], "next": [],
+            "choose": null, "entry": null, "nearest": null
+        })
+        .to_string();
+        turn.messages
+            .push(json!({"role": "assistant", "content": content}));
+        turn.referenced = referenced_rows(&written);
+        turn.record = Record::seller(&case.row, column, Days::All);
+        let mut finished = self.conclude_answer(&env, &state, &written, &self.read_at());
+        finished.model_text = Some(json_text(&content));
+        finished.finish_reason = Some("local".to_owned());
+        Some(finished)
     }
 
     /// "کون سا؟" for the commission or the sale of a name that several records have (plan 82, PRD
@@ -1472,9 +1600,13 @@ impl<'a> Run<'a> {
                 // days, also when the app planned a tile and no view (plan 80, T5-2). A later part
                 // that is about the day of a بکری holds every view and dated report to that day
                 // instead: the period the question names is then the بکری's own (plan 106).
-                match (&turn.sale_day, &turn.asked_days) {
-                    (Some(day), _) => {
-                        let more = scope_guard::sale_day_failures(day, &state, &parsed, &wrong);
+                let day_ranking = turn.ranking.as_ref().filter(|r| r.day.is_some());
+                match (day_ranking, &turn.asked_days) {
+                    (Some(ranking), _) => {
+                        let day = ranking.day.as_deref().unwrap_or_default();
+                        let ids = ranking.ids();
+                        let more =
+                            scope_guard::sale_day_failures(day, &ids, &state, &parsed, &wrong);
                         wrong.extend(more);
                     }
                     (None, Some(asked)) => {
@@ -1483,6 +1615,18 @@ impl<'a> Run<'a> {
                         wrong.extend(more);
                     }
                     (None, None) => {}
+                }
+                // A ranking by commission or bill answers in the column asked (plan 107).
+                if let Some(ranking) = turn.ranking.as_ref().filter(|r| r.held) {
+                    wrong.extend(measure_guard::ranking_failures(ranking, &state, &parsed));
+                }
+                // And one seller's commission in the column his question's words ask.
+                if let Some(hold) = &turn.party_hold {
+                    wrong.extend(measure_guard::party_failures(hold, &state, &parsed));
+                }
+                // The model asks back only when the words do not decide (plan 107 section 2b).
+                if parsed.kind == AnswerKind::Confirm && !turn.may_confirm {
+                    wrong.push(Failure::new("confirm", "kind"));
                 }
                 // And an answer of the guide alone, when a figure was asked and read (G3).
                 wrong.extend(scope_guard::guide_only(
@@ -1503,7 +1647,11 @@ impl<'a> Run<'a> {
             // same row when that is certain, else refused. It also joins the failures of another
             // rule, so the one rewrite is told about it too; a repair is made once, and a total
             // that comes back after it is refused, never shown (money review).
-            let verdict = match (turn.commission_side, swapped, &verdict) {
+            // A held ranking (plan 107) has its own column rule.
+            let side = turn
+                .commission_side
+                .filter(|_| !turn.ranking.as_ref().is_some_and(|r| r.held));
+            let verdict = match (side, swapped, &verdict) {
                 (Some(side), false, Verdict::Ok | Verdict::Retry(_)) => {
                     match measure_guard::plan(&parsed.text, &state, side, turn.commission_laga) {
                         Measure::Fine => verdict,
@@ -1632,7 +1780,13 @@ impl<'a> Run<'a> {
                     turn.messages
                         .push(json!({"role": "assistant", "content": content}));
                     turn.referenced = referenced_rows(&parsed);
-                    self.conclude_answer(&env, &state, &parsed, &read_at)
+                    let mut f = self.conclude_answer(&env, &state, &parsed, &read_at);
+                    // The app names each figure whose columns look alike (plan 107).
+                    if let Some(answer) = f.answer.as_mut() {
+                        let ranking = turn.ranking.as_ref();
+                        measure_labels::apply(answer, &env, &state, &parsed, ranking);
+                    }
+                    f
                 }
                 Verdict::Differ(paths) => {
                     let mut f = Finished::plain(AskOutcome::RecordsDiffer);
@@ -1766,8 +1920,8 @@ impl<'a> Run<'a> {
                         if failures.iter().any(|x| x.rule == "scope") {
                             // For a part about the day of a بکری, the right ones are that day's
                             // rankings, read before the first call (plan 106).
-                            let right = match &turn.sale_day {
-                                Some(day) => day.reads.clone(),
+                            let right = match &turn.ranking {
+                                Some(ranking) => ranking.ids(),
                                 None => self.read_planned(conv, turn),
                             };
                             for failure in failures.iter_mut().filter(|x| x.rule == "scope") {
@@ -2027,64 +2181,86 @@ impl<'a> Run<'a> {
         self.preread_marked(conv, turn, tool, arguments, None)
     }
 
-    /// Reads the ranking of the day of the بکری the question's first part asks about, for its later
-    /// part (plan 106, PRD FR-7.77). The بکری is read first (R1) when it is not yet. Each ranking
-    /// is read for that one day and marked with `sale_day`, and the scope guard keeps the answer on
-    /// that day. False when the بکری or the rankings cannot be read; the model then reads itself.
-    fn read_sale_day(
+    /// Reads a ranking before the first call (plans 106 and 107, PRD FR-7.77): for the day of the
+    /// latest or a numbered بکری (read first, R1, when it is not yet), or for the question's own
+    /// days. Each read is marked (the day, and what the column asked is), and the guards hold the
+    /// answer to them. False when nothing could be read; the model then reads itself.
+    fn read_ranking(
         &self,
         conv: &mut Conversation,
         turn: &mut Turn,
-        asked: &crate::understand::SaleDayAsk,
+        asked: &crate::understand::RankAsk,
     ) -> bool {
-        use crate::understand::SaleOfDay;
+        use crate::understand::RankDays;
         let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
-        let day = match asked.of {
-            SaleOfDay::Latest => {
+        let day = match &asked.of {
+            RankDays::Latest => {
                 if sale_day::day_of_latest(&conv.results, index).is_none() {
                     let read = crate::understand::bikri_read(json!("last"));
                     self.preread_tool(conv, turn, read.tool, &read.input.to_string());
                 }
-                sale_day::day_of_latest(&conv.results, index)
+                let Some(day) = sale_day::day_of_latest(&conv.results, index) else {
+                    return false;
+                };
+                Some(day)
             }
-            SaleOfDay::Number(number) => {
+            RankDays::Number(number) => {
                 let numbers = figures::question_numbers(&turn.question);
-                let day = tools::report::bikri_day(&self.env(&numbers, &turn.question), number);
-                if day.is_some() {
-                    let read = crate::understand::bikri_read(json!(number));
-                    self.preread_tool(conv, turn, read.tool, &read.input.to_string());
-                }
-                day
+                let env = self.env(&numbers, &turn.question);
+                let Some(day) = tools::report::bikri_day(&env, *number) else {
+                    return false;
+                };
+                let read = crate::understand::bikri_read(json!(number));
+                self.preread_tool(conv, turn, read.tool, &read.input.to_string());
+                Some(day)
             }
+            RankDays::Asked { .. } => None,
         };
-        let Some(day) = day else {
-            return false;
+        let (from, to) = match &asked.of {
+            RankDays::Asked { from, to } => (from.clone(), to.clone()),
+            _ => (day.clone(), day.clone()),
         };
         let mut reads = Vec::new();
-        for read in asked.reads(&day) {
-            let arguments = read.input.to_string();
+        for ranking in asked.reads(from.as_deref(), to.as_deref()) {
+            let arguments = ranking.read.input.to_string();
+            let mark = sale_day::Mark {
+                day: day.as_deref(),
+                note: ranking.note,
+            };
             if let Some(id) =
-                self.preread_marked(conv, turn, read.tool, &arguments, Some(day.as_str()))
+                self.preread_marked(conv, turn, ranking.read.tool, &arguments, Some(mark))
             {
-                reads.push(id);
+                reads.push(sale_day::RankResult {
+                    id,
+                    side: ranking.side,
+                    column: ranking.column,
+                    second: ranking.second,
+                });
             }
         }
         if reads.is_empty() {
             return false;
         }
-        turn.sale_day = Some(sale_day::SaleDayRead { day, reads });
+        let columns: Vec<_> = reads.iter().map(|r| (r.side, r.column)).collect();
+        let days = Record::ranking_days(day.as_deref(), asked);
+        turn.record = Record::ranking(&columns, asked.lowest, days);
+        turn.ranking = Some(sale_day::RankTurn {
+            day,
+            reads,
+            held: asked.by.held(),
+        });
         true
     }
 
-    /// [`Self::preread_tool`], and the result marked as the ranking of the day `sale_day`
-    /// (plan 106) when one is given.
+    /// [`Self::preread_tool`], and the result marked as a ranking (plans 106 and 107) when a mark
+    /// is given.
     fn preread_marked(
         &self,
         conv: &mut Conversation,
         turn: &mut Turn,
         tool: &str,
         arguments: &str,
-        sale_day: Option<&str>,
+        mark: Option<sale_day::Mark<'_>>,
     ) -> Option<String> {
         let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
         let numbers = figures::question_numbers(&turn.question);
@@ -2102,8 +2278,8 @@ impl<'a> Run<'a> {
         (self.d.emit)(step_of(&call, &env, &state));
         let mut read = None;
         if let Ok(mut draft) = tools::call(&env, &state, tool, arguments) {
-            if let Some(day) = sale_day {
-                crate::sale_day::mark(&mut draft.node, day);
+            if let Some(mark) = mark {
+                sale_day::mark(&mut draft.node, mark);
             }
             let id = state.next_id(prefix_of(draft.tool));
             let mut result = tools::stored(draft, id.clone(), index);
@@ -2370,6 +2546,9 @@ impl<'a> Run<'a> {
                 }
                 f
             }
+            AnswerKind::Confirm => confirm::case_of_reply(state, parsed)
+                .and_then(|case| confirm_finished(env, state, case, read_at))
+                .unwrap_or_else(|| Finished::plain(AskOutcome::NotUnderstood)),
             AnswerKind::NeedDates => Finished::plain(AskOutcome::NeedDates),
             AnswerKind::NeedParty => Finished::plain(AskOutcome::NeedParty),
             AnswerKind::NotUnderstood => Finished::plain(AskOutcome::NotUnderstood),
@@ -2391,6 +2570,7 @@ impl<'a> Run<'a> {
                         differences: Vec::new(),
                         next: Vec::new(),
                         read_at: read_at.to_owned(),
+                        understood: None,
                     });
                 f
             }
@@ -2411,6 +2591,21 @@ impl<'a> Run<'a> {
         source: Source,
         parent_id: Option<i64>,
     ) -> Result<AskReply, ServiceError> {
+        let mut f = f;
+        // The line of what the app understood, under an answer from the books (plan 107 2c).
+        if matches!(
+            f.outcome,
+            AskOutcome::Answered | AskOutcome::Estimate | AskOutcome::Advice
+        ) && !matches!(source, Source::Chip | Source::Rerun)
+            && let Some(record) = &turn.record
+            && let Some(answer) = f.answer.as_mut()
+        {
+            let state = State {
+                results: conv.results.clone(),
+                turn: u32::try_from(conv.turns.len()).unwrap_or(u32::MAX),
+            };
+            answer.understood = record.line(&self.words, self.language, &state);
+        }
         let counted = source.counts() && turn.counters.model_calls > 0;
         let sources_json = f.answer.as_ref().map_or_else(
             || "[]".to_owned(),
@@ -2474,6 +2669,7 @@ impl<'a> Run<'a> {
             limit: DAILY_LIMIT,
             asked_role: f.asked_role,
             found_as: f.found_as,
+            confirm: f.confirm,
         })
     }
 }
@@ -2973,6 +3169,22 @@ fn entry_screen(screen: EntryScreenName) -> EntryScreen {
     }
 }
 
+/// The question asked back (plan 107 section 2b): the app's question with no figure, the buttons,
+/// and what the click answers from. `None` when the question cannot be written.
+fn confirm_finished(
+    env: &Env<'_>,
+    state: &State,
+    case: ConfirmCase,
+    read_at: &str,
+) -> Option<Finished> {
+    let question = confirm::question(env.words, env.language, &case)?;
+    let mut finished = Finished::plain(AskOutcome::Confirm);
+    finished.answer = Some(fill::fill(env, state, &question, read_at));
+    finished.confirm = Some(confirm::options());
+    finished.wait = Some(Wait::Confirm { case });
+    Some(finished)
+}
+
 /// Where the record `key` is among the matches of the `find` result `find_id`.
 fn match_position(results: &[ToolResult], find_id: &str, key: &str) -> Option<usize> {
     let result = results.iter().find(|r| r.id == find_id)?;
@@ -3116,7 +3328,8 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         which_party,
         written,
         scope_reads,
-        sale_day,
+        ranking,
+        commission,
     } = if d.runtime.local() || d.runtime.read_first() {
         run.understand_question(text, !conv.turns.is_empty(), earlier.as_ref())
     } else {
@@ -3126,7 +3339,8 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
             which_party: None,
             written: None,
             scope_reads: None,
-            sale_day: None,
+            ranking: None,
+            commission: CommissionHeard::default(),
         }
     };
     // The question the guards read: the follow-up written in full, or the question as typed.
@@ -3137,6 +3351,9 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     turn.asked_days = crate::understand::asked_days(meant, run.today);
     turn.sale_ask = crate::understand::asked_sale_measure(meant);
     turn.commission_side = understood.as_ref().and_then(|u| u.commission_side);
+    turn.party_hold = commission.hold;
+    turn.may_confirm = commission.may_confirm;
+    turn.record = commission.record;
     turn.commission_laga = understood.as_ref().is_some_and(|u| {
         u.figures
             .value
@@ -3161,11 +3378,25 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     let numbers = figures::question_numbers(text);
     turn.messages
         .push(user_message(&run.today_iso, run.language, text, &numbers));
+    // A ranking by commission or bill with no بکری asked (plan 107): the app reads it in the
+    // column the words ask, in place of the plan's own reads, which rank by another.
+    let own_days = ranking
+        .as_ref()
+        .is_some_and(|r| matches!(r.of, crate::understand::RankDays::Asked { .. }));
+    // A seller's commission the words do not decide: the app asks which, with no model call and no
+    // figure (plan 107 section 2b).
+    if d.runtime.instant()
+        && let Some((name, key)) = &commission.asks_back
+        && let Some(finished) = run.ask_back(&mut conv, &mut turn, name, key)
+    {
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     // A simple figure whose reads already hold it is written by the app (PRD FR-7.90, plan 55
     // Section 10). It costs no model call, so it is not counted and the daily limit does not stop
     // it, like the other local answers. When it cannot be written or a check refuses it, the
     // reads stay and the question goes on to the model, which only has to write.
     if d.runtime.instant()
+        && !own_days
         && let Some(u) = &understood
         && let Some(finished) = run.instant_answer(&mut conv, &mut turn, u)
     {
@@ -3197,6 +3428,27 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     };
     if let LotPre::Asked(finished) = lot_pre {
         return run.conclude(conv, turn, *finished, Source::Model, None);
+    }
+    if own_days
+        && d.runtime.read_first()
+        && !help_guard::general_advice_asked(text, &numbers)
+        && help_guard::topic_of_question(text, &numbers).is_none()
+        && let Some(asked) = &ranking
+    {
+        // "last bikri kab thi aur is saal ... commission": that بکری is still read ahead.
+        let first = scope_reads.clone().or_else(|| {
+            understood
+                .as_ref()
+                .filter(|u| u.last_bikri)
+                .and_then(crate::understand::plan_scope_reads)
+        });
+        if let Some(reads) = first {
+            run.run_pre_reads(&mut conv, &mut turn, &reads);
+        }
+        if run.read_ranking(&mut conv, &mut turn, asked) {
+            turn.read_first = true;
+            turn.planned.clear();
+        }
     }
     // A how-to question about one screen: the guide of that topic is read for the model before
     // its first call, so help takes one call (plan 52 item 7).
@@ -3255,9 +3507,10 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     // A later "who most" part with no period of its own is about the day of the بکری asked first
     // (plan 106): the app reads that day's ranking, so no call is spent on choosing it.
     if d.runtime.read_first()
+        && !own_days
         && !turn.general_advice
-        && let Some(asked) = &sale_day
-        && run.read_sale_day(&mut conv, &mut turn, asked)
+        && let Some(asked) = &ranking
+        && run.read_ranking(&mut conv, &mut turn, asked)
     {
         turn.read_first = true;
     }
@@ -3296,6 +3549,8 @@ pub fn pick(d: &Deps<'_>, input: &AssistantPickInput) -> Result<AskReply, Servic
     let before_click = turn.clone();
     // The question as understood with the record the Owner chose, when it is a figure the app writes.
     let mut picked: Option<crate::understand::Understanding> = None;
+    // ہاں or نہیں to a question asked back: the case and the column chosen.
+    let mut chosen: Option<(ConfirmCase, String)> = None;
     let outcome = match (&waiting.wait, &input.choice) {
         // "All lots" (plan 71 L9): the model reads the seller and the item together, with no lot
         // narrowing. Only a list of lots has this button.
@@ -3385,6 +3640,14 @@ pub fn pick(d: &Deps<'_>, input: &AssistantPickInput) -> Result<AskReply, Servic
                 Ok(Vec::new())
             }
         }
+        (Wait::Confirm { case }, PickChoice::Match { key }) => {
+            if confirm::options().iter().any(|o| o.key == *key) {
+                chosen = Some((case.clone(), key.clone()));
+                Ok(Vec::new())
+            } else {
+                Err(ServiceError::reject_field(ErrorCode::ErrNotFound, "key"))
+            }
+        }
         (Wait::Partner { pending }, PickChoice::PartnerCode) => {
             if run.partner_locked {
                 Err(ServiceError::reject(ErrorCode::ErrPartnerLocked))
@@ -3407,6 +3670,17 @@ pub fn pick(d: &Deps<'_>, input: &AssistantPickInput) -> Result<AskReply, Servic
     turn.timing = Timing::default();
     // A new moment: what this question read before is read again on it, so all of it is one.
     run.refresh(&mut conv, &turn);
+    if let Some((case, column)) = &chosen {
+        if let Some(finished) = run.answer_back(&mut conv, &mut turn, case, column) {
+            return run.conclude(conv, turn, finished, Source::Continue, Some(row.id));
+        }
+        // The books changed under the question: the model answers the part the Owner chose.
+        turn.messages.push(json!({
+            "role": "user",
+            "content": json!({"picked": format!("{}.rows.{}.{column}", case.result, case.row)})
+                .to_string(),
+        }));
+    }
     // The click on one of several records of a commission or a sale question: the app writes the answer
     // itself, as for a name that has one record, with no model call and no count (plan 82).
     if d.runtime.instant()

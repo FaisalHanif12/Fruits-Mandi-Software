@@ -27,10 +27,12 @@
 //! `{{r4.totals.buyer_comm}}` and the answer shows 7,586.
 
 use crate::check::Failure;
-use crate::model_answer::{Piece, pieces};
+use crate::measure_labels::{LOOKALIKE, cell_of};
+use crate::model_answer::{ModelAnswer, Piece, pieces};
 use crate::results::{Node, Val};
+use crate::sale_day::{RankResult, RankTurn};
 use crate::tools::State;
-use crate::understand::CommissionSide;
+use crate::understand::{CommissionSide, RankedSide};
 
 /// The commission columns of the analytics views.
 const COLUMNS: [&str; 3] = ["total_comm", "seller_comm", "buyer_comm"];
@@ -109,6 +111,140 @@ fn is_figure(state: &State, id: &str, row: &str, column: &str) -> bool {
     let mut path: Vec<&str> = row.split('.').collect();
     path.push(column);
     matches!(result.node.get(&path), Some(Node::Val(Val::Money(_))))
+}
+
+/// A ranking by commission or bill (plan 107): each ranked row the answer cites in a column that
+/// looks like another must come from the app's ranking, in the column asked, or in its second
+/// column beside it. The total where a part was asked ("beopari se commission" answered with the
+/// commission on his goods), a part where the total was asked, and another read (whose order may be
+/// another) are refused with the cell to cite.
+pub fn ranking_failures(ranking: &RankTurn, state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    let cited: Vec<String> = pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .collect();
+    let rows_of = |id: &str| match state.find(id).and_then(|r| r.node.get(&["rows"])) {
+        Some(Node::Keyed(rows)) => rows.iter().map(|(k, _)| k.clone()).collect(),
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for path in &cited {
+        let Some((id, Some(key), column)) = cell_of(path) else {
+            continue;
+        };
+        if !LOOKALIKE.contains(&column) || state.find(id).is_none_or(|r| !is_read(r, state.turn)) {
+            continue;
+        }
+        // The rankings of this kind of row: of parties (`a29`) or of items (`i1`).
+        let item = key.starts_with('i');
+        let of_kind: Vec<&RankResult> = ranking
+            .reads
+            .iter()
+            .filter(|r| (r.side == RankedSide::Items) == item)
+            .collect();
+        let ranked = of_kind
+            .iter()
+            .find(|r| rows_of(&r.id).iter().any(|k: &String| k == key));
+        // A row of a report that no ranking holds (a buyer's bill beside a ranking of sellers) is
+        // no ranked row; a view's row of the kind is, even outside the ten the ranking read.
+        let view = state.find(id).is_some_and(|r| r.tool == "analytics");
+        let Some(read) = ranked.or_else(|| of_kind.first().filter(|_| view)) else {
+            continue;
+        };
+        let main = format!("{}.rows.{key}.{}", read.id, read.column);
+        let allowed = id == read.id
+            && (column == read.column || (read.second == Some(column) && cited.contains(&main)));
+        if allowed {
+            continue;
+        }
+        let keys: Vec<String> = rows_of(&read.id);
+        let right = if keys.iter().any(|k| k == key) {
+            Some(main)
+        } else {
+            keys.first()
+                .map(|first| format!("{}.rows.{first}.{}", read.id, read.column))
+        };
+        out.push(Failure::measure(path, right));
+    }
+    out
+}
+
+/// A question about one seller's commission whose words say which one (plan 107 section 2c).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartyHold {
+    /// The seller's key, `a29`.
+    pub key: String,
+    /// The column the words ask.
+    pub column: &'static str,
+    /// The other column, allowed only beside it.
+    pub second: &'static str,
+}
+
+impl PartyHold {
+    /// The hold of a seller's commission taken from him, or of all of it on his goods.
+    pub fn new(key: &str, on_goods: bool) -> Self {
+        let (column, second) = if on_goods {
+            ("total_comm", "seller_comm")
+        } else {
+            ("seller_comm", "total_comm")
+        };
+        Self {
+            key: key.to_owned(),
+            column,
+            second,
+        }
+    }
+}
+
+/// A figure of the seller (his row, or the totals of a read of him alone) in a commission column
+/// the words did not ask is refused with the cell to cite, unless the cell asked stands beside it.
+pub fn party_failures(hold: &PartyHold, state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    let cited: Vec<String> = pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    for path in &cited {
+        let Some((id, row, column)) = cell_of(path) else {
+            continue;
+        };
+        if !matches!(column, "seller_comm" | "buyer_comm" | "total_comm" | "laga")
+            || column == hold.column
+        {
+            continue;
+        }
+        let Some(read) = state
+            .find(id)
+            .filter(|r| r.turn == state.turn && r.tool == "analytics")
+        else {
+            continue;
+        };
+        let of_him = match row {
+            Some(key) => key == hold.key,
+            None => {
+                read.input.get("seller").and_then(serde_json::Value::as_str)
+                    == Some(hold.key.as_str())
+            }
+        };
+        if !of_him {
+            continue;
+        }
+        let asked = match row {
+            Some(key) => format!("{id}.rows.{key}.{}", hold.column),
+            None => format!("{id}.totals.{}", hold.column),
+        };
+        if column == hold.second && cited.contains(&asked) {
+            continue;
+        }
+        out.push(Failure::measure(path, Some(asked)));
+    }
+    out
 }
 
 /// The failures that stand for repairs the app did not (or could not) make: each wrong reference, with

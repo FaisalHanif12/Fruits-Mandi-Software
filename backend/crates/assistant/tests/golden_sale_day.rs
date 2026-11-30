@@ -26,7 +26,7 @@ use harness::{Harness, answer_of, balance, count, figures, money};
 use mandi_assistant::answer::AnswerSource;
 use mandi_assistant::ask::{AskOutcome, AskReply};
 use mandi_assistant::results::Words;
-use mandi_assistant::understand::{RankBy, RankedSide, Reader, SaleDayAsk, SaleOfDay, understand};
+use mandi_assistant::understand::{RankAsk, RankBy, RankDays, RankedSide, Reader, understand};
 use mandi_services::assistant;
 use mandi_services::bikri;
 use mandi_services::core::accounts::BalanceSide;
@@ -274,7 +274,7 @@ fn g1_the_top_seller_is_of_the_last_bikris_day_in_one_call() {
 /// their usual reading.
 fn the_day_is_carried_only_to_a_later_ranking_with_no_period_of_its_own(h: &Harness) {
     use RankedSide::{Buyers, Items, Sellers};
-    let ask_of = |question: &str| -> Option<SaleDayAsk> {
+    let ask_of = |question: &str| -> Option<RankAsk> {
         let reader = Reader {
             ctx: &h.world.env.ctx,
             actor: &h.world.owner,
@@ -284,51 +284,51 @@ fn the_day_is_carried_only_to_a_later_ranking_with_no_period_of_its_own(h: &Harn
         };
         understand(&reader, question).sale_day
     };
-    let latest = SaleOfDay::Latest;
+    let latest = RankDays::Latest;
     for (question, of, side) in [
         (
             "last bikri kab thi or kitni thi or sab se ziyada kis beopari ne bikri krwaye ?",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "last bikri  kab ki thi or kitni thi or sab se ziyada bikri  kis beopari ne krwai ?",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "آخری بکری کب تھی اور کتنی تھی اور سب سے زیادہ بکری کس بیوپاری نے کروائی؟",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "when was the last sale and which seller sold the most?",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "last bikri kab thi sab se zyada kis beopari ne bikri karwai",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "is mahine ki aakhri bikri kab thi aur sab se zyada kis ne bikri krwai",
-            latest,
+            latest.clone(),
             Sellers,
         ),
         (
             "aakhri bikri kab thi, sab se zyada kaun sa maal bika",
-            latest,
+            latest.clone(),
             Items,
         ),
         (
             "last bikri kab thi aur sab se kam kis gahak ne liya",
-            latest,
+            latest.clone(),
             Buyers,
         ),
         (
             "bikri number 1 kab thi aur sab se zyada kis beopari ne",
-            SaleOfDay::Number(1),
+            RankDays::Number(1),
             Sellers,
         ),
     ] {

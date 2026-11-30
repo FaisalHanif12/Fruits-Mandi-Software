@@ -241,10 +241,17 @@ pub struct Turn {
     /// The one period the question names, as its first and last day, when the app reads it with
     /// certainty (plan 80, T5-2): a view or report an answer cites must be for these days.
     pub asked_days: Option<(String, String)>,
-    /// The day of the بکری the question's first part asks about, and the rankings the app read for
-    /// it, when a later part asks who or what sold or bought the most with no period (plan 106):
-    /// every view or dated report the answer cites must be for that day.
-    pub sale_day: Option<crate::sale_day::SaleDayRead>,
+    /// The rankings the app read for this question (plans 106 and 107): for the day of a بکری, every
+    /// view or dated report the answer cites must be for that day; for a commission or a bill, the
+    /// answer is held to the column asked.
+    pub ranking: Option<crate::sale_day::RankTurn>,
+    /// The column the words of a question about one seller's commission ask (plan 107 2c).
+    pub party_hold: Option<crate::measure_guard::PartyHold>,
+    /// True when the words of the question do not say which commission of a seller they ask, so
+    /// the model may ask back (plan 107 2b).
+    pub may_confirm: bool,
+    /// What the app understood, for the line the answer shows (plan 107 2c).
+    pub record: Option<crate::understood::Record>,
     /// The lot the question is about (plan 71 L9, PRD FR-7.77), as its key (`l7`): the only lot the
     /// app found for a seller and an item the question names, or the one the Owner picked. The
     /// model's own `report` calls of that seller and item are narrowed to it.
@@ -258,6 +265,11 @@ pub enum Wait {
     Which {
         /// The id of the `find` result, for example `r1`.
         find_id: String,
+    },
+    /// ہاں or نہیں to a question asked back (plan 107 section 2b).
+    Confirm {
+        /// The seller's row both readings come from.
+        case: crate::confirm::ConfirmCase,
     },
     /// The partner code: these tool calls were paused, in order.
     Partner {

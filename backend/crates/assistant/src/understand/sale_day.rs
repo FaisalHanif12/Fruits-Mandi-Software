@@ -10,21 +10,24 @@
 //! A period named for the later part wins: "last bikri kab thi aur is saal sab se zyada kis beopari
 //! ne" is this year, and the latest بکری is read with no period.
 //!
+//! Plan 107: the words also decide the MEASURE a ranking is by. "kis beopari se commission" is the
+//! commission taken from the seller (`seller_comm`), "us ke maal par kul commission" all the
+//! commission on his goods (`total_comm`), "kis gahak se commission" the buyer's commission and
+//! Laga, "kis gahak ka bill" his bill. A ranking by commission or bill with no بکری asked is read
+//! ahead too, for the days the question names (this year when it names none, PRD 18.2).
+//!
 //! Nothing is read or worked out here: this only reads the words of the question.
 
 use chrono::NaiveDate;
 use serde_json::json;
 
-use super::lexicon::{Cue, key};
+use super::lexicon::{Cue, Hit, key};
 use super::reads::{self, PlannedRead};
 use super::scan::Scan;
-use super::{FigureKind, Intent, Measure, Understanding};
+use super::{Doubt, FigureKind, Intent, Measure, Understanding};
 
 /// The word the punctuation of the question becomes, so that a part of it ends there too.
 const BREAK_MARK: &str = "zzbreak";
-
-/// The rows of a day's ranking: a day has few parties, and the totals are over all of them.
-const RANK_ROWS: u32 = 10;
 
 /// The words that start another part of a question.
 #[rustfmt::skip]
@@ -86,6 +89,19 @@ const GOODS_ASKED: &[&str] = &[
     "which item", "which goods", "کون سا مال", "کون سی چیز",
 ];
 
+/// "On his goods": all the commission on a seller's goods, both sides and Laga.
+#[rustfmt::skip]
+const ON_GOODS: &[&str] = &[
+    "maal par", "maal pe", "maal per", "maal se", "mal par", "mal pe", "mal per", "mal se",
+    "on his goods", "on their goods", "on goods", "مال پر", "مال پہ", "مال سے",
+];
+
+/// A buyer's bill (رقم گاہک: goods, his commission and his Laga).
+#[rustfmt::skip]
+const BILL_WORDS: &[&str] = &[
+    "bill", "bills", "bil", "بل", "بلز",
+];
+
 /// Quantity in نگ: the ranking is by نگ.
 #[rustfmt::skip]
 const QUANTITY_WORDS: &[&str] = &[
@@ -99,23 +115,31 @@ const NET_WORDS: &[&str] = &[
     "safi", "saafi", "net", "صافی",
 ];
 
-/// Which بکری the first part of the question asks about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaleOfDay {
-    /// "pichli bikri", "aakhri bikri", "last sale".
+/// The days a ranking is of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RankDays {
+    /// The day of the latest بکری ("pichli bikri", "aakhri bikri", "last sale").
     Latest,
-    /// "bikri number 5".
+    /// The day of بکری N ("bikri number 5").
     Number(i64),
+    /// The days the question itself names, or this year when it names none: a ranking by
+    /// commission or bill with no بکری asked first (plan 107).
+    Asked {
+        /// The first day, `YYYY-MM-DD`; `None` from the start of the books.
+        from: Option<String>,
+        /// The last day.
+        to: Option<String>,
+    },
 }
 
-/// Whom or what the later part ranks.
+/// Whom or what a ranking ranks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RankedSide {
-    /// The sellers (view B).
+    /// The sellers.
     Sellers,
-    /// The buyers (view C).
+    /// The buyers.
     Buyers,
-    /// The items (view A).
+    /// The items.
     Items,
 }
 
@@ -126,19 +150,35 @@ pub enum RankBy {
     Sale,
     /// نگ.
     Quantity,
-    /// Commission.
+    /// The commission taken from the side ranked: a seller's own commission, a buyer's commission
+    /// and Laga (an item has no side: all its commission).
     Commission,
+    /// All the commission on their goods, both sides and Laga ("maal par kul commission").
+    GoodsCommission,
+    /// A buyer's bill.
+    Bill,
     /// لاگا.
     Laga,
     /// صافی بکری (sellers).
     Net,
 }
 
-/// A later part that asks who or what sold or bought the most with no period of its own.
+impl RankBy {
+    /// True for the measures whose columns look alike (commission of one side, commission on the
+    /// goods, bill and goods value): the answer is then held to the column asked (plan 107).
+    pub fn held(self) -> bool {
+        matches!(
+            self,
+            RankBy::Commission | RankBy::GoodsCommission | RankBy::Bill
+        )
+    }
+}
+
+/// A ranking the app reads ahead.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SaleDayAsk {
-    /// The بکری whose day it is about.
-    pub of: SaleOfDay,
+pub struct RankAsk {
+    /// The days it is of.
+    pub of: RankDays,
     /// Whom or what it ranks, in the order they are read.
     pub sides: Vec<RankedSide>,
     /// What it ranks by.
@@ -147,35 +187,126 @@ pub struct SaleDayAsk {
     pub lowest: bool,
 }
 
-impl SaleDayAsk {
-    /// The view of each side for the one day `day` (`YYYY-MM-DD`), best first.
+/// One read of a ranking: the view, the column it is ranked by, the other column of the same row
+/// that may be shown beside it, and what the model is told about them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankRead {
+    /// The read.
+    pub read: PlannedRead,
+    /// Whom or what it ranks.
+    pub side: RankedSide,
+    /// The column of the measure asked.
+    pub column: &'static str,
+    /// The column that may stand beside it, as a second line.
+    pub second: Option<&'static str>,
+    /// The sentence for the model, when the measure is one that looks like another.
+    pub note: Option<&'static str>,
+}
+
+const SELLER_COMMISSION_NOTE: &str = "ranked by the commission taken from each seller: answer with \
+    seller_comm of these rows, then as a second line total_comm, all the commission on his goods \
+    (both sides and Laga). The app writes each figure's name";
+const GOODS_COMMISSION_NOTE: &str = "ranked by all the commission on their goods: answer with \
+    total_comm of these rows. The app writes each figure's name";
+const BUYER_COMMISSION_NOTE: &str = "the buyers ranked by the commission charged to each, his \
+    commission and Laga: answer with total_comm of these rows. The app writes each figure's name";
+const BUYER_BILL_NOTE: &str = "the buyers ranked by their bill (goods, commission and Laga): \
+    answer with buyer_total of these rows. The app writes each figure's name";
+
+impl RankAsk {
+    /// The read of each side for the days `from` to `to` (`YYYY-MM-DD`), best first. A side with no
+    /// view for the measure (a seller has no bill; view H, which ranks buyers by commission or
+    /// bill, ranks the biggest only) has none: the model reads it.
     ///
-    /// Example: the sellers of 10-10-2026 are view B from and to 2026-10-10, sorted by `gross`.
-    pub fn reads(&self, day: &str) -> Vec<PlannedRead> {
+    /// Example: the sellers of 10-10-2026 by commission are view B from and to 2026-10-10, sorted
+    /// by `seller_comm`.
+    pub fn reads(&self, from: Option<&str>, to: Option<&str>) -> Vec<RankRead> {
+        use RankBy as By;
+        use RankedSide::{Buyers, Items, Sellers};
+        let order = if self.lowest { "asc" } else { "desc" };
+        let held = self.by.held();
         self.sides
             .iter()
-            .map(|side| {
-                let (view, column) = match (side, self.by) {
-                    (RankedSide::Sellers, RankBy::Sale) => ("B", "gross"),
-                    (RankedSide::Sellers, RankBy::Net) => ("B", "net"),
-                    (RankedSide::Sellers, RankBy::Commission | RankBy::Laga) => ("B", "total_comm"),
-                    (RankedSide::Buyers, RankBy::Commission) => ("C", "buyer_comm"),
-                    (RankedSide::Buyers, RankBy::Laga) => ("C", "laga"),
-                    (RankedSide::Buyers, RankBy::Sale | RankBy::Net) => ("C", "purchase_value"),
-                    (RankedSide::Items, RankBy::Sale | RankBy::Net) => ("A", "gross"),
-                    (RankedSide::Items, RankBy::Commission) => ("A", "total_comm"),
-                    (RankedSide::Items, RankBy::Laga) => ("A", "laga"),
-                    (RankedSide::Sellers, RankBy::Quantity) => ("B", "nag"),
-                    (RankedSide::Buyers, RankBy::Quantity) => ("C", "nag"),
-                    (RankedSide::Items, RankBy::Quantity) => ("A", "nag"),
+            .filter_map(|&side| {
+                let view = |view: &str, column: &'static str| {
+                    let sort = json!([{"column": column, "order": order}]);
+                    (reads::ranking(view, from, to, Some(sort)), column)
                 };
-                let order = if self.lowest { "asc" } else { "desc" };
-                reads::day_ranking(
-                    view,
-                    day,
-                    json!([{"column": column, "order": order}]),
-                    RANK_ROWS,
-                )
+                let top = |measure: Option<&str>, side_filter: Option<&str>, section: &str| {
+                    reads::top_list(from, to, measure, side_filter, section)
+                };
+                let (read, column, second, note) = match (side, self.by) {
+                    (Sellers, By::Bill) => return None,
+                    (Sellers, By::Commission) => {
+                        let (r, c) = view("B", "seller_comm");
+                        (r, c, Some("total_comm"), Some(SELLER_COMMISSION_NOTE))
+                    }
+                    (Sellers, By::GoodsCommission) => {
+                        let (r, c) = view("B", "total_comm");
+                        (r, c, Some("seller_comm"), Some(GOODS_COMMISSION_NOTE))
+                    }
+                    (Sellers, By::Laga) if self.lowest => return None,
+                    (Sellers, By::Laga) => (top(Some("laga"), None, "sellers"), "laga", None, None),
+                    (Sellers, By::Sale) => {
+                        let (r, c) = view("B", "gross");
+                        (r, c, None, None)
+                    }
+                    (Sellers, By::Net) => {
+                        let (r, c) = view("B", "net");
+                        (r, c, None, None)
+                    }
+                    (Buyers, By::Commission | By::GoodsCommission | By::Bill) if self.lowest => {
+                        return None;
+                    }
+                    (Buyers, By::Commission | By::GoodsCommission) => (
+                        top(None, Some("buyer"), "buyers"),
+                        "total_comm",
+                        None,
+                        Some(BUYER_COMMISSION_NOTE),
+                    ),
+                    (Buyers, By::Bill) => (
+                        top(Some("buyer_total"), None, "buyers"),
+                        "buyer_total",
+                        None,
+                        Some(BUYER_BILL_NOTE),
+                    ),
+                    (Buyers, By::Sale | By::Net) => {
+                        let (r, c) = view("C", "purchase_value");
+                        (r, c, None, None)
+                    }
+                    (Buyers, By::Laga) => {
+                        let (r, c) = view("C", "laga");
+                        (r, c, None, None)
+                    }
+                    (Items, By::Commission | By::GoodsCommission) => {
+                        let (r, c) = view("A", "total_comm");
+                        (r, c, None, Some(GOODS_COMMISSION_NOTE))
+                    }
+                    (Items, By::Laga) => {
+                        let (r, c) = view("A", "laga");
+                        (r, c, None, None)
+                    }
+                    (Items, By::Sale | By::Net | By::Bill) => {
+                        let (r, c) = view("A", "gross");
+                        (r, c, None, None)
+                    }
+                    (_, By::Quantity) => {
+                        let letter = match side {
+                            Sellers => "B",
+                            Buyers => "C",
+                            Items => "A",
+                        };
+                        let (r, c) = view(letter, "nag");
+                        (r, c, None, None)
+                    }
+                };
+                Some(RankRead {
+                    read,
+                    side,
+                    column,
+                    second,
+                    note: note.filter(|_| held),
+                })
             })
             .collect()
     }
@@ -185,7 +316,7 @@ impl SaleDayAsk {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct SaleDay {
     /// The later ranking that is about the بکری's day, when there is one.
-    pub ask: Option<SaleDayAsk>,
+    pub ask: Option<RankAsk>,
     /// True when the period the question names stands in a later part than the بکری asked about, so
     /// it is not the period of that بکری.
     pub period_after_bikri: bool,
@@ -291,9 +422,9 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
     let scan = Scan::new(&with_breaks(raw), today);
     // The بکری the first part asks about: where its words start and end.
     let anchor = if u.last_bikri {
-        reads::last_bikri_at(&scan).map(|at| (at, at.saturating_add(2), SaleOfDay::Latest))
+        reads::last_bikri_at(&scan).map(|at| (at, at.saturating_add(2), RankDays::Latest))
     } else {
-        numbered(&scan).map(|(from, to, n)| (from, to, SaleOfDay::Number(n)))
+        numbered(&scan).map(|(from, to, n)| (from, to, RankDays::Number(n)))
     };
     let Some((anchor_from, anchor_to, of)) = anchor else {
         return SaleDay::default();
@@ -310,15 +441,10 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
         ask: None,
         period_after_bikri: later_period,
     };
-    if later_period || !askable(u) {
+    if later_period || !askable(u, &scan) {
         return out;
     }
-    let Some(rank) = scan
-        .hits
-        .iter()
-        .filter(|h| matches!(h.cue, Cue::Most | Cue::Least))
-        .min_by_key(|h| h.start)
-    else {
+    let Some(rank) = rank_cue(&scan) else {
         return out;
     };
     // A ranking in a part before the بکری is asked about is not a later part.
@@ -326,10 +452,141 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
         return out;
     }
     let from = part_start(&scan.words, rank.start);
-    let part = scan.words.get(from..).unwrap_or_default();
-    let over_time = ranks_over_time(&scan.words, from, rank.start);
-    if over_time || part.iter().any(|w| is_any(w, OWED_WORDS)) {
+    let Some(part) = read_part(u, &scan, from, rank.start) else {
         return out;
+    };
+    let sides = if part.sides.is_empty() {
+        vec![RankedSide::Sellers, RankedSide::Buyers, RankedSide::Items]
+    } else {
+        part.sides.clone()
+    };
+    out.ask = Some(RankAsk {
+        of,
+        by: part.measure(u, &sides),
+        sides,
+        lowest: rank.cue == Cue::Least,
+    });
+    out
+}
+
+/// A ranking by commission or bill of sellers or buyers named by their side, with no بکری whose day
+/// it takes (plan 107): its words say the measure, so the app reads it ahead, for the days the
+/// question names (`u` after a period is assumed for a ranking). `None` for anything the app
+/// cannot read whole: a party, item or other filter named, two periods, or a bare "top buyers",
+/// which keeps its usual reading.
+pub(super) fn standalone(u: &Understanding, raw: &str, today: NaiveDate) -> Option<RankAsk> {
+    let scan = Scan::new(&with_breaks(raw), today);
+    if u.sale_day.is_some()
+        || !askable(u, &scan)
+        || u.periods.len() != 1
+        || u.periods.iter().any(|p| p.future)
+        || (!u.last_bikri && u.doubts.contains(&Doubt::TimeWord))
+        || u.item_group.is_some()
+        || u.quality
+        || u.packing_filter
+        || u.pay_asked
+        || u.guests
+        || u.chukta_group
+        || u.garden_goods
+        || u.months_asked
+        || u.document_number
+        || !u.cash_dirs.is_empty()
+    {
+        return None;
+    }
+    let rank = rank_cue(&scan)?;
+    let from = part_start(&scan.words, rank.start);
+    // The whole question when nothing parts it: "kis beopari ke maal par sab se zyada ...".
+    let part = read_part(u, &scan, from, rank.start)?;
+    if part.sides.is_empty() || part.sides.contains(&RankedSide::Items) {
+        return None;
+    }
+    if !part.commission && !part.bill {
+        return None;
+    }
+    let by = part.measure(u, &part.sides);
+    if !by.held() {
+        return None;
+    }
+    let period = u.periods.first();
+    let ask = RankAsk {
+        of: RankDays::Asked {
+            from: period
+                .and_then(|p| p.from)
+                .map(|d| d.format("%Y-%m-%d").to_string()),
+            to: period.map(super::PeriodRef::to_iso),
+        },
+        sides: part.sides,
+        by,
+        lowest: rank.cue == Cue::Least,
+    };
+    (!ask.reads(None, None).is_empty()).then_some(ask)
+}
+
+/// The first "sab se zyada" or "sab se kam" of the question.
+fn rank_cue(scan: &Scan) -> Option<&Hit> {
+    scan.hits
+        .iter()
+        .filter(|h| matches!(h.cue, Cue::Most | Cue::Least))
+        .min_by_key(|h| h.start)
+}
+
+/// What the part of a question that holds its ranking says.
+struct Part {
+    /// The sides its words name.
+    sides: Vec<RankedSide>,
+    /// It names a commission.
+    commission: bool,
+    /// It asks all the commission on the goods ("maal par", "kul commission").
+    on_goods: bool,
+    /// It names a bill.
+    bill: bool,
+    /// It names the Laga.
+    laga: bool,
+    /// It asks a quantity.
+    quantity: bool,
+    /// It asks the net sale.
+    net: bool,
+}
+
+impl Part {
+    /// The measure of the ranking of `sides`.
+    fn measure(&self, u: &Understanding, sides: &[RankedSide]) -> RankBy {
+        if self.bill && !self.commission && sides == [RankedSide::Buyers] {
+            RankBy::Bill
+        } else if self.commission {
+            if self.on_goods {
+                RankBy::GoodsCommission
+            } else {
+                RankBy::Commission
+            }
+        } else if self.quantity || u.qty_asked {
+            RankBy::Quantity
+        } else if self.laga {
+            RankBy::Laga
+        } else if u.figures.value.is_empty() {
+            // A ranking with no measure is by total commission (PRD 18.2), as for any period.
+            RankBy::GoodsCommission
+        } else if self.net {
+            RankBy::Net
+        } else {
+            RankBy::Sale
+        }
+    }
+}
+
+/// True when the words of `phrase` stand in a row in `words`.
+fn holds_phrase(words: &[String], phrase: &str) -> bool {
+    let tokens: Vec<String> = phrase.split(' ').map(key).collect();
+    super::what::find_run(words, &tokens).is_some()
+}
+
+/// Reads the part of the question from word `from` that holds the ranking at word `rank`; `None`
+/// for a ranking over time or of money owed.
+fn read_part(u: &Understanding, scan: &Scan, from: usize, rank: usize) -> Option<Part> {
+    let part = scan.words.get(from..).unwrap_or_default();
+    if ranks_over_time(&scan.words, from, rank) || part.iter().any(|w| is_any(w, OWED_WORDS)) {
+        return None;
     }
     let hit_in_part = |cues: &[Cue]| {
         scan.hits
@@ -351,42 +608,37 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
             sides.push(RankedSide::Sellers);
         } else if hit_in_part(&[Cue::RoleItem, Cue::ManyItems]) || word_in_part(GOODS_WORDS) {
             sides.push(RankedSide::Items);
-        } else {
-            sides = vec![RankedSide::Sellers, RankedSide::Buyers, RankedSide::Items];
         }
     }
-    let joined = format!(" {} ", part.join(" "));
-    let goods_asked = GOODS_ASKED.iter().any(|phrase| {
-        let phrase: Vec<String> = phrase.split(' ').map(key).collect();
-        joined.contains(&format!(" {} ", phrase.join(" ")))
-    });
-    if goods_asked && !sides.contains(&RankedSide::Items) {
+    if GOODS_ASKED.iter().any(|p| holds_phrase(part, p)) && !sides.contains(&RankedSide::Items) {
         sides.push(RankedSide::Items);
     }
-    let by = if u.qty_asked || word_in_part(QUANTITY_WORDS) {
-        RankBy::Quantity
-    } else if hit_in_part(&[Cue::Laga]) {
-        RankBy::Laga
-    } else if hit_in_part(&[Cue::Commission]) || u.figures.value.is_empty() {
-        // A ranking with no measure is by total commission (PRD 18.2), as for any period.
-        RankBy::Commission
-    } else if word_in_part(NET_WORDS) {
-        RankBy::Net
-    } else {
-        RankBy::Sale
-    };
-    out.ask = Some(SaleDayAsk {
-        of,
-        sides,
-        by,
-        lowest: rank.cue == Cue::Least,
+    // "kul commission", "total commission", "commission total": the word for the whole beside it.
+    let whole_commission = scan.hits.iter().any(|c| {
+        c.cue == Cue::Commission
+            && c.start >= from
+            && scan
+                .hits
+                .iter()
+                .any(|t| t.cue == Cue::Total && (t.end == c.start || t.start == c.end))
     });
-    out
+    let commission = hit_in_part(&[Cue::Commission]);
+    Some(Part {
+        sides,
+        commission,
+        on_goods: whole_commission || ON_GOODS.iter().any(|p| holds_phrase(part, p)),
+        bill: word_in_part(BILL_WORDS),
+        laga: hit_in_part(&[Cue::Laga]),
+        quantity: word_in_part(QUANTITY_WORDS),
+        net: word_in_part(NET_WORDS) && u.figures.value.contains(&FigureKind::Sale),
+    })
 }
 
 /// True for a question the rule can serve: a figure or a list of the shop's sales or commission,
-/// with no party, item or record named (those are read by the model).
-fn askable(u: &Understanding) -> bool {
+/// with no party, item or record named (those are read by the model). "commission kamaya" (earned)
+/// and "commission kata" (taken off) are commission.
+fn askable(u: &Understanding, scan: &Scan) -> bool {
+    let commission = u.figures.value.contains(&FigureKind::Commission);
     matches!(
         u.intent.value,
         Intent::Figure | Intent::List | Intent::Unclear
@@ -397,7 +649,7 @@ fn askable(u: &Understanding) -> bool {
         && !u.paid_ask
         && !u.garden_asked
         && !u.trip_asked
-        && u.other_measure != Measure::Other
+        && (u.other_measure != Measure::Other || (commission && scan.has_exact(Cue::Deducted)))
         && u.figures.value.iter().all(|k| {
             matches!(
                 k,
@@ -406,6 +658,6 @@ fn askable(u: &Understanding) -> bool {
                     | FigureKind::Commission
                     | FigureKind::Laga
                     | FigureKind::Purchases
-            )
+            ) || (commission && *k == FigureKind::Profit)
         })
 }

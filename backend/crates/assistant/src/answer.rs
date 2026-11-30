@@ -578,6 +578,23 @@ pub struct Answer {
     pub next: Vec<String>,
     /// When the books were read, UTC, `YYYY-MM-DDTHH:MM:SSZ`.
     pub read_at: String,
+    /// What the app understood of a question about a commission or a ranking, in the app
+    /// language, for one small line the Owner can check (plan 107 section 2c). The panel writes
+    /// its own "سمجھا:" before it. Missing when the app did not understand the whole of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub understood: Option<Vec<AnswerPart>>,
+}
+
+/// One button of a question the app asks back (outcome `confirm`, plan 107 section 2b). With two,
+/// the panel shows ہاں for the first and نہیں for the second; with more, each shows its label.
+/// `assistant_pick` sends the key back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct ConfirmOption {
+    /// The reading it runs, for example `seller_comm`.
+    pub key: String,
+    /// The Fluent message that names the reading.
+    pub label_id: String,
 }
 
 /// One step of "how do I do it" with the real values filled in (plan 54 Section 6, plan 55 Section

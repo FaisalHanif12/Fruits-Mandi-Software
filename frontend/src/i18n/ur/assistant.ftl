@@ -312,6 +312,27 @@ assistant-time-limit = جواب میں دیر ہو رہی ہے، یہ پڑھا �
 # review: pending
 assistant-stopped-tables = جو ریکارڈ میں پڑھ سکا وہ نیچے ہیں۔
 
+# The app cannot tell which of two readings was meant, so it asks before any figure (plan 107 2b).
+# review: pending
+assistant-confirm-commission = کیا آپ { -beopari } { $name } سے لیا گیا { $period } کا { -commission } پوچھ رہے ہیں؟ (نہیں دبائیں تو اس کے مال پر کل { -commission } بتایا جائے گا)
+
+# review: pending
+assistant-confirm-yes = ہاں
+
+# review: pending
+assistant-confirm-no = نہیں
+
+# Before the line of what the app understood, above an answer (plan 107 2c).
+# review: pending
+assistant-understood = سمجھا:
+
+# The order of a ranking, inside the line of what the app understood (plan 107 2c).
+# review: pending
+assistant-understood-rank = { $direction ->
+    [lowest] سب سے کم
+   *[top] سب سے زیادہ
+}
+
 ## The how-to steps under an answer that shows how to print or find something (plan 54 S2). The
 ## backend sends the step ids and their values; the dates are shown as DD-MM-YYYY.
 
@@ -530,6 +551,10 @@ assistant-outcome-error = خرابی
 # review: pending
 assistant-outcome-time-limit = وقت ختم، پڑھا ہوا ریکارڈ دکھایا گیا
 
+# The log's outcome type has it, though the backend records a confirm as "which one?" today.
+# review: pending
+assistant-outcome-confirm = تصدیق پوچھی
+
 ## Sources, buttons and the estimate band (FR-7.74, FR-7.86).
 
 # review: pending
@@ -729,6 +754,7 @@ assistant-instant-commission = { $role ->
     [item] { $name } پر { $period } کا { -commission } ({ -laga } سمیت): { $figure }
     [seller-own] { -beopari } { $name } سے لیا گیا { $period } کا { -commission }: { $figure }
     [seller] { -beopari } { $name } کے مال پر { $period } کا کل { -commission } (دونوں طرف اور { -laga }، اوپر والی لائن سمیت): { $figure }
+    [seller-goods] { -beopari } { $name } کے مال پر { $period } کا کل { -commission } (دونوں طرف اور { -laga }): { $figure }
     [buyer] { $name } سے لیا گیا { $period } کا { -commission }: { $figure }
     [buyer-total] { $name } سے لیا گیا { $period } کا { -commission } اور { -laga } ملا کر کل: { $figure }
    *[shop] { $period } کا { -commission } ({ -laga } سمیت): { $figure }

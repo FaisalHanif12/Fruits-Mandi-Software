@@ -58,6 +58,20 @@ function PartView({ part }: { part: AnswerPart }) {
   }
 }
 
+/** What the app understood the question to ask, small above its answer (plan 107 2c). */
+export function UnderstoodLine({ parts }: { parts: readonly AnswerPart[] }) {
+  const { l10n } = useLocalization();
+  if (parts.length === 0) return null;
+  return (
+    <p className="type-body text-ink-muted" data-understood="">
+      <span>{l10n.getString('assistant-understood')} </span>
+      {parts.map((part, index) => (
+        <PartView key={index} part={part} />
+      ))}
+    </p>
+  );
+}
+
 export function AnswerText({ parts }: { parts: readonly AnswerPart[] }) {
   const { l10n } = useLocalization();
   if (parts.length === 0) return null;

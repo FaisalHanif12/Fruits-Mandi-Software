@@ -35,6 +35,7 @@ use mandi_services::core::auth::Language;
 use mandi_services::core::dates::BusinessDate;
 
 mod change;
+mod commission_words;
 mod compose_change;
 mod compose_common;
 mod compose_future;
@@ -58,6 +59,7 @@ mod what;
 mod when;
 mod who;
 
+pub use commission_words::{CommissionWords, confirm_seller, held_seller};
 pub use compose_change::compose_change;
 pub use compose_common::Composed;
 pub use compose_future::{FUTURE_MESSAGE, compose_future};
@@ -73,7 +75,7 @@ pub use party_flow::which_one_party;
 pub use plan::{PlanFilters, ReportPlan};
 pub(crate) use reads::bikri_read;
 pub use reads::{PlannedRead, plan_pre_reads, plan_reads, plan_scope_reads};
-pub use sale_day::{RankBy, RankedSide, SaleDayAsk, SaleOfDay};
+pub use sale_day::{RankAsk, RankBy, RankDays, RankRead, RankedSide};
 
 /// The days the typed question asks, when it names exactly one period that the app reads with
 /// certainty and that is not in the future: its first and last day, `YYYY-MM-DD`. Read from the words
@@ -867,9 +869,15 @@ pub struct Understanding {
     /// True when the question asks for the latest بکری ("pichli bikri", "aakhri bikri", "last sale",
     /// پچھلی بکری): R1 and R5 of it are read ahead for the model (PRD FR-7.87 v1.60).
     pub last_bikri: bool,
+    /// What the words of a commission question mean for a seller (plan 107 section 2c); `None`
+    /// when no commission is asked.
+    pub commission_words: Option<CommissionWords>,
     /// A later part that asks who or what sold or bought the most with no period of its own, after
     /// the latest or a numbered بکری: it is about that بکری's day (plan 106, PRD FR-7.77).
-    pub sale_day: Option<SaleDayAsk>,
+    pub sale_day: Option<RankAsk>,
+    /// A ranking of sellers or buyers by commission or bill, read ahead for the days the question
+    /// names, in the column its words ask (plan 107).
+    pub ranked: Option<RankAsk>,
     /// True when the period named stands in a later part than the latest بکری asked about, so it is
     /// not that بکری's period ("last bikri kab thi aur is saal ...", plan 106).
     pub period_after_bikri: bool,

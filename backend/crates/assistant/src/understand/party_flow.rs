@@ -152,6 +152,13 @@ fn is_real(party: &PartyRef) -> bool {
 }
 
 /// Takes the verbs that stood where a name stands out of the parties.
+/// In a ranking ("sab se zyada kis beopari se commission hasil ki"), a verb read as a name nobody
+/// has ("hasil ki" as the party "hasil") or as an item ("banaya" near banana) is no name (plan 107).
+pub(super) fn drop_filler_names(parties: &mut Vec<PartyRef>, items: &mut Vec<super::ItemRef>) {
+    parties.retain(|p| !is_junk(p));
+    items.retain(|i| i.text.trim().is_empty() || !i.text.split_whitespace().all(is_filler));
+}
+
 pub(super) fn drop_junk(names: &mut Names) {
     names.parties.retain(|p| !is_junk(p));
 }

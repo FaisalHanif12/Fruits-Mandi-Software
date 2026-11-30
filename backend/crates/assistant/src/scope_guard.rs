@@ -387,7 +387,8 @@ pub fn period_failures(
 /// Example: the latest بکری is of 10-10-26; an answer that cites view B of this year (01-01-26 to
 /// 10-10-26) for the top seller is refused.
 pub fn sale_day_failures(
-    day: &crate::sale_day::SaleDayRead,
+    day: &str,
+    rankings: &[String],
     state: &State,
     answer: &ModelAnswer,
     already: &[Failure],
@@ -411,11 +412,11 @@ pub fn sale_day_failures(
         let is_day = |name: &str| {
             matches!(
                 result.node.get(&["filters", name]),
-                Some(crate::results::Node::Str(s)) if *s == day.day
+                Some(crate::results::Node::Str(s)) if s == day
             )
         };
         if dated && !(is_day("from") && is_day("to")) {
-            out.push(Failure::scope(&id, &day.reads));
+            out.push(Failure::scope(&id, rankings));
         }
     }
     out

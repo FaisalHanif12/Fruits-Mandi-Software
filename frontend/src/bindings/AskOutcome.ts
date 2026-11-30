@@ -8,6 +8,7 @@ export type AskOutcome =
   | 'estimate'
   | 'advice'
   | 'which_one'
+  | 'confirm'
   | 'need_dates'
   | 'need_party'
   | 'not_found'
