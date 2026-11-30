@@ -733,6 +733,9 @@ const EXPECTED_FILES: &[&str] = &[
     "KeyShown.ts",
     "BackupSettingsView.ts",
     "BackupSettingsInput.ts",
+    "BackupCloudCheck.ts",
+    "BackupCloudCheckInput.ts",
+    "RowShop.ts",
     "BackupNowInput.ts",
     "BackupKind.ts",
     "BackupTotals.ts",
@@ -1642,6 +1645,9 @@ fn export_bindings() {
     mandi_backup::api::KeyShown::export_all(&cfg).unwrap();
     mandi_backup::api::BackupSettingsView::export_all(&cfg).unwrap();
     mandi_backup::api::BackupSettingsInput::export_all(&cfg).unwrap();
+    mandi_backup::api::BackupCloudCheckInput::export_all(&cfg).unwrap();
+    mandi_backup::api::BackupCloudCheck::export_all(&cfg).unwrap();
+    mandi_backup::api::RowShop::export_all(&cfg).unwrap();
     mandi_backup::BackupCode::export_all(&cfg).unwrap();
     mandi_app_lib::commands::backup::BackupWireError::export_all(&cfg).unwrap();
     // Plan 56, restore on a new computer (append-only block).

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-backup-cloud-check"
+description = "Enables the backup_cloud_check command without any pre-configured scope."
+commands.allow = ["backup_cloud_check"]
+
+[[permission]]
+identifier = "deny-backup-cloud-check"
+description = "Denies the backup_cloud_check command without any pre-configured scope."
+commands.deny = ["backup_cloud_check"]

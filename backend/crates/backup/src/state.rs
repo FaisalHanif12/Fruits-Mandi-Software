@@ -131,9 +131,15 @@ pub struct State {
     pub last_pack_day: Option<String>,
     /// Raised by every restore on this computer, past the restored copy's own (plan 104 rule 1).
     pub restore_generation: i64,
-    /// A random id of this install, made once. It is kept here, not in the data, so a restore
-    /// on another computer never carries it (plan 104 rule 1).
+    /// Whose cloud copies these are: a random id of the shop, made once. It is kept here, not
+    /// in the data. A restore takes the id of the restored copy (plan 105 Section 4.1).
     pub install_id: Option<String>,
+    /// A random id of this computer, never taken from a copy: the cloud list groups by it
+    /// (plan 104 Section 15.4, plan 105).
+    pub computer_id: Option<String>,
+    /// The names of the copies this computer uploaded: only these may be deleted from the cloud
+    /// while they have no `.json` next to them (plan 105 Section 4.5).
+    pub sent: Vec<String>,
     /// Shop days where the cloud keeps two copies because the newer one may not replace the
     /// older one (plan 104 rule 1), `YYYY-MM-DD`.
     pub conflict_days: Vec<String>,

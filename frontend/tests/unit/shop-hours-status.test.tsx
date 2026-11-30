@@ -1,6 +1,6 @@
-// The status bar's notice outside the shop hours (PRD FR-21.5, plan 102): amber, with a clock, naming
-// the hours, in the Urdu and the English app, while the backend says it is outside them. The day's status
-// is read again once a minute, so the notice comes at the closing time and goes at the opening time.
+// Outside the shop hours the status bar shows no line about them (Umar, 30-11-2026: "remove that
+// line"). A save then still asks for a reason and the sign (PRD FR-21.5, after-hours.test.tsx). The
+// day's status is still read again once a minute, so the open or closed day follows the clock.
 
 import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,17 +24,9 @@ vi.mock('../../src/features/settings/api');
 
 const OUTSIDE = { ...DAY, outside_hours: true };
 
-const notice = () => document.querySelector<HTMLElement>('footer [data-shop-hours-over]');
-
-describe.each(LANGUAGES)('the shop hours notice in the status bar (%s)', (language) => {
+describe.each(LANGUAGES)('the status bar outside the shop hours (%s)', (language) => {
   const m = (id: string, vars: Record<string, string> = {}) => message(language, id, vars);
-  const shopTime = (clock: string, part: string, meridian: string) =>
-    m('common-shop-time', { clock, part, meridian });
-  const words = () =>
-    m('common-after-hours-title', {
-      opening: shopTime('5', 'morning', 'am'),
-      closing: shopTime('9', 'night', 'pm'),
-    });
+  const footer = () => document.querySelector<HTMLElement>('footer');
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -48,42 +40,29 @@ describe.each(LANGUAGES)('the shop hours notice in the status bar (%s)', (langua
     leaveAppWindow();
   });
 
-  it('shows the hours in amber with an icon while it is outside them', async () => {
+  it('has no line about the shop hours', async () => {
     vi.mocked(appApi.dayStatus).mockResolvedValue(OUTSIDE);
     await renderApp('/day');
     await waitFor(() => {
-      expect(notice()).not.toBeNull();
+      expect(visible(footer()?.textContent)).toContain(m('layout-status-day-open'));
     });
-    expect(visible(notice()?.textContent)).toBe(words());
-    expect(words()).toBe(
-      language === 'ur'
-        ? 'دکان کا وقت ختم ہے (صبح 5 سے رات 9 بجے تک)'
-        : 'Shop hours are over (5 am to 9 pm)',
-    );
-    expect(notice()).toHaveClass('text-warn');
-    expect(notice()?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    const words = language === 'ur' ? 'دکان کا وقت ختم' : 'Shop hours are over';
+    expect(visible(footer()?.textContent)).not.toContain(words);
+    expect(footer()?.querySelector('[data-shop-hours-over]')).toBeNull();
   });
 
-  it('is not shown inside the hours, and comes and goes as the day status is read again', async () => {
+  it('shows a day closed by itself at the next read, with no save and no reload', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(appApi.dayStatus).mockResolvedValue(DAY);
     await renderApp('/day');
     await screen.findByRole('contentinfo');
     await waitFor(() => {
-      expect(appApi.dayStatus).toHaveBeenCalled();
+      expect(visible(footer()?.textContent)).toContain(m('layout-status-day-open'));
     });
-    expect(notice()).toBeNull();
-    // The closing time passes: the next read says so, with no save and no reload.
-    vi.mocked(appApi.dayStatus).mockResolvedValue(OUTSIDE);
+    vi.mocked(appApi.dayStatus).mockResolvedValue({ ...OUTSIDE, today_open: false });
     await act(() => vi.advanceTimersByTimeAsync(DAY_STATUS_POLL_MS));
     await waitFor(() => {
-      expect(visible(notice()?.textContent)).toBe(words());
-    });
-    // The opening time passes: it goes.
-    vi.mocked(appApi.dayStatus).mockResolvedValue(DAY);
-    await act(() => vi.advanceTimersByTimeAsync(DAY_STATUS_POLL_MS));
-    await waitFor(() => {
-      expect(notice()).toBeNull();
+      expect(visible(footer()?.textContent)).toContain(m('layout-status-day-closed'));
     });
   });
 });

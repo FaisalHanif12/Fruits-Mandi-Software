@@ -464,6 +464,10 @@ err-backup-key-format = The key is not written the right way. It has six groups 
 # review: pending
 err-backup-key-wrong = This is not the right key. Check the printed sheet and try again. Nothing was changed.
 
+# A copy whose label does not match what is locked inside it: it is not restored (plan 105 4.7).
+# review: pending
+err-backup-label-mismatch = This copy is not valid: its details do not match. Nothing was restored. Choose another copy.
+
 # review: pending
 err-backup-key-required = This copy is locked with the backup key. Type the key from your printed sheet.
 

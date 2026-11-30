@@ -149,7 +149,12 @@ describe('the answers carry exactly the fields of the generated types', () => {
   });
 
   it('BackupList and BackupRow', () => {
-    expect(keysOf(LIST_ALL)).toEqual(['cloud_reachable', 'rows', 'total_count']);
+    expect(keysOf(LIST_ALL)).toEqual([
+      'cloud_reachable',
+      'hidden_other_count',
+      'rows',
+      'total_count',
+    ]);
     for (const row of LIST_ALL.rows) {
       expect(keysOf(row)).toEqual([
         'attempts',
@@ -159,6 +164,7 @@ describe('the answers carry exactly the fields of the generated types', () => {
         'last_code',
         'last_reason',
         'name',
+        'shop',
         'shop_day',
         'size_bytes',
         'status',

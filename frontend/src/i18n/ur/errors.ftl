@@ -459,6 +459,10 @@ err-backup-key-format = چابی صحیح طرح نہیں لکھی گئی۔ اس
 # review: pending
 err-backup-key-wrong = یہ درست چابی نہیں ہے۔ پرنٹ کی ہوئی پرچی دیکھیں اور دوبارہ کوشش کریں۔ کچھ نہیں بدلا۔
 
+# A copy whose label does not match what is locked inside it: it is not restored (plan 105 4.7).
+# review: pending
+err-backup-label-mismatch = یہ کاپی درست نہیں، اس کی معلومات آپس میں نہیں ملتیں۔ کچھ بحال نہیں ہوا۔ کوئی دوسری کاپی چنیں۔
+
 # review: pending
 err-backup-key-required = یہ کاپی بیک اپ کی چابی سے بند ہے۔ پرنٹ کی ہوئی پرچی سے چابی لکھیں۔
 

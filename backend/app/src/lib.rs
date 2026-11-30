@@ -349,6 +349,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::backup::backup_list,
         commands::backup::backup_now,
         commands::backup::backup_retry_now,
+        commands::backup::backup_cloud_check,
         commands::backup::backup_restore_preview,
         commands::backup::backup_restore,
         commands::backup::backup_test_restore,

@@ -22,6 +22,7 @@ use crate::api::{
 use crate::error::{BackupCode, BackupError};
 use crate::io::{copy_atomic, hash_file, remove_quietly, require_room, write_atomic, write_error};
 use crate::key::BackupKey;
+use crate::label::CopyLabel;
 use crate::model::{BackupKind, BackupTotals, Embedded, MANIFEST_FORMAT, Manifest};
 use crate::names::{check_name, local_name, manifest_name, parse_stamp, stamp};
 use crate::pack::open_checked;
@@ -57,8 +58,11 @@ pub(crate) struct Opened {
     /// The key of the tamper checks that the bundle carried, as hex (PRD FR-20.11). Null for a
     /// plain copy or one made before the key was added.
     pub(crate) chain_key: Option<String>,
-    /// The restore generation in the copy's label, if it has one (plan 104).
-    pub(crate) label_generation: Option<i64>,
+    /// The copy's label, if it has one: its restore count (plan 104) and its shop (plan 105).
+    /// The one locked inside the copy, else the one in the `.json` next to it.
+    pub(crate) label: Option<CopyLabel>,
+    /// True for a locked copy (USB, cloud or a picked file), false for a plain local one.
+    pub(crate) locked: bool,
 }
 
 fn check_text(name: &str) -> mandi_core::error::ErrorValue {
@@ -294,13 +298,20 @@ impl BackupService {
             )
             .with("check", check_text("counts")));
         }
-        let label_generation = fetched
-            .manifest
-            .as_ref()
-            .and_then(|m| m.label.as_ref())
-            .map(|l| l.restore_generation);
+        let inside = embedded.as_ref().and_then(|e| e.label.clone());
+        let beside = fetched.manifest.as_ref().map(|m| m.label.clone());
+        // The `.json` next to a copy is not locked. What it says must be what the copy holds
+        // inside (plan 105 Section 4.7); a copy picked without its `.json` is fine.
+        if inside.is_some() && beside.as_ref().is_some_and(|beside| *beside != inside) {
+            return Err(BackupError::new(
+                BackupCode::ErrBackupLabelMismatch,
+                "the label next to the copy is not the one locked inside it",
+            ));
+        }
+        let label = inside.or_else(|| beside.flatten());
         Ok(Opened {
-            label_generation,
+            label,
+            locked: fetched.encrypted,
             plain,
             size_bytes: fs::metadata(&fetched.path).map_or(inspected.size_bytes, |m| m.len()),
             inspected,
@@ -472,6 +483,8 @@ impl BackupService {
         user_id: Option<i64>,
         input: &RestoreInput,
     ) -> Result<RestoreDone, BackupError> {
+        // The shop before the books are replaced: a plain local copy keeps it.
+        let shop_before = self.known_shop_id();
         let opened = self.open_backup(settings, &input.backup, input.key.as_deref(), work)?;
         let app = self.app_schema_version();
         let from = opened.inspected.schema_version;
@@ -544,7 +557,8 @@ impl BackupService {
         }
         let in_cloud = (input.backup.kind == BackupKind::Cloud)
             .then(|| restored_stamp(&input.backup.name, &opened));
-        self.begin_new_generation(opened.label_generation.unwrap_or(0), in_cloud);
+        self.take_shop_of_copy(opened.label.as_ref(), opened.locked, shop_before);
+        self.begin_new_generation(opened.label.as_ref(), in_cloud);
         self.mark_data_seen();
         let actor = self.db.read(|conn| -> Result<Option<i64>, BackupError> {
             Ok(user_id.and_then(|id| {
@@ -598,7 +612,10 @@ impl BackupService {
     }
 
     fn latest_for_test(&self) -> Result<BackupRef, BackupError> {
+        // This shop's own copies only: another shop's in the same cloud is locked with that
+        // shop's key.
         let all = self.list(&crate::api::BackupListInput {
+            show_other_shops: false,
             kind: None,
             offset: 0,
             limit: 1000,

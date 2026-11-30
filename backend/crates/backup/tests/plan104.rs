@@ -488,6 +488,7 @@ fn an_upload_that_fails_three_times_waits_across_a_restart_and_then_succeeds() {
     let rows = s
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,
@@ -619,6 +620,7 @@ fn rule_1_books_that_go_less_far_never_replace_a_copy() {
     let rows = s
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,
@@ -662,6 +664,7 @@ fn rule_1_a_newer_restore_generation_replaces_the_copy() {
     s.back_up();
     let first = s.cloud_names()[0].clone();
     let local = s.service.list(&BackupListInput {
+        show_other_shops: true,
         kind: Some(BackupKind::Local),
         offset: 0,
         limit: 1,
@@ -962,6 +965,42 @@ fn rule_7_a_long_gap_makes_one_copy_of_the_last_day_with_entries() {
     );
 }
 
+/// Plan 104 Section 15.3: an entry saved while the laptop showed next year is the first change in
+/// no copy. It must not hide the days saved after it: before the first save of 12-10, 11-10 still
+/// gets its copy.
+#[test]
+fn an_entry_saved_in_a_wrong_year_does_not_hide_a_missed_day() {
+    let s = shop();
+    s.receive("10-10-2026", "100");
+    s.back_up();
+    let wrong = Utc.with_ymd_and_hms(2027, 10, 10, 9, 0, 0).unwrap();
+    s.rig.w.env.clock.set(wrong);
+    s.receive("10-10-2027", "5");
+    s.at(11, 6, 0); // The clock is put right.
+    s.receive("11-10-2026", "700");
+    s.at(12, 4, 0);
+    let app = s.restarted();
+    assert!(app.catch_up_due(), "11-10 is in no copy");
+    let report = app.catch_up().expect("a copy is due");
+    assert!(first_ok(&report, BackupKind::Cloud), "{report:?}");
+    let names = s.cloud_names();
+    assert_eq!(
+        names.iter().map(|n| day_of(n)).collect::<Vec<_>>(),
+        ["20261010", "20261011"],
+        "{names:?}"
+    );
+    assert_eq!(
+        s.receipts_in_cloud(&names[1]),
+        [
+            ("2026-10-10".to_owned(), 100),
+            ("2027-10-10".to_owned(), 5),
+            ("2026-10-11".to_owned(), 700),
+        ]
+    );
+    assert!(!app.status().unwrap().clock_behind, "the clock is right");
+    assert!(!app.catch_up_due(), "nothing more is due today");
+}
+
 /// Rule 9: at exit the snapshot is taken first; if the upload cannot finish, it goes on at the
 /// next start.
 #[test]
@@ -1225,6 +1264,7 @@ fn a_new_laptop_gets_back_the_newest_day_and_carries_on() {
     let listed = new
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 20,

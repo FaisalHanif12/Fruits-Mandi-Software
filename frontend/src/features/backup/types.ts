@@ -1,6 +1,8 @@
 // The types of the backup commands come from the generated bindings (Code Standards F2). This file
 // only gives the screens one place to import them from.
 
+export type { BackupCloudCheck } from '../../bindings/BackupCloudCheck';
+export type { BackupCloudCheckInput } from '../../bindings/BackupCloudCheckInput';
 export type { BackupCode } from '../../bindings/BackupCode';
 export type { BackupKind } from '../../bindings/BackupKind';
 export type { BackupList } from '../../bindings/BackupList';
@@ -25,6 +27,7 @@ export type { RestoreDone } from '../../bindings/RestoreDone';
 export type { RestoreInput } from '../../bindings/RestoreInput';
 export type { RestorePreview } from '../../bindings/RestorePreview';
 export type { RestorePreviewInput } from '../../bindings/RestorePreviewInput';
+export type { RowShop } from '../../bindings/RowShop';
 export type { RowStatus } from '../../bindings/RowStatus';
 export type { RunReport } from '../../bindings/RunReport';
 export type { StatusError } from '../../bindings/StatusError';

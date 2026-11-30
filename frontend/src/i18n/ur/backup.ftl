@@ -528,12 +528,13 @@ backup-catch-up-failed = پچھلے دن کا بیک اپ نہیں بن سکا۔
 # review: pending
 backup-state-conflict = ان دنوں کی کلاؤڈ میں دو کاپیاں رکھی گئی ہیں: <num>{ $days }</num>۔ دونوں میں سے کوئی بھی بحال یا جانچی جا سکتی ہے۔
 
-# The books hold an entry dated after today, so the computer's date is behind (NFR-REL-11).
+# The newest change in the books was saved later than the clock shows now, so the computer's clock is
+# behind (NFR-REL-11, plan 104 Section 15.3).
 # review: pending
-backup-clock-behind-short = کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔
+backup-clock-behind-short = کمپیوٹر کی گھڑی پیچھے ہے۔ تاریخ اور وقت درست کریں۔
 
 # review: pending
-backup-clock-behind = کھاتوں میں آج کے بعد کی تاریخ کا اندراج ہے، اس لیے کمپیوٹر کی تاریخ پیچھے ہے۔ صحیح تاریخ اور وقت لگائیں۔ تب تک کاپی پر اسی اندراج کی تاریخ لگتی ہے۔
+backup-clock-behind = کمپیوٹر کی گھڑی پیچھے ہے: کھاتوں میں آخری تبدیلی اس وقت سے بعد میں محفوظ ہوئی تھی جو گھڑی ابھی دکھا رہی ہے۔ تاریخ اور وقت درست کریں۔ تب تک کاپی پر اسی تبدیلی کا دن لگے گا۔
 
 # review: pending
 backup-col-day = دن
@@ -643,3 +644,58 @@ backup-set-key-will-remove = محفوظ کرنے پر محفوظ چابی ہٹا
 
 # review: pending
 backup-set-key-remove = محفوظ چابی ہٹائیں
+
+## Another shop's copies in the same cloud place, before new cloud details are saved (plan 105).
+
+# review: pending
+backup-other-shop-title = اس جگہ پچھلی دکان کا بیک اپ موجود ہے
+
+# $count: for the plural. $days: the number of days with a copy, as digits. $day: the newest of them.
+# review: pending
+backup-other-shop-found =
+    { $count ->
+        [one] <num>{ $days }</num> دن کی کاپی، آخری <num>{ $day }</num> کی۔
+       *[other] <num>{ $days }</num> دن کی کاپیاں، آخری <num>{ $day }</num> کی۔
+    }
+
+# Copies with no readable label: whose they are cannot be told (plan 105 Section 4.5).
+# review: pending
+backup-other-shop-unlabelled = اس جگہ پرانی کاپیاں موجود ہیں جن کی دکان معلوم نہیں۔
+
+# review: pending
+backup-other-shop-unlabelled-title = اس جگہ پرانی کاپیاں موجود ہیں جن کی دکان معلوم نہیں
+
+# review: pending
+backup-other-shop-help = اگر یہ آپ کی اپنی دکان کا ڈیٹا ہے تو اسے واپس لائیں۔ آگے بڑھنے پر یہ کاپیاں مٹائی نہیں جائیں گی۔
+
+# review: pending
+backup-other-shop-restore = پچھلا ڈیٹا واپس لائیں
+
+# review: pending
+backup-other-shop-other-bucket = دوسری جگہ استعمال کریں
+
+# review: pending
+backup-other-shop-carry-on = جاری رکھیں، پرانی کاپیاں محفوظ رہیں گی
+
+# Asked to pick the copy to bring back, from the cloud list (plan 105).
+# review: pending
+backup-list-pick = نیچے فہرست میں سے وہ کاپی چنیں جو واپس لانی ہے، پھر «{ backup-restore-selected }» دبائیں۔
+
+## The previous shop's and old copies in the list (plan 105 4.10).
+
+# review: pending
+backup-show-other-shops = پچھلی دکان کی اور پرانی کاپیاں دکھائیں
+
+# $count: for the plural. $copies: the number of copies left out, as digits.
+# review: pending
+backup-hidden-others =
+    { $count ->
+        [one] پچھلی دکان کی یا پرانی <num>{ $copies }</num> کاپی چھپی ہوئی ہے۔
+       *[other] پچھلی دکان کی یا پرانی <num>{ $copies }</num> کاپیاں چھپی ہوئی ہیں۔
+    }
+
+# review: pending
+backup-row-shop-other = پچھلی دکان
+
+# review: pending
+backup-row-shop-unknown = پرانی کاپی

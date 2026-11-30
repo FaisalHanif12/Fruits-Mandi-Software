@@ -236,6 +236,7 @@ fn backup_and_restore_on_a_copy_of_the_dev_database() {
     let list = a
         .service
         .list(&BackupListInput {
+            show_other_shops: true,
             kind: None,
             offset: 0,
             limit: 50,

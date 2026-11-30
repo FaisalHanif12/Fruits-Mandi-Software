@@ -280,6 +280,7 @@ mod tests {
             app_version: "test".into(),
             schema_version: 6,
             chain_key: None,
+            label: None,
             inner: InnerManifest {
                 plain_blake3: crate::io::hash_file(plain).unwrap(),
                 plain_size: fs::metadata(plain).unwrap().len(),

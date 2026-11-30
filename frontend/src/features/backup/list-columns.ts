@@ -35,6 +35,12 @@ export function waitingText(row: BackupRow, text: ListContext['text']): string {
   return problem === null ? tries : `${tries} · ${text(problemMessageId(problem))}`;
 }
 
+/** The place of a copy, with whose it is when it is not this shop's (plan 105 4.10). */
+export function placeText(row: BackupRow, text: ListContext['text']): string {
+  const place = text(kindId(row.kind));
+  return row.shop === 'this' ? place : `${place} · ${text(`backup-row-shop-${row.shop}`)}`;
+}
+
 /** The columns; `onRetry` tries the waiting copies again now (plan 104). Their widths fit 1024. */
 export function backupColumns(onRetry: () => void): readonly ListColumn<BackupRow>[] {
   return [
@@ -55,7 +61,7 @@ export function backupColumns(onRetry: () => void): readonly ListColumn<BackupRo
       type: 'short',
       headerId: 'backup-col-place',
       wrap: true,
-      value: (row, { text }) => text(kindId(row.kind)),
+      value: (row, { text }) => placeText(row, text),
     },
     {
       field: 'size',

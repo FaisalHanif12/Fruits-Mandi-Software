@@ -17,4 +17,10 @@ export type BackupListInput = {
    * Rows to return. 0 or less means 100.
    */
   limit: number;
+  /**
+   * False (the default) lists only this shop's copies; true also lists another shop's and
+   * those whose shop cannot be told (plan 105 Section 4.10). The pages and `total_count`
+   * follow it.
+   */
+  show_other_shops: boolean;
 };

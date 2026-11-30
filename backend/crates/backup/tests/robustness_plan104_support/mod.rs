@@ -389,6 +389,7 @@ impl Shop {
     pub fn rows(&self, kind: BackupKind) -> Vec<BackupRow> {
         self.service
             .list(&BackupListInput {
+                show_other_shops: true,
                 kind: Some(kind),
                 offset: 0,
                 limit: 2_000,

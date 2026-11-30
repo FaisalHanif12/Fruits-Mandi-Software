@@ -351,7 +351,7 @@ fn the_backup_story_through_the_real_commands_matches_the_fixtures() {
         &h,
         "backup_list",
         "backup_list",
-        Some(json!({ "kind": null, "offset": 0, "limit": 10 })),
+        Some(json!({ "kind": null, "offset": 0, "limit": 10, "show_other_shops": false })),
     )
     .unwrap();
     assert_eq!(list["total_count"], 3);

@@ -241,6 +241,10 @@ pub struct Turn {
     /// The one period the question names, as its first and last day, when the app reads it with
     /// certainty (plan 80, T5-2): a view or report an answer cites must be for these days.
     pub asked_days: Option<(String, String)>,
+    /// The day of the بکری the question's first part asks about, and the rankings the app read for
+    /// it, when a later part asks who or what sold or bought the most with no period (plan 106):
+    /// every view or dated report the answer cites must be for that day.
+    pub sale_day: Option<crate::sale_day::SaleDayRead>,
     /// The lot the question is about (plan 71 L9, PRD FR-7.77), as its key (`l7`): the only lot the
     /// app found for a seller and an item the question names, or the one the Owner picked. The
     /// model's own `report` calls of that seller and item are narrowed to it.

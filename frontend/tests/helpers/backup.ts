@@ -10,6 +10,7 @@ import type { BackupSettingsView } from '../../src/bindings/BackupSettingsView';
 import type { BackupStatus } from '../../src/bindings/BackupStatus';
 import * as backupApi from '../../src/features/backup/api';
 import { CommandError } from '../../src/shared/api';
+import { CLOUD_EMPTY } from './backup-cloud-check';
 import { refusal, type RefusalItem } from './ui-error';
 import {
   KEY_SETUP,
@@ -23,6 +24,7 @@ import {
 } from './backup-real';
 
 export * from './backup-real';
+export * from './backup-cloud-check';
 
 /** A backend refusal, as a rejected promise. */
 export function refused(...items: RefusalItem[]): CommandError {
@@ -51,11 +53,14 @@ export function fakeBackup(options: BackupOptions = {}): FakeBackup {
   };
   vi.mocked(backupApi.backupStatus).mockImplementation(() => Promise.resolve(store.status));
   vi.mocked(backupApi.backupList).mockImplementation((input) => {
-    const wanted = store.rows.filter((row) => input.kind === null || row.kind === input.kind);
+    // As the backend: this shop's copies only, unless the others are asked for (plan 105 4.10).
+    const inPlace = store.rows.filter((row) => input.kind === null || row.kind === input.kind);
+    const wanted = input.show_other_shops ? inPlace : inPlace.filter((row) => row.shop === 'this');
     const limit = input.limit > 0 ? input.limit : 100;
     const page: BackupList = {
       rows: wanted.slice(input.offset, input.offset + limit),
       total_count: wanted.length,
+      hidden_other_count: inPlace.length - wanted.length,
       cloud_reachable: options.cloudReachable ?? true,
     };
     return Promise.resolve(page);
@@ -83,6 +88,7 @@ export function fakeBackup(options: BackupOptions = {}): FakeBackup {
     };
     return Promise.resolve(store.settings);
   });
+  vi.mocked(backupApi.backupCloudCheck).mockImplementation(() => Promise.resolve(CLOUD_EMPTY));
   vi.mocked(backupApi.backupKeySetup).mockImplementation(() => Promise.resolve(KEY_SETUP));
   vi.mocked(backupApi.backupKeyConfirm).mockImplementation(() => Promise.resolve(null));
   return store;

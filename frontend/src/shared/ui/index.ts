@@ -83,6 +83,7 @@ export { StatusChip, type StatusChipLook, type StatusChipTone } from './StatusCh
 export { STATUS_CANCELLED, STATUS_CLOSED, STATUS_OPEN, STATUS_SAVED } from './status-looks';
 export { Field, type FieldControlProps } from './Field';
 export { fieldError } from './field-error';
+export { ChoiceDialog, type DialogChoice } from './ChoiceDialog';
 export { FormDialog } from './FormDialog';
 export { LinkButton } from './LinkButton';
 export { KeyChip, type KeyChipTone } from './KeyChip';
@@ -103,7 +104,6 @@ export { PickerBase, type PickerBaseProps, type PickerHit } from './PickerBase';
 export { QtyInput } from './QtyInput';
 export { ReasonDialog } from './ReasonDialog';
 export { AfterHoursBox } from './AfterHoursBox';
-export { useShopTimeText } from './shop-time';
 export { QuickAddAccount } from './QuickAddAccount';
 export { QuickAddChukta } from './QuickAddChukta';
 export { SimilarAccounts } from './SimilarAccounts';

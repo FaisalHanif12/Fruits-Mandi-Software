@@ -437,6 +437,7 @@ fn the_new_computer_makes_the_next_copy_and_that_one_restores_on_another_compute
     let second = new
         .service
         .list(&mandi_backup::api::BackupListInput {
+            show_other_shops: true,
             kind: Some(BackupKind::Cloud),
             offset: 0,
             limit: 10,

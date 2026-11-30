@@ -17,4 +17,9 @@ export type BackupList = {
    * False when the cloud could not be asked (no internet): its rows are missing.
    */
   cloud_reachable: boolean;
+  /**
+   * The copies of another shop, or of no known one, left out of this list under the same
+   * `kind`. 0 when `show_other_shops` is true.
+   */
+  hidden_other_count: number;
 };

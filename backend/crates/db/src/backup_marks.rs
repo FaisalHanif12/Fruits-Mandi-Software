@@ -30,8 +30,9 @@ pub struct Marks {
     pub data_mark: i64,
     /// When that change was made (UTC text).
     pub data_at: Option<String>,
-    /// The newest business date of a posted entry, `YYYY-MM-DD`.
-    pub newest_entry_date: Option<String>,
+    /// The latest saved time of any change that changed the books (UTC text). It is later than
+    /// `data_at` only when a change was saved while the clock showed a later time.
+    pub latest_change_at: Option<String>,
 }
 
 /// The marks of the books as `conn` sees them.
@@ -67,21 +68,25 @@ pub fn marks(conn: &Connection) -> rusqlite::Result<Marks> {
         audit_at,
         data_mark: newest.as_ref().map_or(0, |(id, _)| *id),
         data_at: newest.map(|(_, at)| at),
-        newest_entry_date: newest_entry_date(conn)?,
+        latest_change_at: conn.query_row(
+            &format!("SELECT MAX(a.at) FROM audit_log a WHERE {DATA_CHANGE}"),
+            [],
+            |r| r.get(0),
+        )?,
     })
 }
 
-/// The newest business date of a posted entry, or `None` when nothing is posted.
+/// When the newest change that changed the books (the one saved last) was saved.
 ///
 /// # Errors
 /// Any SQLite error.
-pub fn newest_entry_date(conn: &Connection) -> rusqlite::Result<Option<String>> {
-    // idx_journal_entries_entry_date answers this at once.
+pub fn newest_change_at(conn: &Connection) -> rusqlite::Result<Option<String>> {
     conn.query_row(
-        "SELECT MAX(entry_date) FROM journal_entries WHERE status = 'posted'",
+        &format!("SELECT a.at FROM audit_log a WHERE {DATA_CHANGE} ORDER BY a.id DESC LIMIT 1"),
         [],
         |r| r.get(0),
     )
+    .optional()
 }
 
 /// True when the books of `conn` hold the journal entry `journal_id` and the audit row
@@ -119,33 +124,29 @@ pub fn holds_rows(
     )?)
 }
 
-/// When the oldest change made later than `at` (UTC text) was made, or `None` when there is
+/// The earliest saved time of a change made later than `at` (UTC text), or `None` when there is
 /// none. For a state written before plan 104, which remembers only when its copy was made.
 ///
 /// # Errors
 /// Any SQLite error.
 pub fn first_change_since(conn: &Connection, at: &str) -> rusqlite::Result<Option<String>> {
     conn.query_row(
-        &format!(
-            "SELECT a.at FROM audit_log a WHERE a.at > ?1 AND {DATA_CHANGE} ORDER BY a.id LIMIT 1"
-        ),
+        &format!("SELECT MIN(a.at) FROM audit_log a WHERE a.at > ?1 AND {DATA_CHANGE}"),
         [at],
         |r| r.get(0),
     )
-    .optional()
 }
 
-/// When the oldest change after the audit row `after` was made, or `None` when there is none.
+/// The earliest saved time of a change after the audit row `after`, or `None` when there is none.
+/// The earliest time, not the first row: a change saved while the clock showed a later year must
+/// not hide the days saved after it.
 ///
 /// # Errors
 /// Any SQLite error.
 pub fn first_change_after(conn: &Connection, after: i64) -> rusqlite::Result<Option<String>> {
     conn.query_row(
-        &format!(
-            "SELECT a.at FROM audit_log a WHERE a.id > ?1 AND {DATA_CHANGE} ORDER BY a.id LIMIT 1"
-        ),
+        &format!("SELECT MIN(a.at) FROM audit_log a WHERE a.id > ?1 AND {DATA_CHANGE}"),
         [after],
         |r| r.get(0),
     )
-    .optional()
 }

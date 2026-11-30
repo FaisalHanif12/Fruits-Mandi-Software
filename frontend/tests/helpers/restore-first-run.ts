@@ -95,6 +95,7 @@ const TEMPLATE: BackupRow = LIST.rows[0] ?? {
   encrypted: true,
   status: 'good',
   shop_day: '2026-10-10',
+  shop: 'this',
   attempts: null,
   last_reason: null,
   last_code: null,

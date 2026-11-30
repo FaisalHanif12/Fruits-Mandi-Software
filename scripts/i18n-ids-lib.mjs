@@ -813,6 +813,8 @@ export function checkBackendTemplates(root, defined) {
     // A cloud copy's file name with its shop day, and the temporary file of its label (plan 104).
     'mandi-{}_{}.{}',
     'label-{}',
+    // The scratch folder while a cloud place is looked into (plan 105).
+    'check-{}',
     'lot-{}',
     's-{}-{}',
     'person-{}',

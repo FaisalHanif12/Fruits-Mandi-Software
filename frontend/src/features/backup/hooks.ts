@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePagedQuery } from '../../shared/hooks';
 import {
+  backupCloudCheck,
   backupKeyConfirm,
   backupKeyReveal,
   backupKeySetup,
@@ -19,6 +20,7 @@ import {
   backupTestRestore,
 } from './api';
 import type {
+  BackupCloudCheckInput,
   BackupKind,
   BackupNowInput,
   BackupRef,
@@ -53,11 +55,12 @@ export function useBackupStatus() {
 }
 
 /** The copies, one page at a time (Code Standards B31). `kind` null is all places. */
-export function useBackupList(kind: BackupKind | null) {
+/** `showOthers` also lists the previous shop's and old copies (plan 105 4.10). */
+export function useBackupList(kind: BackupKind | null, showOthers: boolean) {
   return usePagedQuery({
     screen: 'backup.list',
-    queryKey: [...BACKUP_LIST_KEY, kind],
-    fetchPage: (offset, limit) => backupList({ kind, offset, limit }),
+    queryKey: [...BACKUP_LIST_KEY, kind, showOthers],
+    fetchPage: (offset, limit) => backupList({ kind, show_other_shops: showOthers, offset, limit }),
     rowsIn: (page) => page.rows.length,
     totalOf: (page) => page.total_count,
     keepPrevious: true,
@@ -130,6 +133,11 @@ export function useBackupSettings() {
   return useQuery({ queryKey: SETTINGS_KEY, queryFn: backupSettingsGet });
 }
 
+/** Looks into a cloud place before it is saved (plan 105). */
+export function useCloudCheck() {
+  return useMutation({ mutationFn: (input: BackupCloudCheckInput) => backupCloudCheck(input) });
+}
+
 export function useSaveBackupSettings() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -139,6 +147,8 @@ export function useSaveBackupSettings() {
       queryClient.setQueryData(SETTINGS_KEY, view);
       // The closing time is one of the shop hours (PRD FR-21.5).
       void queryClient.invalidateQueries({ queryKey: ['day_status'] });
+      // New cloud details show the copies of that place.
+      void queryClient.invalidateQueries({ queryKey: BACKUP_LIST_KEY });
       await queryClient.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
     },
   });

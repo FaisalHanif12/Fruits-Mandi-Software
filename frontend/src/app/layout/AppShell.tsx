@@ -10,7 +10,7 @@ import { PartyReportLinks } from '../../features/reports';
 import type { VoucherSearchHit } from '../../shared/accounts';
 import { useFocusRegion } from '../../shared/keyboard';
 import { SectionTabsProvider, useWorkAreaStore } from '../../shared/ui';
-import { StatusBar, type DayState, type ShopHoursOver } from './StatusBar';
+import { StatusBar, type DayState } from './StatusBar';
 import { TopBar } from './TopBar';
 import { useTextSize } from './text-size';
 
@@ -35,9 +35,7 @@ interface AppShellProps {
   closedUpTo?: string | null;
   /** The state of the day opens the screen where days are closed and reopened. */
   onOpenDay?: () => void;
-  /** The shop hours while it is outside them (PRD FR-21.5): the status bar says so. */
-  shopHoursOver?: ShopHoursOver | null;
-  /** The warning that the computer's date is behind, above the status bar (NFR-REL-11). */
+  /** The warning that the computer's clock is behind, above the status bar (NFR-REL-11). */
   clockNotice?: ReactNode;
   /** The last good cloud backup for the status bar (PRD NFR-BAK-10). */
   backup?: ReactNode;
@@ -59,7 +57,6 @@ export function AppShell({
   day,
   closedUpTo = null,
   onOpenDay,
-  shopHoursOver = null,
   clockNotice,
   backup,
   back,
@@ -121,7 +118,6 @@ export function AppShell({
         date={date}
         day={day}
         closedUpTo={closedUpTo}
-        shopHoursOver={shopHoursOver}
         clockNotice={clockNotice}
         {...(onOpenDay === undefined ? {} : { onOpenDay })}
         backup={backup}

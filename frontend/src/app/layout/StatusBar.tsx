@@ -1,20 +1,14 @@
 // The bar at the bottom of every screen (PRD FR-5.5, design system 6): the user, today's date,
-// the state of the day, a notice while it is outside the shop hours (PRD FR-21.5) or while the
-// computer's date is behind (NFR-REL-11), and the last cloud backup. Colour always has a word and an icon with it (NFR-USE-12). The date arrives as DD-MM-YYYY
+// the state of the day, a notice while the computer's clock is behind (NFR-REL-11), and the last cloud
+// backup. Colour always has a word and an icon with it (NFR-USE-12). The date arrives as DD-MM-YYYY
 // text from the backend.
 
 import { Localized } from '@fluent/react';
-import { Check, Clock, Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Num, ScriptText, useShopTimeText } from '../../shared/ui';
+import { Num, ScriptText } from '../../shared/ui';
 
 export type DayState = 'open' | 'closed';
-
-/** The shop hours, `HH:MM`, given only while it is outside them. */
-export interface ShopHoursOver {
-  opening: string;
-  closing: string;
-}
 
 interface StatusBarProps {
   userName: string;
@@ -26,9 +20,7 @@ interface StatusBarProps {
   closedUpTo?: string | null;
   /** The day state opens the screen where days are closed and reopened. */
   onOpenDay?: () => void;
-  /** While it is outside the shop hours: the hours to name in the notice (PRD FR-21.5). */
-  shopHoursOver?: ShopHoursOver | null;
-  /** The warning that the computer's date is behind, drawn by the backup module (NFR-REL-11). */
+  /** The warning that the computer's clock is behind, drawn by the backup module (NFR-REL-11). */
   clockNotice?: ReactNode;
   /**
    * The last good cloud backup, drawn by the backup module (PRD FR-20.6, NFR-BAK-10). Without it
@@ -49,7 +41,6 @@ export function StatusBar({
   day,
   closedUpTo = null,
   onOpenDay,
-  shopHoursOver = null,
   clockNotice = null,
   backup,
   assistant,
@@ -61,7 +52,6 @@ export function StatusBar({
       className="type-body shrink-0 border-t border-border bg-surface-sunken text-ink"
     >
       {/* A line of its own, so the items below keep their room at every width, in both languages. */}
-      {shopHoursOver === null ? null : <ShopHoursLine hours={shopHoursOver} />}
       {clockNotice}
       {/* Each item stays on one line; only the backup words may take a second line when the window is
           narrow, so nothing else is squeezed (NFR-USE-16). */}
@@ -129,24 +119,5 @@ function DayStatusItem({ day, onOpenDay }: { day: DayState; onOpenDay: (() => vo
     >
       {content}
     </button>
-  );
-}
-
-/** The amber line outside the shop hours: a save now asks for a reason and the sign (PRD FR-21.5). */
-function ShopHoursLine({ hours }: { hours: ShopHoursOver }) {
-  const shopTime = useShopTimeText();
-  return (
-    <p
-      className="flex items-center justify-center gap-1 border-b border-border px-4 text-warn"
-      data-shop-hours-over=""
-    >
-      <Clock aria-hidden="true" className="size-icon-sm" />
-      <Localized
-        id="common-after-hours-title"
-        vars={{ opening: shopTime(hours.opening), closing: shopTime(hours.closing) }}
-      >
-        <span />
-      </Localized>
-    </p>
   );
 }

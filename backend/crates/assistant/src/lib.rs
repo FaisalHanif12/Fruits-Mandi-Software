@@ -55,6 +55,7 @@ pub mod results;
 pub mod route;
 pub mod run;
 pub mod runtime;
+pub mod sale_day;
 pub mod sale_guard;
 pub mod scope_guard;
 pub mod service;

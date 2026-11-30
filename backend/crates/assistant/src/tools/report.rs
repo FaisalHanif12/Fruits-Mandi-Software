@@ -1086,6 +1086,29 @@ fn latest_bikri(
     Err(no_bikri_in_days())
 }
 
+/// The day (`YYYY-MM-DD`) of the saved بکری `number`, or `None` when there is no saved one (plan
+/// 106: the day a later part of a question is about).
+pub(crate) fn bikri_day(env: &Env<'_>, number: i64) -> Option<String> {
+    use mandi_services::core::bikri::{BikriFindInput, BikriStatus};
+    use mandi_services::core::paging::PageInput;
+    let input = BikriFindInput {
+        number: Some(number),
+        ..BikriFindInput::default()
+    };
+    bikri::find_page(
+        env.ctx,
+        &input,
+        PageInput {
+            offset: 0,
+            limit: 1,
+        },
+    )
+    .ok()?
+    .into_iter()
+    .find(|row| row.number == number && row.status == BikriStatus::Saved)
+    .map(|row| row.entry_date)
+}
+
 fn no_bikri_in_days() -> ToolError {
     bad(
         "ERR_NOT_FOUND",

@@ -2,6 +2,7 @@
 import type { BackupCode } from './BackupCode';
 import type { BackupKind } from './BackupKind';
 import type { CloudReason } from './CloudReason';
+import type { RowShop } from './RowShop';
 import type { RowStatus } from './RowStatus';
 
 /**
@@ -48,4 +49,9 @@ export type BackupRow = {
    * For a waiting copy: the code of the last failure.
    */
   last_code: BackupCode | null;
+  /**
+   * Whose copy it is (plan 105 Section 4.10). The first screen of a new computer shows every
+   * copy as `this`.
+   */
+  shop: RowShop;
 };

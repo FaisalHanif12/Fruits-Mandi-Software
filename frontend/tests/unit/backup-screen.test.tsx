@@ -129,6 +129,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       });
       expect(backupApi.backupList).toHaveBeenCalledWith({
         kind: null,
+        show_other_shops: false,
         offset: 0,
         limit: PAGE_ROWS,
       });
@@ -169,6 +170,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       await waitFor(() => {
         expect(backupApi.backupList).toHaveBeenLastCalledWith({
           kind: 'cloud',
+          show_other_shops: false,
           offset: 0,
           limit: PAGE_ROWS,
         });
@@ -278,6 +280,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       });
       expect(backupApi.backupList).toHaveBeenLastCalledWith({
         kind: null,
+        show_other_shops: false,
         offset: PAGE_ROWS,
         limit: PAGE_ROWS,
       });
