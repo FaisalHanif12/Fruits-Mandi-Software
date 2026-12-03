@@ -46,8 +46,11 @@ export function KeyPanel({ status }: KeyPanelProps) {
     </Button>
   );
 
+  // A key that is set and confirmed asks for nothing: a small card, so the copies stay in view.
+  const quiet = !making && !showing && !needsKey && !needsConfirm;
+
   return (
-    <Card icon={KeyRound} title={<Localized id="backup-key-title" />}>
+    <Card compact={quiet} icon={KeyRound} title={<Localized id="backup-key-title" />}>
       {making || showing ? (
         <BackupKeyCard onDone={done} />
       ) : needsKey ? (
@@ -98,7 +101,7 @@ export function KeyPanel({ status }: KeyPanelProps) {
           </div>
         </>
       ) : (
-        <div className="flex flex-col items-start gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Localized id="backup-key-reveal-idle">
             <p className="type-body text-ink-muted" />
           </Localized>

@@ -1,7 +1,7 @@
-// بیک اپ (plan 18, PRD Section 20, FR-20.8, FR-20.9, NFR-BAK-7, NFR-BAK-11), in the Urdu and in the
-// English app, against a fake backend that answers with the backend's own fixtures: the state of
-// the backups, the list of copies (page by page, four states), "back up now" and what it did, the
-// restore with its preview and its confirm box, a key asked for on a new computer, the test restore,
+// بیک اپ (plan 18, plan 111 I3, PRD Section 20, FR-20.3, FR-20.8, FR-20.9, NFR-BAK-7, NFR-BAK-11), in
+// the Urdu and in the English app, against a fake backend that answers with the backend's own fixtures:
+// the cloud card (uploading, uploaded, offline, failed, off) with no warning on a healthy page, the list
+// of copies (cloud first, page by page, four states), "back up now" and what it did, the restore with its preview and its confirm box, a key asked for on a new computer, the test restore,
 // the backup key, the settings, a language switch in the middle of an entry, and the keyboard-only
 // path. Every time, size and total on the screen is a figure the backend sent.
 
@@ -18,6 +18,7 @@ import {
   KEY_CONFIRM_WRONG,
   KEY_SETUP,
   LIST_ALL,
+  NOW_ALL_OK,
   NOW_QUEUED,
   PREVIEW,
   SETTINGS_GET,
@@ -105,15 +106,31 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
     signedIn(sessionUser({ language }));
   });
 
-  async function open(options: Parameters<typeof fakeBackup>[0] = {}) {
+  /** The backup screen; `place` 'all' (the default here) picks every place, null leaves it as it opens. */
+  async function open(options: Parameters<typeof fakeBackup>[0] = {}, place: 'all' | null = 'all') {
     const store = fakeBackup(options);
     const view = await renderApp('/backup');
     await screen.findByRole('heading', {
       level: 1,
       name: named(message(language, 'backup-title')),
     });
-    return { ...view, store, user: userEvent.setup() };
+    const user = userEvent.setup();
+    if (place !== null) await user.click(filterButton(place));
+    return { ...view, store, user };
   }
+
+  const filterButton = (choice: 'cloud' | 'all' | 'local' | 'usb') =>
+    within(
+      screen.getByRole('group', { name: named(message(language, 'backup-filter-label')) }),
+    ).getByRole('button', { name: named(message(language, `backup-filter-${choice}`)) });
+
+  /** The cloud card's main part, with its view in `data-cloud-card`. */
+  const card = () => document.querySelector<HTMLElement>('[data-cloud-card]');
+  const cardSection = () => card()?.closest('section') ?? null;
+  const cardText = () => visible(cardSection()?.textContent);
+  /** The body of the page: where a warning would be (the app's own bars are left out). */
+  const page = () => screen.getByRole('main');
+  const warnings = () => page().querySelectorAll('.text-warn, [role="alert"]');
 
   const button = (id: string) => screen.getByRole('button', { name: named(message(language, id)) });
   const buttons = (id: string) =>
@@ -121,8 +138,193 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       .getAllByRole('button')
       .filter((item) => visible(item.textContent).includes(message(language, id)));
 
-  describe('the state and the list', () => {
-    it('shows the last copies and the rows the backend sent, asking for the first page of 25', async () => {
+  describe('the cloud card', () => {
+    it('a healthy page says the day and time of the upload with a tick, and warns of nothing', async () => {
+      await open();
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'uploaded');
+      });
+      expect(cardText()).toContain(message(language, 'backup-cloud-card-title'));
+      expect(cardText()).toContain(message(language, 'backup-card-uploaded'));
+      // The cloud copy is fresh up to the day, with the time of the confirmed upload and the tick.
+      expect(cardText()).toContain(freshWords(language));
+      expect(cardText()).toContain(MADE);
+      // The fixtures say a test restore is due and the readable pack is not built: neither is a
+      // warning on this page (plan 111 I3), and nothing is running.
+      expect(warnings()).toHaveLength(0);
+      expect(visible(page().textContent)).not.toContain(
+        message(language, 'backup-state-last-test'),
+      );
+    });
+
+    it('the last test restore is shown once there is one, and the USB copy only while it is on', async () => {
+      await open({ status: { last_test_restore_at: '2026-10-10T09:01:00.000Z' } });
+      await waitFor(() => {
+        expect(cardText()).toContain(message(language, 'backup-state-last-test'));
+      });
+      expect(cardText()).toContain(message(language, 'backup-state-usb'));
+      expect(cardText()).not.toContain(message(language, 'backup-state-usb-missing'));
+    });
+
+    it('with the USB copy off, there is no USB line and no USB place in the list', async () => {
+      await open({ status: { usb_enabled: false } });
+      await waitFor(() => {
+        expect(card()).not.toBeNull();
+      });
+      expect(cardText()).not.toContain(message(language, 'backup-state-usb'));
+      const filter = screen.getByRole('group', {
+        name: named(message(language, 'backup-filter-label')),
+      });
+      expect(
+        within(filter).queryByRole('button', {
+          name: named(message(language, 'backup-filter-usb')),
+        }),
+      ).toBeNull();
+    });
+
+    it('a USB drive that is not plugged in is said plainly, not as a warning', async () => {
+      await open({ status: { usb_present: false } });
+      await waitFor(() => {
+        expect(cardText()).toContain(message(language, 'backup-state-usb-missing'));
+      });
+      expect(warnings()).toHaveLength(0);
+    });
+
+    it('no internet is one plain line that the copy goes by itself, with the last upload', async () => {
+      await open({
+        status: {
+          cloud_state: 'waiting',
+          cloud_fresh_day: '2026-10-09',
+          cloud_failure: { code: 'ERR_BACKUP_CLOUD_FAILED', reason: 'offline' },
+          queue_len: 1,
+        },
+      });
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'waiting');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-offline'));
+      expect(cardText()).toContain('09-10-2026');
+      expect(cardText()).not.toContain('✓');
+      expect(warnings()).toHaveLength(0);
+      expect(
+        within(cardSection() ?? document.body).queryByRole('button', {
+          name: named(message(language, 'backup-retry')),
+        }),
+      ).toBeNull();
+    });
+
+    it('a copy that really failed is red, with why and a button that sends it again', async () => {
+      const { user } = await open({
+        status: {
+          cloud_state: 'failed',
+          cloud_level: 'red',
+          cloud_failure: { code: 'ERR_BACKUP_CLOUD_FAILED', reason: 'refused' },
+          errors: [
+            {
+              kind: 'cloud',
+              code: 'ERR_BACKUP_CLOUD_FAILED',
+              at: '2026-10-10T09:02:00.000Z',
+              check_failed: false,
+              file: null,
+              reason: 'refused',
+            },
+          ],
+        },
+      });
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'failed');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-failed'));
+      expect(cardText()).toContain(message(language, 'backup-problem-refused'));
+      expect(card()?.querySelector('.text-due')).not.toBeNull();
+      // The card says it: no second line for the same failure.
+      expect(
+        screen.queryByText(
+          named(message(language, 'err-backup-cloud-failed', { reason: 'refused' })),
+        ),
+      ).toBeNull();
+      await user.click(
+        within(cardSection() ?? document.body).getByRole('button', {
+          name: named(message(language, 'backup-retry')),
+        }),
+      );
+      await waitFor(() => {
+        expect(backupApi.backupNow).toHaveBeenCalledWith({
+          local: false,
+          usb: false,
+          cloud: true,
+        });
+      });
+    });
+
+    it('a new shop with no cloud copy says so and offers to make one', async () => {
+      await open({ status: STATUS_NEW });
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'old');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-never'));
+      expect(
+        within(cardSection() ?? document.body).getByRole('button', {
+          name: named(message(language, 'backup-retry')),
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it('new entries since the upload are said plainly', async () => {
+      await open({ status: { cloud_state: 'new_entries', cloud_behind_hours: 1 } });
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'new_entries');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-new-entries'));
+      expect(warnings()).toHaveLength(0);
+    });
+
+    it('a copy the app is sending by itself shows as uploading', async () => {
+      await open({ status: { cloud_state: 'uploading', running: true } });
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'uploading');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-uploading'));
+      expect(warnings()).toHaveLength(0);
+    });
+
+    it('with the cloud copy off the card says so, and the list shows every place', async () => {
+      await open(
+        { status: { cloud_enabled: false, cloud_state: 'off', cloud_level: 'off' } },
+        null,
+      );
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'off');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-off'));
+      expect(filterButton('all')).toHaveAttribute('aria-pressed', 'true');
+      await waitFor(() => {
+        expect(cell(LOCAL, 'kind')).toBe(message(language, 'backup-kind-local'));
+      });
+    });
+  });
+
+  describe('the list', () => {
+    it('opens on the cloud copies, the first choice', async () => {
+      await open({}, null);
+      await waitFor(() => {
+        expect(cell(CLOUD, 'kind')).toBe(message(language, 'backup-kind-cloud'));
+      });
+      expect(filterButton('cloud')).toHaveAttribute('aria-pressed', 'true');
+      const filter = screen.getByRole('group', {
+        name: named(message(language, 'backup-filter-label')),
+      });
+      expect(within(filter).getAllByRole('button')[0]).toBe(filterButton('cloud'));
+      expect(backupApi.backupList).toHaveBeenCalledWith({
+        kind: 'cloud',
+        show_other_shops: false,
+        offset: 0,
+        limit: PAGE_ROWS,
+      });
+      expect(document.querySelector(`.ag-row[row-id="${LOCAL}"]`)).toBeNull();
+    });
+
+    it('shows the rows the backend sent, asking for the first page of 25', async () => {
       await open();
       await waitFor(() => {
         expect(cell(LOCAL, 'kind')).toBe(message(language, 'backup-kind-local'));
@@ -142,16 +344,6 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       expect(cell(LOCAL, 'locked')).toBe(message(language, 'backup-locked-no'));
       expect(cell(CLOUD, 'locked')).toBe(message(language, 'backup-locked-yes'));
       expect(screen.getByText(paragraph(rangeText(language, 1, 3, 3)))).toBeInTheDocument();
-      // The state card: the time of each last copy comes from the backend's state.
-      const state = screen
-        .getByText(named(message(language, 'backup-state-title')))
-        .closest('section');
-      expect(visible(state?.textContent)).toContain(MADE);
-      // The cloud chip says the day it is fresh up to, with the time of the confirmed upload.
-      expect(visible(state?.textContent)).toContain(freshWords(language));
-      // The pack and the test restore are still to do, and the screen says so.
-      expect(visible(state?.textContent)).toContain(message(language, 'backup-state-pack-pending'));
-      expect(visible(state?.textContent)).toContain(message(language, 'backup-state-test-due'));
     });
 
     it('a place can be chosen, and the choice is sent to the backend', async () => {
@@ -159,14 +351,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       await waitFor(() => {
         expect(cell(LOCAL, 'kind')).not.toBe('');
       });
-      const filter = screen.getByRole('group', {
-        name: named(message(language, 'backup-filter-label')),
-      });
-      await user.click(
-        within(filter).getByRole('button', {
-          name: named(message(language, 'backup-filter-cloud')),
-        }),
-      );
+      await user.click(filterButton('cloud'));
       await waitFor(() => {
         expect(backupApi.backupList).toHaveBeenLastCalledWith({
           kind: 'cloud',
@@ -238,7 +423,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
         .setup()
         .click(within(alert).getByRole('button', { name: message(language, 'common-retry') }));
       await waitFor(() => {
-        expect(cell(LOCAL, 'kind')).toBe(message(language, 'backup-kind-local'));
+        expect(cell(CLOUD, 'kind')).toBe(message(language, 'backup-kind-cloud'));
       });
     });
 
@@ -288,18 +473,43 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
   });
 
   describe('back up now', () => {
-    it('asks for a copy in every place that is on, and tells what each place did', async () => {
-      const { user } = await open();
+    it('sends the copy at once: uploading while it runs, then the tick and the time', async () => {
+      const { user, store } = await open({
+        status: { cloud_state: 'new_entries', cloud_fresh_day: '2026-10-09' },
+      });
+      let finish: (report: typeof NOW_ALL_OK) => void = () => undefined;
+      vi.mocked(backupApi.backupNow).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
       await user.click(button('backup-now'));
+      expect(backupApi.backupNow).toHaveBeenCalledWith({ local: true, usb: true, cloud: true });
       await waitFor(() => {
-        expect(backupApi.backupNow).toHaveBeenCalledWith({ local: true, usb: true, cloud: true });
+        expect(card()).toHaveAttribute('data-cloud-card', 'uploading');
+      });
+      expect(cardText()).toContain(message(language, 'backup-card-uploading'));
+      expect(button('backup-now')).toBeDisabled();
+
+      // The upload is confirmed: the backend's state says so, and so do the card and the status bar.
+      store.status = { ...store.status, cloud_state: 'uploaded', cloud_fresh_day: '2026-10-10' };
+      act(() => {
+        finish(NOW_ALL_OK);
       });
       expect(
         (await screen.findAllByText(named(message(language, 'backup-now-done')))).length,
       ).toBeGreaterThan(0);
-      // One line for each place.
-      const lines = await screen.findAllByText(named(message(language, 'backup-run-ok')));
-      expect(lines.length).toBe(3);
+      await waitFor(() => {
+        expect(card()).toHaveAttribute('data-cloud-card', 'uploaded');
+      });
+      expect(cardText()).toContain(freshWords(language));
+      const bar = () => document.querySelector<HTMLElement>('footer [data-cloud-state]');
+      await waitFor(() => {
+        expect(bar()).toHaveAttribute('data-cloud-state', 'uploaded');
+      });
+      expect(visible(bar()?.textContent)).toContain(freshWords(language));
+      expect(warnings()).toHaveLength(0);
     });
 
     it('does not ask for a place that is switched off', async () => {
@@ -310,14 +520,23 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       });
     });
 
-    it('a cloud copy that waits for the internet says so, and is not an error', async () => {
-      const { user } = await open();
-      vi.mocked(backupApi.backupNow).mockResolvedValueOnce(NOW_QUEUED);
+    it('with no internet it says the copy goes by itself, and nothing is an error', async () => {
+      const { user, store } = await open();
+      vi.mocked(backupApi.backupNow).mockImplementationOnce(() => {
+        store.status = {
+          ...store.status,
+          cloud_state: 'waiting',
+          cloud_failure: { code: 'ERR_BACKUP_CLOUD_FAILED', reason: 'offline' },
+          queue_len: 1,
+        };
+        return Promise.resolve(NOW_QUEUED);
+      });
       await user.click(button('backup-now'));
-      const waiting = await screen.findByText(named(message(language, 'backup-run-queued')));
-      expect(waiting).toBeInTheDocument();
-      // The local copy of the same run is plain.
-      expect(screen.getByText(named(message(language, 'backup-run-ok')))).toBeInTheDocument();
+      await waitFor(() => {
+        expect(cardText()).toContain(message(language, 'backup-card-offline'));
+      });
+      expect(warnings()).toHaveLength(0);
+      expect(screen.queryByText(named(message(language, 'backup-now-done')))).toBeNull();
     });
 
     it('a run that is refused shows the reason in the app language', async () => {
@@ -348,29 +567,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       expect(
         await screen.findByText(named(message(language, 'err-backup-usb-not-present'))),
       ).toBeInTheDocument();
-    });
-    it('a cloud copy that failed shows the real reason of the failure', async () => {
-      const { user } = await open();
-      vi.mocked(backupApi.backupNow).mockResolvedValueOnce({
-        ...NOW_QUEUED,
-        results: [
-          {
-            kind: 'cloud',
-            ok: false,
-            file: null,
-            size_bytes: 0,
-            queued: false,
-            code: 'ERR_BACKUP_CLOUD_FAILED',
-            reason: 'refused',
-          },
-        ],
-      });
-      await user.click(button('backup-now'));
-      expect(
-        await screen.findByText(
-          named(message(language, 'err-backup-cloud-failed', { reason: 'refused' })),
-        ),
-      ).toBeInTheDocument();
+      expect(visible(page().textContent)).toContain(message(language, 'backup-run-failed'));
     });
   });
 
@@ -565,10 +762,10 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       );
       await renderApp('/backup');
       await waitFor(() => {
-        expect(cell(LOCAL, 'kind')).not.toBe('');
+        expect(cell(CLOUD, 'kind')).not.toBe('');
       });
       const user = userEvent.setup();
-      await user.click(cellElement(LOCAL, 'kind'));
+      await user.click(cellElement(CLOUD, 'kind'));
       await user.keyboard('{Enter}');
       const dialog = await screen.findByRole('dialog');
       const alert = await within(dialog).findByRole('alert');
@@ -1147,7 +1344,7 @@ describe.each(LANGUAGES)('the backup screen (%s)', (language) => {
       await waitFor(() => {
         expect(backupApi.backupNow).toHaveBeenCalledTimes(1);
       });
-      await screen.findAllByText(named(message(language, 'backup-run-ok')));
+      await screen.findAllByText(named(message(language, 'backup-now-done')));
       await user.keyboard('{Escape}');
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/');

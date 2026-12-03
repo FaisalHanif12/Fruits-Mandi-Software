@@ -3,8 +3,8 @@
 //   1. The main bar opens بیک اپ. The key made in the wizard (spec 01) is confirmed, so there is no
 //      key card. The status bar says the cloud copy is not set up (the cloud is off on a new
 //      computer), with its icon and words.
-//   2. "Back up now" with Enter makes the copy on this computer. The run is told in words, a toast
-//      says it is done, and the list shows the new copy as good, newest first.
+//   2. "Back up now" with Enter makes the copy on this computer. A toast says it is done, the cloud
+//      card says the cloud copy is switched off, and the list shows the new copy as good, newest first.
 //   3. Enter on a copy opens the restore question: its date, its books next to the books now, what
 //      would be lost. Esc closes it and nothing is restored.
 //   4. The test restore of the newest copy runs and every check passes.
@@ -51,7 +51,8 @@ describe('backup (Urdu)', () => {
   it('1. the main bar opens the backup screen; the key is confirmed, so no key card shows', async () => {
     await (await navItem('layout-nav-backup')).click();
     await waitForHeading('ur', 'backup-title');
-    await waitForText(t('ur', 'backup-state-title'));
+    await waitForText(t('ur', 'backup-cloud-card-title'));
+    await waitForText(t('ur', 'backup-card-off'));
     expect(await pageText()).not.toContain(t('ur', 'backup-key-missing'));
     expect(await pageText()).not.toContain(t('ur', 'backup-key-unconfirmed'));
     // The cloud copy is switched off on a new computer, and the status bar says so.
@@ -69,7 +70,6 @@ describe('backup (Urdu)', () => {
       element.focus();
     }, now);
     await type(Key.Enter);
-    await waitForText(t('ur', 'backup-run-ok'));
     await waitForText(t('ur', 'backup-now-done'));
     await browser.waitUntil(
       async () => (await pageText()).includes(t('ur', 'backup-status-good')),

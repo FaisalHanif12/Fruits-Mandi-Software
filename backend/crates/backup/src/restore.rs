@@ -624,7 +624,11 @@ impl BackupService {
             // The cloud rows come with the furthest books first (plan 104 rule 10). A waiting
             // copy is not there yet.
             if let Some(row) = all.rows.iter().find(|r| {
-                r.kind == kind && !matches!(r.status, RowStatus::Bad | RowStatus::Waiting)
+                r.kind == kind
+                    && !matches!(
+                        r.status,
+                        RowStatus::Bad | RowStatus::Waiting | RowStatus::Uploading
+                    )
             }) {
                 return Ok(BackupRef {
                     kind,

@@ -3,7 +3,7 @@
 Local, USB and cloud backup, restore and verification (PRD 20, NFR 4, Architecture 14, plan 18).
 
 - May depend on: `mandi-db` and `mandi-core`. The tests also use `mandi-services` (a dev-dependency) to build the PRD worked day.
-- `BackupService` is the one object: `run` (copies), `tick` (what is due now), `retry_queue`, `restore_preview`, `restore`, `test_restore`, `status`, `list`, `key_setup`, `key_confirm`, `settings_set`.
+- `BackupService` is the one object: `back_up_now` (the Owner's button), `run` (copies), `tick` (what is due now), `retry_queue`, `restore_preview`, `restore`, `test_restore`, `status`, `list`, `key_setup`, `key_confirm`, `settings_set`.
 - A copy is one snapshot (SQLite online backup, one step) checked with the full integrity check, counts, books and a blake3 checksum. Local copies are plain `.db` files. USB and cloud copies are `.mbk` bundles: zstd, then age with a passphrase (the backup key, 24 symbols, shown once).
 - Every file is written as `.partial` and renamed when whole. A cloud copy goes into the outbox first and leaves it only when the upload is checked by downloading it again.
 - Secrets (the key, the cloud keys) live in the Credential Manager (`secrets`), never in the data file.
@@ -32,4 +32,7 @@ Local, USB and cloud backup, restore and verification (PRD 20, NFR 4, Architectu
   - `cloud_check` is the read-only look the Settings screen takes before it saves new cloud details.
 - Tests for plan 105: `tests/plan105.rs`.
 - Tests for plan 104: `tests/plan104.rs` (the plan's Sections 6 to 9 and a new laptop end to end).
+- "Back up now" (plan 111 I3): `back_up_now` makes the new copy and sends it in the same run, then the copies that still wait. When the new one cannot be sent, the others wait for their next turn. `RunReport::cloud` says `uploaded` (shop day and time), `waiting_for_internet` or `failed` (code and reason).
+- While a copy is being sent (`start_sending`, in memory only) the status says `uploading`, its list row says `uploading` and it is not counted in `queue_len`. It is never shown as waiting for the internet. It stays in the queue until the upload is confirmed, so a crash loses nothing. Tests: `tests/plan111.rs`.
+- The monthly restore test (NFR-BAK-11) is `BackupStatus::test_restore_due`; the app puts it on the attention bell as `restore_test_due`.
 - Tests for plan 56: `tests/restore_new_computer.rs` (the flows), `tests/restore_new_computer_faults.rs` (the failures, and the scans that no key is in a plain file or a log), helpers in `tests/new_computer/`; the IPC test and the `backup_first_run_*` fixtures are written by `backend/app/tests/backup_first_run_commands.rs`.

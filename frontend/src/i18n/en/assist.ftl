@@ -377,6 +377,10 @@ attention-backup-problem = The cloud backup is stuck: { $problem }
 # review: pending
 attention-backup-never = No cloud backup has been made yet
 
+# The monthly test of a restore (NFR-BAK-11, plan 111 I3).
+# review: pending
+attention-restore-test-due = No test restore has worked in the last 30 days: run one on the backup screen
+
 # review: pending
 attention-loans-overdue = { $count ->
     [one] <num>{ $count }</num> { -adhar-raqam } entry is past its return-by date: <num>{ $amount }</num>

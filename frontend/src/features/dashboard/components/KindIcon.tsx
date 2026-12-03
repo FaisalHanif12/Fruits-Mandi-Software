@@ -10,6 +10,7 @@ import {
   CreditCard,
   FileClock,
   HandCoins,
+  History,
   PackageOpen,
   Scale,
   ShieldAlert,
@@ -36,6 +37,8 @@ export function KindIcon({ kind }: { kind: AttentionKind }) {
       return <HandCoins aria-hidden="true" className={CLASSES} />;
     case 'backup_old':
       return <CloudOff aria-hidden="true" className={CLASSES} />;
+    case 'restore_test_due':
+      return <History aria-hidden="true" className={CLASSES} />;
     case 'loans_overdue':
       return <AlarmClock aria-hidden="true" className={CLASSES} />;
     case 'takes_overdue':

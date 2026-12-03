@@ -1980,6 +1980,7 @@ fn state_and_list_facts(o: &mut Oracle, y: &Year) {
                 AttentionKind::DuesOld => "dues_old",
                 AttentionKind::PayablesOld => "payables_old",
                 AttentionKind::BackupOld => "backup_old",
+                AttentionKind::RestoreTestDue => "restore_test_due",
                 AttentionKind::LoansOverdue => "loans_overdue",
                 AttentionKind::TakesOverdue => "takes_overdue",
                 AttentionKind::NamesMissing => "names_missing",

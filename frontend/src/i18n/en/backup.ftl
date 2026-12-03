@@ -22,22 +22,61 @@ backup-now-done = Backup finished
 # review: pending
 backup-test-now = Test restore
 
-## The state of the backups.
+## The state of the backups: the cloud card (plan 111 I3). The status bar says the same state in its own words.
 
 # review: pending
-backup-state-title = State of the backups
+backup-cloud-card-title = Cloud backup
+
+# review: pending
+backup-card-uploading = Uploading to the cloud…
+
+# review: pending
+backup-card-uploading-help = The copy is made, checked and sent. You can keep working.
+
+# review: pending
+backup-card-uploaded = Your entries are safe in the cloud
+
+# review: pending
+backup-card-new-entries = New entries are not in the cloud yet
+
+# review: pending
+backup-card-new-entries-help = They are sent by themselves at closing time and when the app closes, or press “{ backup-now }”.
+
+# review: pending
+backup-card-offline = No internet. The copy uploads by itself when the internet is back.
+
+# review: pending
+backup-card-waiting = The copy is waiting to upload. It is sent by itself.
+
+# review: pending
+backup-card-failed = The upload to the cloud failed
+
+# review: pending
+backup-card-old = The cloud copy is out of date
+
+# review: pending
+backup-card-never = There is no copy in the cloud yet
+
+# review: pending
+backup-card-off = The cloud copy is switched off
+
+# review: pending
+backup-card-off-help = Switch it on in the backup settings below.
+
+# $day: the day the cloud copy is fresh up to. $time: when its upload was confirmed, for example "1:08 am".
+# review: pending
+backup-card-last = Last upload: up to <num>{ $day }</num> ✓ (<time>{ $time }</time>)
+
+# review: pending
+backup-card-last-earlier = Last upload: up to <num>{ $day }</num> (<time>{ $time }</time>)
+
+## The quiet facts of the other places, under the cloud card.
 
 # review: pending
 backup-state-local = Last copy on this computer
 
 # review: pending
 backup-state-usb = Last copy on the USB drive
-
-# review: pending
-backup-state-cloud = Last copy in the cloud
-
-# review: pending
-backup-state-queue = Cloud copies waiting for the internet
 
 # review: pending
 backup-state-last-test = Last test restore
@@ -51,23 +90,7 @@ backup-state-off = Switched off
 # review: pending
 backup-state-usb-missing = The USB drive is not plugged in
 
-# review: pending
-backup-state-running = A backup or restore is running. This page follows it.
-
-# review: pending
-backup-state-test-due = No test restore has worked in the last 30 days. A test restore proves that your copies can really bring your data back.
-
-# The daily readable pack (PRD FR-20.5): the day book PDF waits for the reports, the spreadsheets for D5-Q1.
-# review: pending
-backup-state-pack-pending = The daily readable pack (the day book as a PDF, and spreadsheets) is not made yet.
-
 ## What "back up now" did.
-
-# review: pending
-backup-run-ok = copy made and checked
-
-# review: pending
-backup-run-queued = copy is waiting for the internet. It is sent by itself.
 
 # review: pending
 backup-run-failed = copy failed.
@@ -454,6 +477,9 @@ backup-cloud-fresh = up to <num>{ $day }</num> ✓ (<time>{ $time }</time>)
 backup-cloud-fresh-undated = up to date ✓
 
 # review: pending
+backup-cloud-uploading = uploading…
+
+# review: pending
 backup-cloud-waiting = upload waiting
 
 # review: pending
@@ -546,6 +572,9 @@ backup-col-waiting = Waiting
 
 # review: pending
 backup-retry = Try again
+
+# review: pending
+backup-status-uploading = Uploading now
 
 # review: pending
 backup-status-waiting = Waiting to upload

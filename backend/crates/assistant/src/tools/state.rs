@@ -197,6 +197,7 @@ fn kind_key(kind: AttentionKind) -> &'static str {
         AttentionKind::DuesOld => "dues_old",
         AttentionKind::PayablesOld => "payables_old",
         AttentionKind::BackupOld => "backup_old",
+        AttentionKind::RestoreTestDue => "restore_test_due",
         AttentionKind::LoansOverdue => "loans_overdue",
         AttentionKind::TakesOverdue => "takes_overdue",
         AttentionKind::NamesMissing => "names_missing",

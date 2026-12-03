@@ -48,6 +48,8 @@ pub enum CloudState {
     Off,
     /// Every entry is in an uploaded and checked copy: green.
     Uploaded,
+    /// A copy is being sent to the cloud now (plan 111 I3): calm, with progress.
+    Uploading,
     /// A copy waits to upload (for example no internet): amber.
     Waiting,
     /// There are entries after the newest copy ("نئے اندراج کا بیک اپ باقی ہے"): amber.
@@ -113,7 +115,8 @@ pub struct BackupStatus {
     pub cloud_fresh_day: Option<String>,
     /// When that copy was made (UTC). `last_cloud_at` is when its upload was confirmed.
     pub cloud_copy_made_at: Option<String>,
-    /// Why the cloud copy is not up to date, if something failed.
+    /// Why the cloud copy is not up to date, if something failed. Null while a copy is being
+    /// sent.
     pub cloud_failure: Option<CloudFailure>,
     /// Hours since the oldest entry that is in no uploaded copy. Null when everything is
     /// uploaded.
@@ -127,7 +130,8 @@ pub struct BackupStatus {
     /// Shop days where the cloud keeps two copies because the newer one may not replace the
     /// other (a restore, another computer, a clock gone wrong), `YYYY-MM-DD`.
     pub cloud_conflict_days: Vec<String>,
-    /// Cloud copies waiting for the internet.
+    /// Cloud copies waiting to be sent. The one being sent now is not counted (`cloud_state`
+    /// says `uploading`).
     #[ts(type = "number")]
     pub queue_len: i64,
     /// True when the USB copy is switched on.
@@ -181,6 +185,8 @@ pub enum RowStatus {
     Unchecked,
     /// A cloud copy that waits to upload: it is not in the cloud yet (plan 104).
     Waiting,
+    /// A cloud copy that is being sent now (plan 111 I3).
+    Uploading,
     /// One of two or more cloud copies of a day that may not replace each other (plan 104): all
     /// are kept and the Owner chooses.
     Conflict,
@@ -264,6 +270,31 @@ pub struct TargetResult {
     pub reason: Option<CloudReason>,
 }
 
+/// What became of the cloud copy of "back up now" or "try again" (PRD FR-20.3, plan 111 I3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum CloudOutcome {
+    /// The copy is in the cloud and checked.
+    Uploaded {
+        /// The shop day the copy is of, `YYYY-MM-DD`.
+        shop_day: Option<String>,
+        /// When the upload was confirmed (UTC).
+        uploaded_at: String,
+    },
+    /// No internet: the copy waits and is sent by itself (FR-20.6).
+    WaitingForInternet {
+        /// The shop day the copy is of, `YYYY-MM-DD`.
+        shop_day: Option<String>,
+    },
+    /// The copy was not made or not sent, for a reason the Owner may need to fix.
+    Failed {
+        /// The code for the message.
+        code: BackupCode,
+        /// For a failed upload: refused or not found. Null otherwise.
+        reason: Option<CloudReason>,
+    },
+}
+
 /// What a backup run did (FR-20.8 "backup now").
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct RunReport {
@@ -271,6 +302,9 @@ pub struct RunReport {
     pub started_at: String,
     /// One result for each place tried.
     pub results: Vec<TargetResult>,
+    /// What became of the cloud copy, for "back up now" and "try again". Null for the runs the
+    /// app starts by itself, when the cloud copy is off, and when nothing waited to be sent.
+    pub cloud: Option<CloudOutcome>,
     /// Milliseconds the snapshot took (NFR-SPD-15).
     #[ts(type = "number")]
     pub snapshot_ms: u64,

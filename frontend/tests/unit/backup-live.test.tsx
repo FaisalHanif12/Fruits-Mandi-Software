@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backupApi from '../../src/features/backup/api';
 import * as dashboardApi from '../../src/features/dashboard/api';
 import { wordsOfItem } from '../../src/features/dashboard/attention';
+import { destinationOfKind } from '../../src/features/dashboard/destinations';
 import { LANGUAGES } from '../../src/i18n';
 import { LIST_ALL, STATUS_AFTER, fakeBackup } from '../helpers/backup';
 import { fakeDashboard } from '../helpers/dashboard';
@@ -249,5 +250,19 @@ describe.each(LANGUAGES)('the daily cloud copy as it changes (%s)', (language) =
       problem: m('backup-problem-keychain'),
     });
     expect(wordsOfItem(item, () => '', say).id).toBe('attention-backup-old');
+  });
+
+  it('the monthly restore test reminder is in the bell and opens the backup screen (NFR-BAK-11)', () => {
+    const item = {
+      kind: 'restore_test_due',
+      count: 1,
+      amount_paisa: null,
+      qty: null,
+      days: null,
+      first: null,
+    } as const;
+    expect(wordsOfItem(item, () => '').id).toBe('attention-restore-test-due');
+    expect(m('attention-restore-test-due')).not.toBe('attention-restore-test-due');
+    expect(destinationOfKind(item.kind)).toEqual({ kind: 'backup' });
   });
 });
