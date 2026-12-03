@@ -16,7 +16,7 @@ use mandi_reports::dashboard::{
     self, BackupFacts, SellerDuesInput, SellerDuesSide, TotalWorthInput, TotalWorthSide,
     TotalWorthSource,
 };
-use mandi_reports::reports::{ReportFilters, ReportId};
+use mandi_reports::reports::{Cell, ReportFilters, ReportId};
 use mandi_services::core::accounts::{
     AccountScope, AccountsTouchInput, BalanceSide, SearchAccountsInput,
 };
@@ -428,8 +428,39 @@ fn equity(w: &support::World) -> i64 {
     )
 }
 
-/// The tile is the books: have less give is the equity, every part adds up to its side, every
-/// row of a side adds up to its part, and the named parts equal their own tiles.
+/// What the garden accounts (control 0306) hold, جمع above 0. کل مالیت leaves them out (plan 111),
+/// so its net is the equity plus this.
+fn garden_balances(w: &support::World) -> i64 {
+    scalar(
+        w,
+        "SELECT COALESCE(SUM(l.cr_paisa - l.dr_paisa), 0) / 100
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+         JOIN accounts a ON a.id = l.account_id
+         JOIN account_controls k ON k.id = a.control_id
+         WHERE k.code = '0306'",
+    )
+}
+
+/// The ids of the garden accounts.
+fn garden_account_ids(w: &support::World) -> Vec<i64> {
+    let conn = common::raw(&w.dir);
+    let mut statement = conn
+        .prepare(
+            "SELECT a.id FROM accounts a JOIN account_controls k ON k.id = a.control_id
+             WHERE k.code = '0306'",
+        )
+        .unwrap();
+    statement
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// The tile is the books: have less give is the equity plus what the garden accounts hold, no
+/// garden account is on either side, every part adds up to its side, every row of a side adds up
+/// to its part, and the named parts equal their own tiles.
 fn assert_total_worth_is_the_books(w: &support::World) {
     let db = w.env.ctx.db();
     let tiles = dashboard::get(db, off()).unwrap().tiles;
@@ -446,6 +477,20 @@ fn assert_total_worth_is_the_books(w: &support::World) {
         .unwrap();
         assert_eq!(page.totals, tiles.total_worth);
         assert_eq!(page.total_count, i64::try_from(page.rows.len()).unwrap());
+        let gardens = garden_account_ids(w);
+        assert!(
+            page.rows
+                .iter()
+                .all(|r| !gardens.contains(&r.party.account_id)),
+            "a garden account is listed"
+        );
+        assert!(
+            page.parts.iter().all(|p| !matches!(
+                p.source,
+                TotalWorthSource::GardenMinus | TotalWorthSource::GardenPlus
+            )),
+            "a garden source is listed"
+        );
         let mut side_total = 0;
         for part in page.parts.iter().filter(|p| p.side == side) {
             let rows: i64 = page
@@ -489,8 +534,8 @@ fn assert_total_worth_is_the_books(w: &support::World) {
     assert_eq!(tiles.total_worth.net_paisa.rupees(), sides[0] - sides[1]);
     assert_eq!(
         tiles.total_worth.net_paisa.rupees(),
-        equity(w),
-        "net = equity"
+        equity(w) + garden_balances(w),
+        "net = equity + the garden accounts"
     );
     // The linked partner accounts (0605) and their contra are outside both: they cancel out.
     let linked = scalar(
@@ -711,6 +756,63 @@ fn total_worth_stays_the_books_with_lent_money_a_linked_khata_a_dead_person_and_
     assert_total_worth_is_the_books(&garden);
     let (trip, _, _, _) = trip_34_world();
     assert_total_worth_is_the_books(&trip);
+}
+
+/// Plan 111 I1 (PRD FR-9.10, Umar 04-12-2026): a garden's account holds its partners' money, so a
+/// جمع balance is not money to give and a بنام balance is not money to have.
+///
+/// E2E-40 up to the day before the closing: cash 27,000, ارشد 64,400 and رحیم's open advance
+/// 15,000, so have 106,400 and nothing to give. The equity is 40,000 and the garden holds 66,400
+/// جمع. A second garden then sells 10 نگ at 100 with 3,000 freight paid by the firm: its account is
+/// 1,000 - 60 - 3,000 = 2,060 بنام. ارشد owes 1,000 + 60 + 80 = 1,140 more, کرایہ کھاتہ owes 3,000
+/// and the equity grows by the commission and لاگا 60 + 60 + 80 = 200.
+#[test]
+fn no_garden_account_is_money_to_have_or_to_give() {
+    let worth = |w: &support::World| {
+        let tile = dashboard::get(w.env.ctx.db(), off())
+            .unwrap()
+            .tiles
+            .total_worth;
+        (tile.have_paisa, tile.give_paisa, tile.net_paisa)
+    };
+    let (w, _) = garden_40();
+    assert_eq!(
+        worth(&w),
+        (rupees(106_400), rupees(0), rupees(106_400)),
+        "one garden holds 66,400"
+    );
+    assert_eq!((equity(&w), garden_balances(&w)), (40_000, 66_400));
+    assert_total_worth_is_the_books(&w);
+
+    let (second, _) = garden_with_arrival(&w, "10", "12-10-2026");
+    let mut lot = support::with_sales(
+        support::bare_lot(&w, "garden-2", second, w.banana, "10"),
+        vec![support::sale("s-1", w.arshad, "10", "100")],
+    );
+    lot.freight = Some("3,000".into());
+    lot.adjust_advance = false;
+    let mut draft = support::draft(vec![lot]);
+    draft.header.entry_date = "12-10-2026".into();
+    save(&w, &draft);
+
+    // The second garden is بنام: it is not money to have, and the first is still not to give.
+    assert_eq!(worth(&w), (rupees(107_540), rupees(3_000), rupees(104_540)));
+    assert_eq!((equity(&w), garden_balances(&w)), (40_200, 66_400 - 2_060));
+    assert_total_worth_is_the_books(&w);
+
+    // The print has the four rows of the other accounts only (cash, ارشد, رحیم's advance, the
+    // freight), and no line of a garden.
+    let gardens = garden_account_ids(&w);
+    assert_eq!(gardens.len(), 2);
+    let spec = dashboard::total_worth_spec(w.env.ctx.db()).unwrap();
+    assert_eq!(spec.total_count, 4);
+    for cell in spec.rows.iter().flat_map(|row| &row.cells) {
+        match cell {
+            Cell::Party { party } => assert!(!gardens.contains(&party.account_id)),
+            Cell::Label { id } => assert!(!id.contains("garden"), "{id}"),
+            _ => {}
+        }
+    }
 }
 
 proptest! {
