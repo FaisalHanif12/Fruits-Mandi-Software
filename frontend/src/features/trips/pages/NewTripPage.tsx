@@ -282,7 +282,6 @@ function NewTripForm({ defaults, today }: { defaults: TripDefaults; today: strin
                 />
               )}
             </Field>
-            <div />
             <Field
               label={<Localized id="trips-field-market" />}
               info={
