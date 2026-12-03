@@ -1703,6 +1703,8 @@ pub(super) fn assemble(
         .is_some_and(|today| beyond_estimate(&periods, today));
     let chukta_group =
         scan.has_exact(Cue::Chukta) && names.parties.is_empty() && names.items.is_empty();
+    // اگراہی with nobody named is the shop's total (plan 111 I4).
+    let shop_ugrahi = ugrahi_of_the_shop(scan, &names);
     let mut understanding = Understanding {
         intent,
         parties: names.parties,
@@ -1809,7 +1811,7 @@ pub(super) fn assemble(
         document_number: super::reads::document_number(scan),
         packing_filter: super::reads::packing_filter(scan),
         total_dues: kinds_for_happened.contains(&FigureKind::Dues)
-            && (dead_amount_included(scan) || total_dues_asked(scan))
+            && (dead_amount_included(scan) || total_dues_asked(scan) || shop_ugrahi)
             && !scan.has_any(&[Cue::ManyBuyers, Cue::RoleBuyer]),
         chukta_group,
         paid_ask: super::reads::paid_ask(scan) || cash_and_credit_sales(&kinds_for_happened),
@@ -2077,29 +2079,13 @@ fn group_word(scan: &Scan, names: &Names, cue: Cue) -> bool {
         })
 }
 
-/// True when the dues asked include the dead amount: "doobi raqam samet", "sab milake jo lena hai",
-/// "with the dead amount". Then it is the tile `total_dues` (کل اگراہی: the buyers' dues, what sellers owe
-/// the shop and the dead amount, PRD 9.1, FR-19.9, FR-7.76), as it is for "kul ugrahi" and "total dues"
-/// ([`total_dues_asked`], D7: PRD v1.31 overrules the ruling of plan 55 that those two are the buyers'
-/// dues of R20).
-/// True when the question says "kul ugrahi", "total dues", "کل اگراہی": the glossary's کل اگراہی (Total
-/// Dues, PRD Section 3), which is the tile of everything people owe the shop. Not when the dues are asked by
-/// collector or city (R21, R22 hold the buyers' dues: the figure of that list is the buyers' tile).
-///
-/// Example: "what is the total dues of the shop" is true; "total dues by collector" is false.
-pub(super) fn total_dues_asked(scan: &Scan) -> bool {
-    let is = |w: &str, list: &[&str]| list.iter().any(|x| key(x) == w);
-    const WHOLE: [&str; 4] = ["kul", "total", "ٹوٹل", "کل"];
-    const DUES: [&str; 8] = [
-        "ugrahi",
-        "ugrai",
-        "ugrahee",
-        "agrahi",
-        "agrai",
-        "dues",
-        "اگراہی",
-        "اگرائی",
-    ];
+/// The words for "total" before or beside اگراہی, his spellings too.
+const TOTAL_WORDS: [&str; 11] = [
+    "kul", "kull", "total", "totel", "totl", "totall", "tootal", "toatal", "totaal", "ٹوٹل", "کل",
+];
+
+/// True when the dues are asked by collector or by city (R21, R22 hold the buyers' dues).
+fn by_collector_or_city(scan: &Scan) -> bool {
     const BY: [&str; 12] = [
         "collector",
         "collectors",
@@ -2114,14 +2100,70 @@ pub(super) fn total_dues_asked(scan: &Scan) -> bool {
         "والے",
         "شہر",
     ];
-    if scan.words.iter().any(|w| is(w, &BY)) || scan.has(Cue::ByCity) {
-        return false;
-    }
-    scan.words
-        .windows(2)
-        .any(|pair| matches!(pair, [a, b] if is(a, &WHOLE) && is(b, &DUES)))
+    scan.words.iter().any(|w| BY.iter().any(|x| key(x) == *w)) || scan.has(Cue::ByCity)
 }
 
+/// True when the question says "kul ugrahi", "total gurahi", "total dues", "کل اگراہی": the
+/// glossary's کل اگراہی (Total Dues, PRD Section 3), which is the tile of everything people owe the
+/// shop. Every spelling of اگراہی counts ([`super::lexicon::UGRAHI_WORDS`]). Not when the dues are
+/// asked by collector or city (R21, R22 hold the buyers' dues: the figure of that list is the
+/// buyers' tile).
+///
+/// Example: "what is the total dues of the shop" is true; "total dues by collector" is false.
+pub(super) fn total_dues_asked(scan: &Scan) -> bool {
+    if by_collector_or_city(scan) {
+        return false;
+    }
+    let total = |w: &str| TOTAL_WORDS.iter().any(|x| key(x) == w);
+    let dues = |w: &str| w == "dues" || super::lexicon::is_ugrahi(w);
+    scan.words
+        .windows(2)
+        .any(|pair| matches!(pair, [a, b] if total(a) && dues(b)))
+}
+
+/// True when اگراہی is asked with nobody and nothing named, no buyer or seller word, and not by
+/// collector or city: it is the shop's کل اگراہی, as "kul ugrahi" is (plan 111 I4, lead decision of
+/// 04-12-2026). The buyers' dues have their own words ("gahakon ke zimme", "buyers dues").
+///
+/// Example: "ugrahi kitni hai" and "gurahi total kitni hai" are true; "lahore ki ugrahi" is false.
+fn ugrahi_of_the_shop(scan: &Scan, names: &Names) -> bool {
+    names.parties.is_empty()
+        && names.items.is_empty()
+        && names.records.is_empty()
+        && scan.words.iter().any(|w| super::lexicon::is_ugrahi(w))
+        && !by_collector_or_city(scan)
+        && !scan.has_any(&[
+            Cue::RoleSeller,
+            Cue::ManySellers,
+            Cue::RolePartner,
+            Cue::RoleStaff,
+            Cue::RoleKhata,
+            Cue::RoleGarden,
+            Cue::RoleTrip,
+        ])
+}
+
+/// True when the whole question is only اگراہی and the small words of "how much is it": "ugrahi
+/// kitni hai", "اگراہی کتنی ہے". Read from the words alone, for the check of the model's answer
+/// ([`super::asks_total_dues`]), which has no books.
+pub(super) fn plain_ugrahi_asked(scan: &Scan) -> bool {
+    const SMALL: [&str; 24] = [
+        "kitni", "kitna", "kitne", "kitnee", "hai", "hain", "hy", "he", "ki", "ka", "ke", "shop",
+        "dukan", "dukaan", "meri", "hamari", "abhi", "کتنی", "کتنا", "ہے", "ہیں", "کی", "کا",
+        "دکان",
+    ];
+    scan.words.iter().any(|w| super::lexicon::is_ugrahi(w))
+        && scan
+            .words
+            .iter()
+            .all(|w| super::lexicon::is_ugrahi(w) || SMALL.iter().any(|x| key(x) == *w))
+}
+
+/// True when the dues asked include the dead amount: "doobi raqam samet", "sab milake jo lena hai",
+/// "with the dead amount". Then it is the tile `total_dues` (کل اگراہی: the buyers' dues, what sellers owe
+/// the shop, the dead amount and the open money lent, PRD 9.1, FR-19.9, FR-7.76), as it is for "kul ugrahi" and "total dues"
+/// ([`total_dues_asked`], D7: PRD v1.31 overrules the ruling of plan 55 that those two are the buyers'
+/// dues of R20).
 fn dead_amount_included(scan: &Scan) -> bool {
     let text = format!(" {} ", scan.words.join(" "));
     let says = |phrase: &str| {

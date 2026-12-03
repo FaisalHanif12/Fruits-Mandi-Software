@@ -26,6 +26,8 @@ app (commands) -> assistant -> services + reports -> domain + db -> core
 | `understand/sale_day.rs`, `measure_guard.rs`, `measure_labels.rs` | Every figure says what it is (plan 107): the words pick the column of a commission or bill ranking, the app reads that column before the first call, the guard refuses another one (one rewrite), and the app writes the column's own words after each look-alike figure |
 | `understand/commission_words.rs`, `confirm.rs` | Ask back instead of guessing (plan 107 2b, 2c): one fixed table of the Owner's words for a seller's commission; when they do not say which of the two is meant and no period is named, the answer is a question with ہاں and نہیں and no figure; a click answers from the same read with no model call. The question log keeps it as `which_one` |
 | `understood.rs` | The one line an answer shows of what the app understood (plan 107 2c): whom, his role, which figure, which days, from the screens' own words |
+| `understand/identity.rs` | "tum kon ho" and "who are you" (plan 111): the app's fixed words `assistant-identity-answer`, before anything else is read, with no model call and no count. Only a question that is wholly about who the assistant is |
+| `understand/lexicon.rs` (`UGRAHI_WORDS`), `understand/what.rs` | اگراہی in every spelling the Owner types ("gurahi" too). With no party, item, city or collector and no buyer or seller word it is the shop's کل اگراہی (the tile `total_dues`), as "kul ugrahi" is (plan 111) |
 | `fill.rs` | References into the figures, names, dates and tables of the answer |
 | `service.rs`, `keys.rs`, `settings.rs`, `log.rs` | Status, on/off and model, the key in Credential Manager, the question log |
 | `limits.rs` | Every limit as a named constant (Code Standards Q9) |

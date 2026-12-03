@@ -47,6 +47,7 @@ mod compose_route;
 mod figure;
 mod follow_up;
 mod function_words;
+mod identity;
 mod items;
 mod lexicon;
 mod measure_words;
@@ -72,6 +73,7 @@ pub use compose_print::compose_print;
 pub use compose_route::compose;
 pub use figure::{FigureAnswer, Sentence, compose_figure};
 pub use follow_up::follow_up_text;
+pub use identity::{IDENTITY_MESSAGE, asks_identity, compose_identity};
 pub use measure_words::{SaleAsk, asked_sale_measure};
 pub use party_flow::{partner_kharch, which_one_party};
 pub use plan::{PlanFilters, ReportPlan};
@@ -110,8 +112,9 @@ pub fn is_common_word(word: &str) -> bool {
     function_words::all().contains(&lexicon::key(word))
 }
 
-/// True when the typed question asks the shop's total dues ("kul ugrahi", "total dues", "کل اگراہی"),
-/// read from its words alone (no books, no names): the figure of the tile `total_dues`, which holds
+/// True when the typed question asks the shop's total dues ("kul ugrahi", "total gurahi", "total
+/// dues", "کل اگراہی", or only اگراہی and "how much"), read from its words alone (no books, no
+/// names): the figure of the tile `total_dues`, which holds
 /// the buyers' dues, what sellers owe, the dead amount and the open money lent (PRD 9.1 v1.44, FR-7.76).
 /// Not when the dues are asked by collector or city. Used by the dues guard (plan 80 R6-x), which
 /// works for every question, whether or not the app understood it first.
@@ -119,7 +122,8 @@ pub fn is_common_word(word: &str) -> bool {
 /// Example: "kul ugrahi kitni hai" is true; "collector wise ugrahi" is false.
 #[must_use]
 pub fn asks_total_dues(question: &str) -> bool {
-    what::total_dues_asked(&scan::Scan::new(question, chrono::NaiveDate::default()))
+    let scan = scan::Scan::new(question, chrono::NaiveDate::default());
+    what::total_dues_asked(&scan) || what::plain_ugrahi_asked(&scan)
 }
 
 /// How sure the app is of one part of the understanding.

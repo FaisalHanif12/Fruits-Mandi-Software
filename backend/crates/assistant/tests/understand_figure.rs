@@ -542,7 +542,9 @@ const WORKED_DAY: &[(&str, &str, &str, &str, &str)] = &[
     ("buyers ke dues kitne hain", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
     ("dues kitne hain", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
     ("gahakon ke kul bakaya", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
-    ("ugrahi kitni hai", "shop[kind=buyers-dues]", "r1.buyers_dues.amount", "21564✓", "tiles R20"),
+    // اگراہی with nobody named is the shop's کل اگراہی (plan 111, lead decision of 04-12-2026).
+    ("ugrahi kitni hai", "shop[kind=total-dues]", "r1.total_dues.amount", "21564✓", "tiles R20"),
+    ("total gurahi kitni hai", "shop[kind=total-dues]", "r1.total_dues.amount", "21564✓", "tiles R20"),
     ("sellers ka payable kitna hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
     ("beopariyon ko kul kitna dena hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),
     ("payable kitna hai", "shop[kind=payable]", "r1.sellers_payable.amount", "10160", "tiles R24"),

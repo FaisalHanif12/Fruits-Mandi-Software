@@ -296,6 +296,9 @@ assistant-outside-prices = یہ ایپ آپ کی دکان سے باہر کی ق�
 assistant-outside-other = یہ ایپ یہ چیز نہیں رکھتی۔ یہ آپ کی دکان کے کھاتے رکھتی ہے: { -bikri }، پارٹیاں، { -rokar }، { -kharcha } اور { -shirakat-dar }۔
 # review: pending
 assistant-outside-future = وہ مہینہ ابھی نہیں آیا، اس لیے کھاتوں میں اس کا کچھ درج نہیں۔ اندازہ زیادہ سے زیادہ 12 مہینے آگے تک کا بتایا جا سکتا ہے۔
+# The fixed answer to "tum kon ho" / "who are you" (plan 111 I4): said by the app, with no model call.
+# review: pending
+assistant-identity-answer = میں عدنان اسسٹنٹ ہوں۔ میں اس دکان کے تمام کھاتوں اور حسابات سے متعلق آپ کے ہر سوال کا جواب دے سکتا ہوں۔
 # review: pending
 assistant-change-refused = میں صرف بتا سکتا ہوں، کچھ لکھ نہیں سکتا
 # review: pending
