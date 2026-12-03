@@ -15,7 +15,9 @@
 //!   fruit take writes a `taken` move, so nothing is taken off twice);
 //! * market trips: the same read as `trips_summary`;
 //! * money lent: the R32 working;
-//! * today's expenses: the head 05 accounts today, a month close left out.
+//! * today's expenses: the head 05 accounts today, a month close left out;
+//! * total worth: the same lists added up account by account (`total_worth.rs`). The garden
+//!   accounts are not counted, on either side (plan 111).
 //!
 //! * gardens: the open gardens and the total of their running balances, each read with the one
 //!   function the garden screen uses (`mandi_db::gardens::Money::of`), so the tile equals
