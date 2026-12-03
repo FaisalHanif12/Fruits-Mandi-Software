@@ -10,22 +10,12 @@ import type { PurchaseEntryFields, PurchaseEntryInput } from './types';
 
 /** A new purchase entry: everything empty (PRD 12.10). */
 export function emptyPurchaseFields(): PurchaseEntryFields {
-  return { supplier: '', sellDate: '' };
-}
-
-/**
- * The next entry after one was saved: the supplier stays, as the user is likely to buy several
- * lots from one person in one sitting; everything else starts again.
- */
-export function nextPurchaseFields(previous: PurchaseEntryFields): PurchaseEntryFields {
-  return { ...emptyPurchaseFields(), supplier: previous.supplier };
+  return { sellDate: '' };
 }
 
 /** The entry counts as filled once anything is typed or chosen, on the fields or on a line. */
 export function purchaseIsFilled(fields: PurchaseEntryFields, rows: readonly EntryRow[]): boolean {
-  return (
-    linesAreFilled(rows) || [fields.supplier, fields.sellDate].some((text) => text.trim() !== '')
-  );
+  return linesAreFilled(rows) || fields.sellDate.trim() !== '';
 }
 
 /** Text or null: an empty field is sent as nothing, so the backend treats it as not typed. */
@@ -61,7 +51,8 @@ export function buildPurchaseEntry(
     date: common.date.trim(),
     // Empty: the date to sell is the day of the purchase (PRD FR-12.39).
     sell_date: textOrNull(fields.sellDate),
-    supplier: textOrNull(fields.supplier),
+    // Who the goods were bought from is not asked any more (plan 111 I6); the column stays.
+    supplier: null,
     parts: common.parts,
     confirm_cash_below_zero: confirmCash,
     lines: purchaseLineInputs(rows, common.note),
@@ -73,4 +64,4 @@ export function buildPurchaseEntry(
  * use (PRD 12.10). The trip and the parts have no field of their own on the screen, so their
  * problems are listed in words near the buttons instead.
  */
-export const PURCHASE_FIELD_PATHS = ['date', 'supplier', 'sell_date', 'note'] as const;
+export const PURCHASE_FIELD_PATHS = ['date', 'sell_date', 'note'] as const;

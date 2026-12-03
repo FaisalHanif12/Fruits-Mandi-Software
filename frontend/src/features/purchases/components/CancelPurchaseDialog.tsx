@@ -27,7 +27,7 @@ import {
   type CancelSecrets,
 } from '../../../shared/ui';
 import { useCancelPurchase } from '../hooks';
-import { purchaseNumberText, supplierText } from '../list-columns';
+import { namedSupplier, purchaseNumberText } from '../list-columns';
 import type { PurchaseCancelled, PurchaseRow } from '../types';
 
 interface CancelPurchaseDialogProps {
@@ -100,14 +100,19 @@ export function CancelPurchaseDialog({ row, onClose, onCancelled }: CancelPurcha
       description={
         row === null ? null : (
           <Localized
-            id="purchases-cancel-text"
+            // Only an old purchase names who it was bought from (plan 111 I6).
+            id={
+              namedSupplier(row.supplier) === null
+                ? 'purchases-cancel-text'
+                : 'purchases-cancel-text-from'
+            }
             vars={{
               number: purchaseNumberText(row.number, say),
               item: displayName(row.item, language),
               packing: displayName(row.packing, language),
               qty: String(row.qty),
               cost: formatPaisa(row.paid_now_paisa, { grouping }),
-              supplier: supplierText(row.supplier, say),
+              supplier: namedSupplier(row.supplier) ?? '',
             }}
             elems={{ num: <Num /> }}
           >

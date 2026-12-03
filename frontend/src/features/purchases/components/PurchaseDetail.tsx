@@ -38,7 +38,7 @@ import {
   showToast,
 } from '../../../shared/ui';
 import { useChangePurchaseSplit, useSetPurchaseSellDate } from '../hooks';
-import { purchaseNumberText, supplierText } from '../list-columns';
+import { namedSupplier, purchaseNumberText } from '../list-columns';
 import type { PurchaseLotRef, PurchaseRow, WriteOffRow } from '../types';
 
 interface PurchaseDetailProps {
@@ -194,9 +194,11 @@ export function PurchaseDetail({
         </div>
       ) : null}
       <dl className="grid grid-cols-3 gap-x-4 gap-y-3 normal:grid-cols-5">
-        <Fact label={<Localized id="purchases-field-supplier" />}>
-          {supplierText(row.supplier, say)}
-        </Fact>
+        {namedSupplier(row.supplier) === null ? null : (
+          <Fact label={<Localized id="purchases-field-supplier" />}>
+            {namedSupplier(row.supplier)}
+          </Fact>
+        )}
         <Fact label={<Localized id="purchases-field-date" />}>
           <Code>{isoToDisplayDate(row.entry_date)}</Code>
         </Fact>

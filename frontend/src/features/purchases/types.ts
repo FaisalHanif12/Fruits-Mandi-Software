@@ -55,8 +55,6 @@ export type {
  * store, not here.
  */
 export interface PurchaseEntryFields {
-  /** Who the goods were bought from, as typed (PRD FR-7.25). Nothing is owed to him (A53). */
-  supplier: string;
   /**
    * The day to sell (PRD FR-12.39) as typed, `DD-MM-YYYY`. Empty means the day of the purchase:
    * the form then shows that day in the box, and sends nothing. It applies to every line.

@@ -22,7 +22,7 @@ import {
   OwnWriteOffDialog,
   UndoOwnWriteOffDialog,
   purchaseNumberText,
-  supplierText,
+  namedSupplier,
   type OwnStockTarget,
 } from '../../../purchases';
 import { OWN_STOCK_COLUMNS } from '../../own-stock-columns';
@@ -120,9 +120,11 @@ export function OwnStockSection({ rows, list }: OwnStockSectionProps) {
         >
           <dl className="grid grid-cols-3 gap-x-4 gap-y-3 normal:grid-cols-5">
             <Fact label={<Localized id="bikri-stock-own-trip" />}>{selected.trip.code}</Fact>
-            <Fact label={<Localized id="purchases-field-supplier" />}>
-              {supplierText(selected.supplier, say)}
-            </Fact>
+            {namedSupplier(selected.supplier) === null ? null : (
+              <Fact label={<Localized id="purchases-field-supplier" />}>
+                {namedSupplier(selected.supplier)}
+              </Fact>
+            )}
             <Fact label={<Localized id="glossary-qism-maal" />}>
               {displayName(selected.item, language)}
             </Fact>

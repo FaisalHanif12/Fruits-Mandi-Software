@@ -147,6 +147,7 @@ trips-field-market = Market
 # review: pending
 trips-field-market-hint = Where the goods are bought, as you want it written.
 
+# Only an old trip that has it shows it (plan 111 I6).
 # review: pending
 trips-field-sent = Who was sent
 
@@ -437,7 +438,7 @@ trips-cancelled = { $entry } cancelled
 # review: pending
 trips-cancelled-reopened = { $entry } cancelled. The trip is open again.
 
-# The button on the facts of a trip that opens the market, who was sent and the note for change (plan 44).
+# The button on the facts of a trip that opens the market and the note for change (plan 44, plan 111 I6).
 # review: pending
 trips-header-edit = Change the trip details
 
