@@ -227,6 +227,7 @@ impl BackupService {
             let mut report = RunReport {
                 started_at: pending.started_at,
                 results: Vec::new(),
+                cloud: None,
                 snapshot_ms: 0,
                 check_ms: 0,
             };

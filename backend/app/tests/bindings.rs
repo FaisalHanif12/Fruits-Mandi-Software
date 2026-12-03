@@ -716,6 +716,8 @@ const EXPECTED_FILES: &[&str] = &[
     "BackupRow.ts",
     "BackupList.ts",
     "TargetResult.ts",
+    // Plan 111 I3.
+    "CloudOutcome.ts",
     "RunReport.ts",
     "RestorePreviewInput.ts",
     "LostWork.ts",

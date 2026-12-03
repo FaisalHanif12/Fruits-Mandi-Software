@@ -1111,9 +1111,14 @@ fn every_kind_of_the_bell_appears_once_the_count_is_the_list_and_the_overdue_agr
         cloud_age_hours: Some(80),
     };
     let list = bell(&w, backup);
-    // Every kind once, in the order of the list, and the bell number is the sum of the counts.
+    // Every kind once, in the order of the list, and the bell number is the sum of the counts. The
+    // restore test reminder is not in the books: the app adds it (NFR-BAK-11, plan 111).
     let found: Vec<AttentionKind> = list.items.iter().map(|i| i.kind).collect();
-    assert_eq!(found, AttentionKind::ALL.to_vec());
+    let from_books: Vec<AttentionKind> = AttentionKind::ALL
+        .into_iter()
+        .filter(|k| *k != AttentionKind::RestoreTestDue)
+        .collect();
+    assert_eq!(found, from_books);
     assert!(list.items.iter().all(|i| i.count > 0));
     assert_eq!(
         list.total_count,

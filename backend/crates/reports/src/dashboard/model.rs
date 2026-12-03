@@ -263,6 +263,10 @@ pub enum AttentionKind {
     /// An entry older than 24 hours is in no uploaded cloud copy, there is no cloud copy, or the
     /// last copy failed (see `AttentionItem::problem`).
     BackupOld,
+    /// The monthly test of a restore is due: a cloud copy exists and no test restore was good in
+    /// the last 30 days (NFR-BAK-11). The backup keeps this outside the books, so the app adds it
+    /// to the list, like a backup problem.
+    RestoreTestDue,
     /// Money lent past its return-by day.
     LoansOverdue,
     /// Money a partner took past its return-by day.
@@ -281,7 +285,7 @@ pub enum AttentionKind {
 
 impl AttentionKind {
     /// Every kind, in the order of the list on the screen.
-    pub const ALL: [AttentionKind; 12] = [
+    pub const ALL: [AttentionKind; 13] = [
         AttentionKind::Drafts,
         AttentionKind::OpenDays,
         AttentionKind::StockWaiting,
@@ -289,6 +293,7 @@ impl AttentionKind {
         AttentionKind::DuesOld,
         AttentionKind::PayablesOld,
         AttentionKind::BackupOld,
+        AttentionKind::RestoreTestDue,
         AttentionKind::LoansOverdue,
         AttentionKind::TakesOverdue,
         AttentionKind::NamesMissing,
@@ -364,6 +369,7 @@ pub struct AttentionItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct AttentionList {
     /// The lines, in the order of [`AttentionKind::ALL`], only those with something to do.
+    /// `restore_test_due` and a backup problem are added by the app, not read from the books.
     pub items: Vec<AttentionItem>,
     /// The number on the bell: Σ of the counts.
     #[ts(type = "number")]
@@ -378,7 +384,6 @@ impl AttentionList {
     /// `BackupOld` line, added in its place in the list if it is not there yet. The backup keeps
     /// its problems outside the books, so the app adds this after the list is read.
     pub fn add_backup_problem(&mut self, problem: String) {
-        let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
         if let Some(item) = self
             .items
             .iter_mut()
@@ -387,21 +392,38 @@ impl AttentionList {
             item.problem = Some(problem);
             return;
         }
+        self.insert_one(AttentionKind::BackupOld, Some(problem));
+    }
+
+    /// The monthly restore test is due (NFR-BAK-11): one line in its place, added once.
+    pub fn add_restore_test_due(&mut self) {
+        let listed = self
+            .items
+            .iter()
+            .any(|item| item.kind == AttentionKind::RestoreTestDue);
+        if !listed {
+            self.insert_one(AttentionKind::RestoreTestDue, None);
+        }
+    }
+
+    /// Puts a line of one that the app knows of in its place in the order of the list.
+    fn insert_one(&mut self, kind: AttentionKind, problem: Option<String>) {
+        let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
         let at = self
             .items
             .iter()
-            .position(|item| order(item.kind) > order(AttentionKind::BackupOld))
+            .position(|item| order(item.kind) > order(kind))
             .unwrap_or(self.items.len());
         self.items.insert(
             at,
             AttentionItem {
-                kind: AttentionKind::BackupOld,
+                kind,
                 count: 1,
                 amount_paisa: None,
                 qty: None,
                 days: None,
                 first: None,
-                problem: Some(problem),
+                problem,
             },
         );
         self.total_count = self.total_count.saturating_add(1);
@@ -522,6 +544,31 @@ mod backup_problem_tests {
             ]
         );
         assert_eq!(list.items[1].problem.as_deref(), Some("refused"));
+        assert_eq!(list.total_count, 3);
+    }
+
+    /// NFR-BAK-11: the restore test reminder comes after the backup line, once.
+    #[test]
+    fn a_due_restore_test_is_added_in_its_place_once() {
+        let mut list = AttentionList {
+            items: vec![
+                item(AttentionKind::BackupOld),
+                item(AttentionKind::LoansOverdue),
+            ],
+            total_count: 2,
+            partners_locked: false,
+        };
+        list.add_restore_test_due();
+        list.add_restore_test_due();
+        let kinds: Vec<_> = list.items.iter().map(|i| i.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                AttentionKind::BackupOld,
+                AttentionKind::RestoreTestDue,
+                AttentionKind::LoansOverdue
+            ]
+        );
         assert_eq!(list.total_count, 3);
     }
 }

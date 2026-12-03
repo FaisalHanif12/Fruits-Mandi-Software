@@ -284,30 +284,56 @@ impl AttentionPanel {
             return Ok(());
         }
         let item_key = format!("kind:{}", kind_key(AttentionKind::BackupOld)?);
-        if hidden.contains(&item_key) {
+        if !hidden.contains(&item_key) {
+            self.insert_one(item_key, AttentionKind::BackupOld, Some(problem));
+        }
+        Ok(())
+    }
+
+    /// The monthly restore test is due (NFR-BAK-11): one reminder in its place, unless the Owner
+    /// hid it (`hidden`, as for `attention_panel`).
+    ///
+    /// # Errors
+    /// `ReportsError::Data` if the kind has no name.
+    pub fn add_restore_test_due(&mut self, hidden: &[String]) -> Result<(), ReportsError> {
+        let listed = self
+            .general
+            .iter()
+            .any(|item| item.kind == AttentionKind::RestoreTestDue);
+        if listed {
             return Ok(());
         }
+        let item_key = format!("kind:{}", kind_key(AttentionKind::RestoreTestDue)?);
+        if hidden.contains(&item_key) {
+            self.hidden_count = self.hidden_count.saturating_add(1);
+        } else {
+            self.insert_one(item_key, AttentionKind::RestoreTestDue, None);
+        }
+        Ok(())
+    }
+
+    /// Puts a reminder of one that the app knows of in its place in the order of the list.
+    fn insert_one(&mut self, item_key: String, kind: AttentionKind, problem: Option<String>) {
         let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
         let at = self
             .general
             .iter()
-            .position(|item| order(item.kind) > order(AttentionKind::BackupOld))
+            .position(|item| order(item.kind) > order(kind))
             .unwrap_or(self.general.len());
         self.general.insert(
             at,
             AttentionPanelItem {
                 item_key,
-                kind: AttentionKind::BackupOld,
+                kind,
                 count: 1,
                 amount_paisa: None,
                 qty: None,
                 days: None,
                 first: None,
-                problem: Some(problem),
+                problem,
             },
         );
         self.bell_count = self.bell_count.saturating_add(1);
-        Ok(())
     }
 
     /// Leaves out what is behind the partner code (PRD FR-17.11): the amount of the money partners
