@@ -180,6 +180,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::trips::trips_create,
         commands::trips::trips_set_partners,
         commands::trips::trips_list,
+        commands::ventures::ventures_list,
         commands::trips::trips_get,
         commands::trips::trips_summary,
         commands::trips::trips_cost_preview,

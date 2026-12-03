@@ -29,7 +29,9 @@ use crate::day;
 use crate::error::{ServiceError, money_error};
 use crate::flags::Marker;
 use crate::purchases;
-use crate::ventures::{self, Venture, commission_view, not_found, partner_rows, record_of};
+use crate::ventures::{
+    self, Venture, VentureFigures, commission_view, not_found, partner_rows, record_of,
+};
 
 /// The default page of a list (PRD FR-19.11).
 const DEFAULT_PAGE: u32 = 100;
@@ -252,6 +254,33 @@ pub(super) fn defaults(ctx: &Context) -> Result<TripDefaults, ServiceError> {
             from_last_trip,
         })
     })
+}
+
+/// The profit or loss and the commission of trips, by id, for the combined list (plan 111 I2,
+/// PRD FR-12.27): the same `Money::of` and `commission_view` as `trips_list` and `trips_get`, from
+/// grouped queries (Code Standards B22).
+///
+/// # Errors
+/// `ServiceError::Db` or `ServiceError::Data`; `ERR_OVERFLOW`.
+pub(crate) fn results_of(
+    conn: &Connection,
+    ids: &[i64],
+) -> Result<HashMap<i64, VentureFigures>, ServiceError> {
+    let figures = figures_of(conn, ids)?;
+    let commissions = mandi_db::commission::by_trips(conn, ids)?;
+    ids.iter()
+        .map(|id| {
+            let money = Money::of(&figures.get(id).copied().unwrap_or_default())?;
+            let commission = commissions.get(id).copied().unwrap_or_default();
+            Ok((
+                *id,
+                VentureFigures {
+                    result: money.result,
+                    commission: commission_view(&commission)?.0,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// One page of trips with the totals over the whole filter.

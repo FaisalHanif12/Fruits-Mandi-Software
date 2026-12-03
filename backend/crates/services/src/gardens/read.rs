@@ -31,7 +31,9 @@ use crate::context::Context;
 use crate::day;
 use crate::error::{Rejection, ServiceError, money_error};
 use crate::flags::Marker;
-use crate::ventures::{self, Venture, commission_view, not_found, partner_rows, record_of};
+use crate::ventures::{
+    self, Venture, VentureFigures, commission_view, not_found, partner_rows, record_of,
+};
 
 pub(super) fn paisa(value: i64) -> Result<Paisa, ServiceError> {
     Paisa::try_from_paisa(value).map_err(money_error)
@@ -325,6 +327,38 @@ fn row_with(
 pub(super) fn row_by_id(conn: &Connection, id: i64) -> Result<GardenRow, ServiceError> {
     let garden = load(conn, id)?.ok_or_else(|| not_found("id"))?;
     row_of(conn, &garden)
+}
+
+/// The profit or loss and the commission of gardens, by id, for the combined list (plan 111 I2,
+/// PRD FR-12.37): the same `Money::of` and `commission_view` as `gardens_list` and `gardens_get`, so
+/// the figures cannot differ. The result is the running balance, money in less everything paid,
+/// which for a closed garden is its closing result.
+///
+/// # Errors
+/// `ServiceError::Db` or `ServiceError::Data`; `ERR_OVERFLOW`.
+pub(crate) fn results_of(
+    conn: &Connection,
+    ids: &[i64],
+) -> Result<HashMap<i64, VentureFigures>, ServiceError> {
+    let recs = repo::get_many(conn, ids)?;
+    let accounts: Vec<i64> = recs.iter().map(|r| r.account.id).collect();
+    let commissions = mandi_db::commission::by_garden_accounts(conn, &accounts)?;
+    let mut out = HashMap::with_capacity(recs.len());
+    for rec in &recs {
+        let money = Money::of(rec, &repo::figures(conn, rec)?)?;
+        let commission = commissions
+            .get(&rec.account.id)
+            .copied()
+            .unwrap_or_default();
+        out.insert(
+            rec.id,
+            VentureFigures {
+                result: money.balance,
+                commission: commission_view(&commission)?.0,
+            },
+        );
+    }
+    Ok(out)
 }
 
 /// One page of gardens with the totals over the whole filter.

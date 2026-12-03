@@ -20,6 +20,7 @@ use ts_rs::TS;
 
 use crate::accounts::RecordRef;
 use crate::money::Paisa;
+use crate::paging::MonthSubtotal;
 use crate::rules::Working;
 
 /// Where a partner's part of a payment comes from (PRD FR-12.29, A54).
@@ -109,6 +110,133 @@ impl VentureStatus {
             _ => None,
         }
     }
+}
+
+/// Which ventures `ventures_list` gives (plan 111 I2, PRD FR-9.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum VentureKindFilter {
+    /// سب: gardens and market trips.
+    #[default]
+    All,
+    /// باغ: gardens only.
+    Garden,
+    /// مارکیٹ سفر: market trips only.
+    Trip,
+}
+
+/// Open or closed ventures, or both (plan 111 I2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum VentureStatusFilter {
+    /// سب: open and closed.
+    #[default]
+    All,
+    /// کھلا.
+    Open,
+    /// بند.
+    Closed,
+}
+
+/// Input of `ventures_list`: gardens and market trips together on one page (plan 111 I2 and I8,
+/// PRD FR-9.1, FR-19.11). Dates are `DD-MM-YYYY` or a shortcut; null or empty means no limit. They
+/// filter on the day the garden or trip was made.
+///
+/// Field paths in errors: `from`, `to`, `limit` (`ERR_OUT_OF_RANGE`, value `max`, above 100).
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+pub struct VenturesListInput {
+    /// Gardens, market trips or both.
+    #[serde(default)]
+    pub kind: VentureKindFilter,
+    /// Open, closed or both.
+    #[serde(default)]
+    pub status: VentureStatusFilter,
+    /// Text to find in the code, the name in either script, or a trip's market. Null or empty for
+    /// no search.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// First day.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Last day.
+    #[serde(default)]
+    pub to: Option<String>,
+    /// The page, from 1. 0 is read as 1. A page past the last one has no rows.
+    #[serde(default)]
+    pub page: u32,
+    /// Rows on a page. 0 gives 30; at most 100.
+    #[serde(default)]
+    pub limit: u32,
+}
+
+/// One garden or market trip on the combined list (plan 111 I2). Every figure is the one its own
+/// screen shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct VentureListRow {
+    /// Garden or trip.
+    pub kind: VentureKind,
+    /// The venture's id: `gardens_get` or `trips_get` takes it.
+    #[ts(type = "number")]
+    pub id: i64,
+    /// Its code (`0080` for the first garden, `0070` for the first trip).
+    pub code: String,
+    /// Urdu name. A trip's name is made from its code and date.
+    pub name_ur: String,
+    /// English name.
+    pub name_en: String,
+    /// A trip's market, as typed. Always null for a garden.
+    pub market: Option<String>,
+    /// The day it was made, `YYYY-MM-DD`.
+    pub entry_date: String,
+    /// Open or closed.
+    pub status: VentureStatus,
+    /// Profit or loss, signed: 0 or more is profit (منافع), below 0 is loss (نقصان). A garden:
+    /// the running balance, money in less everything paid (PRD FR-12.37), which is its closing
+    /// result once closed (`GardenRow.balance_paisa`). A trip: its result (PRD FR-12.27,
+    /// `TripRow.result_paisa`).
+    #[ts(type = "Paisa")]
+    pub result_paisa: Paisa,
+    /// The shop's commission on its goods sold in our shop (the `commission_paisa` of
+    /// `GardenRow` and `TripRow`).
+    #[ts(type = "Paisa")]
+    pub commission_paisa: Paisa,
+}
+
+/// The totals of `ventures_list` over the whole filter, never the page (Code Standards B31).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct VenturesListTotals {
+    /// Σ profit or loss of the gardens of the filter (signed).
+    #[ts(type = "Paisa")]
+    pub gardens_result_paisa: Paisa,
+    /// Σ profit or loss of the market trips of the filter (signed).
+    #[ts(type = "Paisa")]
+    pub trips_result_paisa: Paisa,
+    /// Both together.
+    #[ts(type = "Paisa")]
+    pub all_result_paisa: Paisa,
+    /// Σ commission on the goods of every venture of the filter.
+    #[ts(type = "Paisa")]
+    pub commission_paisa: Paisa,
+}
+
+/// The answer of `ventures_list`: one page, newest first (day, then id), with the count and the
+/// totals over the whole filter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct VenturesList {
+    /// This page.
+    pub rows: Vec<VentureListRow>,
+    /// How many ventures match the filter.
+    #[ts(type = "number")]
+    pub total_rows: u32,
+    /// How many pages of `limit` rows they make. 0 when nothing matches.
+    pub page_count: u32,
+    /// The page these rows are, from 1.
+    pub page: u32,
+    /// The totals over the whole filter.
+    pub totals: VenturesListTotals,
+    /// The month headings over the whole filter, newest month first: the count of ventures made in
+    /// each month, with the figures `result_paisa` and `commission_paisa` of that month.
+    pub months: Vec<MonthSubtotal>,
 }
 
 /// One partner of a new venture, as typed (PRD FR-12.29). A partner who is not in the venture is

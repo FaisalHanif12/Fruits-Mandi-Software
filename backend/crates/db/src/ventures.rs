@@ -262,6 +262,69 @@ pub fn list_months(
     )
 }
 
+/// A garden or trip as the combined list reads it before its figures (plan 111 I2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedVenture {
+    /// Row id.
+    pub id: i64,
+    /// `garden` or `trip`.
+    pub kind: String,
+    /// Its number in the series of its kind.
+    pub number: i64,
+    /// The day, `YYYY-MM-DD`.
+    pub entry_date: String,
+    /// Urdu name.
+    pub name_ur: String,
+    /// English name.
+    pub name_en: String,
+    /// The Urdu search key.
+    pub search_ur: String,
+    /// The English search key.
+    pub search_en: String,
+    /// A trip's market, as typed.
+    pub market: Option<String>,
+    /// `open` or `closed`.
+    pub status: String,
+}
+
+/// Every garden and trip of a kind and status made between two days, newest day first, then the
+/// newest id (plan 111 I2). `None` is no limit. The text search is done by the caller, which also
+/// knows each venture's code.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn combined(
+    conn: &Connection,
+    kind: Option<&str>,
+    status: Option<&str>,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> rusqlite::Result<Vec<ListedVenture>> {
+    let mut statement = conn.prepare(
+        "SELECT v.id, v.kind, v.number, v.entry_date, v.name_ur, v.name_en, v.search_ur,
+                v.search_en, v.market, v.status
+         FROM ventures v
+         WHERE (?1 IS NULL OR v.kind = ?1) AND (?2 IS NULL OR v.status = ?2)
+           AND (?3 IS NULL OR v.entry_date >= ?3) AND (?4 IS NULL OR v.entry_date <= ?4)
+         ORDER BY v.entry_date DESC, v.id DESC",
+    )?;
+    let rows = statement.query_map(params![kind, status, from, to], |r| {
+        Ok(ListedVenture {
+            id: r.get(0)?,
+            kind: r.get(1)?,
+            number: r.get(2)?,
+            entry_date: r.get(3)?,
+            name_ur: r.get(4)?,
+            name_en: r.get(5)?,
+            search_ur: r.get(6)?,
+            search_en: r.get(7)?,
+            market: r.get(8)?,
+            status: r.get(9)?,
+        })
+    })?;
+    rows.collect()
+}
+
 /// The ids of every venture that matches, to add up their figures over the whole filter (B31).
 ///
 /// # Errors

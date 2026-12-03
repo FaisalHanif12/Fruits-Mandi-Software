@@ -87,6 +87,7 @@ const APP_COMMANDS: &[&str] = &[
     "trips_create",
     "trips_set_partners",
     "trips_list",
+    "ventures_list",
     "trips_get",
     "trips_summary",
     "trips_cost_preview",

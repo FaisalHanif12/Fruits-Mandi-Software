@@ -56,7 +56,7 @@ mod store;
 pub mod testing;
 pub mod translit;
 pub mod trips;
-mod ventures;
+pub mod ventures;
 pub mod vouchers;
 pub mod windows;
 
