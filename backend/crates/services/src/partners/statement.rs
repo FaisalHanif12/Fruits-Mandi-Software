@@ -12,6 +12,9 @@
 //! | the stored parts of a trip lot's credit | `trip` | his part of a seller credit (one line for each lot) |
 //! | month close, a trip write-off, a trip closing | `capital`, `trip` | note lines with no amount |
 //!
+//! A trip closing note that only repeats the figures of one sale of its day is left out, and that
+//! sale is marked (`values.closed`, see `trip_close`).
+//!
 //! The sum of the amounts up to a day is exactly [`money::total_of`] on that day: the same
 //! records, the same exclusion of month close. A test checks that the last running total equals
 //! his کل رقم, on the worked day and on random postings.
@@ -54,6 +57,8 @@ use crate::error::{ServiceError, money_error};
 use crate::page;
 use crate::ventures::record_of;
 
+mod trip_close;
+
 /// Notes sort after the amounts of their day. Month close, then a write-off, then a closing.
 const NOTE_LENT_SHARE: i64 = i64::MAX - 4;
 const NOTE_MONTH_CLOSE: i64 = i64::MAX - 3;
@@ -80,11 +85,16 @@ enum Kind {
     },
     Capital,
     Drawings,
-    Venture,
-    /// His part of a seller credit of a trip lot.
+    /// A line of his 0604 account that is not from a بکری. `closes_trip` is set by `trip_close` on
+    /// the sale in another shop that closed its trip.
+    Venture {
+        closes_trip: bool,
+    },
+    /// His part of a seller credit of a trip lot. `closes_trip` as above.
     LotCredit {
         lot_id: i64,
         share_bps: i64,
+        closes_trip: bool,
     },
     /// A journal credit on his 0604 account from a بکری that the stored parts do not explain.
     Remainder,
@@ -191,6 +201,7 @@ fn events_of(
             kind: Kind::LotCredit {
                 lot_id: part.lot_id,
                 share_bps: part.share_bps,
+                closes_trip: false,
             },
         });
     }
@@ -214,7 +225,7 @@ fn events_of(
                     group: 3,
                     id: line.id,
                     amount: Some(amount),
-                    kind: Kind::Venture,
+                    kind: Kind::Venture { closes_trip: false },
                 });
             }
         }
@@ -362,6 +373,8 @@ fn events_of(
             b.id,
         ))
     });
+    // Plan 111 I7: before any count, sort or page, so every reader of the events agrees.
+    trip_close::fold(conn, partner.id, &mut events)?;
     Ok(events)
 }
 
@@ -466,6 +479,10 @@ struct Facts {
     subjects: HashMap<i64, read::Named>,
     /// The shares of each trip on the page, read once for all its lines (plan 76 point 11).
     trip_shares: HashMap<i64, Vec<(i64, mandi_domain::core::money::Bps)>>,
+    /// The cost and sales of each trip with a closing note on the page.
+    trip_figures: HashMap<i64, venture_repo::PurchaseFigures>,
+    /// The partner's own money on each of those trips.
+    trip_money: HashMap<i64, read::PartnerTripMoney>,
 }
 
 fn named(n: &read::Named) -> RecordRef {
@@ -587,6 +604,16 @@ fn facts_for(conn: &Connection, partner_id: i64, page: &[&Event]) -> Result<Fact
             .collect(),
     );
     let subjects = read::linked_subjects(conn, &linked_entries)?;
+    let closed_trips = sorted(
+        page.iter()
+            .filter_map(|e| match e.kind {
+                Kind::TripClosed { venture_id } => Some(venture_id),
+                _ => None,
+            })
+            .collect(),
+    );
+    let trip_figures = venture_repo::purchase_figures(conn, &closed_trips)?;
+    let trip_money = read::partner_trip_money(conn, partner_id, &closed_trips)?;
     Ok(Facts {
         entries,
         vouchers,
@@ -602,6 +629,8 @@ fn facts_for(conn: &Connection, partner_id: i64, page: &[&Event]) -> Result<Fact
         garden_closes,
         subjects,
         trip_shares,
+        trip_figures,
+        trip_money,
     })
 }
 
@@ -687,14 +716,27 @@ fn venture_code(heading: StatementHeading, number: Option<i64>) -> Option<String
     number.map(|n| number_code(code_type, n))
 }
 
-/// Words one amount event.
+/// Words one event.
+fn draft_of(partner_id: i64, facts: &Facts, event: &Event) -> Result<Draft, ServiceError> {
+    let draft = words_of(partner_id, facts, event)?;
+    // Every trip sale line says whether it is the one that closed its trip (plan 111 I7), so the
+    // message can always ask.
+    if draft.detail != StatementDetail::TripCredit {
+        return Ok(draft);
+    }
+    let closes = matches!(
+        event.kind,
+        Kind::LotCredit {
+            closes_trip: true,
+            ..
+        } | Kind::Venture { closes_trip: true }
+    );
+    Ok(draft.text_value("closed", if closes { "yes" } else { "no" }))
+}
+
+/// The heading, the detail and the numbers of one event.
 #[allow(clippy::too_many_lines)]
-fn draft_of(
-    conn: &Connection,
-    partner: &PartnerRecord,
-    facts: &Facts,
-    event: &Event,
-) -> Result<Draft, ServiceError> {
+fn words_of(partner_id: i64, facts: &Facts, event: &Event) -> Result<Draft, ServiceError> {
     use StatementDetail as D;
     use StatementHeading as H;
     let info = facts.entries.get(&event.entry_id);
@@ -761,13 +803,15 @@ fn draft_of(
                 draft
             }
         }
-        Kind::Venture => venture_draft(
-            partner.id,
+        Kind::Venture { .. } => venture_draft(
+            partner_id,
             facts,
             (info, effective, voucher),
             (negative, event.amount),
         )?,
-        Kind::LotCredit { lot_id, share_bps } => {
+        Kind::LotCredit {
+            lot_id, share_bps, ..
+        } => {
             let info = info.ok_or_else(|| data("a trip credit has no entry"))?;
             let lot = facts
                 .lots
@@ -810,7 +854,7 @@ fn draft_of(
                 .number_value("result_paisa", result)
                 .number_value("share_bps", *share_bps);
             // His part of the result (plan 76 point 11, FR-17.12): shown in the trip note.
-            if let Some(part) = trip_result_part(facts, partner.id, venture_id, event.amount, cost)?
+            if let Some(part) = trip_result_part(facts, partner_id, venture_id, event.amount, cost)?
             {
                 draft = draft.number_value("part_paisa", part);
             }
@@ -823,7 +867,7 @@ fn draft_of(
         Kind::WriteOff { venture_id } => {
             Draft::new(H::Trip, D::TripWriteOff).number(facts.ventures.get(venture_id).map(|v| v.0))
         }
-        Kind::TripClosed { venture_id } => trip_closed_draft(conn, partner, facts, *venture_id)?,
+        Kind::TripClosed { venture_id } => trip_closed_draft(partner_id, facts, *venture_id)?,
         Kind::Linked => {
             let info = info.ok_or_else(|| data("a linked line has no entry"))?;
             let (detail, kind) = match voucher.map(|v| v.voucher_type.as_str()) {
@@ -1087,34 +1131,37 @@ fn venture_draft(
 
 /// The closing note of a trip (PRD FR-12.33, FR-17.10): its cost, its sales money, its result, the
 /// partner's % and his net. His net is his money back less his money in (money agent, plan 16b
-/// finding 3), not `split_by_bps` of the result.
+/// finding 3), not `split_by_bps` of the result. The figures were read for all the trips at once by
+/// `facts_for`.
 fn trip_closed_draft(
-    conn: &Connection,
-    partner: &PartnerRecord,
+    partner_id: i64,
     facts: &Facts,
     venture_id: i64,
 ) -> Result<Draft, ServiceError> {
-    let totals = read::trip_totals(conn, venture_id)?;
+    let totals = facts
+        .trip_figures
+        .get(&venture_id)
+        .copied()
+        .unwrap_or_default();
     let cost = paisa(totals.cost_paisa)?;
     let sales = paisa(totals.sales_paisa)?
         .checked_add(paisa(totals.other_shop_paisa)?)
         .map_err(money_error)?;
     let result = sales
-        .checked_sub(paisa(totals.released_paisa)?)
+        .checked_sub(paisa(totals.cost_released_paisa)?)
         .map_err(money_error)?;
-    let shares = venture_repo::partners_of(conn, venture_id)?;
-    let share = shares
-        .iter()
-        .find(|s| s.partner_id == partner.id)
-        .map_or(0, |s| s.share_bps);
-    let money = venture_repo::partner_money(conn, venture_id)?;
-    let mine = money.get(&partner.id).copied().unwrap_or_default();
-    let lot_back = venture_repo::lot_credits_by_partner(conn, venture_id)?
-        .get(&partner.id)
+    let share = facts
+        .trip_shares
+        .get(&venture_id)
+        .and_then(|shares| shares.iter().find(|(id, _)| *id == partner_id))
+        .map_or(0, |(_, bps)| i64::from(bps.get()));
+    let mine = facts
+        .trip_money
+        .get(&venture_id)
         .copied()
-        .unwrap_or(0);
+        .unwrap_or_default();
     let back = paisa(mine.back_other_paisa)?
-        .checked_add(paisa(lot_back)?)
+        .checked_add(paisa(mine.back_lots_paisa)?)
         .map_err(money_error)?;
     let money_in = paisa(mine.in_shop_paisa)?
         .checked_add(paisa(mine.in_pocket_paisa)?)
@@ -1242,7 +1289,7 @@ pub fn statement(
         let facts = facts_for(conn, partner.id, &page_events)?;
         let mut lines = Vec::with_capacity(page_rows.len());
         for (event, running) in &page_rows {
-            let draft = draft_of(conn, &partner, &facts, event)?;
+            let draft = draft_of(partner.id, &facts, event)?;
             let entry_id = (event.entry_id < FIRST_NOTE).then_some(event.entry_id);
             lines.push(StatementLine {
                 entry_date: event.date.clone(),
@@ -1315,7 +1362,7 @@ fn column_of(event: &Event, sources: &HashMap<i64, String>) -> Option<Column> {
         // A trip lot credit and the rest of a بکری posting are already lines of his 0604 account:
         // they are never added a second time.
         Kind::LotCredit { .. } | Kind::Remainder => Column::GardensTrips,
-        Kind::Venture => {
+        Kind::Venture { .. } => {
             if sources.get(&event.entry_id).is_some_and(|s| s == "fruit") {
                 Column::Fruit
             } else {
@@ -1450,7 +1497,7 @@ pub fn statement_month(
         let venture_entries = sorted(
             events
                 .iter()
-                .filter(|e| matches!(e.kind, Kind::Venture) && e.entry_id < FIRST_NOTE)
+                .filter(|e| matches!(e.kind, Kind::Venture { .. }) && e.entry_id < FIRST_NOTE)
                 .map(|e| e.entry_id)
                 .collect(),
         );
