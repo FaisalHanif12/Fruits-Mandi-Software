@@ -76,7 +76,8 @@ rowsIn, totalOf }`. `data.pages` holds the one page on screen, and `pager` says 
   from a record it showed comes back to the same page.
 - `Pager` is the line under the list: "26 to 50 of 340", rows per page, "Page 2 of 14", and First,
   Previous, Next, Last (the arrows turn round in right-to-left). A filter that fits one page of 25
-  shows only the count. `PagedList` has it built in; a screen that draws its own `ListGrid` adds
+  shows only the count, unless the list passes `always` (`alwaysPager` on `PagedList`): the gardens, the market trips
+  and `/ventures` show the buttons and "Page 1 of 1" with the buttons off. `PagedList` has it built in; a screen that draws its own `ListGrid` adds
   `<Pager pager={query.pager} />` and `paging={useListPaging(query.pager)}`.
 - Page Up and Page Down in a `ListGrid` with `paging` turn the page and put focus on the first row of
   the new page (PRD FR-7.17). A language switch rebuilds the grid; the page lives in the hook, so

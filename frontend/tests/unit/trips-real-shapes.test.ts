@@ -317,8 +317,8 @@ describe('the screens build the request the backend tested', () => {
     const draft = newTripDraft({ partners, from_last_trip: false }, '');
     draft.date = '10-10-2026';
     draft.market = 'Lahore';
-    draft.sentPerson = 'Aslam';
-    expect(buildTrip(draft)).toEqual(real.TRIP_CREATE_THREE_REQUEST);
+    // Who was sent is not asked any more (plan 111 I6): the screen sends null.
+    expect(buildTrip(draft)).toEqual({ ...real.TRIP_CREATE_THREE_REQUEST, sent_person: null });
   });
 
   it('a trip with a partner paying from his own pocket', () => {
@@ -326,7 +326,6 @@ describe('the screens build the request the backend tested', () => {
     const draft = newTripDraft({ partners, from_last_trip: false }, '');
     draft.date = request.date;
     draft.market = request.market ?? '';
-    draft.sentPerson = request.sent_person ?? '';
     // The shares and sources the backend's test sent, typed into the rows as a user would.
     draft.partners = draft.partners.map((row) => {
       const sent = request.partners.find((one) => one.partner_id === row.partner.id);
@@ -336,7 +335,7 @@ describe('the screens build the request the backend tested', () => {
         source: sent?.source ?? 'shop',
       };
     });
-    expect(buildTrip(draft)).toEqual(request);
+    expect(buildTrip(draft)).toEqual({ ...request, sent_person: null });
   });
 
   /**
@@ -373,7 +372,6 @@ describe('the screens build the request the backend tested', () => {
     (_, request) => {
       const draft = newEntryDraft('purchase', '');
       draft.date = request.date;
-      draft.purchase.supplier = request.supplier ?? '';
       draft.purchase.sellDate = request.sell_date ?? '';
       const sent = buildEntryPurchase(
         draft,
@@ -382,7 +380,8 @@ describe('the screens build the request the backend tested', () => {
         partners,
         request.confirm_cash_below_zero,
       );
-      expect(withoutParts(sent)).toEqual(withoutParts(request));
+      // Who the goods were bought from is not asked any more (plan 111 I6): the screen sends null.
+      expect(withoutParts(sent)).toEqual({ ...withoutParts(request), supplier: null });
       expect(sent.parts).toHaveLength(3);
     },
   );

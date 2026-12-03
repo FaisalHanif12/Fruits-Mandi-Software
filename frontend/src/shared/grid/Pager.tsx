@@ -2,7 +2,8 @@
 // this page ("26 to 50 of 340"), the rows per page (25, 50 or 100), "Page 2 of 14", and First,
 // Previous, Next and Last. Built once here; no screen draws its own. The numbers are the backend's
 // count of the whole filter. A list that fits one page of 25 shows only its count, so a short list
-// is not cluttered. Page Up and Page Down in the table do the same as Previous and Next
+// is not cluttered (except where the list asks for the buttons always, `always`). Page Up and Page
+// Down in the table do the same as Previous and Next
 // (`ListGrid`, PRD FR-7.17).
 
 import { Localized, useLocalization } from '@fluent/react';
@@ -18,6 +19,11 @@ interface PagerProps {
    * control in the chart: the count and the Previous and Next buttons only.
    */
   compact?: boolean;
+  /**
+   * Show the buttons and "Page x of y" even when one page holds everything; the buttons are then off.
+   * For the lists the Owner expects to page through: gardens and market trips (plan 111 I8).
+   */
+  always?: boolean;
 }
 
 // The number is a figure inside the Urdu screen: isolated, in Inter (Code Standards F25).
@@ -56,12 +62,13 @@ function StepButtons({ steps, pager }: { steps: readonly Step[]; pager: PagerSta
   );
 }
 
-export function Pager({ pager, compact = false }: PagerProps) {
+export function Pager({ pager, compact = false, always = false }: PagerProps) {
   const { l10n } = useLocalization();
   const sizeId = useId();
   const { page, pageCount, pageSize, total, from, to } = pager;
-  // One page of the smallest size holds the whole filter: nothing to turn.
-  const turns = total > DEFAULT_PAGE_SIZE;
+  // One page of the smallest size holds the whole filter: nothing to turn, unless the list asks to
+  // show the buttons anyway.
+  const turns = always || total > DEFAULT_PAGE_SIZE;
   const all: Step[] = [
     {
       key: 'first',

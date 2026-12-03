@@ -228,6 +228,7 @@ export function VenturesPage() {
           void list.refetch();
         }}
         pager={list.pager}
+        alwaysPager
         months={
           first === undefined
             ? undefined

@@ -85,6 +85,8 @@ interface PagedListProps<T> {
    * holds (plan 111: the gardens' and the trips' figures apart).
    */
   footer?: ReactNode;
+  /** The page buttons and "Page x of y" show even when one page holds everything (plan 111 I8). */
+  alwaysPager?: boolean;
 }
 
 export function PagedList<T>({
@@ -109,6 +111,7 @@ export function PagedList<T>({
   autoHeight = false,
   totals,
   footer,
+  alwaysPager = false,
 }: PagedListProps<T>) {
   // The row that has focus, kept here so a language switch (which rebuilds the grid) keeps it.
   const [ownFocusId, setOwnFocusId] = useState<string | null>(null);
@@ -153,7 +156,7 @@ export function PagedList<T>({
         />
       </ListRegion>
       <div className="shrink-0">
-        <Pager pager={pager} />
+        <Pager pager={pager} always={alwaysPager} />
       </div>
       {footer === undefined ? null : <div className="shrink-0">{footer}</div>}
     </div>

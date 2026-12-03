@@ -188,6 +188,7 @@ function TripsBody({ saved, remember }: MemoryProps) {
           void list.refetch();
         }}
         pager={list.pager}
+        alwaysPager
         sort={{ value: list.sort, onChange: list.setSort }}
         months={
           first === undefined

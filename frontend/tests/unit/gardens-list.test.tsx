@@ -22,7 +22,7 @@ import {
 import { e40Closed, e40Garden, fakeGardens, gardenRow } from '../helpers/gardens';
 import { EMPTY_PAIRS } from '../helpers/paged';
 import { fakePartners, THREE_PARTNERS } from '../helpers/partners';
-import { RECORD_ROWS, pagerButton, rangeText } from '../helpers/pager';
+import { RECORD_ROWS, pageText, pagerButton, rangeText } from '../helpers/pager';
 import { message, visible } from '../helpers/render';
 import { refusal } from '../helpers/ui-error';
 import * as urduApi from '../../src/shared/urdu/api';
@@ -196,6 +196,16 @@ describe.each(LANGUAGES)('باغات, the list (%s)', (language) => {
     await waitFor(() => {
       expect(cell(1, 'number')).toBe('0080');
     });
+  });
+
+  it('one page still shows the page number, with previous and next off (plan 111 I8)', async () => {
+    fakeGardens();
+    await open();
+    await waitFor(() => {
+      expect(visible(document.body.textContent)).toContain(pageText(language, 1, 1));
+    });
+    expect(await pagerButton(language, 'previous')).toBeDisabled();
+    expect(await pagerButton(language, 'next')).toBeDisabled();
   });
 
   it('loads page by page: the next 30 rows come on the page button, the count says where it is', async () => {

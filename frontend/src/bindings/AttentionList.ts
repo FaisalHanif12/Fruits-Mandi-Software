@@ -7,6 +7,7 @@ import type { AttentionItem } from './AttentionItem';
 export type AttentionList = {
   /**
    * The lines, in the order of [`AttentionKind::ALL`], only those with something to do.
+   * `restore_test_due` and a backup problem are added by the app, not read from the books.
    */
   items: Array<AttentionItem>;
   /**

@@ -19,7 +19,7 @@ import {
   signedIn,
 } from '../helpers/app';
 import { fakePartners, THREE_PARTNERS } from '../helpers/partners';
-import { RECORD_ROWS, pagerButton, rangeText } from '../helpers/pager';
+import { RECORD_ROWS, pageText, pagerButton, rangeText } from '../helpers/pager';
 import { message, visible } from '../helpers/render';
 import { e34Trip, fakeTrips, tripRow } from '../helpers/trips';
 import { refusal } from '../helpers/ui-error';
@@ -184,6 +184,16 @@ describe.each(LANGUAGES)('مارکیٹ سفر, the list (%s)', (language) => {
     await waitFor(() => {
       expect(cell(1, 'number')).toBe('0070');
     });
+  });
+
+  it('one page still shows the page number, with previous and next off (plan 111 I8)', async () => {
+    fakeTrips();
+    await open();
+    await waitFor(() => {
+      expect(visible(document.body.textContent)).toContain(pageText(language, 1, 1));
+    });
+    expect(await pagerButton(language, 'previous')).toBeDisabled();
+    expect(await pagerButton(language, 'next')).toBeDisabled();
   });
 
   it('loads page by page: the next 30 rows come on the page button, the count says where it is', async () => {

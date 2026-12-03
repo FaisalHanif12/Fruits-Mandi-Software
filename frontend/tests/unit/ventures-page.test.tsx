@@ -163,6 +163,11 @@ describe.each(LANGUAGES)('gardens and market trips (%s)', (language) => {
     expect(total('gardens')).toContain(m('ventures-page-profit'));
     expect(total('trips')).toContain('1,940');
     expect(total('trips')).toContain(m('ventures-page-loss'));
+
+    // One page still shows the page number, with previous and next off (plan 111 I8).
+    expect(page).toContain(pageText(language, 1, 1));
+    expect(await pagerButton(language, 'previous')).toBeDisabled();
+    expect(await pagerButton(language, 'next')).toBeDisabled();
   }, 60_000);
 
   it('sends the kind, the status and the search, and keeps them in the address', async () => {

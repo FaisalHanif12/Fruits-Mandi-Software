@@ -219,6 +219,6 @@ mod tests {
         assert_eq!(page_size(100).unwrap(), 100);
         let wrong = page_size(101).unwrap_err();
         assert_eq!(wrong.code, ErrorCode::ErrOutOfRange);
-        assert_eq!(wrong.field.as_deref(), Some("limit"));
+        assert_eq!(wrong.field, "limit");
     }
 }

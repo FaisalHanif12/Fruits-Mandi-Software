@@ -96,3 +96,16 @@ Reviewer and robustness gate (only when Umar says continue). Windows checks.
 
 - I1: the garden minus row also leaves کل مالیت (symmetry). Confirm.
 - I8: 30 rows a page was chosen over a month window. Confirm.
+
+## 10. Decisions during the build
+
+- I3 (backend-backup-2, 04-12-2026): root cause: the manual copy did upload at once, but stayed in the queue while sending, so the page said "waiting for internet". A new "uploading" state and a clear backup_now outcome fix it. The NFR-BAK-11 reminder is a new attention kind `restore_test_due`. The lead allowed one mechanical match arm in the robustness-owned file backend/crates/assistant/tests/robustness_year/oracle.rs, because the robustness teammate is not active in this run.
+- I7 (04-12-2026): the closing note folds into the sale line only when one single sale line carries exactly the trip's closing figures. With two or more sale lines that day the note stays, as the trip total.
+- I2 contract (backend-ventures, T1, agreed with frontend-ventures): `ventures_list(VenturesListInput)` → `VenturesList`.
+  - Input: kind (all | garden | trip), status (all | open | closed), text or null (code, name, market), from or null, to or null, page (1-based, 0 = 1), limit (0 = 30; above 100 = ERR_OUT_OF_RANGE).
+  - Output: rows `VentureListRow` {kind, id, code, name_ur, name_en, market or null, entry_date, status (open | closed), result_paisa (signed), commission_paisa}; total_rows; page_count; page; totals `VenturesListTotals` {gardens_result_paisa, trips_result_paisa, all_result_paisa, commission_paisa} over the whole filter; months `MonthSubtotal[]` {month, count, result_paisa, commission_paisa} over the whole filter, for the month headings. Newest first (entry_date desc, id desc).
+- I8: gardens_list and trips_list already page (offset, limit, total_count, whole-filter totals) at 30 rows; no backend change. The frontend makes the pager always visible with previous and next.
+- I2 (04-12-2026): the tiles preset only the kind; status stays سب, as Umar asked for every garden and trip with its status. So the page total is not the tile figure (FR-9.11 replaces the FR-9.1 tile-equals-page rule for this page). Trip نگ and cost left stay on the Market Trips list.
+- Follow-up (not this run): print, PDF and Excel of the gardens and trips page (FR-19.10).
+- Follow-up (found by frontend-ventures, already in the main folder before plan 111): the single trip page scrolls sideways at 1024 and 1366 wide (NFR-USE-15).
+- Follow-up: at 1024x600 in Urdu the round assistant button covers the Last page button on the gardens and trips page until you scroll.

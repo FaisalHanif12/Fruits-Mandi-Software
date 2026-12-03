@@ -110,7 +110,7 @@ that person's history (the opening balance first, FR-19.16).
 | کل اگراہی                                   | `TotalDuesPage` (`/dues/total`), four sections  | `dashboard_total_dues` + the four lists                  | party ledgers, R13, or the ادھار رقم screen               |
 | ادھار رقم باقی                              | `LentOpenPage` (`/dues/lent`)                   | `dashboard_lent_open`                                    | the ادھار رقم screen, his name chosen                     |
 | پیشگی باقی                                  | `AdvancesOpenPage` (`/dues/advances`)           | `advances_report` with `only_open`                       | the پیشگی screen, his name chosen                         |
-| آج کی نقدی (a quick action since plan 100)   | `CashSalesPage` (`/cash-sales?month=YYYY-MM`)   | `dashboard_cash_sales_month`, `dashboard_cash_sales_day` | a day opens its buyers in place; the بکری number opens it |
+| آج کی نقدی (a quick action since plan 100)  | `CashSalesPage` (`/cash-sales?month=YYYY-MM`)   | `dashboard_cash_sales_month`, `dashboard_cash_sales_day` | a day opens its buyers in place; the بکری number opens it |
 
 The other tiles keep the pages of plans 76 to 78 (`/bikri/today`, `/commission`, `/rokar`, `/dues`, R38, `/others-dues`,
 `/kharch`, `/bikri/stock`, `/ventures`). The books check tile is gone: its result is the line of the Day tab
@@ -166,6 +166,8 @@ month, and one day from the Print button inside the open row. Tests: `dues-pages
   `/total-worth` (`pages/TotalWorthPage.tsx`): the three figures, then money to have and money to give, each
   with the total of every source and its rows page by page. A row opens that party's history
   (`total-worth-links.ts`). Print, PDF and Excel hold both sides. Every figure is `dashboard_total_worth`.
+  Garden accounts are in neither side (plan 111 I1); a note under the three figures says so
+  (`total-worth-gardens-note`). The ids of the two garden sources stay for the enum but are not shown.
 - The bell opens a large panel (`components/AttentionPanelBody.tsx`): sellers to pay and buyers to collect
   from (top five each, the backend's totals, "See all"), then the general reminders. A payable reminder has
   "Pay", which opens ادائیگی with that account chosen. Every item has "Later" (`assist_snooze`); the backend
