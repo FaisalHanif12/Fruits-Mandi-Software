@@ -22,22 +22,61 @@ backup-now-done = بیک اپ مکمل ہو گیا
 # review: pending
 backup-test-now = بحالی کی جانچ
 
-## بیک اپ کی حالت۔
+## بیک اپ کی حالت: کلاؤڈ کا کارڈ (plan 111 I3)۔ سٹیٹس بار یہی حالت اپنے لفظوں میں کہتی ہے۔
 
 # review: pending
-backup-state-title = بیک اپ کی حالت
+backup-cloud-card-title = کلاؤڈ بیک اپ
+
+# review: pending
+backup-card-uploading = کلاؤڈ پر اپ لوڈ ہو رہا ہے…
+
+# review: pending
+backup-card-uploading-help = کاپی بن رہی ہے، جانچی جا رہی ہے اور بھیجی جا رہی ہے۔ آپ کام جاری رکھ سکتے ہیں۔
+
+# review: pending
+backup-card-uploaded = آپ کے اندراج کلاؤڈ میں محفوظ ہیں
+
+# review: pending
+backup-card-new-entries = نئے اندراج ابھی کلاؤڈ میں نہیں گئے
+
+# review: pending
+backup-card-new-entries-help = وہ بند ہونے کے وقت اور ایپ بند کرنے پر خود بھیج دیے جاتے ہیں، یا “{ backup-now }” دبائیں۔
+
+# review: pending
+backup-card-offline = انٹرنیٹ نہیں چل رہا۔ انٹرنیٹ واپس آنے پر کاپی خود اپ لوڈ ہو جائے گی۔
+
+# review: pending
+backup-card-waiting = کاپی اپ لوڈ ہونا باقی ہے، وہ خود بھیج دی جائے گی۔
+
+# review: pending
+backup-card-failed = کلاؤڈ پر اپ لوڈ نہیں ہو سکا
+
+# review: pending
+backup-card-old = کلاؤڈ کی کاپی پرانی ہو چکی ہے
+
+# review: pending
+backup-card-never = کلاؤڈ میں ابھی کوئی کاپی نہیں
+
+# review: pending
+backup-card-off = کلاؤڈ کاپی بند ہے
+
+# review: pending
+backup-card-off-help = اسے نیچے بیک اپ کی ترتیبات میں آن کریں۔
+
+# $day: وہ دن جہاں تک کلاؤڈ کاپی تازہ ہے۔ $time: اس کا اپ لوڈ کب مکمل ہوا، مثلاً "رات 1:08"۔
+# review: pending
+backup-card-last = آخری اپ لوڈ: <num>{ $day }</num> تک ✓ (<time>{ $time }</time>)
+
+# review: pending
+backup-card-last-earlier = آخری اپ لوڈ: <num>{ $day }</num> تک (<time>{ $time }</time>)
+
+## کلاؤڈ کارڈ کے نیچے باقی جگہوں کی سادہ معلومات۔
 
 # review: pending
 backup-state-local = اس کمپیوٹر پر آخری کاپی
 
 # review: pending
 backup-state-usb = یو ایس بی ڈرائیو پر آخری کاپی
-
-# review: pending
-backup-state-cloud = کلاؤڈ میں آخری کاپی
-
-# review: pending
-backup-state-queue = انٹرنیٹ کے انتظار میں کلاؤڈ کاپیاں
 
 # review: pending
 backup-state-last-test = آخری بحالی کی جانچ
@@ -51,22 +90,7 @@ backup-state-off = بند ہے
 # review: pending
 backup-state-usb-missing = یو ایس بی ڈرائیو لگی ہوئی نہیں
 
-# review: pending
-backup-state-running = بیک اپ یا بحالی چل رہی ہے۔ یہ صفحہ اسے دیکھتا رہتا ہے۔
-
-# review: pending
-backup-state-test-due = پچھلے 30 دنوں میں بحالی کی کوئی جانچ کامیاب نہیں ہوئی۔ جانچ سے ثابت ہوتا ہے کہ آپ کی کاپیاں واقعی آپ کا ڈیٹا واپس لا سکتی ہیں۔
-
-# review: pending
-backup-state-pack-pending = روزانہ پڑھنے کے قابل پیک (روزنامچہ کی PDF اور اسپریڈ شیٹ) ابھی نہیں بنتا۔
-
 ## ابھی بیک اپ لینے کا نتیجہ۔
-
-# review: pending
-backup-run-ok = کاپی بن گئی اور جانچ لی گئی
-
-# review: pending
-backup-run-queued = کاپی انٹرنیٹ کے انتظار میں ہے۔ وہ خود بخود بھیج دی جائے گی۔
 
 # review: pending
 backup-run-failed = کاپی نہیں بن سکی۔
@@ -452,6 +476,9 @@ backup-cloud-fresh = <num>{ $day }</num> تک ✓ (<time>{ $time }</time>)
 backup-cloud-fresh-undated = تازہ ہے ✓
 
 # review: pending
+backup-cloud-uploading = اپ لوڈ ہو رہا ہے…
+
+# review: pending
 backup-cloud-waiting = اپ لوڈ باقی
 
 # review: pending
@@ -544,6 +571,9 @@ backup-col-waiting = انتظار کی تفصیل
 
 # review: pending
 backup-retry = دوبارہ کوشش کریں
+
+# review: pending
+backup-status-uploading = اپ لوڈ ہو رہی ہے
 
 # review: pending
 backup-status-waiting = اپ لوڈ باقی

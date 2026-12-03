@@ -41,6 +41,11 @@ function status(): BackupStatus {
   // Plan 104: `&waiting` an upload waits (no internet), `&failed` the Keychain refused, `&conflict` two
   // copies kept for a day, `&entries` new entries not yet backed up, `&catch` the catch-up runs,
   // `&behind` the computer's clock is behind, `&damaged` (with `&waiting`) the waiting file is damaged.
+  // Plan 111 I3: `&uploading` a copy is being sent, `&nousb` the USB copy is off.
+  if (devFlag('uploading')) {
+    return { ...base, cloud_state: 'uploading', running: true };
+  }
+  if (devFlag('nousb')) return { ...base, usb_enabled: false };
   if (devFlag('waiting')) {
     return {
       ...base,

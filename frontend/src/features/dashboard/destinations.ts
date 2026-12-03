@@ -81,7 +81,9 @@ export function destinationOfKind(kind: AttentionKind): Destination {
       return { kind: 'report', id: 'R20' };
     case 'payables_old':
       return { kind: 'report', id: 'R24' };
+    // The old cloud copy, and the monthly test of a restore (NFR-BAK-11): both are done on the backup screen.
     case 'backup_old':
+    case 'restore_test_due':
       return { kind: 'backup' };
     case 'loans_overdue':
       return { kind: 'report', id: 'R32' };

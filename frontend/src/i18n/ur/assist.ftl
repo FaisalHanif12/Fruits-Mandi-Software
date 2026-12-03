@@ -335,6 +335,10 @@ attention-backup-problem = کلاؤڈ بیک اپ رکا ہوا ہے: { $problem
 # review: pending
 attention-backup-never = ابھی تک کلاؤڈ بیک اپ نہیں بنا
 
+# بحالی کی ماہانہ جانچ (NFR-BAK-11, plan 111 I3)۔
+# review: pending
+attention-restore-test-due = پچھلے 30 دنوں میں بحالی کی کوئی جانچ کامیاب نہیں ہوئی، بیک اپ کی اسکرین پر جانچ کریں
+
 # review: pending
 attention-loans-overdue = { $count ->
     [one] { -adhar-raqam } کے <num>{ $count }</num> اندراج کی واپسی کی تاریخ گزر چکی ہے: <num>{ $amount }</num>
