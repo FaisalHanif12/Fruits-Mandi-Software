@@ -108,7 +108,7 @@ import { editSource, mixedPath, mixedSource } from '../preview-source';
 import { HeadFields } from '../components/HeadFields';
 import { LotMore } from '../components/LotMore';
 import { ArrivalLotPanel } from '../components/ArrivalLotPanel';
-import { OwnLotPanel } from '../components/OwnLotPanel';
+import { OwnLotPanel, OwnPurchaseCard } from '../components/OwnLotPanel';
 import { LotsSection } from '../components/LotsSection';
 import { ProblemList } from '../components/ProblemList';
 import { TimedErrorNotice } from '../components/TimedErrorNotice';
@@ -124,7 +124,14 @@ import {
   useBikriDraft,
   type BikriDraftStores,
 } from '../draft-store';
-import { buildDraft, isArrivalLot, isCarriedLot, isFilledByUser, isOwnLot } from '../draft';
+import {
+  awaitsPurchase,
+  buildDraft,
+  isArrivalLot,
+  isCarriedLot,
+  isFilledByUser,
+  isOwnLot,
+} from '../draft';
 import { useGridViews } from '../hooks/useGridViews';
 import {
   LotCountersProvider,
@@ -874,21 +881,8 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
                   canRemoveRow={canRemoveLot}
                   onShowLot={showLot}
                 />
-                {lotRow === undefined || !isOwnLot(lotRow) ? null : (
-                  <OwnLotPanel
-                    row={lotRow}
-                    lotIndex={lotIndex}
-                    error={formError}
-                    lot={lotPreview}
-                  />
-                )}
-                {lotRow === undefined || !isArrivalLot(lotRow) ? null : (
-                  <ArrivalLotPanel
-                    row={lotRow}
-                    lotIndex={lotIndex}
-                    error={formError}
-                    lot={lotPreview}
-                  />
+                {lotRow === undefined || !awaitsPurchase(lotRow) ? null : (
+                  <OwnPurchaseCard row={lotRow} lotIndex={lotIndex} error={formError} />
                 )}
                 {lotRow === undefined || isCarriedLot(lotRow) ? null : (
                   <LotMore
@@ -927,6 +921,19 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
                 error={formError}
                 usesWeight={usesWeight}
               />
+              {/* What the selected lot of trip or garden goods is and gives: under the sale lines,
+                never between the lots and the lines (plan 111 I5). */}
+              {lotRow === undefined || !isOwnLot(lotRow) || awaitsPurchase(lotRow) ? null : (
+                <OwnLotPanel row={lotRow} lotIndex={lotIndex} error={formError} lot={lotPreview} />
+              )}
+              {lotRow === undefined || !isArrivalLot(lotRow) ? null : (
+                <ArrivalLotPanel
+                  row={lotRow}
+                  lotIndex={lotIndex}
+                  error={formError}
+                  lot={lotPreview}
+                />
+              )}
               {diff === null ? null : (
                 <>
                   <EditReviewCard

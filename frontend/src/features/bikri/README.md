@@ -202,8 +202,10 @@ languages); `tests/e2e/print-shots.mjs` makes the Chrome PDFs and pictures.
 ## Trip goods in the sale book (plan 16b, PRD FR-12.26, C21, C25)
 
 - A lot whose seller is اپنا مال (`isOwnLot`, code 030119998; offered only by the lots grid's seller
-  column, scope `lot_seller`) shows `components/OwnLotPanel.tsx` under the lots grid: the choice of
-  the purchase, its facts, and what the backend worked out for the lot (`LotPreview.own`): the
+  column, scope `lot_seller`) shows `components/OwnLotPanel.tsx` under the sale lines (plan 111 I5;
+  a garden's goods arrived lot shows `ArrivalLotPanel` there too). A new lot with no purchase yet
+  shows only its choice (`OwnPurchaseCard`) under the lots grid until one is taken. The panel has the
+  choice of the purchase, its facts, and what the backend worked out for the lot (`LotPreview.own`): the
   commission, the seller credit with each trip partner's part, the cost and the result, each with
   its working. A saved lot shows the same in `SavedLotCard` (`SavedLot.own` and `purchase`).
 - Keys: after the seller is taken focus goes to the purchase choice; choosing a purchase fills the

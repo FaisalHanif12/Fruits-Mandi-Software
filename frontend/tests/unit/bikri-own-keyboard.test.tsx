@@ -72,6 +72,10 @@ afterEach(() => {
 
 const pageText = () => visible(document.body.textContent);
 
+/** Is `first` before `second` in the page, in the order it is read and walked? */
+const isBefore = (first: Element, second: Element) =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 /**
  * The backend’s preview of the own lot of E2E-34, with the keys of the draft it is asked about (the
  * real preview echoes the key of each lot and line it was given).
@@ -138,6 +142,9 @@ describe.each(LANGUAGES)('a lot of trip goods typed with the keyboard (%s)', (la
     await waitFor(() => {
       expect(choice).toHaveFocus();
     });
+    // With no purchase yet, only its choice is there, before the sale lines (it is entered next).
+    expect(isBefore(choice, salesGrid(language))).toBe(true);
+    expect(pageText()).not.toContain(message(language, 'bikri-own-numbers-pending'));
     await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('option'));
     // The quantity is filled from the purchase (the real purchase has 2 left) and is the next stop.
@@ -145,6 +152,13 @@ describe.each(LANGUAGES)('a lot of trip goods typed with the keyboard (%s)', (la
       expect(focusedIn(lotsGrid(language))).toBe('0:qty');
     });
     expect(textOf(lotsGrid(language), 0, 'qty')).toBe(LEFT);
+    // Once chosen, the whole card is under the sale lines (plan 111 I5).
+    await waitFor(() => {
+      const placed = screen.getByRole('combobox', {
+        name: named(message(language, 'bikri-own-purchase')),
+      });
+      expect(isBefore(salesGrid(language), placed)).toBe(true);
+    });
     // Enter walks through the lot to the first sale line and never stops at the cash cell.
     const visited = await enterToTheLines(user);
     expect(visited).not.toContain('0:cash');
