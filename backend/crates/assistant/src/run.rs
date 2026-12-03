@@ -3472,6 +3472,19 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         question: text.to_owned(),
         ..Turn::default()
     };
+    // "tum kon ho": who the assistant is, in the app's fixed words. No model call, not counted
+    // (plan 111 I4). A follow-up after it still leans on the question before it.
+    if d.runtime.local() && crate::understand::asks_identity(text) {
+        turn.understood = conv
+            .turns
+            .last()
+            .and_then(|before| before.understood.clone());
+        let composed =
+            crate::understand::compose_identity(run.language, &run.words, &run.read_at());
+        let mut finished = Run::finished_of(composed);
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     // The app writes the answer itself when it understood the whole question and the answer is
     // already in the app. It costs no model call, so it is not counted and the daily limit does
     // not stop it (FR-7.81).

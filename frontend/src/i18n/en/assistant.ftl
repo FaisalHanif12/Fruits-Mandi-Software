@@ -299,6 +299,9 @@ assistant-outside-prices = This app does not keep prices outside your shop, such
 assistant-outside-other = This app does not keep this. It keeps your shop's books: sales, parties, cash, expenses and partners.
 # review: pending
 assistant-outside-future = That month has not come yet, so the books hold nothing for it. An estimate goes at most 12 months ahead.
+# The fixed answer to "tum kon ho" / "who are you" (plan 111 I4): said by the app, with no model call.
+# review: pending
+assistant-identity-answer = I am Adnan Assistant. I can answer any question about this shop's ledgers and accounts.
 # review: pending
 assistant-change-refused = I can only tell, not write
 # review: pending
