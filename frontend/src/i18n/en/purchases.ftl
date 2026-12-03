@@ -11,10 +11,6 @@ purchases-number = PUR-{ $number }
 # review: pending
 purchases-cancelled = { -khareedari } { $number } cancelled
 
-# Who the goods were bought from, when no supplier is named.
-# review: pending
-purchases-market = Bought in the market
-
 ## The fields.
 
 # review: pending
@@ -22,9 +18,6 @@ purchases-field-date = Date
 
 # review: pending
 purchases-field-supplier = Bought from
-
-# review: pending
-purchases-supplier-hint = As you want it written. Nothing is owed to him: a purchase is paid at once.
 
 # review: pending
 purchases-field-qty = { -nag } bought
@@ -80,9 +73,6 @@ purchases-line-paid-now = Paid now
 
 # review: pending
 purchases-col-number = No.
-
-# review: pending
-purchases-col-supplier = Bought from
 
 # review: pending
 purchases-col-item = { -qism-maal } and { -packing }
@@ -242,7 +232,11 @@ purchases-cancel-title = Cancel this purchase?
 
 # $cost: what was paid now.
 # review: pending
-purchases-cancel-text = { $number } ({ $qty } { -nag } { $item }, { $packing }, paid <num>{ $cost }</num>, from { $supplier }) will be cancelled. What the partners paid from the shop's cash goes back, and the stock is taken off.
+purchases-cancel-text = { $number } ({ $qty } { -nag } { $item }, { $packing }, paid <num>{ $cost }</num>) will be cancelled. What the partners paid from the shop's cash goes back, and the stock is taken off.
+
+# An old purchase that names who it was bought from.
+# review: pending
+purchases-cancel-text-from = { $number } ({ $qty } { -nag } { $item }, { $packing }, paid <num>{ $cost }</num>, from { $supplier }) will be cancelled. What the partners paid from the shop's cash goes back, and the stock is taken off.
 
 # review: pending
 purchases-cancel-reason = Reason

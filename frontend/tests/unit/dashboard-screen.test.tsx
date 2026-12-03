@@ -210,8 +210,9 @@ describe.each(LANGUAGES)('a tile or a name opens the screen behind it (%s)', (la
     ['dashboard-tile-dead', '/reports/dead-amount'],
     ['dashboard-tile-advances', '/dues/advances'],
     ['dashboard-tile-stock', '/bikri/stock'],
-    ['dashboard-tile-trips', '/trips'],
-    ['dashboard-tile-gardens', '/gardens'],
+    // One page for gardens and market trips, with the tile's kind chosen (plan 111 I2).
+    ['dashboard-tile-trips', '/ventures'],
+    ['dashboard-tile-gardens', '/ventures'],
     ['dashboard-tile-lent', '/dues/lent'],
     // The tile کل مالیت replaced today's cash sales (plan 100 B).
     ['dashboard-tile-worth', '/total-worth'],
@@ -396,8 +397,9 @@ describe.each(LANGUAGES)('the states of the dashboard (%s)', (language) => {
     ).toBeNull();
     await userEvent.setup().click(tile(language, 'dashboard-tile-gardens'));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/gardens');
+      expect(router.state.location.pathname).toBe('/ventures');
     });
+    expect(router.state.location.search).toEqual({ kind: 'garden' });
   });
 
   it('the name of an open garden opens its screen, and “all gardens” the list', async () => {

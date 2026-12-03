@@ -71,7 +71,6 @@ export interface TripDraft {
   /** `DD-MM-YYYY` as typed. */
   date: string;
   market: string;
-  sentPerson: string;
   note: string;
 }
 

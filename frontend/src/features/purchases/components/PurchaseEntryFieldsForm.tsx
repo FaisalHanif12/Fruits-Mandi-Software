@@ -1,5 +1,5 @@
-// The fields of a purchase entry that are not on a line (PRD 12.10, FR-12.24, FR-12.41): who the
-// goods were bought from (as typed) and the day to sell, which every line takes. The day, the note
+// The field of a purchase entry that is not on a line (PRD 12.10, FR-12.24, FR-12.41): the day to
+// sell, which every line takes. Who the goods were bought from is not asked (plan 111 I6). The day, the note
 // and the sources of the partners are on the trip screen for every type, in the same places (PRD
 // FR-7.67); the item lines are in the lines grid. There is no way of paying here: a purchase is
 // paid at once, from the shop's cash or the partners' pockets (PRD A53).
@@ -9,7 +9,7 @@
 
 import { Localized } from '@fluent/react';
 import type { UiError } from '../../../bindings/UiError';
-import { DateInput, Field, FreeTextInput, fieldError } from '../../../shared/ui';
+import { DateInput, Field, fieldError } from '../../../shared/ui';
 import type { PurchaseEntryFields } from '../types';
 
 interface PurchaseEntryFieldsFormProps {
@@ -29,22 +29,6 @@ export function PurchaseEntryFieldsForm({
 }: PurchaseEntryFieldsFormProps) {
   return (
     <>
-      <Field
-        label={<Localized id="purchases-field-supplier" />}
-        hint={<Localized id="purchases-supplier-hint" />}
-        error={fieldError(error, 'supplier')}
-      >
-        {(props) => (
-          <FreeTextInput
-            {...props}
-            value={fields.supplier}
-            kind="name"
-            onChange={(supplier) => {
-              onChange({ supplier });
-            }}
-          />
-        )}
-      </Field>
       <Field
         label={<Localized id="glossary-sell-date" />}
         hint={<Localized id="purchases-sell-date-hint" />}

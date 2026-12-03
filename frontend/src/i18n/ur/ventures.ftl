@@ -74,3 +74,109 @@ ventures-share-mode-custom = اپنے { -hissa }
 
 # review: pending
 ventures-share-mode-custom-help = ہر شراکت دار کا حصہ لکھیں، دو اعشاریہ تک۔ جو شامل نہ ہو اس کا حصہ 0 رکھیں۔ کل ٹھیک 100 فیصد ہونا چاہیے۔
+
+## The page of gardens and market trips together (plan 111 I2, PRD FR-9.1).
+
+# review: pending
+ventures-page-title = { -baghat } اور { -market-safar }
+
+# review: pending
+ventures-page-help = ہر { -bagh } اور { -market-safar } ایک ہی فہرست میں، نئے پہلے، اپنے منافع یا نقصان اور اپنے مال پر { -commission } کے ساتھ۔ کھولنے کے لیے قطار پر Enter دبائیں یا دو بار کلک کریں۔
+
+# review: pending
+ventures-page-label = { -baghat } اور { -market-safar } کی فہرست
+
+# review: pending
+ventures-page-failed = { -baghat } اور { -market-safar } نہیں پڑھے جا سکے
+
+# review: pending
+ventures-page-search-hint = کوڈ، نام یا منڈی
+
+# review: pending
+ventures-page-kind = قسم
+
+# review: pending
+ventures-page-kind-all = سب
+
+# review: pending
+ventures-page-kind-garden = { -baghat }
+
+# review: pending
+ventures-page-kind-trip = { -market-safar }
+
+# review: pending
+ventures-page-state = حالت
+
+# review: pending
+ventures-page-state-all = سب
+
+# review: pending
+ventures-page-state-open = کھلے
+
+# review: pending
+ventures-page-state-closed = بند
+
+# review: pending
+ventures-page-col-kind = قسم
+
+# review: pending
+ventures-page-col-code = کوڈ
+
+# review: pending
+ventures-page-col-name = نام یا منڈی
+
+# review: pending
+ventures-page-col-date = تاریخ
+
+# review: pending
+ventures-page-col-status = حالت
+
+# review: pending
+ventures-page-col-result = منافع یا نقصان
+
+# review: pending
+ventures-page-status-open = کھلا
+
+# review: pending
+ventures-page-status-closed = بند
+
+# The word beside a profit or a loss, so colour is never the only signal.
+# review: pending
+ventures-page-profit = منافع
+
+# review: pending
+ventures-page-loss = نقصان
+
+# The totals row: every garden and market trip of the filter together.
+# review: pending
+ventures-page-total-both = دونوں کا { -meezan }
+
+# review: pending
+ventures-page-totals-label = { -baghat } اور { -market-safar } کے { -meezan }
+
+# review: pending
+ventures-page-total-gardens = { -baghat } کا منافع یا نقصان
+
+# review: pending
+ventures-page-total-trips = { -market-safar } کا منافع یا نقصان
+
+# review: pending
+ventures-page-empty-all = ابھی کوئی { -bagh } یا { -market-safar } نہیں
+
+# review: pending
+ventures-page-empty-garden = ابھی کوئی { -bagh } نہیں
+
+# review: pending
+ventures-page-empty-trip = ابھی کوئی { -market-safar } نہیں
+
+# review: pending
+ventures-page-empty-help = نیا شروع کرنے کے لیے نیچے والا بٹن دبائیں۔
+
+# review: pending
+ventures-page-no-match = ان فلٹرز سے کچھ نہیں ملا
+
+# review: pending
+ventures-page-no-match-help = اوپر کے فلٹر بدلیں یا ہٹا دیں۔
+
+# review: pending
+ventures-page-clear = فلٹر ہٹائیں

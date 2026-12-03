@@ -83,7 +83,9 @@ rowsIn, totalOf }`. `data.pages` holds the one page on screen, and `pager` says 
   nothing moves.
 - `PagedList` is the list with its four states (loading, error with a retry, empty with a helpful
   message, rows) and the backend's totals row. `onOpen`, `onFocusRow` and `focusRowId` are for a list
-  whose rows open something or whose focused row the screen acts on.
+  whose rows open something or whose focused row the screen acts on. `footer` is drawn
+  right under the page buttons, with the rows only, for more of the backend's totals than one totals row
+  holds (the gardens' and trips' figures apart on `/ventures`).
 - `useClientPager(screen, filterKey, rows)` does the same for a short list that is already in memory
   (the master lists, whose text filter is matched on screen). `useAllPagesQuery` and `useLoadRest`
   read every page, for a choice list or a screen that needs all rows (the opening balances).

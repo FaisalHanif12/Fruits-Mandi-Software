@@ -44,6 +44,8 @@ import type { PrintTotalWorthInput } from '../../bindings/PrintTotalWorthInput';
 import type { TotalWorthInput } from '../../bindings/TotalWorthInput';
 import type { TotalWorthPage } from '../../bindings/TotalWorthPage';
 import type { TotalWorthPrintInput } from '../../bindings/TotalWorthPrintInput';
+import type { VenturesList } from '../../bindings/VenturesList';
+import type { VenturesListInput } from '../../bindings/VenturesListInput';
 import { callCommand } from '../../shared/api';
 import type { PrintSalesInput } from '../../bindings/PrintSalesInput';
 import type { SalesDay } from '../../bindings/SalesDay';
@@ -269,4 +271,9 @@ export function dashboardTotalWorthPrintData(input: TotalWorthPrintInput): Promi
 /** Prints کل مالیت, or saves it as a PDF: the same language and paper as the preview. */
 export function dashboardTotalWorthPrint(input: PrintTotalWorthInput): Promise<PrintOutcome> {
   return callCommand<PrintOutcome>('dashboard_total_worth_print', { input });
+}
+
+/** One page of gardens and market trips together, with the totals of the whole filter (plan 111 I2). Read only. */
+export function venturesList(input: VenturesListInput): Promise<VenturesList> {
+  return callCommand<VenturesList>('ventures_list', { input });
 }

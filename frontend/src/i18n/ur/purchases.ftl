@@ -11,10 +11,6 @@ purchases-number = خ-{ $number }
 # review: pending
 purchases-cancelled = { -khareedari } { $number } منسوخ ہو گئی
 
-# Who the goods were bought from, when no supplier is named.
-# review: pending
-purchases-market = منڈی سے خریدا
-
 ## The fields.
 
 # review: pending
@@ -22,9 +18,6 @@ purchases-field-date = تاریخ
 
 # review: pending
 purchases-field-supplier = کس سے خریدا
-
-# review: pending
-purchases-supplier-hint = جیسا آپ لکھنا چاہیں۔ اسے کچھ دینا نہیں ہوتا: خریداری اسی وقت ادا ہوتی ہے۔
 
 # review: pending
 purchases-field-qty = خریدے ہوئے { -nag }
@@ -80,9 +73,6 @@ purchases-line-paid-now = ابھی ادا شدہ
 
 # review: pending
 purchases-col-number = نمبر
-
-# review: pending
-purchases-col-supplier = کس سے خریدا
 
 # review: pending
 purchases-col-item = { -qism-maal } اور { -packing }
@@ -242,7 +232,11 @@ purchases-cancel-title = یہ خریداری منسوخ کریں؟
 
 # $cost: what was paid now.
 # review: pending
-purchases-cancel-text = { $number } ({ $qty } { -nag } { $item }، { $packing }، ادا شدہ <num>{ $cost }</num>، { $supplier } سے) منسوخ ہو جائے گی۔ شراکت داروں نے دکان کی رقم سے جو دیا تھا وہ واپس آ جائے گا اور مال ذخیرے سے نکل جائے گا۔
+purchases-cancel-text = { $number } ({ $qty } { -nag } { $item }، { $packing }، ادا شدہ <num>{ $cost }</num>) منسوخ ہو جائے گی۔ شراکت داروں نے دکان کی رقم سے جو دیا تھا وہ واپس آ جائے گا اور مال ذخیرے سے نکل جائے گا۔
+
+# An old purchase that names who it was bought from.
+# review: pending
+purchases-cancel-text-from = { $number } ({ $qty } { -nag } { $item }، { $packing }، ادا شدہ <num>{ $cost }</num>، { $supplier } سے) منسوخ ہو جائے گی۔ شراکت داروں نے دکان کی رقم سے جو دیا تھا وہ واپس آ جائے گا اور مال ذخیرے سے نکل جائے گا۔
 
 # review: pending
 purchases-cancel-reason = وجہ

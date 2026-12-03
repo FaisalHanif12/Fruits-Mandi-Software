@@ -17,6 +17,7 @@ import type { PurchaseInput, PurchaseRow } from './types';
 export interface PurchaseEditDraft {
   /** `DD-MM-YYYY`. The day never changes; it is shown and sent as it is. */
   date: string;
+  /** What an old purchase has, kept so a save never loses it; not typed any more (plan 111 I6). */
   supplier: string;
   /** `DD-MM-YYYY`, the day to sell. */
   sellDate: string;
@@ -103,7 +104,6 @@ export function buildPurchaseEdit(
 /** The field paths of a purchase's problems. */
 export const PURCHASE_EDIT_FIELD_PATHS = [
   'date',
-  'supplier',
   'sell_date',
   'item_id',
   'packing_id',

@@ -2,7 +2,7 @@
 // newest first, with a button for a new trip. The list loads page by page; the totals under it
 // are the backend's over the whole filter, never a sum of the rows on screen. Enter (or a double
 // click) on a row opens the trip. The filters are the days, open or closed, and a search over the
-// name, the market and the person sent.
+// name and the market (the backend also finds the person sent on an old trip).
 //
 // Four states: loading, an error with a retry, nothing yet (a helpful message with a button), and
 // the rows. A filter with no match says so and offers to clear it.

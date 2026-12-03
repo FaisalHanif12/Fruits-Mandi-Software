@@ -74,3 +74,109 @@ ventures-share-mode-custom = Custom { -hissa }s
 
 # review: pending
 ventures-share-mode-custom-help = Type each partner's share, up to 2 decimals. Use 0 for a partner who is not in it. The total must be exactly 100%.
+
+## The page of gardens and market trips together (plan 111 I2, PRD FR-9.1).
+
+# review: pending
+ventures-page-title = { -baghat } and { -market-safar }s
+
+# review: pending
+ventures-page-help = Every { -bagh } and { -market-safar } in one list, newest first, with its profit or loss and the { -commission } on its goods. Press Enter, or click twice, on a row to open it.
+
+# review: pending
+ventures-page-label = List of { -baghat } and { -market-safar }s
+
+# review: pending
+ventures-page-failed = The { -baghat } and { -market-safar }s could not be read
+
+# review: pending
+ventures-page-search-hint = A code, a name or a market
+
+# review: pending
+ventures-page-kind = Type
+
+# review: pending
+ventures-page-kind-all = All
+
+# review: pending
+ventures-page-kind-garden = { -baghat }
+
+# review: pending
+ventures-page-kind-trip = { -market-safar }s
+
+# review: pending
+ventures-page-state = Status
+
+# review: pending
+ventures-page-state-all = All
+
+# review: pending
+ventures-page-state-open = Open
+
+# review: pending
+ventures-page-state-closed = Closed
+
+# review: pending
+ventures-page-col-kind = Type
+
+# review: pending
+ventures-page-col-code = Code
+
+# review: pending
+ventures-page-col-name = Name or market
+
+# review: pending
+ventures-page-col-date = Date
+
+# review: pending
+ventures-page-col-status = Status
+
+# review: pending
+ventures-page-col-result = Profit or loss
+
+# review: pending
+ventures-page-status-open = Open
+
+# review: pending
+ventures-page-status-closed = Closed
+
+# The word beside a profit or a loss, so colour is never the only signal.
+# review: pending
+ventures-page-profit = Profit
+
+# review: pending
+ventures-page-loss = Loss
+
+# The totals row: every garden and market trip of the filter together.
+# review: pending
+ventures-page-total-both = { -meezan } of both
+
+# review: pending
+ventures-page-totals-label = Totals of the { -baghat } and the { -market-safar }s
+
+# review: pending
+ventures-page-total-gardens = { -baghat }, profit or loss
+
+# review: pending
+ventures-page-total-trips = { -market-safar }s, profit or loss
+
+# review: pending
+ventures-page-empty-all = No { -bagh } or { -market-safar } yet
+
+# review: pending
+ventures-page-empty-garden = No { -bagh } yet
+
+# review: pending
+ventures-page-empty-trip = No { -market-safar } yet
+
+# review: pending
+ventures-page-empty-help = Use the button below to start one.
+
+# review: pending
+ventures-page-no-match = Nothing matches these filters
+
+# review: pending
+ventures-page-no-match-help = Change the filters above, or clear them.
+
+# review: pending
+ventures-page-clear = Clear the filters

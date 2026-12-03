@@ -6,6 +6,8 @@ own: it is made, listed and written off on the trip screen (`features/trips`, Te
 - Exports (through `index.ts`): the fields of the purchase form (`PurchaseFieldsForm`), its draft and
   input (`buildPurchase`), its live numbers (`PurchaseNumbersCard`, `usePurchasePreview`), the card
   of one purchase (`PurchaseDetail`), the write-off and cancel boxes, and the columns of the list.
+- Who the goods were bought from is not asked (plan 111 I6): a new purchase sends `supplier: null`; an old one
+  that has it shows it read only (`namedSupplier`) and an edit sends it back unchanged.
 - A purchase is paid at once: no supplier account, credit, bank or cheque. Each partner's part and
   where it comes from (shop or pocket) are the backend's (C23); a pocket part posts nothing.
 - The write-off posts nothing (FR-12.28): the cost only shows as a loss in the trip's result. The

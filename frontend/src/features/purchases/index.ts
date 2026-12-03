@@ -25,7 +25,6 @@ export {
   PURCHASE_FIELD_PATHS,
   buildPurchaseEntry,
   emptyPurchaseFields,
-  nextPurchaseFields,
   purchaseIsFilled,
   textOrNull,
   type PurchaseCommon,
@@ -47,7 +46,7 @@ export {
   shopAfterPicking,
   type OtherShopLine,
 } from './other-shop';
-export { TRIP_PURCHASE_COLUMNS, purchaseNumberText, supplierText } from './list-columns';
+export { TRIP_PURCHASE_COLUMNS, purchaseNumberText, namedSupplier } from './list-columns';
 export type {
   OwnStockRow,
   OwnStockTarget,

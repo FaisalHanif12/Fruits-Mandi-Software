@@ -20,12 +20,12 @@ export function purchaseNumberText(
   return text('purchases-number', { number: String(number) });
 }
 
-/** Who the goods were bought from, as typed, or the word for "not named". */
-export function supplierText(
-  supplier: string | null,
-  text: (id: string, vars?: Record<string, string>) => string,
-): string {
-  return supplier === null || supplier.trim() === '' ? text('purchases-market') : supplier;
+/**
+ * Who an old purchase was bought from, as typed, or null when nobody is named. It is not asked any
+ * more (plan 111 I6): only a purchase that has it shows it, and always read only.
+ */
+export function namedSupplier(supplier: string | null): string | null {
+  return supplier === null || supplier.trim() === '' ? null : supplier;
 }
 
 export const TRIP_PURCHASE_COLUMNS: readonly ListColumn<PurchaseRow>[] = [
