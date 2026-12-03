@@ -160,8 +160,10 @@ describe('the canned partner overview and statement have the real shape', () => 
     expect(amounts.slice(0, 3)).toEqual([-416_000, 48_000, 338_400]);
     expect(amounts.slice(3)).toEqual([null, null]);
     expect(lines.at(2)?.running_paisa).toBe(-29_600);
-    // The keys of the backend (statement.rs): trip_credit has qty, sales, cost, result and share.
+    // The keys of the backend (statement.rs): trip_credit has qty, sales, cost, result, share and
+    // closed (plan 111 I7).
     expect(Object.keys(lines[2]?.values ?? {}).sort()).toEqual([
+      'closed',
       'cost_paisa',
       'qty',
       'result_paisa',

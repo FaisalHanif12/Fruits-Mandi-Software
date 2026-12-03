@@ -109,13 +109,16 @@ pub enum StatementDetail {
     /// `number` is the trip number, `secondary_number` the بکری number (0 or null for another
     /// shop); `subject` is the item; `values`: `qty`, `sales_paisa`, `cost_paisa`, `result_paisa`,
     /// `share_bps` and `part_paisa` (his part of the result: `split_by_bps` of it by the trip's
-    /// shares, plan 76 point 11, PRD FR-17.12; absent when the trip's shares do not total 100%).
+    /// shares, plan 76 point 11, PRD FR-17.12; absent when the trip's shares do not total 100%) and
+    /// `closed`: `yes` on the sale that closed the trip when its closing note is left out (plan 111
+    /// I7), else `no`.
     TripCredit,
     /// `trip`, note: trip goods were written off. No amount.
     TripWriteOff,
     /// `trip`, note: the trip closed. No amount; `values`: `cost_paisa`, `sales_paisa`,
     /// `result_paisa`, `share_bps`, `net_paisa` (his money back less his money in, plan 16b
-    /// finding 3).
+    /// finding 3). Left out when one sale of its day carries exactly the same sales, cost, result
+    /// and part: that sale is then marked `closed` (plan 111 I7).
     TripClosed,
     /// `garden` (D4R): his part paid from the shop's cash.
     GardenPaid,

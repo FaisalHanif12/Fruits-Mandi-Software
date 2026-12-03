@@ -1007,52 +1007,80 @@ pub fn lot_credit_totals(
     Ok(out)
 }
 
-/// The totals of a trip for its closing note (PRD FR-12.33): the cost of all its saved purchases,
-/// the sales money of its own lots, the money of its other-shop sales and the cost released, all in
-/// paisa. The note's result and net are worked out from these in Rust.
+/// What one partner paid into a trip and got back from it, paisa: the money side of the closing
+/// note of his statement (PRD FR-12.33, FR-17.10). The trip's cost and sales come from
+/// `ventures::purchase_figures`. The two sums of each side are added in Rust.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TripTotals {
-    /// Σ total cost of the saved purchases.
-    pub cost_paisa: i64,
-    /// Σ cost released by sales and write-offs.
-    pub released_paisa: i64,
-    /// Σ seller credit parts of the own lots (reversals counted).
-    pub sales_paisa: i64,
-    /// Σ money of the sales in other shops.
-    pub other_shop_paisa: i64,
+pub struct PartnerTripMoney {
+    /// Σ his parts of the purchases and costs paid from the shop's cash.
+    pub in_shop_paisa: i64,
+    /// Σ his parts of the purchases and costs paid from his pocket.
+    pub in_pocket_paisa: i64,
+    /// Σ his parts of the money of sales in other shops (C25).
+    pub back_other_paisa: i64,
+    /// Σ his parts of the seller credits of the trip's own lots (C25), reversals counted.
+    pub back_lots_paisa: i64,
 }
 
-/// The totals of a trip.
+/// One partner's money on several ventures, by venture id, in two grouped queries (Code Standards
+/// B22). The filters are those of `ventures::partner_money` (saved entries, parts in force) and of
+/// `ventures::lot_credits_by_partner`. A venture he has nothing on is left out.
 ///
 /// # Errors
 /// Any SQLite error.
-pub fn trip_totals(conn: &Connection, venture_id: i64) -> rusqlite::Result<TripTotals> {
-    let (cost_paisa, released_paisa): (i64, i64) = conn.query_row(
-        "SELECT COALESCE(SUM(total_cost_paisa), 0), COALESCE(SUM(cost_released_paisa), 0)
-         FROM purchases WHERE venture_id = ?1 AND status = 'saved'",
-        params![venture_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    let sales_paisa: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(c.amount_paisa), 0)
-         FROM lot_credit_parts c JOIN bikri_lots l ON l.id = c.lot_id
+pub fn partner_trip_money(
+    conn: &Connection,
+    partner_id: i64,
+    venture_ids: &[i64],
+) -> rusqlite::Result<HashMap<i64, PartnerTripMoney>> {
+    let mut out: HashMap<i64, PartnerTripMoney> = HashMap::new();
+    if venture_ids.is_empty() {
+        return Ok(out);
+    }
+    let mut values = vec![partner_id];
+    values.extend_from_slice(venture_ids);
+    let mut statement = conn.prepare(&format!(
+        "SELECT x.venture_id,
+                COALESCE(SUM(CASE WHEN x.kind IN ('purchase', 'cost', 'installment') AND e.source = 'shop'
+                                  THEN e.amount_paisa END), 0),
+                COALESCE(SUM(CASE WHEN x.kind IN ('purchase', 'cost', 'installment') AND e.source = 'pocket'
+                                  THEN e.amount_paisa END), 0),
+                COALESCE(SUM(CASE WHEN x.kind = 'other_sale' THEN e.amount_paisa END), 0)
+         FROM venture_entry_parts e JOIN venture_entries x ON x.id = e.entry_id
+         WHERE e.partner_id = ? AND x.venture_id IN ({}) AND x.status = 'saved' AND e.is_active = 1
+         GROUP BY x.venture_id",
+        marks(venture_ids.len())
+    ))?;
+    for row in statement.query_map(params_from_iter(values.iter()), |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+        ))
+    })? {
+        let (venture, in_shop, in_pocket, back_other) = row?;
+        let money = out.entry(venture).or_default();
+        money.in_shop_paisa = in_shop;
+        money.in_pocket_paisa = in_pocket;
+        money.back_other_paisa = back_other;
+    }
+    let mut statement = conn.prepare(&format!(
+        "SELECT pu.venture_id, COALESCE(SUM(c.amount_paisa), 0)
+         FROM lot_credit_parts c
+         JOIN bikri_lots l ON l.id = c.lot_id
          JOIN purchases pu ON pu.id = l.purchase_id
-         WHERE pu.venture_id = ?1 AND pu.status = 'saved'",
-        params![venture_id],
-        |r| r.get(0),
-    )?;
-    let other_shop_paisa: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(amount_paisa), 0) FROM venture_entries
-         WHERE venture_id = ?1 AND kind = 'other_sale' AND status = 'saved'",
-        params![venture_id],
-        |r| r.get(0),
-    )?;
-    Ok(TripTotals {
-        cost_paisa,
-        released_paisa,
-        sales_paisa,
-        other_shop_paisa,
-    })
+         WHERE c.partner_id = ? AND pu.venture_id IN ({})
+         GROUP BY pu.venture_id",
+        marks(venture_ids.len())
+    ))?;
+    for row in statement.query_map(params_from_iter(values.iter()), |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+    })? {
+        let (venture, back_lots) = row?;
+        out.entry(venture).or_default().back_lots_paisa = back_lots;
+    }
+    Ok(out)
 }
 
 /// What a partner's share rows of some entries were worked from: the base amount of the posting

@@ -110,6 +110,7 @@ const STATEMENT_A: StatementRec[] = [
       cost_paisa: 780000,
       result_paisa: 66000,
       share_bps: 4000,
+      closed: 'no',
     },
   },
   rec('2026-11-11', 'trip', 'trip_write_off', 1, null, null, '', null),

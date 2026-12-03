@@ -236,6 +236,7 @@ export const STATEMENT_A_E2E34: PartnerStatement = {
         cost_paisa: 780000,
         result_paisa: 66000,
         share_bps: 4000,
+        closed: 'no',
       },
     },
   ],

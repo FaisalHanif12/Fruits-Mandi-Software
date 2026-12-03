@@ -373,10 +373,14 @@ partners-statement-detail-trip-paid = { $kind ->
 }
 
 # $source: bikri for a sale in the sale book, other for a sale in another shop.
+# $closed: yes on the sale that closed the trip, when its closing note is left out (PRD FR-17.10 v1.68, plan 111).
 # review: pending
 partners-statement-detail-trip-credit = { $source ->
     [bikri] { -market-safar } { $trip }, { -bikri } { $secondary }: { $subject } { $qty }, sales { $sales }, cost { $cost }, result { $result }, your { $share }%
    *[other] { -market-safar } { $trip }, sale in another shop: { $subject } { $qty }, money { $sales }, cost { $cost }, result { $result }, your { $share }%
+}{ $closed ->
+    [yes] { " " }(trip closed)
+   *[no] { "" }
 }
 
 # The same, when the backend sends his part of the result ($part, PRD FR-17.12).
@@ -384,6 +388,9 @@ partners-statement-detail-trip-credit = { $source ->
 partners-statement-detail-trip-credit-part = { $source ->
     [bikri] { -market-safar } { $trip }, { -bikri } { $secondary }: { $subject } { $qty }, sales { $sales }, cost { $cost }, result { $result }, your { $share }%: { $part }
    *[other] { -market-safar } { $trip }, sale in another shop: { $subject } { $qty }, money { $sales }, cost { $cost }, result { $result }, your { $share }%: { $part }
+}{ $closed ->
+    [yes] { " " }(trip closed)
+   *[no] { "" }
 }
 
 # review: pending
