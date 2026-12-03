@@ -87,6 +87,7 @@
     "allow-trips-create",
     "allow-trips-set-partners",
     "allow-trips-list",
+    "allow-ventures-list",
     "allow-trips-get",
     "allow-trips-summary",
     "allow-trips-cost-preview",

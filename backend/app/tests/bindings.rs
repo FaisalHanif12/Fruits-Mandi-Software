@@ -456,6 +456,12 @@ const EXPECTED_FILES: &[&str] = &[
     "TripDefaults.ts",
     "TripsListInput.ts",
     "TripsList.ts",
+    "VentureKindFilter.ts",
+    "VentureStatusFilter.ts",
+    "VenturesListInput.ts",
+    "VentureListRow.ts",
+    "VenturesListTotals.ts",
+    "VenturesList.ts",
     "TripsTotals.ts",
     "TripRow.ts",
     "TripGetInput.ts",
@@ -1429,6 +1435,12 @@ fn export_bindings() {
     trips::TripDefaults::export_all(&cfg).unwrap();
     trips::TripsListInput::export_all(&cfg).unwrap();
     trips::TripsList::export_all(&cfg).unwrap();
+    ventures::VentureKindFilter::export_all(&cfg).unwrap();
+    ventures::VentureStatusFilter::export_all(&cfg).unwrap();
+    ventures::VenturesListInput::export_all(&cfg).unwrap();
+    ventures::VentureListRow::export_all(&cfg).unwrap();
+    ventures::VenturesListTotals::export_all(&cfg).unwrap();
+    ventures::VenturesList::export_all(&cfg).unwrap();
     trips::TripsTotals::export_all(&cfg).unwrap();
     trips::TripRow::export_all(&cfg).unwrap();
     trips::TripGetInput::export_all(&cfg).unwrap();

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ventures-list"
+description = "Enables the ventures_list command without any pre-configured scope."
+commands.allow = ["ventures_list"]
+
+[[permission]]
+identifier = "deny-ventures-list"
+description = "Denies the ventures_list command without any pre-configured scope."
+commands.deny = ["ventures_list"]

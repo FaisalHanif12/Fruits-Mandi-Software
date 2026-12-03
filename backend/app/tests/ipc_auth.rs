@@ -622,6 +622,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         ("trips_summary", json!({}), true),
         (
+            "ventures_list",
+            json!({ "input": { "kind": "all", "status": "all", "text": null, "from": null, "to": null,
+                "page": 1, "limit": 0 } }),
+            true,
+        ),
+        (
             "trips_cost_preview",
             json!({ "input": { "trip_id": 1, "date": "10-10-2026", "amount": "4,000", "reason": "x",
                 "parts": [], "confirm_cash_below_zero": false } }),

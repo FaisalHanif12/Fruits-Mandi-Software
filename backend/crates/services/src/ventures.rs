@@ -6,6 +6,10 @@
 //! Nothing here rounds. A user action is one service function in one transaction: the callers
 //! (`trips`, `purchases`) own the transaction and call these helpers inside it.
 
+mod list;
+
+pub use list::list;
+
 use std::collections::{BTreeSet, HashSet};
 
 use mandi_db::accounts as account_repo;
@@ -82,6 +86,17 @@ pub(crate) fn commission_view(
             rule_id: None,
         },
     ))
+}
+
+/// The two figures of a garden or a trip on the combined list (plan 111 I2): its profit or loss
+/// and the commission on its goods. Each module works them out with the same functions as its own
+/// screens (`gardens::results_of`, `trips::results_of`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct VentureFigures {
+    /// Profit (0 or more) or loss (below 0).
+    pub result: Paisa,
+    /// The commission on its goods sold in our shop.
+    pub commission: Paisa,
 }
 
 /// `ERR_NOT_FOUND` on a field.
