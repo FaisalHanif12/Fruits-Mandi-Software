@@ -164,7 +164,6 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
                   />
                 )}
               </Field>
-              <div />
               <Field
                 label={<Localized id="trips-field-market" />}
                 error={fieldError(error, 'market')}
