@@ -61,6 +61,16 @@ export function isOwnLot(row: EntryRow): boolean {
 }
 
 /**
+ * A new lot of اپنا مال that has no purchase yet: its choice comes next, before the quantity and the
+ * lines (PRD FR-12.26). A saved lot keeps the purchase it has.
+ */
+export function awaitsPurchase(row: EntryRow): boolean {
+  return (
+    isOwnLot(row) && (row.typed[LOT.purchase] ?? '') === '' && (row.typed[LOT.lotId] ?? '') === ''
+  );
+}
+
+/**
  * Is this a lot of a garden: the seller is a garden's account (PRD FR-12.36)? Like an own goods
  * lot it gives no نقد and has no advance tick to deduct, so those cells do not apply to it.
  */

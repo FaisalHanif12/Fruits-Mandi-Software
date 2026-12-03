@@ -1,6 +1,6 @@
 // A lot of a garden's goods arrived (PRD FR-12.40, plan 33 v1.1). When the seller of a lot is a
 // garden and the lot takes its goods from one goods arrived entry of that garden, this panel sits
-// under the lots grid for the selected lot. It says where the goods come from (the garden and the
+// under the sale lines for the selected lot, never between the lots and the lines (plan 111 I5). It says where the goods come from (the garden and the
 // entry) and how many the entry can still give this lot, from the backend's preview
 // (`LotPreview.arrival`): that is what the entry has left after the lots above it in this form.
 //

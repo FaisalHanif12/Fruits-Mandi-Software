@@ -138,6 +138,23 @@ afterEach(() => {
 
 const pageText = () => visible(document.body.textContent);
 
+/** Is `later` after `earlier` in the page, in the order it is read and walked? */
+const comesAfter = (earlier: Element, later: Element) =>
+  (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+/** The card of a trip or garden lot: after the sale lines and their "+", never between lots and lines. */
+function expectCardUnderTheLines(language: Language, selector: string) {
+  const card = document.querySelector(selector);
+  if (card === null) throw new Error(`no card ${selector}`);
+  const lines = salesGrid(language);
+  const addLine = screen.getByRole('button', {
+    name: named(message(language, 'bikri-sales-add-row')),
+  });
+  expect(comesAfter(lotsGrid(language), lines)).toBe(true);
+  expect(comesAfter(lines, card)).toBe(true);
+  expect(comesAfter(addLine, card)).toBe(true);
+}
+
 /** The rows of a grid, counted once each (a row can be drawn in more than one part). */
 const rowsIn = (grid: HTMLElement) =>
   new Set(Array.from(grid.querySelectorAll('.ag-row')).map((row) => row.getAttribute('row-index')))
@@ -337,6 +354,29 @@ describe.each(LANGUAGES)('the three load buttons of a new بکری (%s, PRD FR-1
     });
     expect(textOf(lotsGrid(language), 0, 'seller')).toBe(gardenName);
     expect(textOf(lotsGrid(language), 1, 'seller')).toBe(ownName);
+  });
+
+  it('plan 111 I5: the card of loaded trip goods is under the sale lines; the cursor goes straight to them', async () => {
+    stock = [purchase(1, 1)];
+    const { user } = await openWithOwnGoods(language, fitted);
+    await pickRow(user, 'bikri-goods-trip-add', orange);
+    await waitFor(() => {
+      expect(focusedIn(salesGrid(language))).toBe('0:buyer');
+    });
+    await waitFor(() => {
+      expect(pageText()).toContain(message(language, 'bikri-own-title'));
+    });
+    expectCardUnderTheLines(language, '[data-own-lot-for]');
+  });
+
+  it('plan 111 I5: the card of loaded garden goods is under the sale lines', async () => {
+    stock = [arrival(1, 1)];
+    const { user } = await openWithOwnGoods(language, fittedGarden);
+    await pickRow(user, 'bikri-goods-garden-add', gardenName);
+    await waitFor(() => {
+      expect(document.querySelector('[data-arrival-lot-for]')).not.toBeNull();
+    });
+    expectCardUnderTheLines(language, '[data-arrival-lot-for]');
   });
 
   it('R7: the item and the packing of a loaded garden lot follow its entry; they cannot be typed over', async () => {
