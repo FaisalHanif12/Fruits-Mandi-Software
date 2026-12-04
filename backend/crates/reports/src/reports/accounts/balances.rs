@@ -174,6 +174,8 @@ pub(crate) fn run_r18(
             Cell::Money { paisa: sides.cr },
         ],
         summary: vec![SummaryLine {
+            entries: Vec::new(),
+            quiet: false,
             label_id: ids::DIFFERENCE.to_owned(),
             cell: balance_cell(sides.difference()?),
         }],
@@ -442,6 +444,8 @@ pub(crate) fn run_r17(
             Cell::Money { paisa: sides.cr },
         ],
         summary: vec![SummaryLine {
+            entries: Vec::new(),
+            quiet: false,
             label_id: ids::DIFFERENCE.to_owned(),
             cell: balance_cell(sides.difference()?),
         }],
@@ -572,6 +576,8 @@ pub(crate) fn run_r19(
             Cell::Money { paisa: total_cr },
         ],
         summary: vec![SummaryLine {
+            entries: Vec::new(),
+            quiet: false,
             label_id: ids::DIFFERENCE.to_owned(),
             cell: balance_cell(sides.difference()?),
         }],

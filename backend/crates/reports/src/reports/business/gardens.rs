@@ -164,10 +164,14 @@ fn by_garden(gardens: &[Garden], spec: PageSpec) -> Result<ReportPage, ReportsEr
     if any {
         page.summary = vec![
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::R36_RENT_ORIGINAL.to_owned(),
                 cell: money(original),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::R36_RELIEF.to_owned(),
                 cell: money(relief),
             },

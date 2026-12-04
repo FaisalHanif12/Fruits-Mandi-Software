@@ -69,7 +69,7 @@ pub struct BikriPrintDataInput {
 /// Input of `reports_voucher_print_data` (plan 15, PRD FR-15.2).
 #[derive(Debug, Clone, Deserialize, TS)]
 pub struct VoucherPrintDataInput {
-    /// The saved voucher: a وصولی, an ادائیگی or a پیشگی.
+    /// The saved voucher, of any kind but سرمایہ (which is behind the partner section).
     #[ts(type = "number")]
     pub voucher_id: i64,
     /// The print language (PRD FR-7.36): names, words and digits follow it.
@@ -214,6 +214,25 @@ pub struct PrintWords {
     pub text: String,
 }
 
+/// One line of a جنرل entry on its slip (plan 112): the account and the amount on its side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PrintJournalLine {
+    /// The account code.
+    pub code: String,
+    /// The account's name in the print language.
+    pub name: String,
+    /// The tag (نشان) of the account. Absent if none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tag: Option<String>,
+    /// The بنام amount. Null on a جمع line.
+    pub debit: Option<String>,
+    /// The جمع amount. Null on a بنام line.
+    pub credit: Option<String>,
+    /// The line's note as typed. Null if none.
+    pub note: Option<String>,
+}
+
 /// One page of a document: one seller, one buyer or one چکتا buyer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct PrintPage {
@@ -232,6 +251,11 @@ pub struct PrintPage {
     pub payment_id: Option<String>,
     /// The `Total` amount in words. Null when there is no total.
     pub words: Option<PrintWords>,
+    /// The lines of a جنرل entry's slip, in order. Left out on every other page. A page with
+    /// these lines has no party: `party.name` is empty, and the template draws no party block.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PrintJournalLine>>")]
+    pub journal: Vec<PrintJournalLine>,
 }
 
 /// Everything a template needs to print one document of one saved بکری (plan 14).

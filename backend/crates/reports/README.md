@@ -22,6 +22,8 @@ Tests: `tests/print_data.rs` (snapshots in `tests/snapshots`, written with `INST
 
 `voucher_print_data(db, input)` reads a saved وصولی, ادائیگی or پیشگی and builds the same generic `PrintData` with doc `receipt_slip`: one page, the party (the چکتا buyer by his own names), no lines, one `Total` amount (`print-slip-amount-received`, `-paid` or `-advance`), the amount in words, the way the money moved in `payment_id` (`print-mode-cash`, `-bank`, `-cheque`), and facts for the number, the day, the bank, the cheque, the reason, the collector and the note. The title is `print-receipt-slip-title`, `print-payment-slip-title` or `print-advance-slip-title`. A cancelled voucher is flagged `cancelled`. Paper: `paper_receipt_slip` of the Printing settings (starts as A5).
 
+Every other voucher kind has a slip too (plan 112, PRD FR-19.10): دکان خرچہ (its head; `reason` prints as "paid to"), ذاتی خرچہ and its واپسی (the partner as the party, who took it, the return day), ادھار رقم and its واپسی, the الگ کھاتہ entries, and جنرل, whose page has no party and lists its journal lines (`PrintPage::journal`). A سرمایہ voucher is refused (`ERR_OUT_OF_RANGE` on `voucher_id`).
+
 ## `reports`: the report engine and the Accounts group (plan 20, PRD 19)
 
 One engine serves every report, so one screen can show them all (`reports::catalog`, `run`, `print_data`).
@@ -66,3 +68,10 @@ Tests: `crates/services/tests/analytics.rs` (PRD 18.4, E2E-11, E2E-13, E2E-15, E
 ## `dashboard::sales`: the sales page (plan 83, PRD FR-9.9)
 
 The tile آج کی بکری opens `dashboard_sales_period` (a row for each day of a month, a year, a range or one day, with the totals over the whole period) and `dashboard_sales_day` (the بکری of one day with their lot names). It is built like the commission page and reuses its period, party and goods types. Every figure is `SUM(sign × value)` of the sale facts joined by `sale_id` to their sale line (`SUM` on the stored `buyer_total_paisa` and `paid_paisa`, one grouped query, `sums.rs`); a بکری counts on a day when its signs add up above 0, the rule of the tile (`sales_by_day`); credit is the buyer total less the cash, with checked maths. The month total is the total of R2 (and of R3 and R4 for the cash and the credit). Test: `crates/services/tests/plan83_sales_page.rs`.
+
+## The named entries of a day slip and the روکڑ list prints (plan 112, PRD FR-19.12, FR-19.10)
+
+- **R35 day slip** (`reports/business/sheet/slip_entries.rs`). The slip keeps its lines and figures. Two lines also carry `entries`, one for each journal entry behind them, with its word and number ("پیشگی 4"): "other entries" (the screen and print draw the entries instead of the line) and "paid today" (only when a voucher is in it; the cash on the spot or the نقد is its first entry). The entries of a line must add up to it, or the slip is an error. On a day with no sale the sale lines are `quiet`: a slip does not draw them.
+- **List prints** (`reports/rokar_lists.rs`): `voucher_list_spec` and `partner_takes_spec` build the table of a روکڑ list from the rows and totals the services give (every row of the filter, never a page). A list of two kinds has a totals row for each kind. The commands are `vouchers_list_print_data`, `vouchers_print_list`, `partner_takes_print_data` and `partner_takes_print`.
+
+Tests: `crates/services/tests/reports_slip_entries.rs`, `rokar_list_prints.rs`.

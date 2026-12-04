@@ -242,6 +242,8 @@ fn trip_for_another_shop(w: &support::World) -> (i64, i64) {
     let trip = trip_of_three(w);
     let mut input = purchase_input(w, trip, item, "20", "500", "400");
     input.other_qty = Some("20".into());
+    // A world that has already spent its cash goes below 0 here: the Owner confirms (FR-6.7).
+    input.confirm_cash_below_zero = true;
     let purchase = purchases::save(&w.env.ctx, &w.owner, &input).unwrap().id;
     (trip, purchase)
 }

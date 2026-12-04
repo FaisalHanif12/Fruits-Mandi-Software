@@ -1,0 +1,168 @@
+{
+  "id": "R35",
+  "title_id": "report-r35-title",
+  "filters": {
+    "shortcut": null,
+    "from": null,
+    "to": null,
+    "as_of": "2026-10-10",
+    "party": {
+      "account_id": 21,
+      "code": "0020",
+      "short_code": "0",
+      "name_ur": "اکرم ٹول ٹیکس",
+      "name_en": "Akram Toll Tax",
+      "tag": null,
+      "person_key": null
+    },
+    "seller": null,
+    "zamindar": null,
+    "item": null,
+    "city": null,
+    "adda": null,
+    "partner": null,
+    "detail": false
+  },
+  "columns": [
+    {
+      "key": "item",
+      "title_id": "report-col-item",
+      "kind": "names"
+    },
+    {
+      "key": "packing",
+      "title_id": "report-col-packing",
+      "kind": "names"
+    },
+    {
+      "key": "qty",
+      "title_id": "report-col-qty",
+      "kind": "number"
+    },
+    {
+      "key": "rate",
+      "title_id": "report-col-rate",
+      "kind": "money"
+    },
+    {
+      "key": "amount",
+      "title_id": "report-col-amount",
+      "kind": "money"
+    }
+  ],
+  "rows": [],
+  "offset": 0,
+  "limit": 100,
+  "total_count": 0,
+  "totals_label_id": "report-total",
+  "totals": [
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    }
+  ],
+  "summary": [
+    {
+      "label_id": "report-r35-goods",
+      "cell": {
+        "type": "money",
+        "paisa": 0
+      },
+      "quiet": true
+    },
+    {
+      "label_id": "report-r35-commission",
+      "cell": {
+        "type": "money",
+        "paisa": 0
+      },
+      "quiet": true
+    },
+    {
+      "label_id": "report-r35-laga",
+      "cell": {
+        "type": "money",
+        "paisa": 0
+      },
+      "quiet": true
+    },
+    {
+      "label_id": "report-r35-today-total",
+      "cell": {
+        "type": "money",
+        "paisa": 0
+      },
+      "quiet": true
+    },
+    {
+      "label_id": "report-r35-other",
+      "cell": {
+        "type": "balance",
+        "paisa": 20000000,
+        "side": "dr"
+      },
+      "entries": [
+        {
+          "type_id": "report-doc-advance",
+          "number": 1,
+          "cell": {
+            "type": "balance",
+            "paisa": 20000000,
+            "side": "dr"
+          }
+        }
+      ]
+    },
+    {
+      "label_id": "report-r35-paid-today",
+      "cell": {
+        "type": "empty"
+      }
+    },
+    {
+      "label_id": "report-r35-today-left",
+      "cell": {
+        "type": "balance",
+        "paisa": 20000000,
+        "side": "dr"
+      }
+    },
+    {
+      "label_id": "report-r35-previous",
+      "cell": {
+        "type": "balance",
+        "paisa": 0,
+        "side": "zero"
+      }
+    },
+    {
+      "label_id": "report-r35-new-balance",
+      "cell": {
+        "type": "balance",
+        "paisa": 20000000,
+        "side": "dr"
+      }
+    },
+    {
+      "label_id": "report-r35-total-qty",
+      "cell": {
+        "type": "number",
+        "value": 0
+      },
+      "quiet": true
+    }
+  ],
+  "tables": [],
+  "group_above": null
+}

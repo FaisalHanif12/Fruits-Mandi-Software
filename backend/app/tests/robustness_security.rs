@@ -834,6 +834,26 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
             true,
         ),
         (
+            "vouchers_list_print_data",
+            json!({ "input": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "vouchers_print_list",
+            json!({ "input": { "sheet": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
+        (
+            "partner_takes_print_data",
+            json!({ "input": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "partner_takes_print",
+            json!({ "input": { "sheet": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
+        (
             "vouchers_repeat_last_month_preview",
             json!({ "input": { "month": "2026-10" } }),
             true,

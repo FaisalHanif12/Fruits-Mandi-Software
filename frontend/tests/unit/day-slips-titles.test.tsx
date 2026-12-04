@@ -1,5 +1,5 @@
 // The titles and the words of the party slips (plan 78 A2, A3, A6, PRD FR-19.12, FR-19.15), in Urdu and in
-// English: a slip for one party carries his name in its title ("اکرم کی روزانہ پرچی", "Day slip: Akram"), a
+// English: a slip for one party carries his name in its title ("اکرم کی روزانہ پرچی", "Akram's Day Slip"), a
 // seller's bill has that title in the header of its own sheet and no second one inside, a buyer's slip stays
 // several to a page, the party's code (not his name again) is the line under the title, and a slip that names
 // no one keeps the plain title. The words and figures are the backend's: this file checks only where the
@@ -62,7 +62,7 @@ describe.each(['en', 'ur'] as const)('the title of a party slip (%s)', (language
   const m = (id: string, vars: Record<string, string> = {}) => message(language, id, vars);
   const name = language === 'ur' ? NAME_UR : PARTY.name;
 
-  it('is written with the party’s name in his own words: "Day slip: Akram Toll Tax"', () => {
+  it('is written with the party’s name in his own words: "Akram Toll Tax’s Day Slip"', () => {
     const base = daySlipsData(language, 'parchi');
     const buyer = named(firstOf(base.buyers), language, 'print-buyer-day-slip-title');
     const page = draw({ ...base, buyers: [buyer] }, 'parchi');

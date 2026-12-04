@@ -129,8 +129,9 @@ row's trash cell.
 
 ## The "+" under a grid (plan 71 follow-up, Umar; PRD FR-7.3, NFR-USE-8, NFR-SCL-3)
 
-`AddRowButton` is a round button on a row of its own under an entry grid, at the end side (left in Urdu,
-right in English, with no physical side written). A screen gives it a Fluent message that is its name and
+`AddRowButton` is a round button on a row of its own under an entry grid, at the start side (right in Urdu,
+left in English, with no physical side written; Umar, 05-12-2026), with its words after it, so they never
+move it. A screen gives it a Fluent message that is its name and
 its tip (`labelId`, for example "New lot"), the `onAdd` that adds the row, and, at a limit, a `limit`
 (`{ messageId, vars }`): the button is then dimmed and the words stand beside it, linked to it.
 

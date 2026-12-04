@@ -1395,8 +1395,9 @@ report-r35-other = Other Entries
 # review: pending
 report-r35-paid-today = Cash Paid In
 
+# What is left of today after the day's bill and what he paid (Umar, 05-12-2026, plan 112; FR-19.12's own word).
 # review: pending
-report-r35-today-left = Credit Today
+report-r35-today-left = Left Today
 
 # review: pending
 report-r35-new-balance = New Balance
@@ -1783,6 +1784,10 @@ report-r35-opening = { -ibtidai-baqaya }
 # Seller's slip: what the shop paid him that day in cash (his cash and the payments).
 # review: pending
 report-r35-paid-today-seller = { -naqd-adaigi }
+
+# Seller's slip, under "cash paid": the cash given to him with his lots, apart from the payments (plan 112).
+# review: pending
+report-r35-entry-lot-cash = Cash with the { -bikri }
 
 # Seller's slip: what the shop still has to pay him for the day.
 # review: pending

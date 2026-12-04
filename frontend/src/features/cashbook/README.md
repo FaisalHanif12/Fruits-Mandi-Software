@@ -105,3 +105,9 @@ one more route; the tab strip shows itself when there are two.
   Edit and Cancel on the focused row. Without a person or khata it lists every entry; with one, only his.
   The kinds and columns are in `entry-list-columns.ts`. A save reads the list again (`VOUCHERS_KEY`).
 - The روکڑ بک has two cards: کل سرمایہ and آخر میں روکڑ.
+
+## Plan 112: print on every list (PRD FR-19.10)
+
+- The four lists under the forms and the ذاتی خرچہ list have the Print button of the vouchers module
+  (`ListPrintButton`, F9). The money partners took prints through `takes-print-source.ts`
+  (`partner_takes_print_data`, `partner_takes_print`, window kind `partner-takes`).

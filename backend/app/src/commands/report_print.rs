@@ -9,12 +9,13 @@ use crate::print_report::{
     PrintAdhariInput, PrintAdvancesOpenInput, PrintAnalyticsViewInput, PrintBikriListInput,
     PrintBuyerDuesInput, PrintCashSalesDayInput, PrintCashSalesMonthInput,
     PrintCollectionSheetInput, PrintCommissionInput, PrintLentOpenInput, PrintPartnerMonthInput,
-    PrintReportInput, PrintSalesInput, PrintSellerDuesInput, PrintSlipsInput, PrintStatementInput,
-    PrintStatementRowsInput, PrintTotalDuesInput, PrintTotalWorthInput, run_adhari,
-    run_advances_open, run_analytics, run_bikri_list, run_buyer_dues, run_cash_sales_day,
-    run_cash_sales_month, run_collection_sheet, run_commission, run_lent_open, run_parchi,
-    run_partner_month, run_report, run_sale, run_sales_period, run_seller_bills, run_seller_dues,
-    run_statement, run_statement_rows, run_total_dues, run_total_worth,
+    PrintPartnerTakesInput, PrintReportInput, PrintSalesInput, PrintSellerDuesInput,
+    PrintSlipsInput, PrintStatementInput, PrintStatementRowsInput, PrintTotalDuesInput,
+    PrintTotalWorthInput, PrintVouchersListInput, run_adhari, run_advances_open, run_analytics,
+    run_bikri_list, run_buyer_dues, run_cash_sales_day, run_cash_sales_month, run_collection_sheet,
+    run_commission, run_lent_open, run_parchi, run_partner_month, run_partner_takes, run_report,
+    run_sale, run_sales_period, run_seller_bills, run_seller_dues, run_statement,
+    run_statement_rows, run_total_dues, run_total_worth, run_vouchers_list,
 };
 
 /// Prints a report on the printer of Settings, or saves it as a PDF named
@@ -250,4 +251,25 @@ pub async fn dashboard_cash_sales_day_print<R: tauri::Runtime>(
     input: PrintCashSalesDayInput,
 ) -> Result<PrintOutcome, UiError> {
     run_cash_sales_day(app, input).await
+}
+
+/// Prints a روکڑ list with every row of the days chosen, or saves it as `vouchers-list-...pdf`
+/// (plan 112, PRD FR-19.10). The data is `vouchers_list_print_data`. Errors as
+/// `reports_buyer_parchi_print`.
+#[tauri::command]
+pub async fn vouchers_print_list<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PrintVouchersListInput,
+) -> Result<PrintOutcome, UiError> {
+    run_vouchers_list(app, input).await
+}
+
+/// Prints the partners' money taken, or saves it as `partner-takes-...pdf` (plan 112, PRD
+/// FR-19.10). The data is `partner_takes_print_data`. Errors as `reports_buyer_parchi_print`.
+#[tauri::command]
+pub async fn partner_takes_print<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PrintPartnerTakesInput,
+) -> Result<PrintOutcome, UiError> {
+    run_partner_takes(app, input).await
 }

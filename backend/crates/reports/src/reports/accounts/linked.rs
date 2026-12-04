@@ -44,6 +44,8 @@ pub(super) fn combined_line(
     let other_balance = Balance::from_totals(paisa(totals.dr_paisa)?, paisa(totals.cr_paisa)?)?;
     let combined = closing.combined_with(other_balance)?;
     Ok(Some(SummaryLine {
+        entries: Vec::new(),
+        quiet: false,
         label_id: ids::LINKED_COMBINED.to_owned(),
         cell: balance_cell(combined),
     }))

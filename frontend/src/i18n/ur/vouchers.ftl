@@ -627,3 +627,35 @@ vouchers-cancelled-other = { $number } منسوخ ہو گیا
 # Under the seller's payables, when he has an open advance (plan 100 A, PRD v1.61).
 # review: pending
 vouchers-payables-net-note = { -peshgi } باقی: <num>{ $advance }</num>، { -khalis } دینا: <num>{ $net }</num>
+
+## The print box of a list of the cash book area (plan 112, PRD FR-19.10): one entry, the list on screen,
+## or the days chosen.
+
+# The title of the box. $list: the name of the list, for example "List of receipts".
+# review: pending
+vouchers-list-print-title = پرنٹ: { $list }
+
+# review: pending
+vouchers-list-print-what = کیا پرنٹ کریں
+
+# review: pending
+vouchers-list-print-selected = منتخب اندراج
+
+# review: pending
+vouchers-list-print-all = اس فہرست کے سب اندراج
+
+# review: pending
+vouchers-list-print-dates = تاریخیں چنیں
+
+# review: pending
+vouchers-list-print-no-selection = صرف ایک اندراج پرنٹ کرنے کے لیے فہرست میں اس کی قطار چنیں۔
+
+# $from, $to: the days on screen.
+# review: pending
+vouchers-list-print-help-screen = <num>{ $from }</num> سے <num>{ $to }</num> تک کے سب اندراج پرنٹ ہوں گے، اسی فہرست کے فلٹروں کے ساتھ۔
+
+# review: pending
+vouchers-list-print-help-dates = ان تاریخوں کے سب اندراج پرنٹ ہوں گے، فہرست کے باقی فلٹروں کے ساتھ۔
+
+# review: pending
+vouchers-list-print-shortcuts = فوری تاریخیں

@@ -371,9 +371,10 @@ describe.each(LANGUAGES)('the party day sheet R35 (%s)', (language: Language) =>
         `${m('report-r35-munshiana')} 50`,
         `${m('report-r35-phone')} 20`,
         `${m('report-r35-net-sale')} 24,316 ${m('report-side-cr')}`,
-        `${m('report-r35-paid-today')} 9,316`,
+        // A seller's slip has the seller's words for what was paid and what is left, as its print does (FR-19.12).
+        `${m('report-r35-paid-today-seller')} 9,316`,
         `${m('report-r35-sale-rest')} 15,000`,
-        `${m('report-r35-today-left')} 15,000 ${m('report-side-cr')}`,
+        `${m('report-r35-today-left-seller')} 15,000 ${m('report-side-cr')}`,
         `${m('report-r35-previous')} 15,000 ${m('report-side-dr')}`,
         `${m('report-r35-new-balance')} 0`,
       ]);

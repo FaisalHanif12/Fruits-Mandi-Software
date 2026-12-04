@@ -17,6 +17,8 @@ export interface SegmentedOption<T extends string> {
   details?: ReactNode;
   /** The name of that card for a screen reader, for example "About the shop expense". Comes from Fluent. */
   detailsLabel?: string;
+  /** This one choice cannot be taken now; it stays in sight, dimmed. */
+  disabled?: boolean | undefined;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -50,11 +52,11 @@ export function SegmentedControl<T extends string>({
             type="button"
             lang={option.lang}
             aria-pressed={pressed}
-            disabled={disabled}
+            disabled={disabled || option.disabled === true}
             onClick={() => {
               onChange(option.value);
             }}
-            className={`px-3 type-control disabled:cursor-default ${pressed ? 'bg-primary text-on-primary' : 'bg-surface text-ink'} ${disabled && !pressed ? 'text-ink-muted' : ''}`}
+            className={`px-3 type-control disabled:cursor-default ${pressed ? 'bg-primary text-on-primary' : 'bg-surface text-ink'} ${(disabled || option.disabled === true) && !pressed ? 'text-ink-muted' : ''}`}
           >
             {option.label}
           </button>

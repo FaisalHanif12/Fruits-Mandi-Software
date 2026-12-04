@@ -1056,6 +1056,14 @@ const EXPECTED_FILES: &[&str] = &[
     "PrintTotalDuesInput.ts",
     "PrintLentOpenInput.ts",
     "PrintAdvancesOpenInput.ts",
+    // Plan 112, the prints of the روکڑ lists.
+    "PrintVouchersListInput.ts",
+    "PrintPartnerTakesInput.ts",
+    "VouchersListPrintInput.ts",
+    "PartnerTakesPrintInput.ts",
+    "ReportSlipEntry.ts",
+    "ReportPrintSlipEntry.ts",
+    "PrintJournalLine.ts",
     "PrintCashSalesMonthInput.ts",
     "PrintCashSalesDayInput.ts",
     "PrintCommissionInput.ts",
@@ -1840,6 +1848,8 @@ fn export_bindings() {
     mandi_app_lib::print_report::PrintTotalDuesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintLentOpenInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintAdvancesOpenInput::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintVouchersListInput::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintPartnerTakesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCashSalesMonthInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCashSalesDayInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCommissionInput::export_all(&cfg).unwrap();

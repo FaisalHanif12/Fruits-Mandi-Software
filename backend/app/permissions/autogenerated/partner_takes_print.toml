@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-partner-takes-print"
+description = "Enables the partner_takes_print command without any pre-configured scope."
+commands.allow = ["partner_takes_print"]
+
+[[permission]]
+identifier = "deny-partner-takes-print"
+description = "Denies the partner_takes_print command without any pre-configured scope."
+commands.deny = ["partner_takes_print"]

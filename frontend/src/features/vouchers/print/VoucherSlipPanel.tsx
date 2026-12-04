@@ -1,8 +1,9 @@
-// The print box of a saved voucher (PRD FR-15.2, FR-7.36, FR-7.57), opened with F9 or the "Print"
-// button of the voucher screen: the print language (the app language to start), where it goes
+// The slip of one saved voucher as a part of the list print box (PRD FR-15.2, FR-7.36, FR-7.57; the
+// box itself is ListPrintBox.tsx): the print language (the app language to start), where it goes
 // (printer or PDF), and the copies. The receipt slip is the one document. Its tick is the "print
 // after save" choice for vouchers that `Ctrl+Enter` follows, so it is remembered
-// (`settings_set_printing`), together with the sale book's documents it does not touch.
+// (`settings_set_printing`), together with the sale book's documents it does not touch. Only the
+// voucher screen has that choice; the other lists leave the tick out.
 //
 // Printing works on Windows and on a Mac (plan 14 contract 8, plan 69; on a Mac the system print
 // window opens). On any other computer the backend answers
@@ -33,7 +34,6 @@ import {
   ErrorNotice,
   ErrorState,
   Field,
-  FormDialog,
   LoadingState,
   QtyInput,
   fieldError,
@@ -49,19 +49,15 @@ export interface VoucherPrintTarget {
   numberText: string;
 }
 
-interface VoucherPrintBoxProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  target: VoucherPrintTarget;
-}
-
 function PrintBoxForm({
   target,
   saved,
+  afterSaveTick,
   onClose,
 }: {
   target: VoucherPrintTarget;
   saved: PrintingSettings;
+  afterSaveTick: boolean;
   onClose: () => void;
 }) {
   const appLanguage = useLanguage();
@@ -80,7 +76,7 @@ function PrintBoxForm({
 
   /** Remembers the tick as the "print after save" choice; the other documents stay as they were. */
   const remember = async (): Promise<void> => {
-    if (ticked === saved.print_after_save.includes('receipt_slip')) return;
+    if (!afterSaveTick || ticked === saved.print_after_save.includes('receipt_slip')) return;
     const others = saved.print_after_save.filter((doc) => doc !== 'receipt_slip');
     await saveSettings.mutateAsync(
       printingInputOf(saved, ticked ? [...others, 'receipt_slip'] : others),
@@ -146,9 +142,11 @@ function PrintBoxForm({
       }}
       className="flex flex-col gap-4"
     >
-      <Localized id="vouchers-print-help" vars={{ key: SHORTCUTS.saveAndNext.label }}>
-        <p className="type-body text-ink-muted" />
-      </Localized>
+      {afterSaveTick ? (
+        <Localized id="vouchers-print-help" vars={{ key: SHORTCUTS.saveAndNext.label }}>
+          <p className="type-body text-ink-muted" />
+        </Localized>
+      ) : null}
       {error === null ? null : <ErrorNotice error={error} fieldsShown={['copies']} />}
       {outcome === null ? null : <PrintOutcomeNotice outcome={outcome} language={language} />}
       <PrintLanguageTo
@@ -161,16 +159,18 @@ function PrintBoxForm({
         onTo={setTo}
       />
       <PrintDialogHint />
-      <fieldset className="flex flex-col">
-        <Localized id="print-box-docs">
-          <legend className="type-label" />
-        </Localized>
-        <Checkbox
-          checked={ticked}
-          onChange={setAfterSave}
-          label={<Localized id={DOC_NAME_ID.receipt_slip} />}
-        />
-      </fieldset>
+      {afterSaveTick ? (
+        <fieldset className="flex flex-col">
+          <Localized id="print-box-docs">
+            <legend className="type-label" />
+          </Localized>
+          <Checkbox
+            checked={ticked}
+            onChange={setAfterSave}
+            label={<Localized id={DOC_NAME_ID.receipt_slip} />}
+          />
+        </fieldset>
+      ) : null}
       <Field
         label={<Localized id="print-box-copies" />}
         hint={<Localized id="print-box-copies-hint" />}
@@ -204,8 +204,17 @@ function PrintBoxForm({
   );
 }
 
-/** Reads the Printing settings (the tick from last time), then shows the box. */
-function PrintBoxBody({ target, onClose }: { target: VoucherPrintTarget; onClose: () => void }) {
+/** Reads the Printing settings (the tick from last time), then shows the slip's choices. */
+export function VoucherSlipPanel({
+  target,
+  afterSaveTick,
+  onClose,
+}: {
+  target: VoucherPrintTarget;
+  /** True on the voucher screen, whose `Ctrl+Enter` follows the tick. */
+  afterSaveTick: boolean;
+  onClose: () => void;
+}) {
   const settings = usePrintingSettings();
   if (settings.isPending) return <LoadingState />;
   if (settings.isError) {
@@ -219,25 +228,12 @@ function PrintBoxBody({ target, onClose }: { target: VoucherPrintTarget; onClose
       />
     );
   }
-  return <PrintBoxForm target={target} saved={settings.data} onClose={onClose} />;
-}
-
-export function VoucherPrintBox({ open, onOpenChange, target }: VoucherPrintBoxProps) {
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={<Localized id="vouchers-print-title" vars={{ number: target.numberText }} />}
-    >
-      {/* The body is made when the box opens, so every opening starts from the saved settings. */}
-      {open ? (
-        <PrintBoxBody
-          target={target}
-          onClose={() => {
-            onOpenChange(false);
-          }}
-        />
-      ) : null}
-    </FormDialog>
+    <PrintBoxForm
+      target={target}
+      saved={settings.data}
+      afterSaveTick={afterSaveTick}
+      onClose={onClose}
+    />
   );
 }

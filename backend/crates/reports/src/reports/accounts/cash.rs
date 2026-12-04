@@ -217,10 +217,14 @@ pub(crate) fn run(
         ],
         summary: vec![
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::OPENING_BALANCE.to_owned(),
                 cell: balance_cell(opening),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::CLOSING_BALANCE.to_owned(),
                 cell: balance_cell(closing),
             },

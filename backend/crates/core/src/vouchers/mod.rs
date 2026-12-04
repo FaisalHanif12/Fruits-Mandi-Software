@@ -301,7 +301,7 @@ pub struct AdvancesSaved {
 }
 
 /// The vouchers of a kind in a date range.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
 pub struct VouchersListInput {
     /// The kind, or null for all.
     #[serde(default)]
@@ -354,6 +354,20 @@ pub struct VouchersListInput {
     #[serde(default)]
     #[ts(optional)]
     pub khata_payments: Option<bool>,
+}
+
+/// Input of `vouchers_list_print_data` (plan 112, PRD FR-19.10): the list on screen, with the days
+/// to print, and the print language. Every voucher of the filter is printed: `list.offset`,
+/// `list.limit` and `list.group_by_month` are not used.
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+pub struct VouchersListPrintInput {
+    /// The filter and the order of the list.
+    pub list: VouchersListInput,
+    /// The print language (PRD FR-7.36).
+    pub language: crate::auth::Language,
+    /// The paper; A4 when missing.
+    #[serde(default)]
+    pub paper: Option<crate::printing::Paper>,
 }
 
 /// One page of vouchers with the totals over the whole filter (PRD FR-15.1, FR-19.11, B31).

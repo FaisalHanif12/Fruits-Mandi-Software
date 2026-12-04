@@ -6,7 +6,7 @@ import type { Language } from './Language';
  */
 export type VoucherPrintDataInput = {
   /**
-   * The saved voucher: a وصولی, an ادائیگی or a پیشگی.
+   * The saved voucher, of any kind but سرمایہ (which is behind the partner section).
    */
   voucher_id: number;
   /**

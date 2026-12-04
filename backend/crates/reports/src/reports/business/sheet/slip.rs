@@ -10,6 +10,7 @@
 use super::activity::net_cell;
 use super::figures::{BuyerDay, SellerDay, Who, load};
 use super::figures_load::Goods;
+use super::slip_entries::{Wanted, day_entries, named};
 use super::*;
 use crate::reports::common::lot_names;
 use crate::reports::model::{ArgValue, Column, MessageArg};
@@ -323,6 +324,117 @@ fn seller_summary(d: &SellerDay) -> Result<Vec<SummaryLine>, ReportsError> {
     Ok(out)
 }
 
+/// The lines that only a sale gives a figure: on a day with no sale a slip does not draw them
+/// (plan 112). A seller with charges and nothing sold has a net sale, so his lines stay.
+const BUYER_SALE_LINES: [&str; 5] = [
+    ids::R35_GOODS,
+    ids::R35_COMMISSION,
+    ids::R35_LAGA,
+    ids::R35_TODAY_TOTAL,
+    ids::R35_TOTAL_QTY,
+];
+const SELLER_SALE_LINES: [&str; 3] = [ids::R35_GROSS, ids::R35_NET_SALE, ids::R35_SALE_REST];
+
+fn quieten(summary: &mut [SummaryLine], sale_lines: &[&str]) {
+    for line in summary {
+        line.quiet = sale_lines.contains(&line.label_id.as_str());
+    }
+}
+
+/// Puts the named entries of the day on the two lines they make up: "other entries" and "paid
+/// today" (plan 112). The journal is read only when there is something to name.
+fn name_entries(
+    conn: &Connection,
+    summary: &mut [SummaryLine],
+    who: &Who,
+    day: &str,
+    wanted: &Wanted<'_>,
+    has_other: bool,
+) -> Result<(), ReportsError> {
+    if !has_other && wanted.paid == wanted.on_spot {
+        return Ok(());
+    }
+    let person = who.person.as_deref().unwrap_or_default();
+    let entries = day_entries(conn, who.account, person, day)?;
+    let mut lists = named(&entries, wanted)?;
+    for line in summary {
+        match line.label_id.as_str() {
+            ids::R35_OTHER => line.entries = std::mem::take(&mut lists.other),
+            ids::R35_PAID_TODAY => line.entries = std::mem::take(&mut lists.paid),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A buyer's lines with their entries named.
+fn buyer_card(
+    conn: &Connection,
+    d: &BuyerDay,
+    who: &Who,
+    day: &str,
+    only_bikri: &[i64],
+) -> Result<Vec<SummaryLine>, ReportsError> {
+    let mut summary = buyer_summary(d)?;
+    if d.lines.is_empty() {
+        quieten(&mut summary, &BUYER_SALE_LINES);
+    }
+    let mut on_spot = Paisa::ZERO;
+    for line in &d.lines {
+        add(&mut on_spot, line.paid)?;
+    }
+    let wanted = Wanted {
+        buyer: true,
+        only_bikri,
+        on_spot,
+        paid: d.paid,
+        other: d.other.checked_sub(d.opening)?,
+    };
+    name_entries(
+        conn,
+        &mut summary,
+        who,
+        day,
+        &wanted,
+        d.has_other_beyond_opening,
+    )?;
+    Ok(summary)
+}
+
+/// A seller's lines with their entries named.
+fn seller_card(
+    conn: &Connection,
+    d: &SellerDay,
+    who: &Who,
+    day: &str,
+    only_bikri: &[i64],
+) -> Result<Vec<SummaryLine>, ReportsError> {
+    let mut summary = seller_summary(d)?;
+    if d.lines.is_empty() && d.sale == Paisa::ZERO {
+        quieten(&mut summary, &SELLER_SALE_LINES);
+    }
+    let mut cash = Paisa::ZERO;
+    for lot in &d.charges {
+        add(&mut cash, lot.cash)?;
+    }
+    let wanted = Wanted {
+        buyer: false,
+        only_bikri,
+        on_spot: cash,
+        paid: d.paid,
+        other: d.other.checked_sub(d.opening)?.checked_sub(d.advance)?,
+    };
+    name_entries(
+        conn,
+        &mut summary,
+        who,
+        day,
+        &wanted,
+        d.has_other_beyond_opening,
+    )?;
+    Ok(summary)
+}
+
 /// The slip of one party.
 pub(super) fn slip(
     conn: &Connection,
@@ -434,7 +546,10 @@ pub(super) fn slip(
                 amount: l.value,
             })
             .collect();
-        (goods_rows(&lines, weighed, graded)?, buyer_summary(d)?)
+        (
+            goods_rows(&lines, weighed, graded)?,
+            buyer_card(conn, d, &who, day, &typed.slip_bikri_ids)?,
+        )
     } else {
         let d = figures.sellers.get(&map_key).ok_or_else(lacking)?;
         let mut lines: Vec<GoodsLine<'_>> = d
@@ -462,7 +577,10 @@ pub(super) fn slip(
                 counter: l.goods.lot_counter.unwrap_or(0),
             },
         );
-        (goods_rows(&lines, weighed, graded)?, seller_summary(d)?)
+        (
+            goods_rows(&lines, weighed, graded)?,
+            seller_card(conn, d, &who, day, &typed.slip_bikri_ids)?,
+        )
     };
 
     let mut resolved = typed.resolved.clone();

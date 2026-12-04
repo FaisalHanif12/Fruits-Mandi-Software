@@ -2,21 +2,24 @@
 // a time, the latest first (plan 100 F, `EntryListSection`); for ذاتی خرچہ and its واپسی the chosen
 // partner's money taken, oldest first, with what was returned and what is still open, and with no partner
 // chosen every partner's takes, latest day first, with his name on each row (plan 98). Both load from the
-// backend page by page, with the backend's totals. Four states each: loading, an error with a retry,
-// nothing yet, and the rows.
+// backend page by page, with the backend's totals, and both have the same Print button (F9, plan 112): the
+// row that has focus, every entry of the list on screen, or other days. Four states each: loading, an error
+// with a retry, nothing yet, and the rows.
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import { HandCoins, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
 import { uiErrorOf } from '../../../shared/api';
 import { PagedList } from '../../../shared/grid';
 import { useListWindow } from '../../../shared/hooks';
 import { Card, Checkbox, EmptyState, ListWindowBar, PartnerLockedBox } from '../../../shared/ui';
+import { ListPrintButton, useListPrintBox, voucherNumberText } from '../../vouchers';
 import { useDayStatus } from '../../../app/use-day-status';
 import { useOpenVoucher } from '../../../shared/edit';
 import { SHOP_ENTRY_COLUMNS, SHOP_ENTRY_TYPES } from '../entry-list-columns';
 import { takeColumns } from '../list-columns';
 import { usePartnerTakes } from '../hooks';
+import { partnerTakesSource } from '../takes-print-source';
 import type { ExpenseType } from '../screen-type';
 import type { TakeRow } from '../types';
 import { EntryListSection } from './EntryListSection';
@@ -37,10 +40,26 @@ function takeRowId(row: Omit<TakeRow, 'partner'> & { partner?: TakeRow['partner'
   return `${String(row.partner?.id)}-${row.source}-${String(row.voucher_id ?? row.entry_date)}`;
 }
 
+/** The one take that can be printed alone: the voucher behind the row that has focus. An opening has none. */
+function takePrintOf(
+  row: TakeRow | undefined,
+  text: (id: string, vars?: Record<string, string>) => string,
+) {
+  if (row === undefined) return null;
+  if (row.voucher_id === null || row.number === null) return null;
+  return {
+    id: row.voucher_id,
+    numberText: voucherNumberText({ voucher_type: 'personal_expense', number: row.number }, text),
+    afterSaveTick: false,
+  };
+}
+
 /** The money taken: one partner's (`partnerId`), or every partner's with his name on each row (null, plan 98). */
 function PartnerTakesList({ partnerId }: { partnerId: number | null }) {
   const everyone = partnerId === null;
   const open = useOpenVoucher();
+  const { l10n } = useLocalization();
+  const [selectedRow, setSelectedRow] = useState<string | null>(null);
   // A take that is fully returned is left out until the tick is on (plan 38 G6).
   const [showReturned, setShowReturned] = useState(false);
   const dayStatus = useDayStatus();
@@ -60,6 +79,19 @@ function PartnerTakesList({ partnerId }: { partnerId: number | null }) {
   );
   const first = takes.data?.pages[0];
   const rows = takes.data?.pages.flatMap((page) => page.rows);
+  const printBox = useListPrintBox(
+    takePrintOf(
+      rows?.find((row) => takeRowId(row) === selectedRow),
+      (id, vars) => l10n.getString(id, vars),
+    ),
+    listWindow.ready || !windowed,
+  );
+  const printSource = partnerTakesSource(
+    everyone ? 'cashbook-all-takes-title' : 'cashbook-takes-title',
+    { partner_id: partnerId, show_finished: showReturned },
+    windowed ? listWindow.range : { from: '', to: '' },
+    takes.sort,
+  );
   // A partner's own spending needs no partner code since v1.61 (plan 100 E, PRD FR-17.11). If the backend ever
   // refuses it with ERR_PARTNER_LOCKED, the code box stands in the list's place, never an error with a retry.
   const locked =
@@ -68,15 +100,26 @@ function PartnerTakesList({ partnerId }: { partnerId: number | null }) {
   if (locked) return <PartnerLockedBox />;
   return (
     <>
-      <Checkbox
-        checked={showReturned}
-        onChange={setShowReturned}
-        label={<Localized id="cashbook-show-returned" />}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Checkbox
+          checked={showReturned}
+          onChange={setShowReturned}
+          label={<Localized id="cashbook-show-returned" />}
+        />
+        <ListPrintButton
+          source={printSource}
+          request={printBox.request}
+          onOpen={printBox.open}
+          onClose={printBox.close}
+          disabled={!(listWindow.ready || !windowed)}
+        />
+      </div>
       <PagedList
         columns={takeColumns(everyone)}
         rows={rows}
         getRowId={takeRowId}
+        onFocusRow={setSelectedRow}
+        focusRowId={selectedRow}
         // A row made by a voucher opens that voucher; an opening balance has no voucher.
         onOpen={(row) => {
           if (row.source === 'voucher' && row.voucher_id !== null) {

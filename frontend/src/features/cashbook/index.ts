@@ -18,3 +18,5 @@ export { useEditDraft } from './edit-seed';
 export { previewRefusal, useFollowType } from './entry-support';
 export { CASHBOOK_KEY, useEntryPreview, useReadAgain } from './hooks';
 export { kindId } from './list-columns';
+// The hidden print window reads the sheet of the money taken (app/print-kinds, plan 112).
+export { partnerTakesPrintData } from './api';

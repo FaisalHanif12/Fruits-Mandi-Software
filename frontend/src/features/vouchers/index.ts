@@ -7,5 +7,11 @@ export { VOUCHERS_KEY, useEditVoucher, useVoucherEditable, useVouchersList } fro
 export { vouchersEditPreview } from './api';
 export type { VoucherEditable } from '../../bindings/VoucherEditable';
 export { voucherNumberText } from './list-columns';
+// The print box of the lists of the cash book area (plan 112, PRD FR-19.10).
+export { ListPrintButton, useListPrintBox } from './print/ListPrintButton';
+export type { ListPrintSource, SelectedEntryPrint } from './print/list-print';
+export { voucherListSource } from './print/voucher-list-source';
+// The hidden print window reads the same sheet (app/print-kinds).
+export { vouchersListPrintData } from './api';
 export { SavedVoucherView } from './components/SavedVoucherView';
 export type { VoucherEntry, VoucherPreview, VoucherRow, VoucherSaved, VoucherType } from './types';

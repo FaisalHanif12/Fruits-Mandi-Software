@@ -1,8 +1,9 @@
 // The "+" under an entry grid (lots, sale lines): a small round button (32 px, the smallest target,
-// NFR-USE-23, with a 16 px icon) at the end side of the row below the grid, so it is on the left in Urdu
-// and on the right in English with no `left` or `right` written (Code Standards F24). It takes no room
-// from the grid's own rows and adds no width: it has a row of its own under the grid, and the screen
-// keeps only a small token gap (`--space-1`) between the grid and it, so it sits at the grid's end corner.
+// NFR-USE-23, with a 16 px icon) at the start side of the row below the grid, so it is on the right in Urdu
+// and on the left in English with no `left` or `right` written (Code Standards F24; Umar, 05-12-2026: both
+// "+" of the sale book in the same place). It takes no room from the grid's own rows and adds no width: it
+// has a row of its own under the grid, and the screen keeps only a small token gap (`--space-1`) between the
+// grid and it, so it sits at the grid's start corner.
 //
 // What it does is the screen's own `onAdd`, which must go through the grid's one new-row path
 // (`addRowAndFocus`, the same as `↓` on the last row), so the store and the keyboard rules do not
@@ -47,7 +48,7 @@ export function AddRowButton({ labelId, onAdd, limit, link, note }: AddRowButton
   const name = l10n.getString(labelId);
   return (
     <div
-      className="flex min-w-0 items-center justify-end gap-3"
+      className="flex min-w-0 items-center justify-start gap-3"
       data-add-row=""
       onKeyDown={(event) => {
         // ↑ goes back to the trash cell of the grid's last row (addLink.ts). Any other key is the button's own.
@@ -56,16 +57,6 @@ export function AddRowButton({ labelId, onAdd, limit, link, note }: AddRowButton
         if (link.focusLastRemove()) event.preventDefault();
       }}
     >
-      {note === undefined || note === null || note === false ? null : (
-        <p role="status" className="type-body min-w-0 text-warn">
-          {note}
-        </p>
-      )}
-      {limit === undefined ? null : (
-        <Localized id={limit.messageId} vars={limit.vars ?? {}} elems={RUNNING_NUMBER}>
-          <p id={reasonId} className="type-body min-w-0 text-ink-muted" />
-        </Localized>
-      )}
       <Button
         {...(link === undefined ? {} : { ref: link.buttonRef })}
         iconOnly
@@ -80,6 +71,16 @@ export function AddRowButton({ labelId, onAdd, limit, link, note }: AddRowButton
       >
         <Plus aria-hidden="true" className="size-icon-sm" />
       </Button>
+      {note === undefined || note === null || note === false ? null : (
+        <p role="status" className="type-body min-w-0 text-warn">
+          {note}
+        </p>
+      )}
+      {limit === undefined ? null : (
+        <Localized id={limit.messageId} vars={limit.vars ?? {}} elems={RUNNING_NUMBER}>
+          <p id={reasonId} className="type-body min-w-0 text-ink-muted" />
+        </Localized>
+      )}
     </div>
   );
 }

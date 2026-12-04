@@ -268,6 +268,8 @@ pub(crate) fn run(
         Cell::Empty,
     ];
     page.summary = vec![SummaryLine {
+        entries: Vec::new(),
+        quiet: false,
         label_id: ids::R32_OVERDUE.to_owned(),
         cell: money(overdue),
     }];

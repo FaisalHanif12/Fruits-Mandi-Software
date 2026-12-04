@@ -5,11 +5,12 @@
 //! the engine's `totals`, never a sum of the rows (Code Standards B20, B31).
 
 use crate::error::ReportsError;
+use crate::reports::ids;
 use crate::reports::print_data::filter_facts;
-use crate::reports::{ReportPage, RowKind};
+use crate::reports::{Cell, ReportPage, RowKind, SlipEntry};
 
 use super::cells::{CellContext, shape_of};
-use super::model::{ExportColumn, ExportRow, ExportSheet, ExportTable};
+use super::model::{ExportColumn, ExportRow, ExportSheet, ExportTable, XCell};
 
 /// What a sheet header needs besides the page.
 pub(crate) struct Header {
@@ -19,6 +20,41 @@ pub(crate) struct Header {
     pub(crate) printed_at: String,
     /// True for Urdu.
     pub(crate) right_to_left: bool,
+}
+
+/// One entry of a day slip: its word with its number ("پیشگی 4") and its amount.
+fn entry_line(entry: &SlipEntry, ctx: &CellContext<'_>) -> Result<(String, XCell), ReportsError> {
+    let name = match ctx.cell(&Cell::Doc {
+        type_id: entry.type_id.clone(),
+        number: entry.number,
+    })? {
+        XCell::Text(name) => name,
+        _ => ctx.l10n.text(&entry.type_id),
+    };
+    Ok((name, ctx.cell(&entry.cell)?))
+}
+
+/// The lines above the table, as the day slip draws them (plan 112): no sale line on a day with
+/// no sale, each other entry under its own name instead of "other entries", and what makes up
+/// "paid today" under that line. Every other report has its lines as they are.
+fn summary_lines(
+    page: &ReportPage,
+    ctx: &CellContext<'_>,
+) -> Result<Vec<(String, XCell)>, ReportsError> {
+    let mut out = Vec::with_capacity(page.summary.len());
+    for line in &page.summary {
+        if line.quiet {
+            continue;
+        }
+        let named_instead = line.label_id == ids::R35_OTHER && !line.entries.is_empty();
+        if !named_instead {
+            out.push((ctx.l10n.text(&line.label_id), ctx.cell(&line.cell)?));
+        }
+        for entry in &line.entries {
+            out.push(entry_line(entry, ctx)?);
+        }
+    }
+    Ok(out)
 }
 
 /// The sheet of a report page that holds every row.
@@ -38,10 +74,7 @@ pub(crate) fn sheet(
     ));
     facts.push((l10n.text("print-printed-at"), header.printed_at.clone()));
 
-    let mut summary = Vec::with_capacity(page.summary.len());
-    for line in &page.summary {
-        summary.push((l10n.text(&line.label_id), ctx.cell(&line.cell)?));
-    }
+    let summary = summary_lines(page, ctx)?;
     let mut rows = Vec::with_capacity(page.rows.len());
     for row in &page.rows {
         rows.push(ExportRow {

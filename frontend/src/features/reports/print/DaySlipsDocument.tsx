@@ -119,42 +119,46 @@ function PartySlip({
         </h2>
       ) : null}
       <SlipFacts slip={slip} />
-      <table className="print-table print-table-dense">
-        <thead>
-          <tr>
-            {slip.columns.map((column) => (
-              <th
-                key={column.key}
-                scope="col"
-                data-align={alignOf(column.kind)}
-                className={cellClass(column.kind)}
-              >
-                {l10n.getString(column.title_id)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {slip.rows.map((row, index) => (
-            <tr key={index} data-row={row.kind}>
-              {row.cells.map((cell, position) => (
-                <td
-                  key={position}
-                  data-align={alignOf(kindAt(slip.columns, position))}
-                  className={columnClass(slip.columns, position)}
+      {/* A day with no sale has no goods: no empty table (plan 112). */}
+      {slip.rows.length === 0 ? null : (
+        <table className="print-table print-table-dense">
+          <thead>
+            <tr>
+              {slip.columns.map((column) => (
+                <th
+                  key={column.key}
+                  scope="col"
+                  data-align={alignOf(column.kind)}
+                  className={cellClass(column.kind)}
                 >
-                  <Cell cell={cell} />
-                </td>
+                  {l10n.getString(column.title_id)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {slip.rows.map((row, index) => (
+              <tr key={index} data-row={row.kind}>
+                {row.cells.map((cell, position) => (
+                  <td
+                    key={position}
+                    data-align={alignOf(kindAt(slip.columns, position))}
+                    className={columnClass(slip.columns, position)}
+                  >
+                    <Cell cell={cell} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {/* Each figure shows once on a parchi: it has no total of the نگ under the new balance (plan 79 item 7). */}
       <SlipLines
         lines={
           parchi ? slip.summary.filter((line) => line.label_id !== TOTAL_QTY_ID) : slip.summary
         }
+        paidParts={!parchi}
       />
       {parchi ? (
         <p className="print-parchi-collect">

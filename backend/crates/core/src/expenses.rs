@@ -220,7 +220,7 @@ pub struct ExpensePreview {
 // ---- Money taken by a partner (PRD FR-16.2) ----
 
 /// Input of `partner_takes`.
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
 pub struct PartnerTakesInput {
     /// The partner. Null (or left out) means every partner (plan 98): each row then names its
     /// partner. A partner made inactive is listed while he has takes in the range.
@@ -254,6 +254,20 @@ pub struct PartnerTakesInput {
     /// 38 R5). The totals are always over the rows listed.
     #[serde(default)]
     pub show_finished: bool,
+}
+
+/// Input of `partner_takes_print_data` (plan 112, PRD FR-19.10): the partner money taken as the
+/// screen lists it, with the days to print, and the print language. Every row of the filter is
+/// printed: `list.offset`, `list.limit` and `list.group_by_month` are not used.
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+pub struct PartnerTakesPrintInput {
+    /// The filter and the order of the list.
+    pub list: PartnerTakesInput,
+    /// The print language (PRD FR-7.36).
+    pub language: crate::auth::Language,
+    /// The paper; A4 when missing.
+    #[serde(default)]
+    pub paper: Option<crate::printing::Paper>,
 }
 
 /// Where a row of money taken came from.

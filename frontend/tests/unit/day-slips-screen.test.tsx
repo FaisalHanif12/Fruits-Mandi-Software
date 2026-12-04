@@ -19,6 +19,7 @@ import {
   sessionUser,
   signedIn,
 } from '../helpers/app';
+import { SLIP_PESGHI_ONLY } from '../helpers/day-slip-entries-real';
 import {
   DAY_SHEET,
   SLIP_BUYER_AKRAM,
@@ -97,7 +98,7 @@ describe.each(LANGUAGES)('the day slip on the report screen (%s)', (language: La
     signedIn(sessionUser({ language }));
   });
 
-  const m = (id: string) => message(language, id);
+  const m = (id: string, vars: Record<string, string> = {}) => message(language, id, vars);
   const side = SIDE[language];
 
   async function open(page: ReportPage) {
@@ -128,6 +129,8 @@ describe.each(LANGUAGES)('the day slip on the report screen (%s)', (language: La
       [m('report-r35-laga'), '160'],
       [m('report-r35-today-total'), '12,880'],
       [m('report-r35-paid-today'), '10,000'],
+      // What made it up stands under it: the one وصولی of the day (plan 112).
+      [m('report-doc-number', { kind: m('report-doc-receipt'), number: '1' }), '10,000'],
       [m('report-r35-today-left'), `2,880 ${side.dr}`],
       [m('report-r35-previous'), '0'],
       [m('report-r35-new-balance'), `2,880 ${side.dr}`],
@@ -135,6 +138,27 @@ describe.each(LANGUAGES)('the day slip on the report screen (%s)', (language: La
     ]);
     // The card is the one place the slip's lines are: no totals row under the list.
     expect(document.querySelector('.ag-row-pinned')).toBeNull();
+  });
+
+  it('shows the slip’s lines, the پیشگی by its name, for a day with no sale (plan 112)', async () => {
+    fakeReports({ pages: { R35: SLIP_PESGHI_ONLY } });
+    await renderApp('/reports/R35');
+    await waitFor(() => {
+      expect(document.querySelector('section dl.flex-col')).not.toBeNull();
+    }, SLOW_MS);
+    expect(cardLines()).toEqual([
+      [
+        m('report-doc-number', { kind: m('report-doc-advance'), number: '1' }),
+        `200,000 ${side.dr}`,
+      ],
+      [m('report-r35-paid-today'), ''],
+      [m('report-r35-today-left'), `200,000 ${side.dr}`],
+      [m('report-r35-previous'), '0'],
+      [m('report-r35-new-balance'), `200,000 ${side.dr}`],
+    ]);
+    // No goods list, and not the words of an empty report: the lines are the slip.
+    expect(document.querySelector('.ag-row')).toBeNull();
+    expect(screen.queryByText(m('report-empty'))).toBeNull();
   });
 
   it('shows the kilos of a weighed line in a column of their own, with the stored amount (PRD A73)', async () => {
@@ -196,10 +220,14 @@ describe.each(LANGUAGES)('the day slip on the report screen (%s)', (language: La
       [m('report-r35-munshiana'), '50'],
       [m('report-r35-phone'), '20'],
       [m('report-r35-net-sale'), `24,316 ${side.cr}`],
-      [m('report-r35-paid-today'), '9,316'],
+      // A seller's slip has the seller's words for what was paid and what is left, as its print does (FR-19.12).
+      [m('report-r35-paid-today-seller'), '9,316'],
+      // The cash given with his lots, then the ادائیگی: they add up to the line above (plan 112).
+      [m('report-r35-entry-lot-cash'), '5,000'],
+      [m('report-doc-number', { kind: m('report-doc-payment'), number: '1' }), '4,316'],
       // The rest of today's بکری that stays on his account, in the same lines as the seller bill (PRD FR-12.23, plan 91).
       [m('report-r35-sale-rest'), '15,000'],
-      [m('report-r35-today-left'), `15,000 ${side.cr}`],
+      [m('report-r35-today-left-seller'), `15,000 ${side.cr}`],
       [m('report-r35-previous'), `15,000 ${side.dr}`],
       [m('report-r35-new-balance'), '0'],
     ]);

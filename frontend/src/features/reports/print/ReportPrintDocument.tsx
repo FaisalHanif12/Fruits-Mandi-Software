@@ -12,6 +12,7 @@ import type { ReportPrintCell } from '../../../bindings/ReportPrintCell';
 import type { Language } from '../../../bindings/Language';
 import type { Paper } from '../../../bindings/Paper';
 import type { PrintFact } from '../../../bindings/PrintFact';
+import type { PrintReportParty } from '../../../bindings/PrintReportParty';
 import type { ReportColumnKind } from '../../../bindings/ReportColumnKind';
 import type { ReportId } from '../../../bindings/ReportId';
 import type { PrintReportRow } from '../../../bindings/PrintReportRow';
@@ -23,6 +24,7 @@ import { Num } from '../../../shared/ui/Num';
 import { ScriptText } from '../../../shared/ui/ScriptText';
 import { emptyNameMessageId, monthMessageId } from '../cells';
 import { daySheetSegments } from './daySheet';
+import { slipTitle } from './DaySlipsDocument';
 import { Cell, alignOf, cellClass } from './PrintCell';
 import { fitZoom } from './fit';
 import { SlipGoods } from './SlipGoods';
@@ -106,6 +108,9 @@ export interface PrintTable {
   extra_totals?: readonly { label_id: string; cells: ReportPrintCell[] }[];
   /** Which report it is, for the words of an empty name in a few reports. */
   report?: ReportId;
+  /** The party of a one-party print and the title that names him: a day slip is titled by his name. */
+  party?: PrintReportParty | null;
+  named_title_id?: string | null;
 }
 
 interface ReportPrintDocumentProps {
@@ -407,6 +412,15 @@ function ReportPrintBody({
   const sheet = data.report === 'R35';
   // One party's slip (a buyer's or a seller's, plan 42): its labelled lines are a card under the goods.
   const slip = isSlip(data);
+  // A day with no sale (only a پیشگی, a payment and so on) has no goods: no empty table (plan 112).
+  const noGoods = slip && data.rows.length === 0;
+  // The slip names its party: "<name> کی روزانہ پرچی" (PRD FR-19.12).
+  const namedTitle = slip
+    ? slipTitle(
+        { named_title_id: data.named_title_id ?? null, party: data.party ?? null },
+        (id, vars) => l10n.getString(id, vars),
+      )
+    : null;
   const summaryLines =
     (data.summary ?? []).length === 0 ? null : (
       <dl className="print-facts print-summary-lines">
@@ -422,7 +436,7 @@ function ReportPrintBody({
     );
   // The day total sheet (R34) is cut after the sellers' lines of each day, and the short buyers' and
   // sellers' tables of that day stand there (PRD R34, v1.12). Every other print is one piece.
-  const segments = daySheetSegments(data.rows, data.tables ?? []);
+  const segments = noGoods ? [] : daySheetSegments(data.rows, data.tables ?? []);
   const days = new Set((data.tables ?? []).map((table) => table.day_iso));
   // The first piece of rows is the one that is brought inside the sheet and has the head.
   const firstRows = segments.findIndex((segment) => !('tables' in segment));
@@ -431,7 +445,7 @@ function ReportPrintBody({
   return (
     <div className="print-report">
       <section className="print-sheet">
-        <PrintHeader header={frame.header} />
+        <PrintHeader header={frame.header} title={namedTitle ?? undefined} />
         {sheet || slip ? null : summaryLines}
         {figures}
         {segments.map((segment, index) => {
@@ -474,9 +488,11 @@ function ReportPrintBody({
         )}
         {/* On paper the footer is the page margin (print.css). These lines are for the preview. */}
         <PrintScreenFooter footer={frame.footer} />
-        <p className="print-screen-footer">
-          {l10n.getString('report-print-row-count')} <Num>{data.row_count}</Num>
-        </p>
+        {noGoods ? null : (
+          <p className="print-screen-footer">
+            {l10n.getString('report-print-row-count')} <Num>{data.row_count}</Num>
+          </p>
+        )}
       </section>
     </div>
   );

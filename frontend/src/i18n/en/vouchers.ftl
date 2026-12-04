@@ -628,3 +628,35 @@ vouchers-cancelled-other = { $number } cancelled
 # Under the seller's payables, when he has an open advance (plan 100 A, PRD v1.61).
 # review: pending
 vouchers-payables-net-note = Open { -peshgi }: <num>{ $advance }</num>, net to pay: <num>{ $net }</num>
+
+## The print box of a list of the cash book area (plan 112, PRD FR-19.10): one entry, the list on screen,
+## or the days chosen.
+
+# The title of the box. $list: the name of the list, for example "List of receipts".
+# review: pending
+vouchers-list-print-title = Print: { $list }
+
+# review: pending
+vouchers-list-print-what = What to print
+
+# review: pending
+vouchers-list-print-selected = Selected entry
+
+# review: pending
+vouchers-list-print-all = All entries in this list
+
+# review: pending
+vouchers-list-print-dates = Choose dates
+
+# review: pending
+vouchers-list-print-no-selection = Choose a row in the list to print that entry alone.
+
+# $from, $to: the days on screen.
+# review: pending
+vouchers-list-print-help-screen = Every entry from <num>{ $from }</num> to <num>{ $to }</num> prints, with the filters of this list.
+
+# review: pending
+vouchers-list-print-help-dates = Every entry of these dates prints, with the other filters of this list.
+
+# review: pending
+vouchers-list-print-shortcuts = Quick dates

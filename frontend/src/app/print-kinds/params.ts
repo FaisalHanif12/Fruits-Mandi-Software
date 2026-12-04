@@ -15,6 +15,7 @@ import type { CollectionSheetPrintInput } from '../../bindings/CollectionSheetPr
 import type { CommissionPrintInput } from '../../bindings/CommissionPrintInput';
 import type { DaySlipsInput } from '../../bindings/DaySlipsInput';
 import type { LentOpenPrintInput } from '../../bindings/LentOpenPrintInput';
+import type { PartnerTakesPrintInput } from '../../bindings/PartnerTakesPrintInput';
 import type { PartnersStatementMonthPrintInput } from '../../bindings/PartnersStatementMonthPrintInput';
 import type { RoznamchaPrintInput } from '../../bindings/RoznamchaPrintInput';
 import type { SellerDuesPrintInput } from '../../bindings/SellerDuesPrintInput';
@@ -22,6 +23,7 @@ import type { SalesPrintInput } from '../../bindings/SalesPrintInput';
 import type { StatementRowsPrintInput } from '../../bindings/StatementRowsPrintInput';
 import type { TotalDuesPrintInput } from '../../bindings/TotalDuesPrintInput';
 import type { TotalWorthPrintInput } from '../../bindings/TotalWorthPrintInput';
+import type { VouchersListPrintInput } from '../../bindings/VouchersListPrintInput';
 import { jobOf } from '../../shared/print';
 
 /** The kinds of print the window knows, each with its own print-data command (the table in KindPrintPage). */
@@ -48,6 +50,9 @@ export const PRINT_KINDS = [
   'total-worth',
   // Plan 103: the day book of one day.
   'roznamcha',
+  // Plan 112: a list of the cash book area printed in full.
+  'vouchers-list',
+  'partner-takes',
 ] as const;
 
 export type PrintKind = (typeof PRINT_KINDS)[number];
@@ -73,6 +78,8 @@ const cashSalesMonthInput = z.custom<CashSalesMonthPrintInput>(isObject);
 const cashSalesDayInput = z.custom<CashSalesDayPrintInput>(isObject);
 const salesPeriodInput = z.custom<SalesPrintInput>(isObject);
 const roznamchaInput = z.custom<RoznamchaPrintInput>(isObject);
+const vouchersListInput = z.custom<VouchersListPrintInput>(isObject);
+const partnerTakesInput = z.custom<PartnerTakesPrintInput>(isObject);
 
 /** The parameters of the print window: the kind and the input of its command, typed. */
 export type KindPrintParams = {
@@ -95,6 +102,8 @@ export type KindPrintParams = {
   | { kind: 'sales'; input: SalesPrintInput }
   | { kind: 'total-worth'; input: TotalWorthPrintInput }
   | { kind: 'roznamcha'; input: RoznamchaPrintInput }
+  | { kind: 'vouchers-list'; input: VouchersListPrintInput }
+  | { kind: 'partner-takes'; input: PartnerTakesPrintInput }
 );
 
 /** True when the address is for one of these prints (it has a `print` value), even if the rest is wrong. */
@@ -180,6 +189,14 @@ export function parseKindPrintParams(searchStr: string): KindPrintParams | null 
     }
     case 'roznamcha': {
       const input = roznamchaInput.safeParse(json);
+      return input.success ? { job, kind, input: input.data } : null;
+    }
+    case 'vouchers-list': {
+      const input = vouchersListInput.safeParse(json);
+      return input.success ? { job, kind, input: input.data } : null;
+    }
+    case 'partner-takes': {
+      const input = partnerTakesInput.safeParse(json);
       return input.success ? { job, kind, input: input.data } : null;
     }
   }

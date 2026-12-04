@@ -151,6 +151,8 @@ fn run(
     };
 
     let mut summary = vec![SummaryLine {
+        entries: Vec::new(),
+        quiet: false,
         label_id: ids::PERIOD_START_BALANCE.to_owned(),
         cell: balance_cell(opening),
     }];
@@ -193,15 +195,21 @@ fn run(
             ),
         };
         summary.push(SummaryLine {
+            entries: Vec::new(),
+            quiet: false,
             label_id: first_label.to_owned(),
             cell: Cell::Money { paisa: first },
         });
         summary.push(SummaryLine {
+            entries: Vec::new(),
+            quiet: false,
             label_id: second_label.to_owned(),
             cell: Cell::Money { paisa: second },
         });
     }
     summary.push(SummaryLine {
+        entries: Vec::new(),
+        quiet: false,
         label_id: ids::CLOSING_BALANCE.to_owned(),
         cell: balance_cell(closing),
     });

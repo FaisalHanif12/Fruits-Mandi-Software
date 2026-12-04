@@ -930,6 +930,44 @@ pub struct SummaryLine {
     pub label_id: String,
     /// The value.
     pub cell: Cell,
+    /// The entries behind the figure of a day slip's line, each under its own name (plan 112, PRD
+    /// FR-19.12). They add up to the figure. On `report-r35-other` the screen draws them instead of
+    /// the line; on `report-r35-paid-today` it draws them under the line. Left out when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<SlipEntry>>")]
+    pub entries: Vec<SlipEntry>,
+    /// True for a sale line of a day slip whose day has no sale: a slip does not draw it, so there
+    /// is no line of zero goods (plan 112). Left out when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub quiet: bool,
+}
+
+impl SummaryLine {
+    /// A line with no entries behind it, which is every line but two of a day slip.
+    pub(crate) fn new(label_id: &str, cell: Cell) -> Self {
+        Self {
+            label_id: label_id.to_owned(),
+            cell,
+            entries: Vec::new(),
+            quiet: false,
+        }
+    }
+}
+
+/// One entry of a party's day as his slip names it (plan 112): the word for its kind, its number
+/// and its amount. Example: `report-doc-advance`, 4, 200,000 بنام, written "پیشگی 4".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "ReportSlipEntry")]
+pub struct SlipEntry {
+    /// Fluent message ID of the kind.
+    pub type_id: String,
+    /// The number of its voucher, بکری or پھل entry. Null for an entry with none.
+    #[ts(type = "number | null")]
+    pub number: Option<i64>,
+    /// The amount: `money` for an entry inside "paid today", `balance` (with its side) for any
+    /// other entry.
+    pub cell: Cell,
 }
 
 /// A table under the main table of a report, with its own columns and its totals row (plan 42).

@@ -1,0 +1,199 @@
+{
+  "id": "R35",
+  "title_id": "report-r35-title",
+  "filters": {
+    "shortcut": null,
+    "from": null,
+    "to": null,
+    "as_of": "2026-10-10",
+    "party": {
+      "account_id": 37,
+      "code": "0023",
+      "short_code": "3",
+      "name_ur": "انس",
+      "name_en": "Anas",
+      "tag": null,
+      "person_key": null
+    },
+    "seller": null,
+    "zamindar": null,
+    "item": null,
+    "city": null,
+    "adda": null,
+    "partner": null,
+    "detail": false
+  },
+  "columns": [
+    {
+      "key": "item",
+      "title_id": "report-col-item",
+      "kind": "names"
+    },
+    {
+      "key": "packing",
+      "title_id": "report-col-packing",
+      "kind": "names"
+    },
+    {
+      "key": "qty",
+      "title_id": "report-col-qty",
+      "kind": "number"
+    },
+    {
+      "key": "rate",
+      "title_id": "report-col-rate",
+      "kind": "money"
+    },
+    {
+      "key": "amount",
+      "title_id": "report-col-amount",
+      "kind": "money"
+    }
+  ],
+  "rows": [
+    {
+      "cells": [
+        {
+          "type": "names",
+          "names": {
+            "ur": "آم",
+            "en": "Mango"
+          }
+        },
+        {
+          "type": "names",
+          "names": {
+            "ur": "پیٹی",
+            "en": "Box"
+          }
+        },
+        {
+          "type": "number",
+          "value": 50
+        },
+        {
+          "type": "money",
+          "paisa": 90000
+        },
+        {
+          "type": "money",
+          "paisa": 4500000
+        }
+      ],
+      "source": {
+        "kind": "bikri",
+        "id": 1
+      },
+      "kind": "normal"
+    }
+  ],
+  "offset": 0,
+  "limit": 100,
+  "total_count": 1,
+  "totals_label_id": "report-total",
+  "totals": [
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    }
+  ],
+  "summary": [
+    {
+      "label_id": "report-r35-goods",
+      "cell": {
+        "type": "money",
+        "paisa": 4500000
+      }
+    },
+    {
+      "label_id": "report-r35-commission",
+      "cell": {
+        "type": "money",
+        "paisa": 270000
+      }
+    },
+    {
+      "label_id": "report-r35-laga",
+      "cell": {
+        "type": "money",
+        "paisa": 40000
+      }
+    },
+    {
+      "label_id": "report-r35-today-total",
+      "cell": {
+        "type": "money",
+        "paisa": 4810000
+      }
+    },
+    {
+      "label_id": "report-r35-paid-today",
+      "cell": {
+        "type": "money",
+        "paisa": 1500000
+      },
+      "entries": [
+        {
+          "type_id": "glossary-mauqa-par-jama",
+          "number": null,
+          "cell": {
+            "type": "money",
+            "paisa": 1000000
+          }
+        },
+        {
+          "type_id": "report-doc-receipt",
+          "number": 1,
+          "cell": {
+            "type": "money",
+            "paisa": 500000
+          }
+        }
+      ]
+    },
+    {
+      "label_id": "report-r35-today-left",
+      "cell": {
+        "type": "balance",
+        "paisa": 3310000,
+        "side": "dr"
+      }
+    },
+    {
+      "label_id": "report-r35-previous",
+      "cell": {
+        "type": "balance",
+        "paisa": 0,
+        "side": "zero"
+      }
+    },
+    {
+      "label_id": "report-r35-new-balance",
+      "cell": {
+        "type": "balance",
+        "paisa": 3310000,
+        "side": "dr"
+      }
+    },
+    {
+      "label_id": "report-r35-total-qty",
+      "cell": {
+        "type": "number",
+        "value": 50
+      }
+    }
+  ],
+  "tables": [],
+  "group_above": null
+}

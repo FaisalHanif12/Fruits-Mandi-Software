@@ -875,3 +875,59 @@ print-total-worth-col-party = { -khata }
 
 # review: pending
 print-total-worth-col-amount = رقم
+
+## The slip of one saved entry of the other kinds of the cash book area (plan 112, PRD FR-19.10): its title,
+## the label of its amount and the facts under the title.
+
+# review: pending
+print-shop-expense-slip-title = { -dukan-kharcha } کی رسید
+
+# review: pending
+print-personal-expense-slip-title = { -zati-kharcha } کی رسید
+
+# review: pending
+print-personal-return-slip-title = { -zati-kharcha } { -wapsi } کی رسید
+
+# review: pending
+print-money-lent-slip-title = { -adhar-raqam } کی رسید
+
+# review: pending
+print-money-lent-return-slip-title = { -adhar-raqam } { -wapsi } کی رسید
+
+# review: pending
+print-khata-out-slip-title = { -alag-khata } سے دی گئی رقم کی رسید
+
+# review: pending
+print-khata-in-slip-title = { -alag-khata } میں آئی رقم کی رسید
+
+# review: pending
+print-general-slip-title = { -general } کی رسید
+
+# review: pending
+print-slip-amount-returned = واپس کی گئی رقم
+
+# review: pending
+print-slip-amount-general = اندراج کا میزان
+
+# review: pending
+print-fact-paid-to = ادا کیا
+
+# review: pending
+print-fact-taken-by = لینے والا
+
+# review: pending
+print-fact-return-by = واپسی کی تاریخ
+
+## The columns of a journal entry's slip (plan 112).
+
+# review: pending
+print-journal-col-account = کھاتہ
+
+# review: pending
+print-journal-col-debit = { -banaam }
+
+# review: pending
+print-journal-col-credit = { -jama }
+
+# review: pending
+print-journal-col-note = نوٹ

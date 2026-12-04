@@ -69,7 +69,14 @@ function linesOf(root: HTMLElement): [string, string][] {
   ]);
 }
 
-// The side of a balance on a slip is written for the person who reads it: "You owe" and "The shop owes you"
+/** The words of one entry of the day on a slip: its kind and, when it has one, its number (plan 112). */
+function entryLabel(language: 'ur' | 'en', kind: string, number?: string): string {
+  return number === undefined
+    ? message(language, kind)
+    : message(language, 'report-doc-number', { kind: message(language, kind), number });
+}
+
+// The side of a balance on a slip is written for the person who reads it: "You owe" and "Owed to you"
 // (plan 78 A6), not the book words of a ledger.
 
 const LANGS = [
@@ -119,6 +126,8 @@ describe.each(LANGS)('the buyer slip of اکرم in %s', (_name, language, buyer
       [m('report-r35-laga'), '160'],
       [m('report-r35-today-total'), '12,880'],
       [m('report-r35-paid-today'), '10,000'],
+      // What made it up stands under it: the one وصولی of the day (plan 112).
+      [entryLabel(language, 'report-doc-receipt', '1'), '10,000'],
       [m('report-r35-today-left'), `2,880 ${side.dr}`],
       [m('report-r35-previous'), '0'],
       [m('report-r35-new-balance'), `2,880 ${side.dr}`],
@@ -130,7 +139,7 @@ describe.each(LANGS)('the buyer slip of اکرم in %s', (_name, language, buyer
     const { root } = show(buyer);
     const rows = Array.from(root.querySelectorAll('.print-slip-lines tr'));
     expect(rows[3]?.classList.contains('print-amount-subtotal')).toBe(true);
-    expect(rows[7]?.classList.contains('print-amount-total')).toBe(true);
+    expect(rows[8]?.classList.contains('print-amount-total')).toBe(true);
   });
 
   it('draws a payment the backend left empty as a line to write on, not as a zero', () => {
@@ -199,6 +208,9 @@ describe.each(LANGS)('the seller slip of رحیم in %s', (_name, language, _buy
       [m('report-r35-phone'), '20'],
       [m('report-r35-net-sale'), `24,316 ${side.cr}`],
       [m('report-r35-paid-today-seller'), '9,316'],
+      // The cash given with his lots, then the ادائیگی: they add up to the line above (plan 112).
+      [entryLabel(language, 'report-r35-entry-lot-cash'), '5,000'],
+      [entryLabel(language, 'report-doc-payment', '1'), '4,316'],
       // The rest of today's بکری that stays on his account, in the same lines as the seller bill (PRD FR-12.23, plan 91).
       [m('report-r35-sale-rest'), '15,000'],
       [m('report-r35-today-left-seller'), `15,000 ${side.cr}`],
@@ -239,7 +251,7 @@ describe.each(LANGS)('the slips on the 80 mm roll in %s', (_name, language, buye
 
   it('keeps the labelled lines of the buyer slip the same on the roll', () => {
     const { root } = show({ ...buyer, paper: 'mm80' });
-    expect(linesOf(root)).toHaveLength(9);
+    expect(linesOf(root)).toHaveLength(10);
     expect(bareDigits(root)).toEqual([]);
   });
 });
