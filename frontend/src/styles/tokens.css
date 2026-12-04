@@ -143,6 +143,11 @@
   --chat-min-w: 560px;
   --chat-normal-share: 80vh;
 
+  /* The room a bar on the launcher's own row leaves at its end side, inside the screen's side padding
+     (`px-6` of the shell): the corner plus the launcher's ring, so a visible --chat-gap stays between
+     the bar and the button (the numbers strip of بکری بک, Umar 04-12-2026). */
+  --chat-beside: calc(var(--chat-corner) + var(--space-1) - var(--space-6));
+
   /* Focus outline, always visible (design system 5, NFR-USE-22). */
   --focus-width: 3px;
   --focus-offset: 2px;
@@ -384,6 +389,7 @@
   --spacing-launcher: var(--chat-launcher);
   --spacing-corner: var(--chat-corner);
   --spacing-chat-edge: var(--chat-edge);
+  --spacing-chat-beside: var(--chat-beside);
 
   /* Icon sizes (Code Standards F13): 16 in grids and field messages, 20 in buttons and
      toasts, 26 inside the round badge of the empty and error states, badge 56. */

@@ -55,7 +55,9 @@ Section 13). Later sales, edit, cancel and undo are plan 16 (see the section bel
   grid is on screen.
 - **The numbers strip** (`NumbersStrip`) is pinned to the bottom in compact and normal windows with
   the numbers of the selected lot and of the whole sale and the cash note. It has nothing the
-  keyboard can reach.
+  keyboard can reach. It sits on the row of the round assistant button and stops short of it at the
+  end side (`pb-chat-edge`, `min-h-launcher`, `pe-chat-beside`; Umar, 04-12-2026), so the grids get
+  the height above.
 - **Unsaved data lives above the grids** (`draft-store.ts`: the header store, the lots store and
   one sale lines store per lot). A language switch re-creates the grids and loses nothing (F39).
 

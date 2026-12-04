@@ -186,6 +186,24 @@ describe.each(LANGUAGES)('the numbers strip (%s)', (language) => {
     }
   });
 
+  // jsdom has no layout, so this holds the classes that place it (checked by eye in headless Chrome at
+  // 1024x600, 1280x720 and 1366x768, both languages).
+  it('sits on the row of the assistant button, short of it, under the scroll area', async () => {
+    const { user } = await openBook(language);
+    await typeHeaderAndLot(user, language);
+    const section = await strip(language);
+    const row = section.parentElement;
+    const dock = row?.parentElement;
+    expect(row).toHaveClass('min-h-launcher', 'justify-center');
+    expect(dock).toHaveClass('pb-chat-edge', 'pe-chat-beside', 'shrink-0');
+    // The dock is the last thing on the page: no empty band under it, and never over the grids.
+    expect(dock?.parentElement).toHaveClass('fill-to-corner');
+    expect(dock?.nextElementSibling).toBeNull();
+    const area = dock?.previousElementSibling;
+    expect(area).toHaveClass('overflow-auto', 'pb-4');
+    expect(area).not.toContainElement(section);
+  });
+
   it('is not drawn in a wide window, where the summary has its own column', async () => {
     vi.mocked(hooks.useLayoutStep).mockReturnValue('wide');
     const { user } = await openBook(language);
