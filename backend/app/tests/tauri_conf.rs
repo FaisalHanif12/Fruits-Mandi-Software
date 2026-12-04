@@ -208,6 +208,7 @@ fn capability_allows_only_our_command_and_shell_plugins() {
             "allow-trips-create",
             "allow-trips-set-partners",
             "allow-trips-list",
+            "allow-ventures-list",
             "allow-trips-get",
             "allow-trips-summary",
             "allow-trips-cost-preview",

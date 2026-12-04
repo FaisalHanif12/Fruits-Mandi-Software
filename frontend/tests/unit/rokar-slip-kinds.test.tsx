@@ -48,7 +48,6 @@ function generalSlip(language: Language, paper: Paper): PrintData {
         party: {
           role_id: 'print-party-account',
           code: null,
-          short_code: null,
           name: '',
           phone: null,
         },
