@@ -862,22 +862,36 @@ const PARTNER_LEDGERS: [ReportId; 7] = [
     ReportId::R18,
 ];
 
-/// The document labels of the postings that are a partner's own money: capital in and out, money
-/// taken for himself and given back.
-const PARTNER_DOCS: [&str; 4] = [
-    "report-doc-capital-in",
-    "report-doc-capital-out",
-    "report-doc-personal-expense",
-    "report-doc-personal-return",
-];
+/// The document labels of the postings that are a partner's own money and stay behind the code:
+/// capital in and out. His own kharch and its return are open (plan 108).
+const PARTNER_DOCS: [&str; 2] = ["report-doc-capital-in", "report-doc-capital-out"];
 
-/// The code prefixes of the controls of a partner's capital (0602), drawings (0603), garden, trip and
-/// fruit (0604) and linked khata and money lent (0605) accounts (PRD FR-10.4).
-const PARTNER_CODES: [&str; 4] = ["0602", "0603", "0604", "0605"];
+/// The code prefixes of the controls of a partner's capital (0602), garden, trip and fruit (0604)
+/// and linked khata and money lent (0605) accounts (PRD FR-10.4). His drawings (0603) are his own
+/// kharch, which is open (FR-17.11 v1.61).
+const PARTNER_CODES: [&str; 3] = ["0602", "0604", "0605"];
 
-/// True when a row of the page is a line of a partner's money: its account is a partner's capital,
-/// drawings, venture or linked account (a party cell, or the code column of the balance lists), or its
-/// document is a capital or a personal-take posting.
+/// The cash book's lines that stay out while the partner section is locked: a partner's part of a
+/// garden, a trip or fruit (0604) and his linked khata or loan (0605). Its capital rows go as the
+/// روکڑ screen shows them (Umar, 30-11-2026: "keep include in the rokar the capital rows";
+/// FR-16.14), and so does a partner's own kharch, which is open (FR-17.11 v1.61).
+const CASH_BOOK_CLOSED_CODES: [&str; 2] = ["0604", "0605"];
+
+/// True when the cash book leaves out a line of the account `code` while the section is locked.
+fn closed_in_cash_book(code: &str) -> bool {
+    CASH_BOOK_CLOSED_CODES.iter().any(|p| code.starts_with(p))
+}
+
+/// True when a row of the cash book is one it leaves out while the section is locked.
+fn cash_book_row_closed(row: &Row) -> bool {
+    row.cells
+        .iter()
+        .any(|cell| matches!(cell, Cell::Party { party } if closed_in_cash_book(&party.code)))
+}
+
+/// True when a row of the page is a line of a partner's closed money: its account is a partner's
+/// capital, venture or linked account (a party cell, or the code column of the balance lists), or its
+/// document is a capital posting.
 fn rows_hold_partner_lines(columns: &[Column], rows: &[Row]) -> bool {
     rows.iter().any(|row| {
         row.cells.iter().enumerate().any(|(at, cell)| match cell {
@@ -1163,6 +1177,16 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
         return Err(bad("ERR_OUT_OF_RANGE", "rows", "1 to 100").into());
     }
     let mut keys = parsed.sort.clone().unwrap_or_default();
+    // The order the model asked for ranks the rows; the app's own newest first does not.
+    let ranked = !keys.is_empty();
+    // A history read in no asked order comes newest first, so the rows shown are the latest
+    // (plan 108; PRD A82).
+    if keys.is_empty() && parsed.where_.is_none() && NEWEST_FIRST.contains(&id) {
+        keys.push(SortKey {
+            column: "date".to_owned(),
+            order: OrderWord::Desc,
+        });
+    }
     if keys.len() > 2 {
         return Err(bad("ERR_OUT_OF_RANGE", "sort", "up to 2 keys").into());
     }
@@ -1237,7 +1261,7 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
         }
         keys = known;
     }
-    built.ranked = !keys.is_empty();
+    built.ranked = ranked;
     let in_memory = parsed.where_.is_some() || keys.len() > 1 || built.head_account.is_some();
     let (page, rows, matched) = if in_memory {
         if id == ReportId::R31 {
@@ -1296,10 +1320,21 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     // partner's capital, drawings, venture or linked account: while the section is locked, a read
     // whose lines hold one pauses for the code like any partner source (PRD FR-7.82, NFR-SEC-14;
     // plan 80, T5-11). Unlocked, the result is marked so it is not sent again once locked.
-    let partner_lines =
+    let mut rows = rows;
+    let mut partner_lines =
         PARTNER_LEDGERS.contains(&id) && rows_hold_partner_lines(&page.columns, &rows);
     if partner_lines && env.partner_locked {
-        return Err(Stop::Locked);
+        // The cash book is not behind the partner code (FR-17.11) and answers as its screen does
+        // (FR-16.14): its opening, totals and closing, and its rows with the capital rows. A line
+        // of any other partner money stays out (`closed_in_cash_book`). The other ledgers pause.
+        if id != ReportId::R12 {
+            return Err(Stop::Locked);
+        }
+        let all = rows.len();
+        rows.retain(|row| !cash_book_row_closed(row));
+        hidden_parts = hidden_parts || rows.len() != all;
+        // What is left may be sent again in the conversation, as it is open.
+        partner_lines = false;
     }
     let closing = closing_check(env, id, &built, &page)?;
     let mut draft = assemble(
@@ -1362,6 +1397,13 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
             fields.push(("capital".to_owned(), capital));
         }
     }
+    if page.total_count > i64::try_from(crate::lists::MAX_LISTED).unwrap_or(i64::MAX) {
+        super::typed::add_note(&mut draft.node, crate::lists::LIST_NOTE);
+    }
+    // The payable and the open advance stand apart (plan 110).
+    if matches!(id, ReportId::R24 | ReportId::R26) {
+        super::typed::add_note(&mut draft.node, ADVANCE_NOTE);
+    }
     // The fruit taken by each partner, when the register is read for everyone.
     if id == ReportId::R37 && !env.partner_locked && parsed.where_.is_none() {
         match fruit_by_for(env, &built, &page)? {
@@ -1386,6 +1428,25 @@ pub fn run_report(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, St
     }
     Ok(draft)
 }
+
+/// The history reports that list by date: read newest first when no order is asked. The ledgers
+/// R11 to R13 already give their latest rows first.
+const NEWEST_FIRST: [ReportId; 8] = [
+    ReportId::R2,
+    ReportId::R3,
+    ReportId::R4,
+    ReportId::R15,
+    ReportId::R23,
+    ReportId::R25,
+    ReportId::R27,
+    ReportId::R37,
+];
+
+/// What the advance columns of R24 and R26 mean (plan 110, Umar 01-12-2026: show both).
+const ADVANCE_NOTE: &str = "what the shop owes a seller (`payable`, the tile sellers_payable) \
+                            is in full, and an open advance (`open`, `advance_open`, the tile \
+                            advances_open) is kept apart, not taken off it: when a seller has \
+                            one, give both, each on its own, and never take one off the other";
 
 /// The rows that pass `where`, sorted by up to two keys, cut to the rows wanted; and `matched`.
 fn filter_and_sort(
@@ -2310,5 +2371,21 @@ mod tests {
             Some(7_210)
         );
         assert_eq!(figure_value(&Val::Pct(7_210), ColumnUnit::Money), None);
+    }
+}
+
+#[cfg(test)]
+mod cash_book_tests {
+    use super::closed_in_cash_book;
+
+    #[test]
+    fn while_locked_the_cash_book_leaves_out_only_the_venture_and_linked_lines() {
+        // Capital (0602) is Umar's decision of 30-11-2026; a partner's own kharch (0603) is open.
+        for code in ["06020001", "06030002", "0020", "01010001", "05010001"] {
+            assert!(!closed_in_cash_book(code), "{code}");
+        }
+        for code in ["06040001", "06050002"] {
+            assert!(closed_in_cash_book(code), "{code}");
+        }
     }
 }

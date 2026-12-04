@@ -121,6 +121,7 @@ fn entry_of(
             expected_goods: row.expected_goods.clone(),
             narration: row.narration.clone(),
             confirm_cash_below_zero: false,
+            take_off_balance: row.take_off_balance == Some(true),
             // A saved پیشگی is a seller's; a buyer's is a payment and opens as one (FR-15.11).
             reason: None,
         }),

@@ -13,8 +13,9 @@
 //! The entries of a month close are left out: they only move amounts between accounts
 //! (PRD FR-17.6).
 //!
-//! A shop expense row opens the ledger of its head. A partner's row has no source: his money is
-//! behind the partner code (PRD FR-17.11), so it does not open his drawings account.
+//! A shop expense row opens the ledger of its head. A partner's row has no source: it does not
+//! open his drawings account. The report itself needs no partner code: a partner's own kharch is
+//! open (PRD FR-17.11 v1.61).
 //!
 //! With a partner picked, the report shows only that partner's money taken and returned: the
 //! shop expenses belong to the shop, not to him.

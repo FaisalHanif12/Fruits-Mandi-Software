@@ -207,6 +207,11 @@ export function TotalWorthPage() {
         />
       ) : null}
       <Totals totals={totals} />
+      {/* A garden's account is its partners' own money until it closes, so neither side has it
+        (plan 111 I1). */}
+      <Localized id="total-worth-gardens-note">
+        <p className="type-body text-ink-muted" />
+      </Localized>
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-auto pb-corner">
         <Side side="have" list={have} total={sideTotal('have')} />
         <Side side="give" list={give} total={sideTotal('give')} />

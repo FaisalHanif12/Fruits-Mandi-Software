@@ -236,7 +236,9 @@ fn h9_a_month_more_than_12_months_ahead_has_no_figure() {
     ] {
         let (reply, requests) = h.ask(question, None, Vec::new());
         assert!(requests.is_empty(), "{question}: the model was called");
-        assert_eq!(reply.outcome, AskOutcome::OutsideBooks, "{question}");
+        // Plan 108: `outside_books` now shows only the panel's outside words, so this books
+        // question is "answered" with the app's own sentence about a month not yet come.
+        assert_eq!(reply.outcome, AskOutcome::Answered, "{question}");
         let answer = answer_of(&reply);
         assert!(
             answer

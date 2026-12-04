@@ -1,14 +1,16 @@
-// The box of "اسٹیٹمنٹ پرنٹ" (plan 74 T3, plan 78 A7, PRD FR-12.47), opened from the top of a party's statement.
-// It asks which period: the last 10 days, the last 30 days (the default), the last 6 months, or two dates the
-// user types (FR-7.19 shortcuts: "10" is the 10th of this month, `+` and `-` move a day), and two choices
-// that are off at first: the items of each entry in full, and the entries an edit or a cancel replaced. Then
-// it is the statement's own print preview (print language, paper, Print and Save PDF), so what is previewed
-// is what is printed. The period is only dates as typed; the backend reads and checks them and builds every
-// figure.
+// The box of "اسٹیٹمنٹ پرنٹ" (plan 74 T3, plan 78 A7, plan 109, PRD FR-12.47), opened from the top of a
+// party's statement. It asks which period: the period on the screen (the default: its 30 days or its از / تا
+// range, so the print holds the rows on the page), the last 10 days, the last 30 days, the last 6 months, or
+// two dates the user types (FR-7.19 shortcuts: "10" is the 10th of this month, `+` and `-` move a day), and
+// one choice: the entries an edit or a cancel replaced, which starts as the screen shows them. The items of
+// each entry are always printed, each as "item qty . rate". Then it is the statement's own print preview
+// (print language, paper, Print and Save PDF), so what is previewed is what is printed. The period is only
+// dates as typed; the backend reads and checks them and builds every figure.
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useState } from 'react';
 import { useDayStatus } from '../../../app/use-day-status';
+import { isoToDisplayDate } from '../../../shared/format';
 import { useDebouncedValue } from '../../../shared/hooks';
 import {
   Checkbox,
@@ -28,7 +30,9 @@ import {
   STATEMENT_PERIODS,
   STATEMENT_PERIOD_MESSAGE,
   statementRange,
-  type StatementPeriod,
+  type BoxPeriod,
+  type StatementPage,
+  type StatementRange,
 } from './statement-period';
 
 /** A typed date is sent after the user stops typing for this long (G8). */
@@ -38,17 +42,52 @@ interface StatementPrintBoxProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   accountId: number;
+  page?: StatementPage | undefined;
 }
 
-function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => void }) {
+/**
+ * The page's period as the backend reads typed dates. No first day means from the first entry (empty); no
+ * last day means up to today, because no entry is dated after today.
+ */
+function pageRange(page: StatementPage, today: string): StatementRange {
+  return {
+    from: page.from === null ? '' : isoToDisplayDate(page.from),
+    to: isoToDisplayDate(page.to ?? today),
+  };
+}
+
+/** The dates the print is for, written out under the choice of the period. */
+function RangeLine({ range }: { range: StatementRange }) {
+  return (
+    <Localized
+      id={range.from === '' ? 'statement-print-range-from-start' : 'statement-print-range'}
+      vars={{ from: range.from, to: range.to }}
+      elems={{ num: <Num inherit /> }}
+    >
+      <p className="type-body text-ink" />
+    </Localized>
+  );
+}
+
+function BoxBody({
+  accountId,
+  page,
+  onClose,
+}: {
+  accountId: number;
+  page?: StatementPage | undefined;
+  onClose: () => void;
+}) {
   const { l10n } = useLocalization();
   const today = useDayStatus();
-  const [period, setPeriod] = useState<StatementPeriod>(DEFAULT_STATEMENT_PERIOD);
+  // The page is the one on screen when the box opens: it stays the same while the box is open.
+  const [opened] = useState(page);
+  const [period, setPeriod] = useState<BoxPeriod>(
+    opened === undefined ? DEFAULT_STATEMENT_PERIOD : 'page',
+  );
   const [typedFrom, setTypedFrom] = useState('');
   const [typedTo, setTypedTo] = useState('');
-  // Both start off: one line of items for each entry, and no entry that was replaced.
-  const [items, setItems] = useState(false);
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState(opened?.history ?? false);
   const from = useDebouncedValue(typedFrom.trim(), DATE_DELAY_MS);
   const to = useDebouncedValue(typedTo.trim(), DATE_DELAY_MS);
 
@@ -64,8 +103,12 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
       />
     );
   }
-  const range = statementRange(period, today.data.today);
-  const options: readonly SegmentedOption<StatementPeriod>[] = STATEMENT_PERIODS.map((kind) => ({
+  const todayIso = today.data.today;
+  const fromPage = opened === undefined ? null : pageRange(opened, todayIso);
+  const range = period === 'page' ? fromPage : statementRange(period, todayIso);
+  const kinds: readonly BoxPeriod[] =
+    opened === undefined ? STATEMENT_PERIODS : ['page', ...STATEMENT_PERIODS];
+  const options: readonly SegmentedOption<BoxPeriod>[] = kinds.map((kind) => ({
     value: kind,
     label: (
       <Localized id={STATEMENT_PERIOD_MESSAGE[kind]} elems={{ num: <Num inherit /> }}>
@@ -73,9 +116,9 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
       </Localized>
     ),
   }));
-  // The dates the print is for: a preset's days, or what the user typed (once both are there).
+  // The dates the print is for: the page's or a preset's days, or what the user typed (once both are there).
   const shown = range ?? { from, to };
-  const ready = shown.from !== '' && shown.to !== '';
+  const ready = shown.to !== '' && (shown.from !== '' || period === 'page');
   return (
     <div className="flex flex-col gap-3">
       <Localized id="statement-print-help">
@@ -89,9 +132,12 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
               value={period}
               groupLabel={l10n.getString('statement-print-period')}
               onChange={(next) => {
-                // Own dates start from the last 30 days, so the user changes what is there.
+                // Own dates start from the page's days, or the last 30 days, so the user changes what is there.
                 if (next === 'custom' && typedFrom === '' && typedTo === '') {
-                  const start = statementRange(DEFAULT_STATEMENT_PERIOD, today.data.today);
+                  const start =
+                    fromPage !== null && fromPage.from !== ''
+                      ? fromPage
+                      : statementRange(DEFAULT_STATEMENT_PERIOD, todayIso);
                   setTypedFrom(start?.from ?? '');
                   setTypedTo(start?.to ?? '');
                 }
@@ -111,26 +157,13 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
           </Field>
         </div>
       ) : (
-        <Localized
-          id="statement-print-range"
-          vars={{ from: shown.from, to: shown.to }}
-          elems={{ num: <Num inherit /> }}
-        >
-          <p className="type-body text-ink" />
-        </Localized>
+        <RangeLine range={shown} />
       )}
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
-        <Checkbox
-          checked={items}
-          onChange={setItems}
-          label={<Localized id="statement-print-items" />}
-        />
-        <Checkbox
-          checked={history}
-          onChange={setHistory}
-          label={<Localized id="statement-print-history" />}
-        />
-      </div>
+      <Checkbox
+        checked={history}
+        onChange={setHistory}
+        label={<Localized id="statement-print-history" />}
+      />
       {/* A new period is a new page: the preview starts again, with no old notice about the other page. */}
       {ready ? (
         <StatementPreview
@@ -138,7 +171,6 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
           accountId={accountId}
           from={shown.from}
           to={shown.to}
-          items={items}
           history={history}
           onBack={onClose}
         />
@@ -147,17 +179,18 @@ function BoxBody({ accountId, onClose }: { accountId: number; onClose: () => voi
   );
 }
 
-export function StatementPrintBox({ open, onOpenChange, accountId }: StatementPrintBoxProps) {
+export function StatementPrintBox({ open, onOpenChange, accountId, page }: StatementPrintBoxProps) {
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       title={<Localized id="statement-print-title" />}
     >
-      {/* The body is made when the box opens, so every opening starts from the last 30 days. */}
+      {/* The body is made when the box opens, so every opening starts from the page's period. */}
       {open ? (
         <BoxBody
           accountId={accountId}
+          page={page}
           onClose={() => {
             onOpenChange(false);
           }}

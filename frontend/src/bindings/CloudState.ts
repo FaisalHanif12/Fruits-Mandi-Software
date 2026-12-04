@@ -4,4 +4,5 @@
  * What the status bar says about the cloud copy (PRD FR-20.3 v1.62, plan 104). A day with no
  * entries makes no copy, so a shop that was closed stays `uploaded`.
  */
-export type CloudState = 'off' | 'uploaded' | 'waiting' | 'new_entries' | 'failed' | 'old';
+export type CloudState =
+  'off' | 'uploaded' | 'uploading' | 'waiting' | 'new_entries' | 'failed' | 'old';

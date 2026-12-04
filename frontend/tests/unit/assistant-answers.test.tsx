@@ -46,6 +46,7 @@ vi.mock('../../src/features/partners/api');
 vi.mock('../../src/features/reports/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/features/reports/api')>()),
   reportsPrintReport: vi.fn(),
+  reportsPrintData: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -164,23 +165,35 @@ describe.each(LANGUAGES)('an answer (%s)', (language) => {
     expect(routeNow().search).toMatchObject({ party: 20 });
   });
 
-  it('prints the source with its own filters, in the app language', async () => {
-    vi.mocked(reportsApi.reportsPrintReport).mockResolvedValue({ printed: [], pdf_paths: null });
+  // Plan 108 3b: one print button, chosen by the backend, which opens the report's own print box.
+  it('the one print button opens the print box of its source, with its filters, in the app language', async () => {
+    vi.mocked(reportsApi.reportsPrintData).mockReturnValue(new Promise(() => undefined));
     await renderShellRouted();
     const user = await ask(language, real.REPLY_ANSWERED);
-    await user.click(
-      within(panelOf(language)).getByRole('button', {
-        name: new RegExp(message(language, 'assistant-print')),
-      }),
-    );
-    await waitFor(() => {
-      expect(reportsApi.reportsPrintReport).toHaveBeenCalledTimes(1);
+    const buttons = within(panelOf(language)).getAllByRole('button', {
+      name: named(language, 'assistant-print'),
     });
-    const sent = vi.mocked(reportsApi.reportsPrintReport).mock.calls[0]?.[0];
-    expect(sent?.to).toBe('printer');
-    expect(sent?.report.id).toBe('R13');
-    expect(sent?.report.language).toBe(language);
-    expect(sent?.report.filters.party).toEqual({ account_id: 20, person_key: null });
+    expect(buttons).toHaveLength(1);
+    await user.click(buttons[0] ?? document.body);
+    await screen.findByRole('dialog', { name: named(language, 'assistant-print') });
+    await waitFor(() => {
+      expect(reportsApi.reportsPrintData).toHaveBeenCalled();
+    });
+    const sent = vi.mocked(reportsApi.reportsPrintData).mock.calls[0]?.[0];
+    expect(sent?.id).toBe('R13');
+    expect(sent?.language).toBe(language);
+    expect(sent?.filters.party).toEqual({ account_id: 20, person_key: null });
+    expect(reportsApi.reportsPrintReport).not.toHaveBeenCalled();
+  });
+
+  it('with no print chosen by the backend there is no print button', async () => {
+    const base = real.REPLY_ANSWERED;
+    if (base.answer === null) throw new Error('the fixture has no answer');
+    await renderShellRouted();
+    await ask(language, { ...base, answer: { ...base.answer, print: null } });
+    expect(
+      within(panelOf(language)).queryByRole('button', { name: named(language, 'assistant-print') }),
+    ).toBeNull();
   });
 
   it('a suggested next question is sent as a new question', async () => {
@@ -906,7 +919,7 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
 
   describe('an analytics source opens each of the eleven views A to K with its filters (plan 55 W2)', () => {
     it.each(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] as const)(
-      'view %s: the button opens it, and the print is offered',
+      'view %s: the button opens it',
       async (view) => {
         const base = real.REPLY_ANSWERED_CHART;
         const source = base.answer?.sources.find((candidate) => candidate.kind === 'analytics');
@@ -929,11 +942,6 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
           },
         });
         const panel = panelOf(language);
-        expect(
-          within(panel).getByRole('button', {
-            name: new RegExp(message(language, 'assistant-print')),
-          }),
-        ).toBeInTheDocument();
         await user.click(
           within(panel).getByRole('button', {
             name: new RegExp(message(language, 'assistant-open-report')),
@@ -952,7 +960,11 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
       if (base.answer === null) throw new Error('the fixture has no answer');
       return {
         ...base,
-        answer: { ...base.answer, sources: [{ kind: 'screen', result_id: 'r9', route }] },
+        answer: {
+          ...base.answer,
+          sources: [{ kind: 'screen', result_id: 'r9', route }],
+          print: null,
+        },
       };
     };
 
@@ -1161,18 +1173,19 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
     expect(
       panel.querySelector('[aria-label="' + message(language, 'assistant-answer-label') + '"]'),
     ).toBeNull();
-    // The one report that was read opens, and it prints, with the filters it was read with.
+    // The one report that was read opens, with the filters it was read with; a print shows only when the
+    // backend chose one (plan 108 3b).
     expect(
       within(panel).getByRole('button', {
         name: named(language, 'assistant-open-report'),
       }),
     ).toBeInTheDocument();
     expect(
-      within(panel).getByRole('button', { name: named(language, 'assistant-print') }),
-    ).toBeInTheDocument();
+      within(panel).queryAllByRole('button', { name: named(language, 'assistant-print') }),
+    ).toHaveLength(real.REPLY_TIME_LIMIT.answer?.print == null ? 0 : 1);
   });
 
-  it('a source with an empty result_id is only a link: both buttons draw and print, and the source line leaves it out (plan 54 S2)', async () => {
+  it('a source with an empty result_id is only a link: both buttons draw, and the source line leaves it out (plan 54 S2)', async () => {
     const report = real.REPLY_TIME_LIMIT.answer?.sources.find((source) => source.kind === 'report');
     const read = real.REPLY_TIME_LIMIT.answer?.sources.find(
       (source) => source.kind === 'party_card',
@@ -1199,11 +1212,6 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
       expect(
         within(panel).getByRole('button', {
           name: named(language, 'assistant-open-report-of', { source: label(id) }),
-        }),
-      ).toBeInTheDocument();
-      expect(
-        within(panel).getByRole('button', {
-          name: named(language, 'assistant-print-of', { source: label(id) }),
         }),
       ).toBeInTheDocument();
     }
@@ -1275,21 +1283,15 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
     }
   });
 
-  it('outside the books, the real backend answer to a tax question: its words are the ones in the app, drawn above the nearest report', async () => {
+  it('outside the books, the real backend answer to a tax question (plan 108): no answer, only the fixed words', async () => {
     const reply = real.REPLY_OUTSIDE_TAX;
-    const first = reply.answer?.parts[0];
     expect(reply.outcome).toBe('outside_books');
-    if (first?.type !== 'text') throw new Error('the real answer has no plain line');
-    // The backend writes the line from the same Fluent file, in the language of the app (Urdu here).
-    expect(first.text).toBe(message('ur', 'assistant-outside-tax'));
+    expect(reply.answer).toBeNull();
     await renderShellRouted();
     await ask(language, reply, real.REPLY_OUTSIDE_TAX_REQUEST.text);
-    // The line is drawn as the backend sent it (a sentence is never translated), above the nearest report.
     const shown = text(language);
-    expect(shown).toContain(first.text);
-    expect(shown.indexOf(first.text)).toBeLessThan(
-      shown.indexOf(message(language, 'assistant-outside-books-nearest')),
-    );
+    expect(shown).toContain(message(language, 'assistant-outside-books'));
+    expect(shown).not.toContain(message(language, 'assistant-outside-books-nearest'));
   });
 
   it('an instant answer (FR-7.90): the sentence is drawn like any answer, with the name, the figure and its ✓, and the buttons', async () => {
@@ -1743,7 +1745,7 @@ describe.each(LANGUAGES)(
       expect(text(language)).not.toContain(line.slice(0, line.indexOf('SRC')).trim());
     });
 
-    it('a range of buyer bills has two buttons, each with its print: the bills and the ledger', async () => {
+    it('a range of buyer bills has two buttons: the bills and the ledger', async () => {
       await renderShellRouted();
       await ask(language, real.REPLY_PRINT_R5_RANGE, 'akram ke bills ka print kaise nikalen');
       const panel = panelOf(language);
@@ -1752,11 +1754,6 @@ describe.each(LANGUAGES)(
         expect(
           within(panel).getByRole('button', {
             name: named(language, 'assistant-open-report-of', { source: label }),
-          }),
-        ).toBeInTheDocument();
-        expect(
-          within(panel).getByRole('button', {
-            name: named(language, 'assistant-print-of', { source: label }),
           }),
         ).toBeInTheDocument();
       }
@@ -1797,32 +1794,6 @@ describe.each(LANGUAGES)(
       const route = routeNow();
       expect(route.params).toEqual({ id: 'R5' });
       expect(route.search).toMatchObject({ party: 21, from: '01-09-2026', to: '30-09-2026' });
-    });
-
-    it('the print button of the second report prints with the same party and dates', async () => {
-      vi.mocked(reportsApi.reportsPrintReport).mockResolvedValue({ printed: [], pdf_paths: null });
-      await renderShellRouted();
-      const user = await ask(
-        language,
-        real.REPLY_PRINT_R5_RANGE,
-        'akram ke bills ka print kaise nikalen',
-      );
-      await user.click(
-        within(panelOf(language)).getByRole('button', {
-          name: named(language, 'assistant-print-of', {
-            source: `R13 ${message(language, 'report-r13-title')}`,
-          }),
-        }),
-      );
-      await waitFor(() => {
-        expect(reportsApi.reportsPrintReport).toHaveBeenCalledTimes(1);
-      });
-      const sent = vi.mocked(reportsApi.reportsPrintReport).mock.calls[0]?.[0];
-      expect(sent?.report.id).toBe('R13');
-      expect(sent?.report.language).toBe(language);
-      expect(sent?.report.filters.party).toEqual({ account_id: 21, person_key: null });
-      expect(sent?.report.filters.from).toBe('01-09-2026');
-      expect(sent?.report.filters.to).toBe('30-09-2026');
     });
 
     it('keyboard only: Tab reaches the open button and Enter opens the report', async () => {

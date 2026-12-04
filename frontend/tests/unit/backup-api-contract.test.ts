@@ -174,7 +174,7 @@ describe('the answers carry exactly the fields of the generated types', () => {
 
   it('RunReport and TargetResult', () => {
     for (const report of [NOW_ALL_OK, NOW_QUEUED]) {
-      expect(keysOf(report)).toEqual(['check_ms', 'results', 'snapshot_ms', 'started_at']);
+      expect(keysOf(report)).toEqual(['check_ms', 'cloud', 'results', 'snapshot_ms', 'started_at']);
       for (const result of report.results) {
         expect(keysOf(result)).toEqual([
           'code',
@@ -187,6 +187,11 @@ describe('the answers carry exactly the fields of the generated types', () => {
         ]);
       }
     }
+    // What became of the cloud copy (plan 111 I3).
+    expect(NOW_ALL_OK.cloud?.outcome).toBe('uploaded');
+    expect(keysOf(NOW_ALL_OK.cloud ?? {})).toEqual(['outcome', 'shop_day', 'uploaded_at']);
+    expect(NOW_QUEUED.cloud?.outcome).toBe('waiting_for_internet');
+    expect(keysOf(NOW_QUEUED.cloud ?? {})).toEqual(['outcome', 'shop_day']);
   });
 
   it('RestorePreview, RestoreDone and TestRestoreResult', () => {

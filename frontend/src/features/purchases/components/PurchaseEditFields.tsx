@@ -176,21 +176,6 @@ export function PurchaseEditFields({ draft, onChange, error }: PurchaseEditField
           />
         )}
       </Field>
-      <Field
-        label={<Localized id="purchases-field-supplier" />}
-        error={fieldError(error, 'supplier')}
-      >
-        {(props) => (
-          <FreeTextInput
-            {...props}
-            value={draft.supplier}
-            kind="name"
-            onChange={(supplier) => {
-              onChange({ supplier });
-            }}
-          />
-        )}
-      </Field>
       <Field label={<Localized id="purchases-field-note" />} error={fieldError(error, 'note')}>
         {(props) => (
           <FreeTextInput

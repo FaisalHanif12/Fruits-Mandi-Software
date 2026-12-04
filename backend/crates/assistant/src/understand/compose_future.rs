@@ -35,7 +35,9 @@ pub fn compose_future(
         text: words.text(language, FUTURE_MESSAGE),
     });
     Some(Composed {
-        outcome: AskOutcome::OutsideBooks,
+        // A question about the books, answered plainly: not "outside the books", whose panel
+        // shows its own fixed words (plan 108).
+        outcome: AskOutcome::Answered,
         answer: Some(answer),
         asked_role: None,
         found_as: None,

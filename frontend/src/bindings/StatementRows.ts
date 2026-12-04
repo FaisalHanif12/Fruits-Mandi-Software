@@ -45,6 +45,22 @@ export type StatementRows = {
    */
   on_spot_total_paisa: Paisa;
   /**
+   * Σ `goods_paisa` of all the entries of the period.
+   */
+  goods_total_paisa: Paisa;
+  /**
+   * Σ `commission_paisa` of all the entries of the period.
+   */
+  commission_total_paisa: Paisa;
+  /**
+   * Σ `laga_paisa` of all the entries of the period.
+   */
+  laga_total_paisa: Paisa;
+  /**
+   * Σ `other_deductions_paisa` of all the entries of the period.
+   */
+  other_deductions_total_paisa: Paisa;
+  /**
    * The balance at the end of the period: the brought forward balance, plus the debits, less the
    * credits. With no `to` it is his balance now (the party card, R13).
    */

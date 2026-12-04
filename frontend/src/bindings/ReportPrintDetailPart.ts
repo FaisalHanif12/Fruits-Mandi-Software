@@ -96,4 +96,27 @@ export type ReportPrintDetailPart =
        * The text.
        */
       text: string;
+    }
+  | {
+      kind: 'goods';
+      /**
+       * The item or the lot's name in the print language.
+       */
+      item: string;
+      /**
+       * The quality (PRD FR-12.42): the template writes its Fluent word after the item.
+       */
+      grade?: SaleGrade;
+      /**
+       * The quantity.
+       */
+      qty: string;
+      /**
+       * The rate.
+       */
+      rate: string;
+      /**
+       * The weight in kilos (`12.345`) of goods sold by weight; the template adds the unit.
+       */
+      weight?: string;
     };

@@ -1390,6 +1390,7 @@ fn advance(y: &Year, dd: &str, seller: i64, amount: &str) {
         &y.w.env.ctx,
         &y.w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: dd.to_owned(),
             seller_account_id: seller,

@@ -116,6 +116,23 @@ pub enum PrintDetailPart {
         /// The text.
         text: String,
     },
+    /// One goods line of the party statement print (plan 109): "آم 20 . 1,000".
+    Goods {
+        /// The item or the lot's name in the print language.
+        item: String,
+        /// The quality (PRD FR-12.42): the template writes its Fluent word after the item.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        grade: Option<SaleGrade>,
+        /// The quantity.
+        qty: String,
+        /// The rate.
+        rate: String,
+        /// The weight in kilos (`12.345`) of goods sold by weight; the template adds the unit.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        weight: Option<String>,
+    },
 }
 
 /// One printed cell.
@@ -286,6 +303,26 @@ pub struct PrintSummaryLine {
     /// Fluent message ID of the label.
     pub label_id: String,
     /// The value.
+    pub cell: PrintCell,
+    /// The entries behind the figure of a day slip's line (plan 112): as `ReportSummaryLine`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PrintSlipEntry>>")]
+    pub entries: Vec<PrintSlipEntry>,
+    /// True for a sale line of a day with no sale, which a slip does not draw (plan 112).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub quiet: bool,
+}
+
+/// One entry of a party's day on a printed slip (plan 112).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "ReportPrintSlipEntry")]
+pub struct PrintSlipEntry {
+    /// Fluent message ID of the kind.
+    pub type_id: String,
+    /// The number as printed. Null for an entry with none.
+    pub number: Option<String>,
+    /// The amount.
     pub cell: PrintCell,
 }
 
@@ -483,6 +520,21 @@ impl Fmt {
                 advance: *advance,
             },
             DetailPart::Text { text } => PrintDetailPart::Text { text: text.clone() },
+            DetailPart::Goods {
+                item,
+                grade,
+                qty,
+                rate_paisa,
+                weight_grams,
+            } => PrintDetailPart::Goods {
+                item: self.names(item),
+                grade: *grade,
+                qty: self.style.count(*qty),
+                rate: self.style.money(*rate_paisa)?,
+                weight: weight_grams
+                    .map(|grams| self.style.weight(grams))
+                    .transpose()?,
+            },
         })
     }
 
@@ -808,9 +860,22 @@ pub fn build_print(
     }
     let mut summary = Vec::with_capacity(page.summary.len());
     for line in &page.summary {
+        let entries = line
+            .entries
+            .iter()
+            .map(|entry| {
+                Ok::<_, ReportsError>(PrintSlipEntry {
+                    type_id: entry.type_id.clone(),
+                    number: entry.number.map(|n| fmt.style.count(n)),
+                    cell: fmt.cell(&entry.cell)?,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         summary.push(PrintSummaryLine {
             label_id: line.label_id.clone(),
             cell: fmt.cell(&line.cell)?,
+            entries,
+            quiet: line.quiet,
         });
     }
     Ok(ReportPrintData {

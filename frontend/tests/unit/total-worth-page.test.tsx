@@ -62,6 +62,8 @@ describe.each(LANGUAGES)('the total worth page (%s)', (language) => {
     });
     const totals = visible(document.querySelector('[data-total-worth]')?.textContent);
     for (const figure of ['65,488', '80,048', '14,560']) expect(totals).toContain(figure);
+    // Garden accounts are in neither side, and the page says so (plan 111 I1).
+    expect(visible(screen.getByRole('main').textContent)).toContain(m('total-worth-gardens-note'));
     const page = visible(screen.getByRole('main').textContent);
     // The parts: cash 58,484 and buyers 21,564; the sellers 10,160 and the payables 4,400.
     for (const figure of ['58,484', '21,564', '10,160', '4,400']) expect(page).toContain(figure);

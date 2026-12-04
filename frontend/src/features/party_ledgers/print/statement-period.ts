@@ -1,5 +1,6 @@
-// The periods the statement print box offers (plan 74 T3, PRD FR-12.47): the last 10 days, the last 30 days
-// (the default), the last 6 months, or two dates the user types. Dates are worked out here as calendar days
+// The periods the statement print box offers (plan 74 T3, PRD FR-12.47, plan 109): the period on the screen
+// (the default, when the box opens from a statement), the last 10 days, the last 30 days, the last 6 months,
+// or two dates the user types. Dates are worked out here as calendar days
 // only (no money, no time zone); the backend reads them as typed (DD-MM-YYYY) and checks them again. The
 // last N days end today and include it: on 12-11-2026 "the last 10 days" is 03-11-2026 to 12-11-2026. The last
 // N months start on the same day of the month N months back, and a month end moves to the last day of a
@@ -19,8 +20,24 @@ export const STATEMENT_PERIODS: readonly StatementPeriod[] = [
 
 export const DEFAULT_STATEMENT_PERIOD: StatementPeriod = 'last_30';
 
+/**
+ * The period shown on the statement screen behind the box (plan 109): its 30-day window or the از / تا
+ * range, in the backend's own days (`YYYY-MM-DD`). Null `from`: from the first entry. Null `to`: up to
+ * now. The box offers it first and starts on it, so the print holds the rows on the page.
+ */
+export interface StatementPage {
+  from: string | null;
+  to: string | null;
+  /** True when the screen shows the entries an edit or a cancel replaced too. */
+  history: boolean;
+}
+
+/** What the box can print: the page's own period, or one of the periods above. */
+export type BoxPeriod = 'page' | StatementPeriod;
+
 /** The Fluent message of a period. */
-export const STATEMENT_PERIOD_MESSAGE: Record<StatementPeriod, string> = {
+export const STATEMENT_PERIOD_MESSAGE: Record<BoxPeriod, string> = {
+  page: 'statement-print-page',
   last_10: 'statement-print-last-10',
   last_30: 'statement-print-last-30',
   last_6_months: 'statement-print-last-6-months',

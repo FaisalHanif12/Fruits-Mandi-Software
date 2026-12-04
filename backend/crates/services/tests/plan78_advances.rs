@@ -26,6 +26,7 @@ fn advance(w: &World, date: &str, amount: &str) {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: date.into(),
             seller_account_id: w.rahim,
@@ -219,6 +220,7 @@ proptest! {
             let open = open_advances_sql(&w);
             if is_advance {
                 let input = mandi_services::core::vouchers::AdvanceInput {
+ take_off_balance: false,
                     confirm_cash_below_zero: true,
                     date: "10-10-2026".into(),
                     seller_account_id: w.rahim,

@@ -13,6 +13,7 @@ import type { PrintFirm } from '../../bindings/PrintFirm';
 import type { PrintFooter } from '../../bindings/PrintFooter';
 import type { PrintFrame } from '../../bindings/PrintFrame';
 import type { PrintHeader as PrintHeaderData } from '../../bindings/PrintHeader';
+import type { PrintJournalLine } from '../../bindings/PrintJournalLine';
 import type { PrintLine } from '../../bindings/PrintLine';
 import type { PrintPage } from '../../bindings/PrintPage';
 import type { PrintParty } from '../../bindings/PrintParty';
@@ -29,7 +30,7 @@ export type {
   PrintFirm,
 };
 export type { PrintFooter, PrintFrame, PrintHeaderData, PrintLine, PrintPage };
-export type { PrintParty, PrintWords };
+export type { PrintJournalLine, PrintParty, PrintWords };
 
 /** The columns a goods table can have. The template picks them for each page. */
 export type PrintColumn =

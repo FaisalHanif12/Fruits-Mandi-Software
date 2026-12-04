@@ -130,6 +130,7 @@ fn an_edited_advance_keeps_the_adjustment_the_bikri_made() {
     let advance_id = scalar(&w, "SELECT id FROM vouchers WHERE type = 'advance'");
     let advance = |amount: &str| {
         VoucherEntry::Advance(AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,

@@ -1,5 +1,5 @@
-// The facts of a trip open for edit (plan 44, PRD FR-7.70, FR-7.71): the market, who was sent and the
-// note. The day and the shares never change (PRD FR-12.29): the band says so and the day box is read
+// The facts of a trip open for edit (plan 44, PRD FR-7.70, FR-7.71): the market and the note. Who was
+// sent is not asked (plan 111 I6): an old trip keeps what was saved. The day and the shares never change (PRD FR-12.29): the band says so and the day box is read
 // only. A header can be changed at any time; it posts nothing, so there is no cash question. Under
 // the form the backend's review shows what changed. Save asks why when the trip is not of today.
 //
@@ -38,11 +38,10 @@ import { useSaveTripHeaderEdit } from '../hooks';
 import type { TripInput, TripRow } from '../types';
 
 /** The fields of a trip's header, by the field paths the backend's problems use. */
-const HEADER_FIELD_PATHS = ['date', 'market', 'sent_person', 'note'] as const;
+const HEADER_FIELD_PATHS = ['date', 'market', 'note'] as const;
 
 interface HeaderDraft {
   market: string;
-  sentPerson: string;
   note: string;
 }
 
@@ -52,7 +51,8 @@ function tripInputOf(trip: TripRow, draft: HeaderDraft): TripInput {
   return {
     date: isoToDisplayDate(trip.entry_date),
     market: text(draft.market),
-    sent_person: text(draft.sentPerson),
+    // Sent back as it was saved, so an old trip never loses it and the review shows no change.
+    sent_person: trip.sent_person,
     note: text(draft.note),
     partners: trip.partners.map((row) => ({
       partner_id: row.partner.id,
@@ -74,7 +74,6 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
   const stamp = useEntryStamp('trip', trip.id);
   const [draft, setDraft] = useState<HeaderDraft>({
     market: trip.market ?? '',
-    sentPerson: trip.sent_person ?? '',
     note: trip.note ?? '',
   });
   const reason = useReasonText();
@@ -165,7 +164,6 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
                   />
                 )}
               </Field>
-              <div />
               <Field
                 label={<Localized id="trips-field-market" />}
                 error={fieldError(error, 'market')}
@@ -177,21 +175,6 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
                     kind="place"
                     onChange={(market) => {
                       setDraft((current) => ({ ...current, market }));
-                    }}
-                  />
-                )}
-              </Field>
-              <Field
-                label={<Localized id="trips-field-sent" />}
-                error={fieldError(error, 'sent_person')}
-              >
-                {(props) => (
-                  <FreeTextInput
-                    {...props}
-                    value={draft.sentPerson}
-                    kind="name"
-                    onChange={(sentPerson) => {
-                      setDraft((current) => ({ ...current, sentPerson }));
                     }}
                   />
                 )}

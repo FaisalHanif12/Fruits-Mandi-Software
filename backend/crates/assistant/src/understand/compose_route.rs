@@ -39,7 +39,7 @@ pub fn compose(
         Intent::HowTo => compose_help(u, language, read_at),
         Intent::Print => compose_print(u, language, read_at),
         Intent::Navigate => compose_navigate(u, language, read_at),
-        Intent::NotInApp => compose_outside(u, language, words, read_at),
+        Intent::NotInApp => compose_outside(u),
         Intent::ChangeRequest => compose_change(u),
         Intent::Forecast => compose_future(u, language, words, read_at),
         _ => None,

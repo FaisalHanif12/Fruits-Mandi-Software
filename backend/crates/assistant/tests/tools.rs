@@ -525,9 +525,13 @@ fn r31_with_no_partner_gives_one_row_for_each_partner_and_the_lock_pauses_it() {
         locked.run("analytics", analytics("F", json!({}))),
         Err(Stop::Locked)
     ));
-    // R29 runs without the partner parts while locked.
+    // R29, the partners' own kharch, is open while locked (plan 108, PRD FR-17.11 v1.61): the
+    // same rows as with the section open.
+    let open = s.run("report", report("R29", json!({}))).unwrap();
     let r29 = locked.run("report", report("R29", json!({}))).unwrap();
-    assert_eq!(locked.json(&r29)["partner_parts"], "locked");
+    assert!(locked.json(&r29)["partner_parts"].is_null());
+    assert_eq!(locked.json(&r29)["rows"], s.json(&open)["rows"]);
+    assert!(!locked.json(&r29)["rows"].as_array().unwrap().is_empty());
 }
 
 // ---- analytics --------------------------------------------------------------------------------

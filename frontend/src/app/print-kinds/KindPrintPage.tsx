@@ -3,7 +3,8 @@
 // then prints it or saves it as a PDF. A page that cannot be read says `print-error-<job>` instead. Like the other
 // print windows it sits outside the app shell, and its capability allows the print-data command of the kind and
 // `reports_print_header` only. The kinds: the buyer slips, the seller bills, the whole sale print, ادھاری تفصیل,
-// the R5 sheet, a statement with a row for each entry, the buyer dues, the commission page and a partner's month.
+// the R5 sheet, a statement with a row for each entry, the buyer dues, the commission page, a partner's month and
+// the lists of the cash book area.
 // Every figure is written by the backend; the documents lay them out and add up nothing.
 
 import { Localized } from '@fluent/react';
@@ -34,6 +35,7 @@ import {
   dashboardTotalDuesPrintData,
   dashboardTotalWorthPrintData,
 } from '../../features/dashboard';
+import { partnerTakesPrintData } from '../../features/cashbook';
 import { partnersStatementMonthPrintData } from '../../features/partners';
 import { partyLedgersStatementRowsPrintData } from '../../features/party_ledgers';
 import { RoznamchaPrintDocument, roznamchaPrintData } from '../../features/roznamcha';
@@ -48,6 +50,7 @@ import {
   reportsSalePrintData,
   reportsSellerBillsPrintData,
 } from '../../features/reports';
+import { vouchersListPrintData } from '../../features/vouchers';
 import { parseKindPrintParams, type KindPrintParams } from './params';
 
 /** The parameters of the three prints that are made of the slips of a day. */
@@ -308,6 +311,22 @@ function Body({ params, callbacks }: { params: KindPrintParams; callbacks: Windo
           params={params}
           callbacks={callbacks}
           read={() => dashboardSalesPrintData(params.input)}
+        />
+      );
+    case 'vouchers-list':
+      return (
+        <TableBody
+          params={params}
+          callbacks={callbacks}
+          read={() => vouchersListPrintData(params.input)}
+        />
+      );
+    case 'partner-takes':
+      return (
+        <TableBody
+          params={params}
+          callbacks={callbacks}
+          read={() => partnerTakesPrintData(params.input)}
         />
       );
   }

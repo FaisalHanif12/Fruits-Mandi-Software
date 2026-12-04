@@ -148,6 +148,16 @@ vouchers-field-expected = متوقع مال یا موسم
 # review: pending
 vouchers-field-expected-hint = مثلاً آم کا موسم۔
 
+# The tick of a seller's پیشگی (plan 110): off, it is an open advance kept on its own; on, it is taken off what we owe him.
+# review: pending
+vouchers-field-take-off = پچھلے { -baqaya } سے کاٹیں
+
+# review: pending
+vouchers-take-off-hint-off = یہ { -peshgi } الگ رہے گی۔ جو رقم اسے دینا باقی ہے وہ کم نہیں ہو گی۔
+
+# review: pending
+vouchers-take-off-hint-on = یہ رقم { -adaigi } کی طرح اس رقم سے کٹ جائے گی جو اسے دینا باقی ہے۔
+
 # review: pending
 vouchers-field-narration = تفصیل
 
@@ -617,3 +627,35 @@ vouchers-cancelled-other = { $number } منسوخ ہو گیا
 # Under the seller's payables, when he has an open advance (plan 100 A, PRD v1.61).
 # review: pending
 vouchers-payables-net-note = { -peshgi } باقی: <num>{ $advance }</num>، { -khalis } دینا: <num>{ $net }</num>
+
+## The print box of a list of the cash book area (plan 112, PRD FR-19.10): one entry, the list on screen,
+## or the days chosen.
+
+# The title of the box. $list: the name of the list, for example "List of receipts".
+# review: pending
+vouchers-list-print-title = پرنٹ: { $list }
+
+# review: pending
+vouchers-list-print-what = کیا پرنٹ کریں
+
+# review: pending
+vouchers-list-print-selected = منتخب اندراج
+
+# review: pending
+vouchers-list-print-all = اس فہرست کے سب اندراج
+
+# review: pending
+vouchers-list-print-dates = تاریخیں چنیں
+
+# review: pending
+vouchers-list-print-no-selection = صرف ایک اندراج پرنٹ کرنے کے لیے فہرست میں اس کی قطار چنیں۔
+
+# $from, $to: the days on screen.
+# review: pending
+vouchers-list-print-help-screen = <num>{ $from }</num> سے <num>{ $to }</num> تک کے سب اندراج پرنٹ ہوں گے، اسی فہرست کے فلٹروں کے ساتھ۔
+
+# review: pending
+vouchers-list-print-help-dates = ان تاریخوں کے سب اندراج پرنٹ ہوں گے، فہرست کے باقی فلٹروں کے ساتھ۔
+
+# review: pending
+vouchers-list-print-shortcuts = فوری تاریخیں

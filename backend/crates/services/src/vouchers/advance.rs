@@ -48,6 +48,9 @@ pub(super) struct PlannedAdvance {
     /// What is wrong, with the field names as sent (no list prefix yet).
     pub(super) errors: Vec<FieldError>,
     pub(super) amount: Paisa,
+    /// The tick "پچھلے بقایا سے کاٹیں" (plan 110): true takes the money off what the shop owes the
+    /// seller, like a payment; false is an open advance.
+    pub(super) take_off_balance: bool,
     pub(super) date: Option<BusinessDate>,
     /// The ledger account the money comes from: always روکڑ.
     pub(super) pay_account: Option<i64>,
@@ -145,6 +148,7 @@ pub(super) fn plan_advance(
         account,
         errors,
         amount: money.amount.unwrap_or(Paisa::ZERO),
+        take_off_balance: input.take_off_balance,
         date: money.date,
         pay_account: money.pay_account,
         expected_goods,
@@ -161,13 +165,14 @@ pub(super) fn plan_advance(
     Ok(planned)
 }
 
-/// Gives an advance to a seller (PRD 15.4): the seller is debited (an advance line, PRD FR-15.8)
-/// and روکڑ is credited. One transaction: the voucher, its journal entry and its
+/// Gives an advance to a seller (PRD 15.4): the seller is debited (an advance line, PRD FR-15.8,
+/// unless the tick of [`advance_entry`] is on) and روکڑ is credited. One transaction: the voucher, its journal entry and its
 /// audit row. The number is given here and never used again.
 ///
 /// # Errors
 /// The field errors of the date, amount, bank and cheque fields; `ERR_NOT_FOUND`,
-/// `ERR_NOT_A_SELLER` and `ERR_ACCOUNT_INACTIVE` on `seller_account_id`; `ERR_DATE_CLOSED` and
+/// `ERR_NOT_A_SELLER` and `ERR_ACCOUNT_INACTIVE` on `seller_account_id`; `ERR_FORMAT_INVALID` on
+/// `take_off_balance` when it is ticked for a buyer; `ERR_DATE_CLOSED` and
 /// `ERR_DATE_IN_FUTURE` on `date`. Nothing is written when any of them is returned.
 pub fn save_advance(
     ctx: &Context,
@@ -181,6 +186,9 @@ pub fn save_advance(
         // function of a payment to a buyer, in this transaction: same checks, same posting, same
         // voucher type and number series.
         if let Some(payment) = buyer_payment(tx, input)? {
+            if let Some(refusal) = buyer_tick_refusal(input) {
+                return Err(vec![refusal].into());
+            }
             return super::payment::save_payment_in(
                 ctx,
                 actor,
@@ -232,6 +240,15 @@ pub(super) fn buyer_payment(
         narration: input.narration.clone(),
         confirm_cash_below_zero: input.confirm_cash_below_zero,
     }))
+}
+
+/// The tick is for a seller's پیشگی only (plan 110, Umar: sellers only). A buyer's پیشگی is his
+/// bill and takes off what the shop owes him first, so there is nothing to tick: a tick sent for
+/// him is refused.
+pub(super) fn buyer_tick_refusal(input: &AdvanceInput) -> Option<FieldError> {
+    input
+        .take_off_balance
+        .then(|| FieldError::new(ErrorCode::ErrFormatInvalid, "take_off_balance"))
 }
 
 /// A typed entry that the screen sent as a پیشگی, as the payment it is saved as when the account is
@@ -289,10 +306,11 @@ fn plan_buyer_line(
     conn: &Connection,
     window: (Option<BusinessDate>, BusinessDate),
     payment: &PaymentInput,
+    refusal: Option<FieldError>,
     running: &mut HashMap<i64, Paisa>,
 ) -> Result<PlannedAdvance, ServiceError> {
     let planned = super::payment::plan_payment(conn, window, payment)?;
-    let errors: Vec<FieldError> = planned
+    let mut errors: Vec<FieldError> = planned
         .errors
         .iter()
         .map(|e| {
@@ -301,6 +319,8 @@ fn plan_buyer_line(
             mapped
         })
         .collect();
+    // The same refusal as the save of the line (Code Standards B5).
+    errors.extend(refusal);
     let account = planned.party.as_ref().map(|p| p.record.clone());
     let (before, after) = match account.as_ref().map(|a| a.id) {
         Some(id) => {
@@ -320,6 +340,7 @@ fn plan_buyer_line(
         account,
         errors,
         amount: planned.money.amount.unwrap_or(Paisa::ZERO),
+        take_off_balance: false,
         date: planned.money.date,
         pay_account: planned.money.pay_account,
         expected_goods: None,
@@ -335,8 +356,14 @@ fn plan_buyer_line(
     Ok(line)
 }
 
-/// The journal entry of an advance (PRD 15.4): the seller بنام as an advance (PRD FR-15.8), cash
-/// or the bank جمع.
+/// The journal entry of an advance (PRD 15.4): the seller بنام, cash جمع. The seller line is an
+/// advance line (PRD FR-15.8) unless the tick "پچھلے بقایا سے کاٹیں" is on (plan 110): then it is a
+/// plain debit, which settles his oldest credits like a payment (FR-7.59) and is never an open
+/// advance.
+///
+/// Example (plan 110): the shop owes احسان 100,000 and gives him 50,000. Unticked: still owed
+/// 100,000 and an open advance of 50,000. Ticked: owed 50,000 and no open advance. His balance is
+/// 50,000 جمع either way.
 ///
 /// # Errors
 /// `ServiceError::Data` if the plan is not complete; the ledger errors of the entry.
@@ -347,7 +374,7 @@ pub(super) fn advance_entry(planned: &PlannedAdvance) -> Result<BalancedEntry, S
         ));
     };
     let mut seller_line = LedgerLine::new(AccountId::new(account.id), Side::Dr, planned.amount);
-    seller_line.is_advance = true;
+    seller_line.is_advance = !planned.take_off_balance;
     build_entry(vec![
         seller_line,
         LedgerLine::new(AccountId::new(pay_account), Side::Cr, planned.amount),
@@ -390,11 +417,13 @@ fn post_advance(
         entry,
     )?;
     advance_match(tx, actor.user_id, &now, &planned)?;
+    let mut value = voucher_json(number, "advance", &voucher);
+    add_tick_json(&mut value, planned.take_off_balance);
     ctx.db.auditor().write(
         tx,
         &Event::new(Some(actor.user_id), "create", "voucher")
             .entity_id(voucher_id)
-            .new_value(voucher_json(number, "advance", &voucher))
+            .new_value(value)
             .into_entry(),
     )?;
     Ok(VoucherSaved {
@@ -404,6 +433,16 @@ fn post_advance(
         entry_id: posted.entry_id,
         new_balance: ledger::balance_in(tx, account.id, None, None)?,
     })
+}
+
+/// Adds the tick of a seller's پیشگی to its audit JSON (plan 110, NFR-SEC-5).
+pub(super) fn add_tick_json(value: &mut serde_json::Value, take_off_balance: bool) {
+    if let Some(map) = value.as_object_mut() {
+        map.insert(
+            "take_off_balance".to_owned(),
+            serde_json::Value::Bool(take_off_balance),
+        );
+    }
 }
 
 /// The voucher row of an advance.
@@ -502,7 +541,10 @@ pub fn preview_advances(
         let mut total = Paisa::ZERO;
         for (index, line) in input.lines.iter().enumerate() {
             let planned = match buyer_payment(conn, line)? {
-                Some(payment) => plan_buyer_line(conn, window, &payment, &mut running)?,
+                Some(payment) => {
+                    let refusal = buyer_tick_refusal(line);
+                    plan_buyer_line(conn, window, &payment, refusal, &mut running)?
+                }
                 None => plan_advance(conn, window, line, &mut running)?,
             };
             if planned.errors.is_empty() {

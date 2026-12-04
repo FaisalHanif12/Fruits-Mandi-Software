@@ -28,7 +28,7 @@ import { Button } from '../../../shared/ui';
 import { lotColumns } from '../columns';
 import { addCarriedLots, carriedLotIds } from '../carried-lots';
 import { addGoodsLot, goodsLotIds, goodsLotRow, useOwnGoodsAccount } from '../goods-lots';
-import { isCarriedLot, isGardenLot, isOwnLot } from '../draft';
+import { awaitsPurchase, isCarriedLot, isGardenLot, isOwnLot } from '../draft';
 import { useBikriDraft } from '../draft-store';
 import type { GridView } from '../grid-views';
 import { MAX_LOTS } from '../limits';
@@ -159,13 +159,7 @@ export function LotsSection({
       onEnter: (cell) => {
         const row = stores.lots.getState().rows.find((candidate) => candidate.rowId === cell.rowId);
         // An own goods lot: Enter goes on to the choice of its purchase until it has one (FR-12.26).
-        if (
-          cell.field === LOT.seller &&
-          row !== undefined &&
-          isOwnLot(row) &&
-          (row.typed[LOT.purchase] ?? '') === '' &&
-          (row.typed[LOT.lotId] ?? '') === ''
-        ) {
+        if (cell.field === LOT.seller && row !== undefined && awaitsPurchase(row)) {
           stores.view.getState().select(cell.rowId);
           focusOwnPurchaseSoon(cell.rowId);
           return true;

@@ -10,7 +10,8 @@
 // between tiles the way the user sees them (PRD FR-7.13).
 //
 // The gardens tile (PRD 9.1, FR-12.37) shows the running balance of the open gardens, from the same
-// call as the other tiles (`dashboard_get`).
+// call as the other tiles (`dashboard_get`). The gardens and market trips tiles open one page for both,
+// with their kind chosen (plan 111 I2).
 
 import { Localized } from '@fluent/react';
 import {
@@ -251,7 +252,7 @@ export function DashboardTiles({ tiles }: DashboardTilesProps) {
           </Localized>
         }
         onOpen={() => {
-          open({ kind: 'trips' });
+          open({ kind: 'ventures', show: 'trip' });
         }}
       >
         <Localized
@@ -279,7 +280,7 @@ export function DashboardTiles({ tiles }: DashboardTilesProps) {
           )
         }
         onOpen={() => {
-          open({ kind: 'gardens' });
+          open({ kind: 'ventures', show: 'garden' });
         }}
       >
         <Num inherit paisa={tiles.gardens_balance_paisa} />

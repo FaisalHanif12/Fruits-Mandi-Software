@@ -1,6 +1,6 @@
 // The facts of one trip (PRD 12.10, FR-12.25, FR-12.27, FR-12.29), in two cards so the entry form
-// comes right after the short one: the header (number, state, day, market, who was sent, and the
-// result in one line with the working behind its ⓘ) and, under the entry form, the figures (each
+// comes right after the short one: the header (number, state, day, market, who was sent on an old trip,
+// and the result in one line with the working behind its ⓘ) and, under the entry form, the figures (each
 // partner with his % and where his money comes from by default, the goods bought, sold, written
 // off and left, and how the result is made up). A loss is red and also written (NFR-USE-12).
 // Everything is the backend's; nothing is added up here (CLAUDE.md rule 1).
@@ -106,9 +106,10 @@ export function TripHeaderCard({ trip, onEdit }: TripHeaderCardProps) {
           <Fact label={<Localized id="trips-field-market" />}>
             {trip.market ?? <Localized id="trips-none" />}
           </Fact>
-          <Fact label={<Localized id="trips-field-sent" />}>
-            {trip.sent_person ?? <Localized id="trips-none" />}
-          </Fact>
+          {/* Not asked any more (plan 111 I6): only an old trip that has it shows it. */}
+          {trip.sent_person === null ? null : (
+            <Fact label={<Localized id="trips-field-sent" />}>{trip.sent_person}</Fact>
+          )}
           {trip.closed_date === null ? null : (
             <Fact label={<Localized id="trips-closed-on" />}>
               <Code>{isoToDisplayDate(trip.closed_date)}</Code>

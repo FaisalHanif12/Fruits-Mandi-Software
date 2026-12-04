@@ -15,7 +15,7 @@ import { PrintName } from '../../../shared/print';
 import { scriptOf } from '../../../shared/text/scriptHint';
 import { Code } from '../../../shared/ui/Code';
 import { Num } from '../../../shared/ui/Num';
-import { cashLentMessageId, monthMessageId } from '../cells';
+import { cashLentMessageId, goodsFigures, monthMessageId } from '../cells';
 
 /** The column kinds that hold figures: they are centred in their column (NFR-USE-19, plan 39 R1). */
 const FIGURE_KINDS: ReadonlySet<ReportColumnKind> = new Set([
@@ -94,6 +94,16 @@ function DetailLine({ part, shortSale }: { part: ReportPrintDetailPart; shortSal
         <p>
           <NumberRuns
             text={l10n.getString('report-detail-paid-on-spot', { number: part.bikri_number })}
+          />
+        </p>
+      );
+    case 'goods':
+      // A goods line of a party's statement (plan 109): "(item qty . rate)" as R5 writes a line, on one line.
+      // The kilos of goods sold by weight come before the rate per kg.
+      return (
+        <p className="print-nowrap">
+          <NumberRuns
+            text={`${say('party-ledgers-goods-item', { item: gradedItem(say, part.item, part.grade) })} ${goodsFigures(say, part.qty, part.rate, part.weight)}`}
           />
         </p>
       );

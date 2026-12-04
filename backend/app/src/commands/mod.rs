@@ -28,6 +28,7 @@ pub mod search;
 pub mod settings;
 pub mod translit;
 pub mod trips;
+pub mod ventures;
 pub mod vouchers;
 pub mod windows;
 // Run B, plan 18 (append-only block).

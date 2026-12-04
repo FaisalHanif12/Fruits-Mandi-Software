@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::reports::PartyRef;
 
 /// The tile کل مالیت: the money to have, the money to give and the net of them (have less give).
+/// The garden accounts are on neither side (plan 111).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 pub struct TotalWorthTile {
     /// Money to have.
@@ -48,16 +49,17 @@ pub enum TotalWorthSource {
     DeadAmount,
     /// ادھار رقم باقی: the open money lent, people in the dead amount left out.
     MoneyLent,
-    /// پیشگی باقی: the part of a seller's open advances that his payable does not cover.
+    /// پیشگی باقی: each seller's open advances, in full (plan 110).
     OpenAdvances,
     /// الگ کھاتے with a minus balance (they owe the shop).
     KhataMinus,
-    /// Gardens whose account is بنام (their charges are more than their sales).
+    /// Never given since plan 111: a garden's account is not counted. Kept so that the screen's
+    /// list of sources still matches.
     GardenMinus,
     /// Any other بنام balance of the books not in a list above (rare, for example an old amount on
     /// an old account). It keeps the net equal to the books.
     OtherHave,
-    /// بیوپاریوں کو ادائیگی باقی: each seller's net payable.
+    /// بیوپاریوں کو ادائیگی باقی: each seller's open payable, in full (plan 110).
     SellersPayable,
     /// مزدوری, کرایہ, کرایہ سٹور and منشیانہ still to pay.
     Payables,
@@ -65,7 +67,8 @@ pub enum TotalWorthSource {
     BuyersCredit,
     /// الگ کھاتے with a plus balance (the shop holds money for them).
     KhataPlus,
-    /// Gardens whose account holds money not yet given to their partners (paid at closing).
+    /// Never given since plan 111: a garden's money belongs to its partners and is not money the
+    /// shop must give. Kept so that the screen's list of sources still matches.
     GardenPlus,
     /// Any other جمع balance of the books not in a list above (rare).
     OtherGive,

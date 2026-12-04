@@ -57,6 +57,7 @@ mod figures_load;
 mod party_statement;
 mod sale_print;
 mod slip;
+mod slip_entries;
 mod table;
 
 /// The control codes of the two kinds of party the sheet is for (PRD FR-10.2).
@@ -66,10 +67,7 @@ const SELLER_CONTROL: &str = "03011";
 
 /// A line of the footer.
 fn line(label: &str, cell: Cell) -> SummaryLine {
-    SummaryLine {
-        label_id: label.to_owned(),
-        cell,
-    }
+    SummaryLine::new(label, cell)
 }
 
 /// A money line that is left blank when it is 0 (the collector fills it in by hand).

@@ -312,5 +312,31 @@ describe.each(LANGUAGES)(
         entry: { type: 'payment', amount: '60000' },
       });
     });
+
+    it("a saved seller's پیشگی shows its tick in the edit, and ticking it saves with the reason and the sign (plan 110)", async () => {
+      store.rows.push({
+        ...paymentRow(),
+        id: 602,
+        voucher_type: 'advance',
+        take_off_balance: false,
+      });
+      await renderApp('/bikri/voucher?type=advance&id=602');
+      const tick = await screen.findByRole('checkbox', {
+        name: named(m('vouchers-field-take-off')),
+      });
+      expect(tick).not.toBeChecked();
+      const user = userEvent.setup();
+      await user.click(tick);
+      await saveChange(user, language, 'take it off');
+      await waitFor(() => {
+        expect(store.edits).toHaveLength(1);
+      });
+      expect(store.edits[0]).toMatchObject({
+        id: 602,
+        reason: 'take it off',
+        sign: 'adnan',
+        entry: { type: 'advance', take_off_balance: true },
+      });
+    });
   },
 );

@@ -24,6 +24,8 @@ export type Destination =
   | { kind: 'roznamcha' }
   | { kind: 'trips' }
   | { kind: 'gardens' }
+  /** Gardens and market trips on one page, with one kind chosen (the tiles باغات and مارکیٹ سفر, plan 111 I2). */
+  | { kind: 'ventures'; show: 'garden' | 'trip' }
   | { kind: 'garden'; id: number }
   /** The garden screen of a goods arrived entry, found by the entry's id (PRD FR-12.40). */
   | { kind: 'arrival'; id: number }
@@ -81,7 +83,9 @@ export function destinationOfKind(kind: AttentionKind): Destination {
       return { kind: 'report', id: 'R20' };
     case 'payables_old':
       return { kind: 'report', id: 'R24' };
+    // The old cloud copy, and the monthly test of a restore (NFR-BAK-11): both are done on the backup screen.
     case 'backup_old':
+    case 'restore_test_due':
       return { kind: 'backup' };
     case 'loans_overdue':
       return { kind: 'report', id: 'R32' };
@@ -168,6 +172,9 @@ export function useOpenDestination(): (destination: Destination) => void {
         return;
       case 'gardens':
         void navigate({ to: '/gardens' });
+        return;
+      case 'ventures':
+        void navigate({ to: '/ventures', search: { kind: destination.show } });
         return;
       case 'garden':
         void navigate({ to: '/gardens/$id', params: { id: String(destination.id) } });

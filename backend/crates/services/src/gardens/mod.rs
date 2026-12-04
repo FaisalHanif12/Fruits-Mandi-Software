@@ -25,7 +25,7 @@ mod make;
 mod read;
 mod sale_money;
 
-pub(crate) use read::cards_of_partner;
+pub(crate) use read::{cards_of_partner, results_of};
 pub use sale_money::sale_money;
 
 use mandi_domain::core::gardens::{

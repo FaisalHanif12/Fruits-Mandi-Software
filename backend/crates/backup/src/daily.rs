@@ -481,11 +481,13 @@ impl BackupService {
         });
     }
 
-    /// What the status bar says (plan 104 Section 6 and 9).
+    /// What the status bar says (plan 104 Section 6 and 9). `sending` is true while a copy is
+    /// being sent: the screens then say "uploading", whatever failed before (plan 111 I3).
     pub(crate) fn cloud_view(
         &self,
         settings: &BackupSettings,
         state: &State,
+        sending: bool,
     ) -> Result<CloudView, BackupError> {
         let now = self.now();
         let covered = covered_by_upload(state, state.restore_generation);
@@ -521,6 +523,15 @@ impl BackupService {
                 _ => CloudLevel::Green,
             }
         };
+        if sending {
+            return Ok(CloudView {
+                state: CloudState::Uploading,
+                level,
+                failure: None,
+                behind_hours: behind,
+                clock_behind,
+            });
+        }
         let waiting = !state.queue.is_empty();
         let nothing_at_all = state.last_cloud.is_none() && !waiting && failure.is_none();
         let offline = failure.is_some_and(|f| f.reason == Some(CloudReason::Offline));

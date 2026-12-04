@@ -307,6 +307,10 @@ export function createBooks(options: BooksOptions = {}) {
       cheque_no: '',
       cheque_date: null,
       expected_goods: built.type === 'advance' ? built.input.expected_goods : '',
+      // Only a seller's پیشگی carries its tick back (plan 110).
+      ...(built.type === 'advance' && kind === 'advance'
+        ? { take_off_balance: built.input.take_off_balance }
+        : {}),
       narration: input.narration,
       status: 'saved',
       version: 1,
@@ -349,6 +353,9 @@ export function createBooks(options: BooksOptions = {}) {
     if (row === undefined) throw refused('ERR_NOT_FOUND', null);
     row.version += 1;
     row.amount_paisa = money(rupeesOf(entry.amount));
+    if (entry.type === 'advance' && row.voucher_type === 'advance') {
+      row.take_off_balance = entry.take_off_balance;
+    }
     // Like the backend (plan 89): the voucher comes back with the stamp of the edit that was just saved.
     row.edited = {
       at: '2026-10-10T11:35:00Z',

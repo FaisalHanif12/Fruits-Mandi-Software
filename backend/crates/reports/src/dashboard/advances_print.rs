@@ -2,10 +2,10 @@
 //! for each seller (`advances_report`), and its print is that very list with the totals of the
 //! whole filter. The rows and totals come from the service; this builds the table of R26's columns.
 //!
-//! For today the sheet also has R26's columns of what his payable covers and what it does not
-//! (v1.61, plan 100 A); the total of the second is the tile.
+//! The sheet has R26's two columns kept from plan 100: since plan 110 "covered" is always 0 and
+//! "not covered" is the whole open advance, whose total is the tile.
 //!
-//! Example (E2E-28 after the payment): رحیم given 15,000, returned 0, adjusted 0, open 15,000, not
+//! Example (E2E-28): رحیم given 15,000, returned 0, adjusted 0, open 15,000, covered 0, not
 //! covered 15,000; totals 15,000 and 15,000.
 
 use mandi_core::auth::Language;

@@ -17,6 +17,7 @@ export {
   useSaveViews,
 } from './hooks';
 export { isAnalyticsAddress } from './print/params';
+export { AnalyticsPreview } from './components/AnalyticsPreview';
 // The two parts of view M, shown by the kharch page of the dashboard too (PRD FR-9.5, plan 77).
 export { KharchBoard } from './components/KharchBoard';
 export { EMPTY_ANALYTICS_FILTERS, filtersToWire } from './filters';

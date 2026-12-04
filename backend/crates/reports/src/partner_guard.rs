@@ -8,15 +8,16 @@
 //! | Report or view | While locked |
 //! |---|---|
 //! | R30, R31, view F, view K | refused |
-//! | R29, R33, R36, R37, views G, I, J with a partner picked | refused |
+//! | R33, R36, R37, views G, I, J with a partner picked | refused |
 //! | R33 by partner, R36 by partner | refused |
-//! | R29 without a partner | runs, the money partners took and gave back is left out |
 //! | R37 without a partner | runs with the fruit for the shop's guests only (rows and totals) |
-//! | R34 | runs, the partner shares, money taken, returned and capital are left out |
+//! | R34 | runs, the partner shares and capital are left out; money taken and returned stays |
 //! | views I and J | run, the columns of each partner are left out |
+//! | R29, view M | open: their only partner part is ذاتی خرچہ and its واپسی |
 //!
-//! Example: R29 for October with no partner picked still shows the shop expenses by head while
-//! locked, but not الف's 2,000 taken.
+//! A partner's own kharch (ذاتی خرچہ and its واپسی) is not behind the code (PRD FR-17.11
+//! v1.61, plans 100 and 108). Example: R29 for October shows the shop expenses by head and
+//! الف's 2,000 taken while locked, also with الف picked.
 
 use crate::analytics::{AnalyticsFilters, AnalyticsView};
 use crate::reports::{GardenView, ReportFilters, ReportId, TripView};
@@ -38,8 +39,7 @@ pub fn report_need(id: ReportId, filters: &ReportFilters) -> PartnerNeed {
     let partner_picked = filters.partner_id.is_some();
     match id {
         ReportId::R30 | ReportId::R31 => PartnerNeed::Refuse,
-        ReportId::R29 if partner_picked => PartnerNeed::Refuse,
-        ReportId::R29 | ReportId::R34 => PartnerNeed::HideParts,
+        ReportId::R34 => PartnerNeed::HideParts,
         ReportId::R33 if partner_picked || filters.trip_view == Some(TripView::Partner) => {
             PartnerNeed::Refuse
         }
@@ -78,7 +78,6 @@ mod tests {
         let plain = ReportFilters::default();
         assert_eq!(report_need(ReportId::R30, &plain), PartnerNeed::Refuse);
         assert_eq!(report_need(ReportId::R31, &plain), PartnerNeed::Refuse);
-        assert_eq!(report_need(ReportId::R29, &plain), PartnerNeed::HideParts);
         assert_eq!(report_need(ReportId::R34, &plain), PartnerNeed::HideParts);
         assert_eq!(report_need(ReportId::R37, &plain), PartnerNeed::HideParts);
         let guests = ReportFilters {
@@ -92,7 +91,7 @@ mod tests {
             partner_id: Some(1),
             ..ReportFilters::default()
         };
-        for id in [ReportId::R29, ReportId::R33, ReportId::R36, ReportId::R37] {
+        for id in [ReportId::R33, ReportId::R36, ReportId::R37] {
             assert_eq!(report_need(id, &by_partner), PartnerNeed::Refuse, "{id:?}");
         }
         let trips = ReportFilters {
@@ -135,6 +134,18 @@ mod tests {
             analytics_need(AnalyticsView::G, &picked),
             PartnerNeed::Refuse
         );
+    }
+
+    #[test]
+    fn r29_needs_no_partner_code_with_or_without_a_partner_picked() {
+        // PRD FR-17.11 v1.61, plan 108: R29's only partner part is each partner's own kharch.
+        for partner_id in [None, Some(1)] {
+            let filters = ReportFilters {
+                partner_id,
+                ..ReportFilters::default()
+            };
+            assert_eq!(report_need(ReportId::R29, &filters), PartnerNeed::None);
+        }
     }
 
     #[test]

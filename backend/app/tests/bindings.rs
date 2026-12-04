@@ -456,6 +456,12 @@ const EXPECTED_FILES: &[&str] = &[
     "TripDefaults.ts",
     "TripsListInput.ts",
     "TripsList.ts",
+    "VentureKindFilter.ts",
+    "VentureStatusFilter.ts",
+    "VenturesListInput.ts",
+    "VentureListRow.ts",
+    "VenturesListTotals.ts",
+    "VenturesList.ts",
     "TripsTotals.ts",
     "TripRow.ts",
     "TripGetInput.ts",
@@ -716,6 +722,8 @@ const EXPECTED_FILES: &[&str] = &[
     "BackupRow.ts",
     "BackupList.ts",
     "TargetResult.ts",
+    // Plan 111 I3.
+    "CloudOutcome.ts",
     "RunReport.ts",
     "RestorePreviewInput.ts",
     "LostWork.ts",
@@ -1048,6 +1056,14 @@ const EXPECTED_FILES: &[&str] = &[
     "PrintTotalDuesInput.ts",
     "PrintLentOpenInput.ts",
     "PrintAdvancesOpenInput.ts",
+    // Plan 112, the prints of the روکڑ lists.
+    "PrintVouchersListInput.ts",
+    "PrintPartnerTakesInput.ts",
+    "VouchersListPrintInput.ts",
+    "PartnerTakesPrintInput.ts",
+    "ReportSlipEntry.ts",
+    "ReportPrintSlipEntry.ts",
+    "PrintJournalLine.ts",
     "PrintCashSalesMonthInput.ts",
     "PrintCashSalesDayInput.ts",
     "PrintCommissionInput.ts",
@@ -1427,6 +1443,12 @@ fn export_bindings() {
     trips::TripDefaults::export_all(&cfg).unwrap();
     trips::TripsListInput::export_all(&cfg).unwrap();
     trips::TripsList::export_all(&cfg).unwrap();
+    ventures::VentureKindFilter::export_all(&cfg).unwrap();
+    ventures::VentureStatusFilter::export_all(&cfg).unwrap();
+    ventures::VenturesListInput::export_all(&cfg).unwrap();
+    ventures::VentureListRow::export_all(&cfg).unwrap();
+    ventures::VenturesListTotals::export_all(&cfg).unwrap();
+    ventures::VenturesList::export_all(&cfg).unwrap();
     trips::TripsTotals::export_all(&cfg).unwrap();
     trips::TripRow::export_all(&cfg).unwrap();
     trips::TripGetInput::export_all(&cfg).unwrap();
@@ -1826,6 +1848,8 @@ fn export_bindings() {
     mandi_app_lib::print_report::PrintTotalDuesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintLentOpenInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintAdvancesOpenInput::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintVouchersListInput::export_all(&cfg).unwrap();
+    mandi_app_lib::print_report::PrintPartnerTakesInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCashSalesMonthInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCashSalesDayInput::export_all(&cfg).unwrap();
     mandi_app_lib::print_report::PrintCommissionInput::export_all(&cfg).unwrap();

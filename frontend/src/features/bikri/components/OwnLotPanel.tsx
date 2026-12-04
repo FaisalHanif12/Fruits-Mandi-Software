@@ -1,11 +1,14 @@
 // A lot of trip goods (PRD 12.3, FR-12.26). When the seller of a lot is اپنا مال, the goods come
-// from one purchase of an open trip with stock left. This panel sits under the lots grid for the
-// selected lot and holds: the mark "Trip goods", the choice of the purchase with its trip, what
-// the purchase has (bought, sold, written off, left, cost left), and, once the backend can work
-// the lot out, what the lot gives: the commission (firm income), the seller credit that goes to
-// the trip's partners with each one's part (C25), the cost of the goods sold (C21) and the result.
-// Every number is the backend's, with the working behind its ⓘ (Code Standards F42).
+// from one purchase of an open trip with stock left. This panel is for the selected lot and holds:
+// the mark "Trip goods", the choice of the purchase with its trip, what the purchase has (bought,
+// sold, written off, left, cost left), and, once the backend can work the lot out, what the lot
+// gives: the commission (firm income), the seller credit that goes to the trip's partners with
+// each one's part (C25), the cost of the goods sold (C21) and the result. Every number is the
+// backend's, with the working behind its ⓘ (Code Standards F42).
 //
+// - It sits UNDER the sale lines, never between the lots and the lines, so entry is not broken
+//   by it (plan 111 I5, Umar 04-12-2026). Only a new lot that has no purchase yet shows the
+//   choice (`OwnPurchaseCard`) under the lots grid, because it is the next thing to enter there.
 // - Choosing a purchase fills the item and packing of the lot from it and the quantity with what
 //   the purchase has left, like values typed, in the visible cells (NFR-USE-27, Code Standards F43).
 //   The item and packing follow the purchase, so they are shown and not typed on this lot.
@@ -16,7 +19,7 @@
 //
 // The value is text on the lot's row (the id of the purchase), so a language switch keeps it (F39).
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import { PackageOpen, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { LotPreview } from '../../../bindings/LotPreview';
@@ -42,7 +45,6 @@ import {
   usePurchasesList,
   type PurchaseRow,
 } from '../../purchases';
-import { useLocalization } from '@fluent/react';
 import { useBikriDraft } from '../draft-store';
 import { LOT } from '../types';
 
@@ -80,16 +82,17 @@ export function focusOwnPurchaseSoon(rowId: string): void {
   window.setTimeout(attempt, 0);
 }
 
-export function OwnLotPanel({ row, lotIndex, error, lot }: OwnLotPanelProps) {
-  const { l10n } = useLocalization();
-  const language = useLanguage();
-  const stores = useBikriDraft();
+interface PurchaseChoiceProps {
+  row: EntryRow;
+  lotIndex: number;
+  error: UiError | null;
+}
+
+/** The purchases of this lot's choice: those with goods left, and the one chosen. */
+function useOwnPurchases(row: EntryRow) {
   const chosenText = row.typed[LOT.purchase] ?? '';
   const chosenId =
     Number.isSafeInteger(Number(chosenText)) && Number(chosenText) > 0 ? Number(chosenText) : null;
-  // A saved lot of an edit keeps its purchase.
-  const locked = (row.typed[LOT.lotId] ?? '') !== '';
-
   // The purchases with goods left, and the one chosen (which may have nothing left: an edit).
   const inStock = usePurchasesList({
     trip_id: null,
@@ -113,6 +116,22 @@ export function OwnLotPanel({ row, lotIndex, error, lot }: OwnLotPanelProps) {
       : rows;
   }, [inStock.data, chosen.data]);
   const current = options.find((candidate) => candidate.id === chosenId) ?? null;
+  return { inStock, options, current };
+}
+
+/** The choice of the purchase the goods of this lot come from, with what to know about the list. */
+function PurchaseChoice({
+  row,
+  lotIndex,
+  error,
+  purchases,
+}: PurchaseChoiceProps & { purchases: ReturnType<typeof useOwnPurchases> }) {
+  const { l10n } = useLocalization();
+  const language = useLanguage();
+  const stores = useBikriDraft();
+  const { inStock, options, current } = purchases;
+  // A saved lot of an edit keeps its purchase.
+  const locked = (row.typed[LOT.lotId] ?? '') !== '';
 
   const say = (id: string, vars?: Record<string, string>) => l10n.getString(id, vars);
   const label = (purchase: PurchaseRow) =>
@@ -142,51 +161,74 @@ export function OwnLotPanel({ row, lotIndex, error, lot }: OwnLotPanelProps) {
   };
 
   return (
-    <Card
-      compact
-      title={
-        <span className="inline-flex items-center gap-2">
-          <PackageOpen aria-hidden="true" className="size-icon-md" />
-          <Localized id="bikri-own-title" />
-        </span>
-      }
+    <div
+      data-own-lot-for={row.rowId}
+      className="grid grid-cols-1 gap-x-4 gap-y-3 normal:grid-cols-2"
     >
-      <div
-        data-own-lot-for={row.rowId}
-        className="grid grid-cols-1 gap-x-4 gap-y-3 normal:grid-cols-2"
+      <Field
+        label={<Localized id="bikri-own-purchase" />}
+        hint={<Localized id="bikri-own-purchase-hint" />}
+        readOnly={locked}
+        error={fieldError(error, `lots[${String(lotIndex)}].purchase_id`)}
+        fadeError
       >
-        <Field
-          label={<Localized id="bikri-own-purchase" />}
-          hint={<Localized id="bikri-own-purchase-hint" />}
-          readOnly={locked}
-          error={fieldError(error, `lots[${String(lotIndex)}].purchase_id`)}
-          fadeError
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={current === null ? undefined : String(current.id)}
-              onChange={choose}
-              afterChoose={focusQty}
-              options={options.map((purchase) => ({
-                value: String(purchase.id),
-                label: label(purchase),
-              }))}
-            />
-          )}
-        </Field>
-        {inStock.isError && options.length === 0 ? (
-          <TimedNote>
-            <Localized id="bikri-own-load-failed">
-              <p className="type-body text-due" role="alert" />
-            </Localized>
-          </TimedNote>
-        ) : !inStock.isPending && options.length === 0 ? (
-          <Localized id="bikri-own-none">
-            <p className="type-body text-ink-muted" role="status" />
+        {(control) => (
+          <Select
+            {...control}
+            value={current === null ? undefined : String(current.id)}
+            onChange={choose}
+            afterChoose={focusQty}
+            options={options.map((purchase) => ({
+              value: String(purchase.id),
+              label: label(purchase),
+            }))}
+          />
+        )}
+      </Field>
+      {inStock.isError && options.length === 0 ? (
+        <TimedNote>
+          <Localized id="bikri-own-load-failed">
+            <p className="type-body text-due" role="alert" />
           </Localized>
-        ) : null}
-      </div>
+        </TimedNote>
+      ) : !inStock.isPending && options.length === 0 ? (
+        <Localized id="bikri-own-none">
+          <p className="type-body text-ink-muted" role="status" />
+        </Localized>
+      ) : null}
+    </div>
+  );
+}
+
+/** The title of a card of trip goods. */
+function OwnTitle() {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <PackageOpen aria-hidden="true" className="size-icon-md" />
+      <Localized id="bikri-own-title" />
+    </span>
+  );
+}
+
+/**
+ * Only the choice of the purchase, for a new lot that has none yet: it is entered before the sale
+ * lines, so it is under the lots grid. Once chosen, the whole panel is under the lines (I5).
+ */
+export function OwnPurchaseCard({ row, lotIndex, error }: PurchaseChoiceProps) {
+  const purchases = useOwnPurchases(row);
+  return (
+    <Card compact title={<OwnTitle />}>
+      <PurchaseChoice row={row} lotIndex={lotIndex} error={error} purchases={purchases} />
+    </Card>
+  );
+}
+
+export function OwnLotPanel({ row, lotIndex, error, lot }: OwnLotPanelProps) {
+  const purchases = useOwnPurchases(row);
+  const { current } = purchases;
+  return (
+    <Card compact title={<OwnTitle />}>
+      <PurchaseChoice row={row} lotIndex={lotIndex} error={error} purchases={purchases} />
       {current === null ? null : (
         <dl className="grid grid-cols-3 gap-x-4 gap-y-3 normal:grid-cols-6">
           <Fact label={<Localized id="bikri-stock-own-trip" />}>{current.trip.code}</Fact>

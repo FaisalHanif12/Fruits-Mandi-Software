@@ -19,6 +19,7 @@
 //! Nothing is read or worked out here: this only reads the words of the question.
 
 use chrono::NaiveDate;
+use mandi_services::core::dates::BusinessDate;
 use serde_json::json;
 
 use super::lexicon::{Cue, Hit, key};
@@ -31,7 +32,7 @@ const BREAK_MARK: &str = "zzbreak";
 
 /// The words that start another part of a question.
 #[rustfmt::skip]
-const JOINS: &[&str] = &[
+pub(super) const JOINS: &[&str] = &[
     BREAK_MARK, "aur", "aor", "or", "and", "phir", "then", "اور", "او", "و", "پھر",
 ];
 
@@ -185,6 +186,8 @@ pub struct RankAsk {
     pub by: RankBy,
     /// "sab se kam": the smallest first.
     pub lowest: bool,
+    /// The question ranks twice: the app reads the day, and holds the answer to no one column.
+    pub twice: bool,
 }
 
 /// One read of a ranking: the view, the column it is ranked by, the other column of the same row
@@ -214,6 +217,12 @@ const BUYER_BILL_NOTE: &str = "the buyers ranked by their bill (goods, commissio
     answer with buyer_total of these rows. The app writes each figure's name";
 
 impl RankAsk {
+    /// True when the answer is held to the column asked: a ranking by commission or bill, asked
+    /// once.
+    pub fn held(&self) -> bool {
+        self.by.held() && !self.twice
+    }
+
     /// The read of each side for the days `from` to `to` (`YYYY-MM-DD`), best first. A side with no
     /// view for the measure (a seller has no bill; view H, which ranks buyers by commission or
     /// bill, ranks the biggest only) has none: the model reads it.
@@ -224,7 +233,7 @@ impl RankAsk {
         use RankBy as By;
         use RankedSide::{Buyers, Items, Sellers};
         let order = if self.lowest { "asc" } else { "desc" };
-        let held = self.by.held();
+        let held = self.held();
         self.sides
             .iter()
             .filter_map(|&side| {
@@ -324,7 +333,7 @@ pub(super) struct SaleDay {
 
 /// The question with each punctuation mark that ends a part written as a word of its own. A comma
 /// or a point between two digits ("10,000", "12.10") stays.
-fn with_breaks(raw: &str) -> String {
+pub(super) fn with_breaks(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::with_capacity(raw.len());
     for (at, c) in chars.iter().enumerate() {
@@ -465,6 +474,7 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
         by: part.measure(u, &sides),
         sides,
         lowest: rank.cue == Cue::Least,
+        twice: ranks_twice(&scan),
     });
     out
 }
@@ -476,11 +486,53 @@ pub(super) fn read(u: &Understanding, raw: &str, today: NaiveDate) -> SaleDay {
 /// which keeps its usual reading.
 pub(super) fn standalone(u: &Understanding, raw: &str, today: NaiveDate) -> Option<RankAsk> {
     let scan = Scan::new(&with_breaks(raw), today);
-    if u.sale_day.is_some()
-        || !askable(u, &scan)
-        || u.periods.len() != 1
+    if u.periods.len() != 1
         || u.periods.iter().any(|p| p.future)
         || (!u.last_bikri && u.doubts.contains(&Doubt::TimeWord))
+        || THAT_DAY.iter().any(|p| holds_phrase(&scan.words, p))
+    {
+        return None;
+    }
+    let period = u.periods.first();
+    let from = period
+        .and_then(|p| p.from)
+        .map(|d| d.format("%Y-%m-%d").to_string());
+    held_ranking(u, &scan, from, period.map(super::PeriodRef::to_iso))
+}
+
+/// True when the words ask about the latest or a numbered بکری and name no quantity: "pichli
+/// bikri kitni thi" asks its value, خام بکری (live gate, 30-11-2026: answered with 70 نگ).
+pub fn asks_a_bikris_value(raw: &str, today: BusinessDate) -> bool {
+    let Ok(today) = NaiveDate::parse_from_str(&today.to_iso(), "%Y-%m-%d") else {
+        return false;
+    };
+    let scan = Scan::new(&with_breaks(raw), today);
+    let a_bikri = reads::last_bikri_at(&scan).is_some() || numbered(&scan).is_some();
+    a_bikri && !scan.words.iter().any(|w| is_any(w, QUANTITY_WORDS))
+}
+
+/// A follow-up about "that day" ("aur us din sab se zyada commission kis beopari se mili"): the
+/// ranking of the day the question before was about, `YYYY-MM-DD` (plan 106's carried day, across a
+/// follow-up; live gate of 30-11-2026: the whole year was read and the dates asked).
+pub fn that_day(u: &Understanding, raw: &str, today: BusinessDate, day: &str) -> Option<RankAsk> {
+    let today = NaiveDate::parse_from_str(&today.to_iso(), "%Y-%m-%d").ok()?;
+    let scan = Scan::new(&with_breaks(raw), today);
+    if !THAT_DAY.iter().any(|p| holds_phrase(&scan.words, p)) {
+        return None;
+    }
+    held_ranking(u, &scan, Some(day.to_owned()), Some(day.to_owned()))
+}
+
+/// A ranking of sellers or buyers by commission or bill over the days `from` to `to`, in the column
+/// the words ask.
+fn held_ranking(
+    u: &Understanding,
+    scan: &Scan,
+    from: Option<String>,
+    to: Option<String>,
+) -> Option<RankAsk> {
+    if u.sale_day.is_some()
+        || !askable(u, scan)
         || u.item_group.is_some()
         || u.quality
         || u.packing_filter
@@ -491,13 +543,14 @@ pub(super) fn standalone(u: &Understanding, raw: &str, today: NaiveDate) -> Opti
         || u.months_asked
         || u.document_number
         || !u.cash_dirs.is_empty()
+        || ranks_twice(scan)
     {
         return None;
     }
-    let rank = rank_cue(&scan)?;
-    let from = part_start(&scan.words, rank.start);
+    let rank = rank_cue(scan)?;
+    let start = part_start(&scan.words, rank.start);
     // The whole question when nothing parts it: "kis beopari ke maal par sab se zyada ...".
-    let part = read_part(u, &scan, from, rank.start)?;
+    let part = read_part(u, scan, start, rank.start)?;
     if part.sides.is_empty() || part.sides.contains(&RankedSide::Items) {
         return None;
     }
@@ -508,19 +561,86 @@ pub(super) fn standalone(u: &Understanding, raw: &str, today: NaiveDate) -> Opti
     if !by.held() {
         return None;
     }
-    let period = u.periods.first();
     let ask = RankAsk {
-        of: RankDays::Asked {
-            from: period
-                .and_then(|p| p.from)
-                .map(|d| d.format("%Y-%m-%d").to_string()),
-            to: period.map(super::PeriodRef::to_iso),
-        },
+        of: RankDays::Asked { from, to },
         sides: part.sides,
         by,
         lowest: rank.cue == Cue::Least,
+        twice: false,
     };
     (!ask.reads(None, None).is_empty()).then_some(ask)
+}
+
+/// The words that, after "aur", point back at whom or what the ranking found ("aur us ke maal par
+/// kitni"): what follows asks about it and does not change the ranking's measure.
+const BACK_WORDS: &[&str] = &[
+    "us",
+    "uss",
+    "uske",
+    "uski",
+    "uska",
+    "usne",
+    "un",
+    "unke",
+    "unki",
+    "unka",
+    "unhon",
+    "on",
+    "اس",
+    "ان",
+    "اسی",
+    "انہی",
+    "انہوں",
+];
+
+/// "That day": a day another question or part named, never this year.
+const THAT_DAY: &[&str] = &[
+    "us din",
+    "usi din",
+    "uss din",
+    "us roz",
+    "usi roz",
+    "us tareekh",
+    "اس دن",
+    "اسی دن",
+    "اس روز",
+    "that day",
+    "the same day",
+    "same day",
+];
+
+/// Where a part that points back starts, after the ranking at word `rank`.
+fn points_back(words: &[String], rank: usize) -> Option<usize> {
+    let and = ["aur", "or", "and", "aor", "اور"];
+    (rank.saturating_add(1)..words.len()).find(|at| {
+        words.get(*at).is_some_and(|w| is_any(w, &and))
+            && words
+                .get(at.saturating_add(1))
+                .is_some_and(|w| is_any(w, BACK_WORDS))
+    })
+}
+
+/// True when the question ranks twice ("sab se bara bill ... aur sab se kam kharidari"). No one
+/// column answers it, so the app reads no ranking ahead for it and holds the answer to none (live
+/// gate of 30-11-2026: the guard forced the second ranking into the first one's column, and the
+/// rewrite named the wrong buyer).
+fn ranks_twice(scan: &Scan) -> bool {
+    let mut spans: Vec<(usize, usize)> = scan
+        .hits
+        .iter()
+        .filter(|h| matches!(h.cue, Cue::Most | Cue::Least))
+        .map(|h| (h.start, h.end))
+        .collect();
+    spans.sort_unstable();
+    let mut count = 0_usize;
+    let mut reached = 0_usize;
+    for (start, end) in spans {
+        if count == 0 || start >= reached {
+            count = count.saturating_add(1);
+        }
+        reached = reached.max(end);
+    }
+    count > 1
 }
 
 /// The first "sab se zyada" or "sab se kam" of the question.
@@ -584,14 +704,15 @@ fn holds_phrase(words: &[String], phrase: &str) -> bool {
 /// Reads the part of the question from word `from` that holds the ranking at word `rank`; `None`
 /// for a ranking over time or of money owed.
 fn read_part(u: &Understanding, scan: &Scan, from: usize, rank: usize) -> Option<Part> {
-    let part = scan.words.get(from..).unwrap_or_default();
+    let end = points_back(&scan.words, rank).unwrap_or(scan.words.len());
+    let part = scan.words.get(from..end).unwrap_or_default();
     if ranks_over_time(&scan.words, from, rank) || part.iter().any(|w| is_any(w, OWED_WORDS)) {
         return None;
     }
     let hit_in_part = |cues: &[Cue]| {
         scan.hits
             .iter()
-            .any(|h| h.start >= from && cues.contains(&h.cue))
+            .any(|h| h.start >= from && h.start < end && cues.contains(&h.cue))
     };
     let word_in_part = |list: &[&str]| part.iter().any(|w| is_any(w, list));
     let mut sides = Vec::new();
@@ -617,17 +738,28 @@ fn read_part(u: &Understanding, scan: &Scan, from: usize, rank: usize) -> Option
     let whole_commission = scan.hits.iter().any(|c| {
         c.cue == Cue::Commission
             && c.start >= from
+            && c.start < end
             && scan
                 .hits
                 .iter()
                 .any(|t| t.cue == Cue::Total && (t.end == c.start || t.start == c.end))
     });
     let commission = hit_in_part(&[Cue::Commission]);
+    // "sab se bara gahak kon tha aur us ka bill": the bill asked of the one found is what makes
+    // him the biggest, unless the ranking's own words say what he bought or count nag.
+    let bill_of_the_buyer_found = sides == [RankedSide::Buyers]
+        && !commission
+        && !word_in_part(BOUGHT_WORDS)
+        && !word_in_part(QUANTITY_WORDS)
+        && scan.words.get(end..).is_some_and(|rest| {
+            rest.iter().any(|w| is_any(w, BILL_WORDS))
+                && !rest.iter().any(|w| is_any(w, BOUGHT_WORDS))
+        });
     Some(Part {
         sides,
         commission,
         on_goods: whole_commission || ON_GOODS.iter().any(|p| holds_phrase(part, p)),
-        bill: word_in_part(BILL_WORDS),
+        bill: word_in_part(BILL_WORDS) || bill_of_the_buyer_found,
         laga: hit_in_part(&[Cue::Laga]),
         quantity: word_in_part(QUANTITY_WORDS),
         net: word_in_part(NET_WORDS) && u.figures.value.contains(&FigureKind::Sale),

@@ -779,7 +779,9 @@ fn the_statement_print_is_a_compact_table_with_the_opening_first_and_the_closing
             .unwrap();
             // Three rows, not a page for the sale: opening, بکری 1, ادائیگی 1.
             assert_eq!(print.rows.len(), 3);
-            assert_eq!(print.columns.len(), 6);
+            // A seller's: date, entry, detail, gross, commission, deductions, credit, debit,
+            // balance (plan 109).
+            assert_eq!(print.columns.len(), 9);
             assert_eq!(print.frame.header.title_id, "print-statement-rows-title");
             // The totals row: 100,000 debit, 180,080 credit; the closing 80,080 in words.
             let totals = print

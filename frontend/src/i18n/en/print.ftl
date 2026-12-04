@@ -694,13 +694,13 @@ print-partner-month-col-running = { -kul-raqam }
 
 ## Plan 78: the prints that each do one job, with the party's name in the title (PRD FR-19.15, FR-12.12, plan 78 A2 to A6).
 
-# The title of a buyer's day slip and of a seller's day slip: the words, then the party's name.
+# The title of a buyer's day slip and of a seller's day slip: the party's name, then the words.
 # $name: the name of the party in the print language, with his tag.
 # review: pending
-print-buyer-day-slip-title = Day slip: { $name }
+print-buyer-day-slip-title = { $name }'s Day Slip
 
 # review: pending
-print-seller-day-slip-title = Day slip: { $name }
+print-seller-day-slip-title = { $name }'s Day Slip
 
 # The title of the print of every seller's bill (the frame of the job).
 # review: pending
@@ -711,7 +711,7 @@ print-seller-bills-title = Seller bills
 print-slip-side-dr = You owe
 
 # review: pending
-print-slip-side-cr = The shop owes you
+print-slip-side-cr = Owed to you
 
 ## The whole sale print: the sellers table, then the buyers table (PRD FR-19.15).
 
@@ -875,3 +875,59 @@ print-total-worth-col-party = Account
 
 # review: pending
 print-total-worth-col-amount = Amount
+
+## The slip of one saved entry of the other kinds of the cash book area (plan 112, PRD FR-19.10): its title,
+## the label of its amount and the facts under the title.
+
+# review: pending
+print-shop-expense-slip-title = { -dukan-kharcha } slip
+
+# review: pending
+print-personal-expense-slip-title = { -zati-kharcha } slip
+
+# review: pending
+print-personal-return-slip-title = { -zati-kharcha } { -wapsi } slip
+
+# review: pending
+print-money-lent-slip-title = { -adhar-raqam } slip
+
+# review: pending
+print-money-lent-return-slip-title = { -adhar-raqam } { -wapsi } slip
+
+# review: pending
+print-khata-out-slip-title = { -alag-khata } payment slip
+
+# review: pending
+print-khata-in-slip-title = { -alag-khata } receipt slip
+
+# review: pending
+print-general-slip-title = { -general } slip
+
+# review: pending
+print-slip-amount-returned = Amount returned
+
+# review: pending
+print-slip-amount-general = Total of the entry
+
+# review: pending
+print-fact-paid-to = Paid to
+
+# review: pending
+print-fact-taken-by = Taken by
+
+# review: pending
+print-fact-return-by = Return by
+
+## The columns of a journal entry's slip (plan 112).
+
+# review: pending
+print-journal-col-account = Account
+
+# review: pending
+print-journal-col-debit = { -banaam }
+
+# review: pending
+print-journal-col-credit = { -jama }
+
+# review: pending
+print-journal-col-note = Note

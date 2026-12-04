@@ -622,6 +622,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         ("trips_summary", json!({}), true),
         (
+            "ventures_list",
+            json!({ "input": { "kind": "all", "status": "all", "text": null, "from": null, "to": null,
+                "page": 1, "limit": 0 } }),
+            true,
+        ),
+        (
             "trips_cost_preview",
             json!({ "input": { "trip_id": 1, "date": "10-10-2026", "amount": "4,000", "reason": "x",
                 "parts": [], "confirm_cash_below_zero": false } }),
@@ -943,6 +949,26 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         (
             "partner_takes",
             json!({ "input": { "partner_id": 1, "offset": 0, "limit": 0 } }),
+            true,
+        ),
+        (
+            "vouchers_list_print_data",
+            json!({ "input": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "vouchers_print_list",
+            json!({ "input": { "sheet": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
+        (
+            "partner_takes_print_data",
+            json!({ "input": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "partner_takes_print",
+            json!({ "input": { "sheet": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" }, "to": "pdf" } }),
             true,
         ),
         (
@@ -2893,6 +2919,40 @@ fn the_voucher_commands_work_through_the_ipc() {
         json!({ "input": { "voucher_type": "receipt", "from": "", "to": "", "account_id": akram, "show_finished": true } }),
     );
     assert_eq!(listed["rows"].as_array().unwrap().len(), 2);
+    // The whole list prints with the same filter and the backend's total (plan 112, FR-19.10).
+    let sheet = h.ok(
+        "vouchers_list_print_data",
+        json!({ "input": { "list": { "voucher_type": "receipt", "from": "", "to": "",
+            "account_id": akram, "show_finished": true }, "language": "en" } }),
+    );
+    assert_eq!(sheet["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(sheet["totals_label_id"], "glossary-meezan");
+    let keys: Vec<&str> = sheet["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, vec!["number", "date", "account", "amount", "state"]);
+    assert_eq!(sheet["totals"][3]["type"], "money");
+    // A list of two kinds has no one sum: a totals row for each kind.
+    let khatas = h.ok(
+        "vouchers_list_print_data",
+        json!({ "input": { "list": { "voucher_types": ["khata_out", "khata_in"], "from": "",
+            "to": "" }, "language": "ur" } }),
+    );
+    assert_eq!(khatas["totals_label_id"], "cashbook-type-khata-out");
+    assert_eq!(
+        khatas["extra_totals"][0]["label_id"],
+        "cashbook-type-khata-in"
+    );
+    let takes = h.ok(
+        "partner_takes_print_data",
+        json!({ "input": { "list": { "partner_id": null, "from": null, "to": null },
+            "language": "ur" } }),
+    );
+    assert_eq!(takes["rows"], json!([]));
+    assert_eq!(takes["totals_label_id"], "glossary-meezan");
     // Printing needs Windows or a Mac (plan 69).
     if !cfg!(any(windows, target_os = "macos")) {
         let id2 = listed["rows"][1]["id"].as_i64().unwrap();

@@ -2122,6 +2122,7 @@ fn every_voucher_type_opens_for_edit_and_comes_back_unchanged() {
             ctx,
             owner,
             &AdvanceInput {
+                take_off_balance: false,
                 date: date.into(),
                 seller_account_id: w.karim,
                 amount: "2,000".into(),

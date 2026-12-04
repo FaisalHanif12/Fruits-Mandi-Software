@@ -55,7 +55,8 @@ export type BackupStatus = {
    */
   cloud_copy_made_at: string | null;
   /**
-   * Why the cloud copy is not up to date, if something failed.
+   * Why the cloud copy is not up to date, if something failed. Null while a copy is being
+   * sent.
    */
   cloud_failure: CloudFailure | null;
   /**
@@ -78,7 +79,8 @@ export type BackupStatus = {
    */
   cloud_conflict_days: Array<string>;
   /**
-   * Cloud copies waiting for the internet.
+   * Cloud copies waiting to be sent. The one being sent now is not counted (`cloud_state`
+   * says `uploading`).
    */
   queue_len: number;
   /**

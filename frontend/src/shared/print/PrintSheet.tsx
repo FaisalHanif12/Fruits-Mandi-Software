@@ -1,11 +1,12 @@
 // One sheet: one seller, one buyer or one one-time buyer (plan 14 contract 5). The header, the
 // facts, who it is for, the goods, the amounts, how the buyer pays and the amount in words. Each
-// sheet starts on a new page when printed (print.css). It lays out what it is given and works
-// out nothing.
+// sheet starts on a new page when printed (print.css). A جنرل entry's slip has its lines instead
+// of a party (plan 112). It lays out what it is given and works out nothing.
 
 import { useLocalization } from '@fluent/react';
 import { PrintGoods } from './PrintGoods';
 import { NAMED_TITLE_IDS, PrintHeader } from './PrintHeader';
+import { PrintJournal } from './PrintJournal';
 import { PrintPartyBlock } from './PrintPartyBlock';
 import { PrintR5 } from './PrintR5';
 import { PrintScreenFooter } from './PrintScreenFooter';
@@ -32,6 +33,20 @@ function namedTitle(
   return getString(titleId, { name: tag === undefined ? name : `${name} ${tag}` });
 }
 
+/** Who the page is for and its goods; or the lines of a جنرل entry, which has no party. */
+function SheetBody({ data, page, columns, layout }: PrintSheetProps) {
+  if (layout === 'r5') return <PrintR5 page={page} paper={data.paper} />;
+  if (page.journal !== undefined) return <PrintJournal lines={page.journal} paper={data.paper} />;
+  return (
+    <>
+      <PrintPartyBlock party={page.party} />
+      {page.lines.length === 0 || columns.length === 0 ? null : (
+        <PrintGoods lines={page.lines} columns={columns} paper={data.paper} />
+      )}
+    </>
+  );
+}
+
 export function PrintSheet({ data, page, columns, layout = 'goods' }: PrintSheetProps) {
   const { l10n } = useLocalization();
   return (
@@ -51,16 +66,7 @@ export function PrintSheet({ data, page, columns, layout = 'goods' }: PrintSheet
           {l10n.getString('edit-print-revised', { date: data.revised_on })}
         </p>
       )}
-      {layout === 'r5' ? (
-        <PrintR5 page={page} paper={data.paper} />
-      ) : (
-        <>
-          <PrintPartyBlock party={page.party} />
-          {page.lines.length === 0 || columns.length === 0 ? null : (
-            <PrintGoods lines={page.lines} columns={columns} paper={data.paper} />
-          )}
-        </>
-      )}
+      <SheetBody data={data} page={page} columns={columns} layout={layout} />
       <PrintSummary page={page} />
       {/* On paper the footer is the page margin (print.css). This line is for the preview. */}
       <PrintScreenFooter footer={data.footer} />

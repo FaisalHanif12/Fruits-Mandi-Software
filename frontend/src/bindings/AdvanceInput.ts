@@ -34,6 +34,14 @@ export type AdvanceInput = {
    */
   confirm_cash_below_zero: boolean;
   /**
+   * The tick "پچھلے بقایا سے کاٹیں" (take it off what we owe him), for a seller only (plan 110,
+   * PRD FR-15.4). False (the default): an open advance, shown on its own; what the shop owes him
+   * does not change. True: it is taken off what the shop owes him, exactly like an ادائیگی, and
+   * it is not an open advance. A پیشگی to a buyer always takes off what the shop owes him first,
+   * so the tick is refused on a buyer (`ERR_FORMAT_INVALID` at `take_off_balance`).
+   */
+  take_off_balance: boolean;
+  /**
    * Why, when the account is a buyer: a پیشگی to a buyer is cash lent to him and is saved as a
    * payment to him (PRD 15.4, FR-15.11, v1.51) marked `entered_as` `advance`. Optional (v1.60).
    * Ignored for a seller. Missing or empty means none.

@@ -16,6 +16,7 @@ import { parseCommissionSearch } from '../features/dashboard/commission-search';
 import { parseKharchSearch } from '../features/dashboard/kharch-search';
 import { parseSalesSearch } from '../features/dashboard/sales-search';
 import { parseSellerDuesSearch } from '../features/dashboard/seller-dues-search';
+import { parseVenturesSearch } from '../features/dashboard/ventures-search';
 import { parseReportSearch } from '../features/reports/search';
 import { parseRoznamchaSearch, roznamchaSearchOfReport } from '../features/roznamcha/search';
 import { parseMonthSearch } from '../features/month';
@@ -316,6 +317,18 @@ const salesRoute = createRoute({
   path: '/sales',
   validateSearch: (search: Record<string, unknown>) => parseSalesSearch(search),
   component: lazyRouteComponent(() => import('../features/dashboard/pages/SalesPage'), 'SalesPage'),
+});
+
+// باغات اور مارکیٹ سفر together, behind the dashboard tiles باغات and مارکیٹ سفر (plan 111 I2, PRD FR-9.1):
+// `?kind=garden|trip&status=open|closed&text=...`.
+const venturesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/ventures',
+  validateSearch: (search: Record<string, unknown>) => parseVenturesSearch(search),
+  component: lazyRouteComponent(
+    () => import('../features/dashboard/pages/VenturesPage'),
+    'VenturesPage',
+  ),
 });
 
 // پارٹی کھاتے (PRD FR-12.43): the party ledgers in three levels. `?side=buyer|seller` is the list,
@@ -751,6 +764,7 @@ const appRoutes = [
   cashSalesRoute,
   commissionRoute,
   salesRoute,
+  venturesRoute,
   kharchRoute,
   othersDuesRoute,
   laterSaleRoute,
@@ -1005,6 +1019,12 @@ const dashboardDevRoutes = import.meta.env.DEV
         path: '/dev/sales',
         validateSearch: (search: Record<string, unknown>) => parseSalesSearch(search),
         component: lazyRouteComponent(() => import('./dev/SalesDevPage'), 'SalesDevPage'),
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/dev/ventures',
+        validateSearch: (search: Record<string, unknown>) => parseVenturesSearch(search),
+        component: lazyRouteComponent(() => import('./dev/VenturesDevPage'), 'VenturesDevPage'),
       }),
     ]
   : [];

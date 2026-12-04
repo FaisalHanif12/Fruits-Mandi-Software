@@ -696,13 +696,14 @@ const FIGURES: &[Entry] = &[
         Cue::Dues,
         &["dues", "receivable", "receivables", "ادھاری بقایا", "کل اگراہی"],
     ),
+    // اگراہی in all its spellings: see [`UGRAHI_WORDS`].
+    (Cue::Collection, UGRAHI_WORDS),
     (
         Cue::Collection,
         &[
-            "ugrahi", "ugrai", "ugrahee", "ugrahy", "agrahi", "agraahi", "agrai", "agrahee", "wasooli", "wasuli",
-            "wasoli", "wasoolee",
+            "wasooli", "wasuli", "wasoli", "wasoolee",
             "wusooli", "collection", "wasooliyan", "wasuliyan", "wasooliyaan", "ugrahiyan", "ugrahian", "collections",
-            "اگراہی", "اگرائی", "وصولی", "وصولیاں", "وصولیوں", "اگراہیاں",
+            "وصولی", "وصولیاں", "وصولیوں", "اگراہیاں",
         ],
     ),
     (
@@ -938,6 +939,13 @@ const OUTSIDE: &[Entry] = &[
             "cricket", "match", "news", "khabar", "khabrein", "election", "politics", "joke",
             "latifa", "recipe", "film", "movie", "song", "gana", "namaz ka time", "prayer time",
             "azan", "مشہور", "خبریں", "خبر", "کرکٹ", "الیکشن",
+            // Plan 108: games, programming, general knowledge, translation and the like.
+            "game", "games", "snake game", "football", "hockey", "drama", "python", "javascript",
+            "programming", "coding", "ai kya", "ai kia", "ai ki definition", "what is ai", "artificial intelligence", "chatgpt", "general knowledge",
+            "wikipedia", "youtube", "prime minister", "wazir e azam", "president", "shayari",
+            "poem", "poetry", "kahani", "story", "translate", "translation", "tarjuma", "biryani",
+            "khana banane", "pakane ka tareeqa", "اے آئی", "گیم", "پروگرامنگ", "کوڈنگ", "ترجمہ",
+            "لطیفہ", "شاعری", "کہانی", "ڈرامہ", "فٹبال", "ہاکی", "وزیر اعظم",
         ],
     ),
     (
@@ -959,6 +967,29 @@ const OUTSIDE: &[Entry] = &[
         ],
     ),
 ];
+
+/// Every spelling of اگراہی the Owner types, his misspellings of 04-12-2026 too ("total gurahi",
+/// plan 111 I4). With no party, item, city or collector named, اگراہی alone means the shop's کل
+/// اگراہی (the tile `total_dues`), never the buyers' dues alone.
+#[rustfmt::skip]
+pub(super) const UGRAHI_WORDS: &[&str] = &[
+    "ugrahi", "ugrahee", "ugrahy", "ugrai", "ugraahi", "ugarahi", "ugrhi",
+    "agrahi", "agrahee", "agraahi", "agrai", "agarahi", "ograhi",
+    "gurahi", "gurahee", "gurahy", "guraahi", "garahi", "garahee", "garaahi", "grahi", "grahee",
+    "اگراہی", "اگرائی", "گراہی",
+];
+
+/// Misspellings that are read only when typed exactly: no near word of theirs is taken for them
+/// ("karahi", a pan, is one letter from "garahi").
+const EXACT_ONLY: &[&str] = &[
+    "ugraahi", "ugarahi", "agarahi", "ograhi", "gurahi", "gurahee", "gurahy", "guraahi", "garahi",
+    "garahee", "garaahi", "grahee",
+];
+
+/// True for a normalised word that is a spelling of اگراہی ([`UGRAHI_WORDS`]).
+pub(super) fn is_ugrahi(word: &str) -> bool {
+    UGRAHI_WORDS.iter().any(|w| key(w) == word)
+}
 
 /// Function words that start no name: particles, pronouns, question words and small verbs.
 #[rustfmt::skip]
@@ -1278,7 +1309,9 @@ impl Table {
         let pool = singles
             .iter()
             .filter(|(word, _)| {
-                word.chars().count() >= 6 && word.chars().all(|c| c.is_ascii_lowercase())
+                word.chars().count() >= 6
+                    && word.chars().all(|c| c.is_ascii_lowercase())
+                    && !EXACT_ONLY.contains(&word.as_str())
             })
             .map(|(word, cues)| (word.clone(), cues.clone()))
             .collect();

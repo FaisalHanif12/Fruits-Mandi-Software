@@ -1,0 +1,236 @@
+{
+  "column_labels": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "columns": [
+    {
+      "key": "number",
+      "kind": "message",
+      "title_id": "cashbook-col-number"
+    },
+    {
+      "key": "date",
+      "kind": "date",
+      "title_id": "cashbook-col-date"
+    },
+    {
+      "key": "account",
+      "kind": "party",
+      "title_id": "cashbook-col-person"
+    },
+    {
+      "key": "kind",
+      "kind": "label",
+      "title_id": "cashbook-col-kind"
+    },
+    {
+      "key": "amount",
+      "kind": "money",
+      "title_id": "cashbook-col-amount"
+    },
+    {
+      "key": "state",
+      "kind": "label",
+      "title_id": "cashbook-col-state"
+    },
+    {
+      "key": "text",
+      "kind": "text",
+      "title_id": "cashbook-col-reason"
+    }
+  ],
+  "extra_totals": [
+    {
+      "cells": [
+        {
+          "type": "empty"
+        },
+        {
+          "type": "empty"
+        },
+        {
+          "type": "empty"
+        },
+        {
+          "type": "empty"
+        },
+        {
+          "text": "3,000",
+          "type": "money"
+        },
+        {
+          "type": "empty"
+        },
+        {
+          "type": "empty"
+        }
+      ],
+      "label_id": "cashbook-type-money-lent-return"
+    }
+  ],
+  "frame": {
+    "dir": "ltr",
+    "footer": {
+      "of_label_id": "print-page-of",
+      "page_label_id": "print-page-label",
+      "printed_at": "10-10-2026 14:00",
+      "printed_label_id": "print-printed-at"
+    },
+    "header": {
+      "contacts": [],
+      "facts": [
+        {
+          "label_id": "report-filter-from",
+          "value": "10-10-2026"
+        },
+        {
+          "label_id": "report-filter-to",
+          "value": "10-10-2026"
+        }
+      ],
+      "firm": {
+        "address": "Kot Radha Kishan",
+        "mandi": "New Sabzi Mandi Kot Radha Kishan",
+        "name": "Maher Adnan and Brothers",
+        "phones": [
+          "0300-1234567"
+        ]
+      },
+      "title_id": "cashbook-entries-lent-title",
+      "trade_mark": null
+    },
+    "language": "en"
+  },
+  "paper": "a4",
+  "row_count": "2",
+  "rows": [
+    {
+      "cells": [
+        {
+          "args": [
+            {
+              "name": "number",
+              "value": {
+                "text": "1",
+                "type": "text"
+              }
+            }
+          ],
+          "id": "vouchers-number-money-lent",
+          "type": "message"
+        },
+        {
+          "text": "10-10-2026",
+          "type": "date"
+        },
+        {
+          "party": {
+            "code": "01030001",
+            "name": "Aslam",
+            "person_key": null,
+            "short_code": null,
+            "tag": null
+          },
+          "type": "party"
+        },
+        {
+          "id": "cashbook-type-money-lent",
+          "type": "label"
+        },
+        {
+          "text": "5,000",
+          "type": "money"
+        },
+        {
+          "id": "vouchers-state-saved",
+          "type": "label"
+        },
+        {
+          "text": "گھریلو ضرورت",
+          "type": "text"
+        }
+      ],
+      "kind": "normal"
+    },
+    {
+      "cells": [
+        {
+          "args": [
+            {
+              "name": "number",
+              "value": {
+                "text": "1",
+                "type": "text"
+              }
+            }
+          ],
+          "id": "vouchers-number-money-lent-return",
+          "type": "message"
+        },
+        {
+          "text": "10-10-2026",
+          "type": "date"
+        },
+        {
+          "party": {
+            "code": "01030001",
+            "name": "Aslam",
+            "person_key": null,
+            "short_code": null,
+            "tag": null
+          },
+          "type": "party"
+        },
+        {
+          "id": "cashbook-type-money-lent-return",
+          "type": "label"
+        },
+        {
+          "text": "3,000",
+          "type": "money"
+        },
+        {
+          "id": "vouchers-state-saved",
+          "type": "label"
+        },
+        {
+          "text": "",
+          "type": "text"
+        }
+      ],
+      "kind": "normal"
+    }
+  ],
+  "totals": [
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "text": "5,000",
+      "type": "money"
+    },
+    {
+      "type": "empty"
+    },
+    {
+      "type": "empty"
+    }
+  ],
+  "totals_label_id": "cashbook-type-money-lent",
+  "words": null
+}

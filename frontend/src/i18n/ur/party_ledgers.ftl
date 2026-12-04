@@ -170,6 +170,35 @@ party-ledgers-col-entry = اندراج
 # review: pending
 party-ledgers-col-detail = تفصیل
 
+# One goods line of a sale row, as R5 writes it, "(item qty . rate)" (plan 109). It comes in two parts, so a
+# narrow column breaks it only between them. $item: the item with its quality, or a seller's lot name.
+# review: pending
+party-ledgers-goods-item = ({ $item }
+
+# review: pending
+party-ledgers-goods-figures = { $qty } . { $rate })
+
+# Goods sold by weight: the kilos before the rate per kg.
+# review: pending
+party-ledgers-goods-figures-weight = { $qty }، { $weight } کلو . { $rate })
+
+# Plan 109: what makes up a sale row. A buyer: goods value, commission and لاگا (together his بنام).
+# A seller: gross sale, commission and other deductions (the gross less both is his جمع).
+# review: pending
+party-ledgers-col-goods = مال کی رقم
+
+# review: pending
+party-ledgers-col-commission = { -commission }
+
+# review: pending
+party-ledgers-col-laga = { -laga }
+
+# review: pending
+party-ledgers-col-gross = { -kham-bikri }
+
+# review: pending
+party-ledgers-col-deductions = کٹوتی
+
 # The part of the credit a buyer paid on the spot, in the same row as his bill (PRD FR-12.44).
 # review: pending
 party-ledgers-col-cash = نقد
@@ -188,10 +217,6 @@ party-ledgers-replaced = بدلا ہوا
 
 # review: pending
 party-ledgers-show-history = منسوخ بھی دکھائیں
-
-# What goes between two items on one line.
-# review: pending
-party-ledgers-list-separator = {"، "}
 
 # $reason: the reason typed with the edit.
 # review: pending

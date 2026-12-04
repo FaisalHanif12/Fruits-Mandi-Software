@@ -165,11 +165,20 @@ assistant-open-report-of = { $source }: پوری رپورٹ کھولیں
 # review: pending
 assistant-print = پرنٹ
 # review: pending
-assistant-print-of = { $source } پرنٹ کریں
-# review: pending
 assistant-next-label = اگلے سوال
 # review: pending
 assistant-rerun-note = یہ پرانا سوال آج کے کھاتوں پر دوبارہ چلایا گیا ہے۔ رقمیں اس وقت سے بدل چکی ہو سکتی ہیں۔
+
+# The button of a source when the answer left some of its rows out (plan 108); it opens the same report.
+# review: pending
+assistant-show-more = مزید دیکھیں
+
+# review: pending
+assistant-show-more-of = { $source }: مزید دیکھیں
+
+# The backend writes it at the end of a list it cut short (plan 108). $count: how many more there are.
+# review: pending
+assistant-list-more = اور { $count } مزید
 
 ## The two bands (FR-7.74, FR-7.86, FR-7.88).
 
@@ -270,7 +279,7 @@ assistant-need-dates = مدت واضح نہیں۔ شروع اور آخری تا�
 # review: pending
 assistant-need-party = کس پارٹی کا؟ اس کا نام یا کوڈ لکھیں۔
 # review: pending
-assistant-outside-books = یہ سوال کھاتوں سے باہر ہے
+assistant-outside-books = یہ سوال کھاتوں یا ایپ سے باہر ہے، براہ کرم ایپ سے متعلق پوچھیں
 # review: pending
 assistant-outside-books-nearest = سب سے قریب کی رپورٹ:
 # review: pending
@@ -287,6 +296,9 @@ assistant-outside-prices = یہ ایپ آپ کی دکان سے باہر کی ق�
 assistant-outside-other = یہ ایپ یہ چیز نہیں رکھتی۔ یہ آپ کی دکان کے کھاتے رکھتی ہے: { -bikri }، پارٹیاں، { -rokar }، { -kharcha } اور { -shirakat-dar }۔
 # review: pending
 assistant-outside-future = وہ مہینہ ابھی نہیں آیا، اس لیے کھاتوں میں اس کا کچھ درج نہیں۔ اندازہ زیادہ سے زیادہ 12 مہینے آگے تک کا بتایا جا سکتا ہے۔
+# The fixed answer to "tum kon ho" / "who are you" (plan 111 I4): said by the app, with no model call.
+# review: pending
+assistant-identity-answer = میں عدنان اسسٹنٹ ہوں۔ میں اس دکان کے تمام کھاتوں اور حسابات سے متعلق آپ کے ہر سوال کا جواب دے سکتا ہوں۔
 # review: pending
 assistant-change-refused = میں صرف بتا سکتا ہوں، کچھ لکھ نہیں سکتا
 # review: pending

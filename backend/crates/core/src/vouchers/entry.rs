@@ -276,8 +276,9 @@ pub struct VoucherPreview {
     /// them). Null for any other voucher.
     #[ts(type = "Paisa | null")]
     pub return_limit_paisa: Option<Paisa>,
-    /// Payment to a seller: what the shop really owes him now, his open payable less his open
-    /// advance, never below 0 (PRD FR-7.59, net from v1.61). Payment to a payable khata (control
+    /// Payment to a seller, or a ticked پیشگی to him (plan 110): what is payable to him before
+    /// this voucher, in full, with no open advance taken off (PRD FR-7.59). Payment to a payable
+    /// khata (control
     /// 0201, PRD FR-16.15): what it owes before this voucher, never below 0; a larger amount warns
     /// `ERR_PAYMENT_ABOVE_PAYABLE`. Null for any other voucher.
     #[ts(type = "Paisa | null")]
@@ -485,22 +486,20 @@ pub struct OpenPayables {
     pub total_count: i64,
     /// True if there are more postings after this page.
     pub truncated: bool,
-    /// Σ still to pay on ALL his postings, not only on `postings` (the working; the "پورا بقایا"
-    /// button fills `net_payable_paisa`).
+    /// Σ still to pay on ALL his postings, not only on `postings`.
     #[ts(type = "Paisa")]
     pub open_paisa: Paisa,
     /// His open advances (PRD FR-15.8). They are not taken off `open_paisa`.
     #[ts(type = "Paisa")]
     pub advances_open_paisa: Paisa,
-    /// What the shop really owes him: `open_paisa` less `advances_open_paisa`, never below 0
-    /// (PRD v1.61, plan 100 A). The "پورا بقایا" button fills this.
+    /// Equal to `open_paisa` since plan 110 (no open advance is taken off). The "پورا بقایا"
+    /// button fills this.
     #[ts(type = "Paisa")]
     pub net_payable_paisa: Paisa,
-    /// The part of `advances_open_paisa` his payable does not cover, shown as پیشگی باقی (PRD
-    /// FR-9.6 v1.61, "covered advance").
+    /// Equal to `advances_open_paisa` since plan 110.
     #[ts(type = "Paisa")]
     pub uncovered_advance_paisa: Paisa,
-    /// The part of his open advances his payable covers ("بقایا میں سے کٹ چکی"). Null when 0.
+    /// Always null since plan 110.
     #[ts(type = "Paisa | null")]
     pub advance_covered: Option<Paisa>,
     /// What he owes the firm beyond his advances: payments above his payable (PRD FR-15.7,
@@ -582,13 +581,10 @@ pub struct AdvancesReportRow {
     /// Given less returned less adjusted.
     #[ts(type = "Paisa")]
     pub open_paisa: Paisa,
-    /// The part of `open_paisa` his open payable does not cover (PRD v1.61, plan 100 A): the
-    /// open advance less the payable, never below 0. The tile پیشگی باقی is its total. Null when
-    /// the report is as of a day before today (the payable working is not dated).
+    /// Equal to `open_paisa` since plan 110 (nothing is netted); never null.
     #[ts(type = "Paisa | null")]
     pub uncovered_paisa: Option<Paisa>,
-    /// The part of `open_paisa` his payable covers, shown as "بقایا میں سے کٹ چکی". Null when 0,
-    /// and when `uncovered_paisa` is null.
+    /// Always null since plan 110.
     #[ts(type = "Paisa | null")]
     pub advance_covered: Option<Paisa>,
     /// The day of his last advance, `YYYY-MM-DD`.
@@ -621,11 +617,10 @@ pub struct AdvancesReport {
     /// Σ open.
     #[ts(type = "Paisa")]
     pub open_paisa: Paisa,
-    /// Σ of the uncovered parts (the tile پیشگی باقی when the filter is all sellers). Null as on
-    /// the rows.
+    /// Equal to `open_paisa` (the tile پیشگی باقی when the filter is all sellers); never null.
     #[ts(type = "Paisa | null")]
     pub uncovered_paisa: Option<Paisa>,
-    /// Σ of the covered parts over every seller of the filter. Null when 0 and as on the rows.
+    /// Always null since plan 110.
     #[ts(type = "Paisa | null")]
     pub advance_covered: Option<Paisa>,
 }

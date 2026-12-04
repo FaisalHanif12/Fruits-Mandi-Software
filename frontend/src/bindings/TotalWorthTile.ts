@@ -3,6 +3,7 @@ import type { Paisa } from '../shared/format/money';
 
 /**
  * The tile کل مالیت: the money to have, the money to give and the net of them (have less give).
+ * The garden accounts are on neither side (plan 111).
  */
 export type TotalWorthTile = {
   /**

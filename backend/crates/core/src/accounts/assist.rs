@@ -353,12 +353,11 @@ pub struct PartyCard {
     /// owes. Null for other accounts.
     #[ts(type = "Paisa | null")]
     pub advance_open: Option<Paisa>,
-    /// The part of a seller's open advances that his credit already covers: the screen adds the line
-    /// "پیشگی 100,000: بقایا میں سے کٹ چکی". Null when 0 and for other accounts.
+    /// Always null since plan 110: an open advance is never netted against what the shop owes.
     #[ts(type = "Paisa | null")]
     pub advance_covered: Option<Paisa>,
-    /// What the shop really owes a seller: his جمع balance, 0 when he owes (PRD FR-9.6 v1.61). Null
-    /// for other accounts.
+    /// What is payable to a seller, in full: no open advance is taken off it (plan 110, PRD
+    /// FR-7.59). 0 when nothing. Null for other accounts.
     #[ts(type = "Paisa | null")]
     pub net_payable: Option<Paisa>,
     /// Warnings, each shown with a word and a colour.

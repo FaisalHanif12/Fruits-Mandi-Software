@@ -357,10 +357,9 @@ fn e2e_28_the_advance_stays_open_and_the_payable_is_whole() {
     draft.lots[0].adjust_advance = false;
     save(&w, &draft);
     let t = dash(&w).tiles;
-    // Umar 28-11-2026, plan 100
-    assert_eq!(rupees(t.sellers_payable_paisa), 4_316);
-    // Umar 28-11-2026, plan 100
-    assert_eq!(rupees(t.advances_open_paisa), 0);
+    // Plan 110 (Umar, "show both"): nothing is netted.
+    assert_eq!(rupees(t.sellers_payable_paisa), 19_316);
+    assert_eq!(rupees(t.advances_open_paisa), 15_000);
     let r24 = report(&w, ReportId::R24, ReportFilters::default(), 0, 0);
     assert_eq!(totals_money(&r24, 2), 19_316);
     assert_eq!(totals_money(&r24, 3), 15_000);
@@ -746,11 +745,11 @@ fn w11_world() -> World {
 fn w11_a_seller_receipt_adjusted_on_his_advance_holds_nothing_of_the_payable() {
     let w = w11_world();
     let t = dash(&w).tiles;
-    // Umar 28-11-2026, plan 100 (net, follows FR-9.6): payable 19,316 less the open advance 5,000.
-    assert_eq!(rupees(t.advances_open_paisa), 0);
-    assert_eq!(rupees(t.sellers_payable_paisa), 14_316);
+    // Plan 110: the payable and the open advance are both in full.
+    assert_eq!(rupees(t.advances_open_paisa), 5_000);
+    assert_eq!(rupees(t.sellers_payable_paisa), 19_316);
     set_today(&w.env, 2026, 10, 18);
-    assert_eq!(payables_old_amount(&w), Some(14_316));
+    assert_eq!(payables_old_amount(&w), Some(19_316));
 }
 
 #[test]
@@ -1112,9 +1111,14 @@ fn every_kind_of_the_bell_appears_once_the_count_is_the_list_and_the_overdue_agr
         cloud_age_hours: Some(80),
     };
     let list = bell(&w, backup);
-    // Every kind once, in the order of the list, and the bell number is the sum of the counts.
+    // Every kind once, in the order of the list, and the bell number is the sum of the counts. The
+    // restore test reminder is not in the books: the app adds it (NFR-BAK-11, plan 111).
     let found: Vec<AttentionKind> = list.items.iter().map(|i| i.kind).collect();
-    assert_eq!(found, AttentionKind::ALL.to_vec());
+    let from_books: Vec<AttentionKind> = AttentionKind::ALL
+        .into_iter()
+        .filter(|k| *k != AttentionKind::RestoreTestDue)
+        .collect();
+    assert_eq!(found, from_books);
     assert!(list.items.iter().all(|i| i.count > 0));
     assert_eq!(
         list.total_count,

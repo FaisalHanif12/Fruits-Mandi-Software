@@ -261,7 +261,12 @@ describe.each(LANGUAGES)('one trip (%s)', (language) => {
   it('F10 saves the purchase as typed, tells the number and starts the next one', async () => {
     const fake = fakeTrips();
     const { user } = await open();
-    await user.type(field('purchases-field-supplier'), 'Haji Nazir');
+    // Who the goods were bought from is not asked any more (plan 111 I6).
+    expect(
+      screen.queryByRole('combobox', {
+        name: named(message(language, 'purchases-field-supplier')),
+      }),
+    ).toBeNull();
     await fillPurchase(user);
     await screen.findByRole('list', { name: named(message(language, 'trips-parts-title')) });
     press('F10');
@@ -273,7 +278,7 @@ describe.each(LANGUAGES)('one trip (%s)', (language) => {
       date: '10-10-2026',
       // Not touched: the date to sell is the day of the purchase, so nothing is sent (FR-12.39).
       sell_date: null,
-      supplier: 'Haji Nazir',
+      supplier: null,
       lines: [
         {
           key: expect.any(String) as string,
@@ -307,11 +312,10 @@ describe.each(LANGUAGES)('one trip (%s)', (language) => {
         ),
       ),
     ).toBeInTheDocument();
-    // The next purchase: the supplier stays, the lines are empty.
+    // The next purchase: the lines are empty.
     await waitFor(() => {
       expect(lineCellText(0, 'qty')).toBe('');
     });
-    expect(field('purchases-field-supplier')).toHaveValue('Haji Nazir');
   });
 
   const oranges = () => ({
@@ -1038,7 +1042,6 @@ describe.each(LANGUAGES)('one trip (%s)', (language) => {
   it('a language switch in the middle of an entry keeps every value and every choice', async () => {
     fakeTrips();
     const { user } = await open();
-    await user.type(field('purchases-field-supplier'), 'Haji Nazir');
     await fillPurchase(user);
     await user.click(
       within(sourceGroup(names.b)).getByRole('button', {
@@ -1060,9 +1063,6 @@ describe.each(LANGUAGES)('one trip (%s)', (language) => {
         other === 'ur' ? 'مالٹا' : 'Orange',
       ]);
     });
-    expect(
-      screen.getByRole('combobox', { name: named(message(other, 'purchases-field-supplier')) }),
-    ).toHaveValue('Haji Nazir');
     const pocket = within(
       screen.getByRole('group', {
         name: named(message(other, 'ventures-source-of', { name: otherNames.b })),

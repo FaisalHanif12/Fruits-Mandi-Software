@@ -196,7 +196,14 @@ const ROW_COLUMNS: &str =
                 v.amount_paisa, v.mode, v.bank_account_id, v.cheque_no, v.cheque_date,
                 v.expected_goods, v.narration, v.status, v.version,
                 v.collector_staff_id, v.reason, v.cancel_reason, v.current_entry_id, a.tag,
-                a.party_type, v.entered_as";
+                a.party_type, v.entered_as,
+                CASE WHEN v.type = 'advance' THEN
+                    (SELECT al.is_advance = 0 FROM journal_lines al
+                     WHERE al.account_id = v.account_id AND al.dr_paisa > 0
+                       AND al.entry_id = (SELECT MAX(ae.id) FROM journal_entries ae
+                                          WHERE ae.source_type = 'voucher' AND ae.source_id = v.id
+                                            AND ae.posting_type = 'advance'))
+                END";
 
 /// A voucher row.
 fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VoucherRow> {
@@ -205,6 +212,8 @@ fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VoucherRow> {
         id: r.get(0)?,
         voucher_type: VoucherType::parse(&r.get::<_, String>(1)?).ok_or_else(|| bad(1, "type"))?,
         entered_as: entered_as_of(23, r.get(23)?)?,
+        // Plan 110: the tick is what the voucher's own line says, so it needs no column.
+        take_off_balance: r.get(24)?,
         number: r.get(2)?,
         entry_date: r.get(3)?,
         account: account_id.map(|id| RecordRef {
@@ -640,7 +649,8 @@ pub fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<VoucherRow>> {
 /// پیشگی voucher or the پیشگی typed on a lot, whichever is the newest. Read from the journal, the entries
 /// of the posting type `advance` that are posted and not reversed; a lot's advance of one بکری is one
 /// entry, so two lots of the same seller are one advance, summed. An opening debit is not an advance
-/// given.
+/// given. A پیشگی ticked "take it off what we owe" (plan 110) is not an open advance, but it is still
+/// a پیشگی given, so it counts here.
 ///
 /// # Errors
 /// Any SQLite error.
@@ -651,7 +661,7 @@ pub fn last_advance(conn: &Connection, seller_id: i64) -> rusqlite::Result<Optio
          JOIN journal_entries e ON e.id = l.entry_id
          LEFT JOIN vouchers v ON e.source_type = 'voucher' AND v.id = e.source_id
          LEFT JOIN bikri_entries b ON e.source_type = 'bikri' AND b.id = e.source_id
-         WHERE l.account_id = ?1 AND l.is_advance = 1 AND l.dr_paisa > 0
+         WHERE l.account_id = ?1 AND l.dr_paisa > 0
            AND e.posting_type = 'advance' AND e.status = 'posted' AND e.reverses_entry_id IS NULL
            AND NOT EXISTS (SELECT 1 FROM journal_entries r
                            WHERE r.reverses_entry_id = e.id AND r.status = 'posted')

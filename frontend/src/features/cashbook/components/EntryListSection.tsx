@@ -5,9 +5,10 @@
 // there, because a save asks every list to read again. The row that has focus is the one the Edit and
 // Cancel buttons work on; Enter on a row opens it while its day is open. A cancelled entry is left out
 // until the tick is on. Four states: loading, an error with a retry, nothing in these days, and the rows.
-// The total under the amount column is the backend's.
+// The total under the amount column is the backend's. Print (F9) opens the print box of the list (plan 112):
+// the row that has focus, every entry of the list on screen, or other days.
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import { FileText, ReceiptText, SearchX } from 'lucide-react';
 import type { SortInput } from '../../../bindings/SortInput';
 import { useState } from 'react';
@@ -28,7 +29,13 @@ import {
   Num,
   ShowClosedTick,
 } from '../../../shared/ui';
-import { useVouchersList } from '../../vouchers';
+import {
+  ListPrintButton,
+  useListPrintBox,
+  useVouchersList,
+  voucherListSource,
+  voucherNumberText,
+} from '../../vouchers';
 import type { VoucherRow } from '../types';
 import { VoucherRowActions } from './VoucherRowActions';
 
@@ -73,31 +80,41 @@ export function EntryListSection({
   words,
 }: EntryListSectionProps) {
   const open = useOpenVoucher();
+  const { l10n } = useLocalization();
   const listWindow = useListWindow({ kind: 'days', source, today });
   const [search, setSearch] = useState('');
   const [showFinished, setShowFinished] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const searchText = useDebouncedValue(search.trim(), SEARCH_DELAY_MS);
   const [first, ...others] = types;
-  const list = useVouchersList(
-    {
-      voucher_type: others.length === 0 ? first : null,
-      ...(others.length === 0 ? {} : { voucher_types: [...types] }),
-      from: listWindow.range.from,
-      to: listWindow.range.to,
-      account_id: accountId,
-      ...(khataPayments ? { khata_payments: true } : {}),
-      show_finished: showFinished,
-      search: searchText === '' ? null : searchText,
-      group_by_month: false,
-    },
-    listWindow.ready,
-    NEWEST_FIRST,
-  );
+  const filter = {
+    voucher_type: others.length === 0 ? first : null,
+    ...(others.length === 0 ? {} : { voucher_types: [...types] }),
+    from: listWindow.range.from,
+    to: listWindow.range.to,
+    account_id: accountId,
+    ...(khataPayments ? { khata_payments: true } : {}),
+    show_finished: showFinished,
+    search: searchText === '' ? null : searchText,
+    group_by_month: false,
+  };
+  const list = useVouchersList(filter, listWindow.ready, NEWEST_FIRST);
   const page = list.data?.pages[0];
   // A refusal shows as the state, not as the rows of the filter before it.
   const rows = list.isError ? undefined : list.data?.pages.flatMap((one) => one.rows);
   const selected = rows?.find((row) => row.id === selectedId) ?? null;
+  const printBox = useListPrintBox(
+    selected === null
+      ? null
+      : {
+          id: selected.id,
+          numberText: voucherNumberText(selected, (id, vars) => l10n.getString(id, vars)),
+          afterSaveTick: false,
+        },
+    listWindow.ready,
+  );
+  // The order printed is the one on screen: the newest first until a column is chosen.
+  const printSource = voucherListSource(titleId, filter, list.sort ?? NEWEST_FIRST);
   // What the khata payments of the filter add up to, from the backend: not part of the expense total.
   const paidKhatas = page?.totals.khata_payments_paisa ?? null;
   const hasKhataPayments = paidKhatas !== null && isPositivePaisa(paidKhatas);
@@ -112,7 +129,16 @@ export function EntryListSection({
           extra={<ShowClosedTick checked={showFinished} onChange={setShowFinished} />}
         />
       </div>
-      <VoucherRowActions row={selected} />
+      <div className="flex flex-wrap items-start gap-2">
+        <VoucherRowActions row={selected} />
+        <ListPrintButton
+          source={printSource}
+          request={printBox.request}
+          onOpen={printBox.open}
+          onClose={printBox.close}
+          disabled={!listWindow.ready}
+        />
+      </div>
       <PagedList<VoucherRow>
         columns={columns}
         rows={rows}

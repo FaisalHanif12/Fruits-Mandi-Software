@@ -223,10 +223,10 @@ describe.each(LANGUAGES)('a new trip (%s)', (language) => {
       screen.getByRole('combobox', { name: named(message(language, 'trips-field-market')) }),
       'Sargodha',
     );
-    await user.type(
-      screen.getByRole('combobox', { name: named(message(language, 'trips-field-sent')) }),
-      'Aslam',
-    );
+    // Who was sent is not asked any more (plan 111 I6).
+    expect(
+      screen.queryByRole('combobox', { name: named(message(language, 'trips-field-sent')) }),
+    ).toBeNull();
     await user.click(saveButton());
     await waitFor(() => {
       expect(fake.saved.trips).toHaveLength(1);
@@ -234,7 +234,7 @@ describe.each(LANGUAGES)('a new trip (%s)', (language) => {
     expect(fake.saved.trips[0]).toEqual({
       date: '10-10-2026',
       market: 'Sargodha',
-      sent_person: 'Aslam',
+      sent_person: null,
       note: null,
       partners: [
         { partner_id: 1, share: '40', source: 'shop' },

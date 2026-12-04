@@ -2,9 +2,9 @@
 //! they stay until they are settled. "بعد میں" only hides an item until the next بکری save; the
 //! caller gives the hidden keys.
 //!
-//! * **بیوپاریوں کو ادائیگی.** The sellers with the largest net payable (plan 100 A), top
-//!   [`PANEL_TOP`]. The days are those of the oldest credit still needed to hold the net amount:
-//!   payments and the netted advance settle the oldest first (PRD FR-7.59, FR-15.8).
+//! * **بیوپاریوں کو ادائیگی.** The sellers with the largest payable, in full (plan 110), top
+//!   [`PANEL_TOP`]. The days are those of the oldest credit still needed to hold it: payments
+//!   settle the oldest first (PRD FR-7.59).
 //! * **گاہکوں سے وصولی.** The buyers of R20 who owe the most, with the days of their oldest open
 //!   bill.
 //! * **عام یاد دہانیاں.** The head 02 payables with something to pay, then the other lines of the
@@ -20,7 +20,7 @@ use std::collections::HashSet;
 
 use mandi_core::dates::BusinessDate;
 use mandi_core::money::Paisa;
-use mandi_core::seller_net::oldest_holding;
+use mandi_core::seller_days::oldest_holding;
 use mandi_db::Db;
 use mandi_db::ledger::account_totals_in_controls;
 use mandi_db::rusqlite::Connection;
@@ -48,12 +48,12 @@ fn kind_key(kind: AttentionKind) -> Result<String, ReportsError> {
     }
 }
 
-/// The days of the oldest credit still needed to hold a seller's net payable.
-fn net_days(
+/// The days of the oldest credit still needed to hold a seller's payable.
+fn payable_days(
     conn: &Connection,
     today: BusinessDate,
     account_id: i64,
-    net: Paisa,
+    payable: Paisa,
 ) -> Result<Option<i64>, ReportsError> {
     let credits = mandi_db::vouchers::payable_credits_oldest_first(conn, account_id, None)?;
     let adjusted = mandi_db::vouchers::advance_adjusted_by_credit(conn, account_id)?;
@@ -63,7 +63,7 @@ fn net_days(
             .checked_sub(paisa(adjusted.get(&credit.line_id).copied().unwrap_or(0))?)?;
         newest_first.push(left);
     }
-    let Some(index) = oldest_holding(newest_first, net)? else {
+    let Some(index) = oldest_holding(newest_first, payable)? else {
         return Ok(None);
     };
     let Some(credit) = credits.iter().rev().nth(index) else {
@@ -155,24 +155,23 @@ pub fn attention_panel(
             let lent = lent::facts(conn, today)?;
             let mut hidden_count = 0_i64;
 
-            // The sellers by net payable. The days are read for the shown ones only.
+            // The sellers by payable, in full (plan 110). The days are read for the shown ones only.
             let mut sellers = Vec::new();
             for seller in &facts.sellers {
                 let Some(working) = seller.working else {
                     continue;
                 };
-                let net = working.net()?.payable;
-                if net > Paisa::ZERO {
+                if working.open > Paisa::ZERO {
                     sellers.push(Ranked {
                         party: seller.party.clone(),
-                        amount: net,
+                        amount: working.open,
                         days: None,
                     });
                 }
             }
             rank(&mut sellers);
             for row in sellers.iter_mut().take(PANEL_TOP) {
-                row.days = net_days(conn, today, row.party.account_id, row.amount)?;
+                row.days = payable_days(conn, today, row.party.account_id, row.amount)?;
             }
             let sellers = group(sellers, "seller", &hidden, &mut hidden_count)?;
 
@@ -285,30 +284,56 @@ impl AttentionPanel {
             return Ok(());
         }
         let item_key = format!("kind:{}", kind_key(AttentionKind::BackupOld)?);
-        if hidden.contains(&item_key) {
+        if !hidden.contains(&item_key) {
+            self.insert_one(item_key, AttentionKind::BackupOld, Some(problem));
+        }
+        Ok(())
+    }
+
+    /// The monthly restore test is due (NFR-BAK-11): one reminder in its place, unless the Owner
+    /// hid it (`hidden`, as for `attention_panel`).
+    ///
+    /// # Errors
+    /// `ReportsError::Data` if the kind has no name.
+    pub fn add_restore_test_due(&mut self, hidden: &[String]) -> Result<(), ReportsError> {
+        let listed = self
+            .general
+            .iter()
+            .any(|item| item.kind == AttentionKind::RestoreTestDue);
+        if listed {
             return Ok(());
         }
+        let item_key = format!("kind:{}", kind_key(AttentionKind::RestoreTestDue)?);
+        if hidden.contains(&item_key) {
+            self.hidden_count = self.hidden_count.saturating_add(1);
+        } else {
+            self.insert_one(item_key, AttentionKind::RestoreTestDue, None);
+        }
+        Ok(())
+    }
+
+    /// Puts a reminder of one that the app knows of in its place in the order of the list.
+    fn insert_one(&mut self, item_key: String, kind: AttentionKind, problem: Option<String>) {
         let order = |kind: AttentionKind| AttentionKind::ALL.iter().position(|k| *k == kind);
         let at = self
             .general
             .iter()
-            .position(|item| order(item.kind) > order(AttentionKind::BackupOld))
+            .position(|item| order(item.kind) > order(kind))
             .unwrap_or(self.general.len());
         self.general.insert(
             at,
             AttentionPanelItem {
                 item_key,
-                kind: AttentionKind::BackupOld,
+                kind,
                 count: 1,
                 amount_paisa: None,
                 qty: None,
                 days: None,
                 first: None,
-                problem: Some(problem),
+                problem,
             },
         );
         self.bell_count = self.bell_count.saturating_add(1);
-        Ok(())
     }
 
     /// Leaves out what is behind the partner code (PRD FR-17.11): the amount of the money partners

@@ -361,6 +361,9 @@ edit-field-store-rent = { -kiraya-store }
 edit-field-adjust-advance = Deduct from advance
 
 # review: pending
+edit-field-take-off-balance = Take it off what we owe him
+
+# review: pending
 edit-field-paid = { -mauqa-par-jama }
 
 # review: pending

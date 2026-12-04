@@ -18,6 +18,10 @@ import type { ReceiptInput } from '../../bindings/ReceiptInput';
 import type { ReceiptsSaved } from '../../bindings/ReceiptsSaved';
 import type { VouchersList } from '../../bindings/VouchersList';
 import type { VouchersListInput } from '../../bindings/VouchersListInput';
+import type { PrintOutcome } from '../../bindings/PrintOutcome';
+import type { PrintVouchersListInput } from '../../bindings/PrintVouchersListInput';
+import type { TablePrintData } from '../../bindings/TablePrintData';
+import type { VouchersListPrintInput } from '../../bindings/VouchersListPrintInput';
 import type { VouchersPreviewRequest } from '../../bindings/VouchersPreviewRequest';
 import type { BuiltVoucher } from './draft';
 import type {
@@ -138,6 +142,19 @@ export function vouchersGet(id: number): Promise<VoucherRow> {
 /** The vouchers of a kind in a date range, newest first (the list under the form). */
 export function vouchersList(input: VouchersListInput): Promise<VouchersList> {
   return callCommand<VouchersList>('vouchers_list', { input });
+}
+
+/**
+ * Every row of a list of vouchers as it prints, with the totals over the whole filter, written by the
+ * backend in the print language (plan 112, PRD FR-19.10, B31). Read only.
+ */
+export function vouchersListPrintData(input: VouchersListPrintInput): Promise<TablePrintData> {
+  return callCommand<TablePrintData>('vouchers_list_print_data', { input });
+}
+
+/** Sends that list to the printer or to a PDF file. */
+export function vouchersPrintList(input: PrintVouchersListInput): Promise<PrintOutcome> {
+  return callCommand<PrintOutcome>('vouchers_print_list', { input });
 }
 
 /** A buyer's open bills, oldest first (PRD FR-7.58). Read only. */

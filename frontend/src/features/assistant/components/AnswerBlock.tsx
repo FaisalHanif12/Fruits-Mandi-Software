@@ -73,7 +73,7 @@ export function AnswerBlock({
       answer.charts.some((chart) => chart.is_estimate) ? (
         <EstimateBand estimate={answer.estimate} />
       ) : null}
-      <SourceButtons sources={answer.sources} />
+      <SourceButtons sources={answer.sources} showMore={answer.show_more} print={answer.print} />
       <SourceLine sources={answer.sources} readAt={answer.read_at} />
       {answer.next.length === 0 ? null : (
         <div className="flex flex-col gap-2">

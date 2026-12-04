@@ -12,6 +12,7 @@ import { OWN_STOCK_COLUMNS } from '../../src/features/bikri/own-stock-columns';
 import { STOCK_COLUMNS } from '../../src/features/bikri/stock-columns';
 import { TRIP_PURCHASE_COLUMNS } from '../../src/features/purchases/list-columns';
 import { ENTRY_COLUMNS, TRIP_COLUMNS } from '../../src/features/trips/list-columns';
+import { VENTURE_COLUMNS } from '../../src/features/dashboard/ventures-columns';
 import { VOUCHER_COLUMNS } from '../../src/features/vouchers/list-columns';
 import { RULE_COLUMNS } from '../../src/features/rules/columns';
 import type { ListColumn } from '../../src/shared/grid';
@@ -74,6 +75,10 @@ describe('lists fit the content area', () => {
   });
   it.each(STEPS)('purchases of one market trip at the %s step', (step) => {
     expect(leastWidth(TRIP_PURCHASE_COLUMNS, step)).toBeLessThanOrEqual(ROOM[step]);
+  });
+  // The gardens and market trips together (plan 111 I2), under the main menu only.
+  it.each(STEPS)('gardens and market trips together at the %s step', (step) => {
+    expect(leastWidth(VENTURE_COLUMNS, step)).toBeLessThanOrEqual(ROOM[step]);
   });
 
   // The بکری area has its 200 px side menu beside the screen (design system 6), which the lists of

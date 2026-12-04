@@ -11,6 +11,7 @@ export type AttentionKind =
   | 'dues_old'
   | 'payables_old'
   | 'backup_old'
+  | 'restore_test_due'
   | 'loans_overdue'
   | 'takes_overdue'
   | 'names_missing'

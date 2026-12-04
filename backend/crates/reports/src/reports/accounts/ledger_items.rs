@@ -24,6 +24,7 @@ use mandi_db::rusqlite::{Connection, params_from_iter};
 use crate::error::ReportsError;
 use crate::reports::common::{IN_CHUNK, grade_of, paisa, placeholders};
 use crate::reports::model::{DetailPart, Names};
+use crate::reports::statement_figures::StatementGoodsLine;
 
 /// The voucher behind a ledger line.
 #[derive(Debug, Clone)]
@@ -77,6 +78,8 @@ struct SaleRow {
     paid: i64,
     /// The counter of the lot's name (PRD FR-12.45).
     lot_counter: i64,
+    seller_rate: i64,
+    weight_grams: Option<i64>,
 }
 
 /// The items of the lines asked for, by `(entry id, line no)`. A line with nothing to show has
@@ -186,7 +189,7 @@ fn load_sales(
                     s.buyer_rate_paisa, s.buyer_value_paisa, s.buyer_comm_paisa, s.laga_paisa,
                     s.buyer_total_paisa, s.seller_amount_paisa, l.seller_account_id,
                     l.chukta_person_key, i.name_ur, i.name_en, p.name_ur, p.name_en, b.number,
-                    s.grade, s.paid_paisa, l.lot_counter
+                    s.grade, s.paid_paisa, l.lot_counter, s.seller_rate_paisa, s.weight_grams
              FROM bikri_sales s
              JOIN bikri_lots l ON l.id = s.lot_id
              JOIN items i ON i.id = l.item_id
@@ -225,6 +228,8 @@ fn load_sales(
                     grade: r.get(18)?,
                     paid: r.get(19)?,
                     lot_counter: r.get(20)?,
+                    seller_rate: r.get(21)?,
+                    weight_grams: r.get(22)?,
                 },
             ))
         })?;
@@ -234,6 +239,58 @@ fn load_sales(
         }
     }
     Ok(by_entry)
+}
+
+/// The goods lines of a party in some بکری postings, by posting, in the order of lot and line
+/// (plan 109): a buyer's own sale lines at the buyer rate, or the sale lines of a seller's lots
+/// at the seller rate, each under the lot's name (PRD FR-12.45).
+///
+/// # Errors
+/// As [`load`].
+pub(crate) fn goods_lines(
+    conn: &Connection,
+    base_ids: &[i64],
+    account_id: i64,
+    ledger_is_buyer: bool,
+) -> Result<HashMap<i64, Vec<StatementGoodsLine>>, ReportsError> {
+    let mut out = HashMap::new();
+    if base_ids.is_empty() {
+        return Ok(out);
+    }
+    for (entry_id, sales) in load_sales(conn, base_ids)? {
+        let mut lines = Vec::new();
+        for sale in sales {
+            let (of_party, item, rate) = if ledger_is_buyer {
+                (
+                    sale.buyer_account_id == account_id && sale.person_key.is_none(),
+                    sale.item.clone(),
+                    sale.buyer_rate,
+                )
+            } else {
+                (
+                    sale.lot_seller_account_id == account_id && sale.lot_person_key.is_none(),
+                    Names {
+                        ur: mandi_core::bikri::lot_label(&sale.item.ur, sale.lot_counter),
+                        en: mandi_core::bikri::lot_label(&sale.item.en, sale.lot_counter),
+                    },
+                    sale.seller_rate,
+                )
+            };
+            if of_party {
+                lines.push(StatementGoodsLine {
+                    item,
+                    grade: grade_of(sale.grade.as_deref())?,
+                    qty: sale.qty,
+                    rate_paisa: paisa(rate)?,
+                    weight_grams: sale.weight_grams,
+                });
+            }
+        }
+        if !lines.is_empty() {
+            out.insert(entry_id, lines);
+        }
+    }
+    Ok(out)
 }
 
 /// The part for one line of the base entry, or `None` if the pairing does not hold.

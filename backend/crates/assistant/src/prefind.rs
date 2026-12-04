@@ -619,6 +619,8 @@ mod tests {
 
     fn answer_with(parts: Vec<AnswerPart>, sources: Vec<AnswerSource>) -> Answer {
         Answer {
+            show_more: Vec::new(),
+            print: None,
             parts,
             tables: Vec::new(),
             charts: Vec::new(),

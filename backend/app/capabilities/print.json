@@ -29,6 +29,8 @@
     "allow-dashboard-cash-sales-month-print-data",
     "allow-dashboard-cash-sales-day-print-data",
     "allow-advances-report-print-data",
+    "allow-vouchers-list-print-data",
+    "allow-partner-takes-print-data",
     "allow-partners-statement-month-print-data",
     "allow-roznamcha-print-data",
     "allow-reports-print-header",

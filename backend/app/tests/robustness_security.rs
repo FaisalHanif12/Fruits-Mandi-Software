@@ -504,6 +504,12 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         ("trips_summary", json!({}), true),
         (
+            "ventures_list",
+            json!({ "input": { "kind": "all", "status": "all", "text": null, "from": null, "to": null,
+                "page": 1, "limit": 0 } }),
+            true,
+        ),
+        (
             "trips_cost_preview",
             json!({ "input": { "trip_id": 1, "date": "10-10-2026", "amount": "4,000", "reason": "x",
                 "parts": [], "confirm_cash_below_zero": false } }),
@@ -825,6 +831,26 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         (
             "partner_takes",
             json!({ "input": { "partner_id": 1, "offset": 0, "limit": 0 } }),
+            true,
+        ),
+        (
+            "vouchers_list_print_data",
+            json!({ "input": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "vouchers_print_list",
+            json!({ "input": { "sheet": { "list": { "voucher_type": "advance", "from": "", "to": "" }, "language": "ur" }, "to": "pdf" } }),
+            true,
+        ),
+        (
+            "partner_takes_print_data",
+            json!({ "input": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" } }),
+            true,
+        ),
+        (
+            "partner_takes_print",
+            json!({ "input": { "sheet": { "list": { "partner_id": null, "from": null, "to": null }, "language": "ur" }, "to": "pdf" } }),
             true,
         ),
         (

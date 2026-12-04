@@ -63,6 +63,14 @@ export function SavedVoucherView({ row }: { row: VoucherRow }) {
           {row.reason === '' ? null : (
             <Fact label={<Localized id="vouchers-field-reason-lent" />}>{row.reason}</Fact>
           )}
+          {row.take_off_balance === undefined ? null : (
+            <Fact label={<Localized id="vouchers-field-take-off" />}>
+              <span className="flex flex-wrap items-center gap-2">
+                <Localized id={row.take_off_balance ? 'common-yes' : 'common-no'} />
+                {fieldMark(marks, 'take_off_balance')}
+              </span>
+            </Fact>
+          )}
           {row.expected_goods === '' ? null : (
             <Fact label={<Localized id="vouchers-field-expected" />}>{row.expected_goods}</Fact>
           )}

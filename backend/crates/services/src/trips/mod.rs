@@ -20,7 +20,7 @@ mod read;
 mod sale;
 pub(crate) mod sale_edit;
 
-pub(crate) use read::cards_of_partner;
+pub(crate) use read::{cards_of_partner, results_of};
 
 use mandi_domain::core::trips::{
     OtherSaleInput, OtherSalePreview, OtherSaleSaved, TripCostInput, TripCostPreview,

@@ -84,6 +84,12 @@ describe('which words the status bar shows', () => {
       'backup-cloud-new-entries',
       null,
     ]);
+    // While a copy is being sent it is calm, whatever failed before (plan 111 I3).
+    expect(shown({ ...NIGHT, cloud_state: 'uploading', cloud_failure: OFFLINE })).toEqual([
+      'quiet',
+      'backup-cloud-uploading',
+      null,
+    ]);
     expect(
       shown({
         ...NIGHT,
@@ -167,6 +173,17 @@ describe.each(LANGUAGES)('the status bar item (%s)', (language) => {
     });
     expect(words()).toContain(m('backup-problem-offline'));
     expect(item()?.className).toContain('text-warn');
+  });
+
+  it('says it is uploading while a copy is sent, with no warning colour', async () => {
+    fakeBackup({ status: { ...NIGHT, cloud_state: 'uploading', running: true } });
+    await renderApp('/');
+    await waitFor(() => {
+      expect(words()).toContain(m('backup-cloud-uploading'));
+    });
+    expect(item()).toHaveAttribute('data-cloud-state', 'uploading');
+    expect(item()).toHaveAttribute('data-cloud-tone', 'quiet');
+    expect(item()?.className).not.toContain('text-warn');
   });
 
   it('is red with why when the upload failed', async () => {

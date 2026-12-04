@@ -444,18 +444,26 @@ pub fn statement_page(
         ],
         summary: vec![
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: "partners-statement-opening".to_owned(),
                 cell: money(statement.opening_total_paisa),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: "partners-statement-plus".to_owned(),
                 cell: money(statement.totals.plus_paisa),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: "partners-statement-minus".to_owned(),
                 cell: money(statement.totals.minus_paisa),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: "partners-statement-closing".to_owned(),
                 cell: money(statement.closing_total_paisa),
             },

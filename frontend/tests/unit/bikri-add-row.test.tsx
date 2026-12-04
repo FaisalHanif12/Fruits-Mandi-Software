@@ -2,7 +2,7 @@
 // F24, F27): "New lot" under the lots and "New line" under the sale lines. Each goes through the grid's
 // one new-row path (the same as ↓ on the last row), so the store, the cursor and the keyboard rules are
 // the same whichever was used. What is checked: the shared part on its own (name and tip from Fluent,
-// the click, the dimmed state with its words at a limit, the end side, the size); the screen (a click
+// the click, the dimmed state with its words at a limit, the start side, the size); the screen (a click
 // adds a lot or a line and the cursor lands on the new row's first cell; in the whole-sale view the
 // line goes to the lot of the line that had the cursor, else to the first lot; ↓ on the last row gives
 // the same result; the button is reached and pressed with the keyboard; a language switch loses
@@ -74,14 +74,16 @@ describe.each(LANGUAGES)('the shared "+" under a grid (%s)', (language: Language
     expect(button).toBeEnabled();
   });
 
-  it('stands at the end side of its own row, with no physical left or right written', () => {
+  it('stands at the start side of its own row, with no physical left or right written', () => {
     const { container } = renderIn(
       language,
       <AddRowButton labelId="bikri-lots-add-row" onAdd={vi.fn()} />,
     );
     const row = container.querySelector('[data-add-row]');
     expect(row).not.toBeNull();
-    expect(row?.className).toContain('justify-end');
+    expect(row?.className).toContain('justify-start');
+    // The button comes first, so words beside it never move it from its place.
+    expect(row?.firstElementChild?.tagName).toBe('BUTTON');
     expect(row?.outerHTML).not.toMatch(
       /(^|[\s"])(left|right|ml-|mr-|pl-|pr-|text-left|text-right)/,
     );

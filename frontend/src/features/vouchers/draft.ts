@@ -30,6 +30,7 @@ export function newDraft(type: ScreenType, today: string): VoucherDraft {
     collector: null,
     reason: '',
     expected_goods: '',
+    take_off_balance: false,
     narration: '',
   };
 }
@@ -141,6 +142,8 @@ export function build(draft: VoucherDraft, confirmCash: boolean): BuiltVoucher |
           seller_account_id: account.id,
           // A buyer's advance is cash lent: it can have a reason and has no expected goods (FR-15.11).
           expected_goods: isCashLent(draft) ? '' : draft.expected_goods,
+          // The tick is a seller's (plan 110); a buyer's advance never carries it.
+          take_off_balance: !isCashLent(draft) && draft.take_off_balance,
           // Sent for a buyer only: a seller's advance is the request it always was (plan 88).
           ...(isCashLent(draft) ? { reason: draft.reason } : {}),
           confirm_cash_below_zero: confirmCash,
@@ -207,6 +210,7 @@ export function draftOfRow(
     collector: extras.collector,
     reason: row.reason,
     expected_goods: row.expected_goods,
+    take_off_balance: row.take_off_balance ?? false,
     narration: row.narration,
   };
 }

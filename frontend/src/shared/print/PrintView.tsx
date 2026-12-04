@@ -32,7 +32,11 @@ export interface PrintDescription {
 export function describePrintData(data: PrintData): PrintDescription {
   return {
     empty: data.pages.length === 0,
-    sample: data.pages.map((page) => page.party.name).join(' '),
+    // A جنرل entry's slip has no party: the names on its lines stand for it.
+    sample: data.pages
+      .flatMap((page) => [page.party.name, ...(page.journal ?? []).map((line) => line.name)])
+      .join(' ')
+      .trim(),
   };
 }
 

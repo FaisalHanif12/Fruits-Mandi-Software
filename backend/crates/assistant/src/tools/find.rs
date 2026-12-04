@@ -441,10 +441,11 @@ fn name_words(name_ur: &str, name_en: &str) -> Vec<String> {
 /// partner whose name, or one word of it, IS the typed word comes first and alone ("A" is Partner
 /// A, "alif" is الف); only when none is, a partner whose name merely contains it (plan 52 item 3).
 /// Without the tiers "a" would match every "Partner".
+///
+/// It gives names and keys only, never a figure, so it is not behind the partner code (PRD
+/// FR-17.11: partner names are open). Each partner figure is locked at the source that reads it;
+/// his own kharch is open (plan 108, Umar 30-11-2026: that question must never ask the code).
 fn partner_matches(env: &Env<'_>, query: &str) -> Result<(Vec<Node>, bool), Stop> {
-    if env.partner_locked {
-        return Err(Stop::Locked);
-    }
     let rows = partners::list(env.ctx).map_err(service_stop)?;
     let ur = text::search_ur(query);
     let en = text::search_en(query);
@@ -485,6 +486,16 @@ fn partner_matches(env: &Env<'_>, query: &str) -> Result<(Vec<Node>, bool), Stop
     Ok((matches, more))
 }
 
+/// True when two account matches carry the same English or the same Urdu name.
+fn same_name_of(one: &Node, other: &Node) -> bool {
+    match (one.get(&["name"]), other.get(&["name"])) {
+        (Some(Node::Val(Val::Name(a))), Some(Node::Val(Val::Name(b)))) => {
+            a.name_en.eq_ignore_ascii_case(&b.name_en) || a.name_ur == b.name_ur
+        }
+        _ => false,
+    }
+}
+
 /// The matches of one word in one role.
 fn matches_for(env: &Env<'_>, role: Role, query: &str) -> Result<(Vec<Node>, bool), Stop> {
     Ok(match role {
@@ -498,7 +509,15 @@ fn matches_for(env: &Env<'_>, role: Role, query: &str) -> Result<(Vec<Node>, boo
             let (sellers, sellers_more) =
                 account_matches(env, role, AccountScope::Seller, None, query)?;
             buyers.extend(sellers);
-            let more = buyers_more || sellers_more || buyers.len() > MAX_OPTIONS;
+            // An الگ کھاتہ with the very name of one of them ("ans": a buyer and a khata) is listed
+            // beside him, so neither is picked unseen (PRD FR-7.77; live gate of 30-11-2026).
+            let (khatas, khatas_more) = matches_for(env, Role::SeparateKhata, query)?;
+            let namesakes: Vec<Node> = khatas
+                .into_iter()
+                .filter(|k| buyers.iter().any(|b| same_name_of(b, k)))
+                .collect();
+            buyers.extend(namesakes);
+            let more = buyers_more || sellers_more || khatas_more || buyers.len() > MAX_OPTIONS;
             buyers.truncate(MAX_OPTIONS);
             (buyers, more)
         }

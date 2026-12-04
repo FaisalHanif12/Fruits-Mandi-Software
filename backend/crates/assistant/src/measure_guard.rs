@@ -26,10 +26,12 @@
 //! Example: the model cites `{{r4.totals.total_comm}}` for the question above; the guard rewrites it to
 //! `{{r4.totals.buyer_comm}}` and the answer shows 7,586.
 
+use mandi_services::core::auth::Language;
+
 use crate::check::Failure;
 use crate::measure_labels::{LOOKALIKE, cell_of};
 use crate::model_answer::{ModelAnswer, Piece, pieces};
-use crate::results::{Node, Val};
+use crate::results::{Node, ToolResult, Val, Words};
 use crate::sale_day::{RankResult, RankTurn};
 use crate::tools::State;
 use crate::understand::{CommissionSide, RankedSide};
@@ -135,6 +137,10 @@ pub fn ranking_failures(ranking: &RankTurn, state: &State, answer: &ModelAnswer)
         let Some((id, Some(key), column)) = cell_of(path) else {
             continue;
         };
+        if let Some(right) = lot_row_of_a_seller(ranking, state, id, column) {
+            out.push(Failure::measure(path, right));
+            continue;
+        }
         if !LOOKALIKE.contains(&column) || state.find(id).is_none_or(|r| !is_read(r, state.turn)) {
             continue;
         }
@@ -245,6 +251,220 @@ pub fn party_failures(hold: &PartyHold, state: &State, answer: &ModelAnswer) -> 
         out.push(Failure::measure(path, Some(asked)));
     }
     out
+}
+
+/// The columns of R10 that name the goods of a row: its lot name, or its item.
+const GOODS_COLUMNS: [&str; 3] = ["lot", "item", "name"];
+
+/// A question about the unsold stock is answered by naming its goods: at least one row of R10
+/// with its goods and its نگ, when the stock holds any. A count of rows is never the answer, of
+/// R10 or of any other read (live gate, 30-11-2026: the two rows of the trip report shown as
+/// "باقی مال میں 2 اندراج").
+pub fn unsold_failures(state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    if !answer.kind.has_text() {
+        return Vec::new();
+    }
+    let cited: Vec<String> = pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .collect();
+    let stock = state.results.iter().rev().find_map(|r| {
+        let mine = r.turn == state.turn
+            && r.tool == "report"
+            && r.input.get("id").and_then(serde_json::Value::as_str) == Some("R10");
+        match (mine, r.node.get(&["rows"])) {
+            (true, Some(Node::Keyed(rows))) if !rows.is_empty() => Some((r.id.clone(), rows)),
+            _ => None,
+        }
+    });
+    let counts = cited
+        .iter()
+        .filter(|path| path.split('.').nth(1) == Some("count"));
+    let Some((id, rows)) = stock else {
+        return counts.map(|path| Failure::measure(path, None)).collect();
+    };
+    let named = rows.iter().any(|(key, _)| {
+        let cell = |column: &str| cited.contains(&format!("{id}.rows.{key}.{column}"));
+        cell("balance") && GOODS_COLUMNS.iter().any(|column| cell(column))
+    });
+    if named {
+        return Vec::new();
+    }
+    let right = rows.first().map(|(key, row)| {
+        let column = GOODS_COLUMNS
+            .iter()
+            .find(|column| row.get(&[*column]).is_some_and(is_value))
+            .unwrap_or(&"item");
+        format!("{{{{{id}.rows.{key}.{column}}}}} {{{{{id}.rows.{key}.balance}}}}")
+    });
+    let at = counts
+        .chain(cited.iter())
+        .next()
+        .map_or("text", String::as_str);
+    vec![Failure::measure(at, right)]
+}
+
+/// View A narrowed to a buyer holds `gross`, the SELLERS' amount of the goods he bought; what he
+/// bought is view C's purchase value, or the value in R2 or R5 (live gate, 30-11-2026: view A's
+/// figure shown as what مانی bought, right only because the two rates were equal). `Some` cell of
+/// the buyer's side already read, to cite instead.
+pub fn buyer_side_failures(state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    let text = |result: &ToolResult, field: &str| {
+        result
+            .input
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let right = state.results.iter().rev().find_map(|r| {
+        if r.turn != state.turn {
+            return None;
+        }
+        let column = match (r.tool, text(r, "view"), text(r, "id")) {
+            ("analytics", Some(view), _) if view == "C" && text(r, "buyer").is_some() => {
+                "purchase_value"
+            }
+            ("report", _, Some(id))
+                if matches!(id.as_str(), "R2" | "R5") && text(r, "party").is_some() =>
+            {
+                "value"
+            }
+            _ => return None,
+        };
+        r.node
+            .get(&["totals", column])
+            .filter(|n| is_value(n))
+            .map(|_| format!("{}.totals.{column}", r.id))
+    });
+    pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .filter(|path| {
+            cell_of(path).is_some_and(|(id, _, column)| {
+                column == "gross"
+                    && state.find(id).is_some_and(|r| {
+                        r.turn == state.turn
+                            && r.tool == "analytics"
+                            && text(r, "view").as_deref() == Some("A")
+                            && text(r, "buyer").is_some()
+                    })
+            })
+        })
+        .map(|path| Failure::measure(&path, right.clone()))
+        .collect()
+}
+
+/// The line of the day summary (R34) that adds the money paid on the spot and the receipts.
+const CASH_RECEIVED_LINE: &str = "report-r34-buyers-received";
+
+/// For a question about money paid on the spot: the day summary's "cash received" line also holds
+/// the وصولی, so it is never shown for it, however equal on a day with none (live gate,
+/// 30-11-2026). `Some` paid total already read (R5, R3 or the register with money paid).
+pub fn paid_on_spot_failures(words: &Words, state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    let lines = [Language::Ur, Language::En].map(|l| words.text(l, CASH_RECEIVED_LINE));
+    let paid = state.results.iter().rev().find_map(|r| {
+        (r.turn == state.turn && r.tool == "report")
+            .then(|| r.node.get(&["totals", "paid"]).filter(|n| is_value(n)))
+            .flatten()
+            .map(|_| format!("{}.totals.paid", r.id))
+    });
+    pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .filter(|path| {
+            cell_of(path).is_some_and(|(id, key, _)| {
+                key.is_some_and(|key| {
+                    state
+                        .find(id)
+                        .filter(|r| r.turn == state.turn && r.tool == "report")
+                        .is_some_and(|r| {
+                            matches!(
+                                r.node.get(&["rows", key, "item"]),
+                                Some(Node::Str(line)) if lines.contains(line)
+                            )
+                        })
+                })
+            })
+        })
+        .map(|path| Failure::measure(&path, paid.clone()))
+        .collect()
+}
+
+/// For a question about one بکری that asks no quantity: the نگ of the seller bill or the seller
+/// summary (R1, R6) are shown only beside its value, خام بکری.
+pub fn bikri_value_failures(state: &State, answer: &ModelAnswer) -> Vec<Failure> {
+    let cited: Vec<String> = pieces(&answer.text)
+        .into_iter()
+        .filter_map(|p| match p {
+            Piece::Ref(r) => Some(r.path),
+            Piece::Words(_) => None,
+        })
+        .collect();
+    cited
+        .iter()
+        .filter_map(|path| {
+            let (id, None, "qty") = cell_of(path)? else {
+                return None;
+            };
+            let read = state.find(id).filter(|r| {
+                r.turn == state.turn
+                    && r.tool == "report"
+                    && matches!(
+                        r.input.get("id").and_then(serde_json::Value::as_str),
+                        Some("R1" | "R6")
+                    )
+            })?;
+            read.node
+                .get(&["totals", "gross"])
+                .filter(|n| is_value(n))?;
+            let value = format!("{id}.totals.gross");
+            (!cited.contains(&value)).then(|| Failure::measure(path, Some(value)))
+        })
+        .collect()
+}
+
+/// In a ranking of sellers, a row of the seller bill or the seller summary (R1, R6) is one lot,
+/// only a part of its seller's figure: `Some` with the ranking's cell to cite (live gate,
+/// 30-11-2026: one lot's 2,280 shown as the day's top seller, whose figure was 3,780).
+fn lot_row_of_a_seller(
+    ranking: &RankTurn,
+    state: &State,
+    id: &str,
+    column: &str,
+) -> Option<Option<String>> {
+    let sellers_only = ranking.reads.iter().all(|r| r.side == RankedSide::Sellers);
+    if !sellers_only || !matches!(column, "commission" | "seller_comm") {
+        return None;
+    }
+    state.find(id).filter(|r| {
+        r.turn == state.turn
+            && r.tool == "report"
+            && matches!(
+                r.input.get("id").and_then(serde_json::Value::as_str),
+                Some("R1" | "R6")
+            )
+    })?;
+    Some(ranking.reads.first().and_then(|read| {
+        let rows = state.find(&read.id)?.node.get(&["rows"]);
+        let Some(Node::Keyed(rows)) = rows else {
+            return None;
+        };
+        let (first, _) = rows.first()?;
+        Some(format!("{}.rows.{first}.{}", read.id, read.column))
+    }))
+}
+
+fn is_value(node: &Node) -> bool {
+    matches!(node, Node::Val(_))
 }
 
 /// The failures that stand for repairs the app did not (or could not) make: each wrong reference, with

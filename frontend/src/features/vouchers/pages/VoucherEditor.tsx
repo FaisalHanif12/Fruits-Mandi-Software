@@ -85,7 +85,8 @@ import {
 } from '../draft';
 import { VOUCHERS_KEY, useRowPreviews, useVoucherPreview } from '../hooks';
 import { voucherNumberText } from '../list-columns';
-import { VoucherPrintBox, type VoucherPrintTarget } from '../print/VoucherPrintBox';
+import type { ListPrintRequest } from '../print/list-print';
+import type { VoucherPrintTarget } from '../print/VoucherSlipPanel';
 import { usePrintVoucherAfterSave } from '../print/usePrintVoucherAfterSave';
 import { SCREEN_TYPES, screenTypeOf, type ScreenType } from '../screen-type';
 import { useSaveFlow } from '../useSaveFlow';
@@ -120,7 +121,8 @@ export function VoucherEditor({ today, initial, editing, urlType }: VoucherEdito
   const [selected, setSelected] = useState<VoucherRow | null>(null);
   // The voucher F9 prints: the one that was last chosen in the list or last saved.
   const [printCandidate, setPrintCandidate] = useState<VoucherPrintTarget | null>(null);
-  const [printTarget, setPrintTarget] = useState<VoucherPrintTarget | null>(null);
+  // The print box of the list (plan 112): open while this is set, with the voucher it was opened for.
+  const [printRequest, setPrintRequest] = useState<ListPrintRequest | null>(null);
   const [cancelRow, setCancelRow] = useState<VoucherRow | null>(null);
   const [askNew, setAskNew] = useState(false);
   // Whose party card is drawn beside the fields (plan 89): the picker says which account it is about.
@@ -402,9 +404,9 @@ export function VoucherEditor({ today, initial, editing, urlType }: VoucherEdito
       showToast('error', l10n.getString('vouchers-print-save-first'));
       return;
     }
-    setPrintTarget(target);
+    setPrintRequest({ selected: { ...target, afterSaveTick: true } });
   };
-  useShortcut(SHORTCUTS.print, requestPrint, { enabled: printTarget === null });
+  useShortcut(SHORTCUTS.print, requestPrint, { enabled: printRequest === null });
 
   const onType = (type: ScreenType) => {
     if (type === draft.type) return;
@@ -651,12 +653,8 @@ export function VoucherEditor({ today, initial, editing, urlType }: VoucherEdito
           }
         }}
         onCancel={setCancelRow}
-        onPrint={(row) => {
-          setPrintTarget({
-            id: row.id,
-            numberText: voucherNumberText(row, (id, vars) => l10n.getString(id, vars)),
-          });
-        }}
+        printRequest={printRequest}
+        onPrintRequest={setPrintRequest}
       />
       {flow.cashAfter === null ? null : (
         <CashConfirmDialog
@@ -739,15 +737,6 @@ export function VoucherEditor({ today, initial, editing, urlType }: VoucherEdito
           if (editing !== null) setFinished(true);
         }}
       />
-      {printTarget === null ? null : (
-        <VoucherPrintBox
-          open
-          onOpenChange={(open) => {
-            if (!open) setPrintTarget(null);
-          }}
-          target={printTarget}
-        />
-      )}
     </div>
   );
 }

@@ -47,6 +47,7 @@ mod compose_route;
 mod figure;
 mod follow_up;
 mod function_words;
+mod identity;
 mod items;
 mod lexicon;
 mod measure_words;
@@ -55,6 +56,8 @@ mod plan;
 mod reads;
 mod sale_day;
 mod scan;
+mod topic;
+mod unsold;
 mod what;
 mod when;
 mod who;
@@ -65,17 +68,20 @@ pub use compose_common::Composed;
 pub use compose_future::{FUTURE_MESSAGE, compose_future};
 pub use compose_help::{compose_help, compose_navigate};
 pub use compose_missing::compose_missing;
-pub use compose_outside::{compose_outside, outside_message};
+pub use compose_outside::compose_outside;
 pub use compose_print::compose_print;
 pub use compose_route::compose;
 pub use figure::{FigureAnswer, Sentence, compose_figure};
 pub use follow_up::follow_up_text;
+pub use identity::{IDENTITY_MESSAGE, asks_identity, compose_identity};
 pub use measure_words::{SaleAsk, asked_sale_measure};
-pub use party_flow::which_one_party;
+pub use party_flow::{partner_kharch, which_one_party};
 pub use plan::{PlanFilters, ReportPlan};
 pub(crate) use reads::bikri_read;
 pub use reads::{PlannedRead, plan_pre_reads, plan_reads, plan_scope_reads};
-pub use sale_day::{RankAsk, RankBy, RankDays, RankRead, RankedSide};
+pub use sale_day::{
+    RankAsk, RankBy, RankDays, RankRead, RankedSide, asks_a_bikris_value, that_day,
+};
 
 /// The days the typed question asks, when it names exactly one period that the app reads with
 /// certainty and that is not in the future: its first and last day, `YYYY-MM-DD`. Read from the words
@@ -106,8 +112,9 @@ pub fn is_common_word(word: &str) -> bool {
     function_words::all().contains(&lexicon::key(word))
 }
 
-/// True when the typed question asks the shop's total dues ("kul ugrahi", "total dues", "کل اگراہی"),
-/// read from its words alone (no books, no names): the figure of the tile `total_dues`, which holds
+/// True when the typed question asks the shop's total dues ("kul ugrahi", "total gurahi", "total
+/// dues", "کل اگراہی", or only اگراہی and "how much"), read from its words alone (no books, no
+/// names): the figure of the tile `total_dues`, which holds
 /// the buyers' dues, what sellers owe, the dead amount and the open money lent (PRD 9.1 v1.44, FR-7.76).
 /// Not when the dues are asked by collector or city. Used by the dues guard (plan 80 R6-x), which
 /// works for every question, whether or not the app understood it first.
@@ -115,7 +122,8 @@ pub fn is_common_word(word: &str) -> bool {
 /// Example: "kul ugrahi kitni hai" is true; "collector wise ugrahi" is false.
 #[must_use]
 pub fn asks_total_dues(question: &str) -> bool {
-    what::total_dues_asked(&scan::Scan::new(question, chrono::NaiveDate::default()))
+    let scan = scan::Scan::new(question, chrono::NaiveDate::default());
+    what::total_dues_asked(&scan) || what::plain_ugrahi_asked(&scan)
 }
 
 /// How sure the app is of one part of the understanding.
@@ -337,6 +345,16 @@ pub enum OutsideKind {
     Prices,
     /// Anything else the app does not keep (news, cricket, a joke).
     Other,
+}
+
+impl OutsideKind {
+    /// True for talk that has nothing to do with the shop (the weather, news, games): with no
+    /// word of the books it is refused before any model call, and with one it is a books
+    /// question. (A dollar's or another market's rate keeps the earlier rule: "rate" is a word
+    /// of the books too.)
+    pub fn is_talk(self) -> bool {
+        matches!(self, Self::Weather | Self::Other)
+    }
 }
 
 /// What the app chose because the question did not say.
@@ -887,6 +905,16 @@ pub struct Understanding {
     /// The same for a market trip or the trips' own goods ("apna maal") with no trip named: R33 and
     /// view J.
     pub trip_asked: bool,
+    /// True when a part of the question asks about the unsold stock, apart from any garden or
+    /// trip: R10 is read for it and its goods are named.
+    pub unsold_asked: bool,
+    /// True for "kitne din ki bikri": the app reads the days that had a sale (plan 108).
+    pub sale_days_asked: bool,
+    /// True when the question says something about the books or the app (plan 108).
+    pub books_words: bool,
+    /// True for outside talk with nothing about the books: the app refuses it itself, with no
+    /// model call.
+    pub off_topic: bool,
     /// True when the question asks in how many months something sold ("mooli kitne mahine biki hai"):
     /// the item's sales by month (view D) hold the answer.
     pub months_asked: bool,

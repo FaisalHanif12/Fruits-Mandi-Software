@@ -27,7 +27,7 @@
           }
         }
       ],
-      "source": "analytics:A"
+      "no_answer": true
     },
     {
       "outcome": "outside_books",

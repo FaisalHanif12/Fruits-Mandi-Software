@@ -103,10 +103,14 @@ statement-print-button = Statement print
 statement-print-title = Statement print
 
 # review: pending
-statement-print-help = A short, clean print of this party's statement for a period: one row for each entry, the opening balance first, the oldest first. Choose the period, then Print or Save as PDF.
+statement-print-help = A short, clean print of this party's statement for a period: one row for each entry, the opening balance first, the oldest first. It starts on the period on this page. For more days choose Own dates, then Print or Save as PDF.
 
 # review: pending
 statement-print-period = Period
+
+# The period the statement screen shows: its 30 days, or its From and To (plan 109).
+# review: pending
+statement-print-page = This page's period
 
 # review: pending
 statement-print-last-10 = Last <num>10</num> days
@@ -129,6 +133,10 @@ statement-print-to = To
 # The dates the print is for, under the choice of the period.
 # review: pending
 statement-print-range = <num>{ $from }</num> to <num>{ $to }</num>
+
+# The page's period when it has no first day (only To is typed).
+# review: pending
+statement-print-range-from-start = From the first entry to <num>{ $to }</num>
 
 ## Plan 78 A7, B3: the statement with one row for each entry (PRD FR-12.47, FR-19.16).
 
@@ -155,6 +163,24 @@ print-statement-rows-col-entry = Entry
 # review: pending
 print-statement-rows-col-detail = Details
 
+# Plan 109: a buyer's goods value, commission and laga, which add up to his debit on a sale row.
+# review: pending
+print-statement-rows-col-goods = Value of Goods
+
+# review: pending
+print-statement-rows-col-commission = { -commission }
+
+# review: pending
+print-statement-rows-col-laga = { -laga }
+
+# Plan 109: a seller's gross sale and his other deductions (freight, labour, munshiana, phone, store rent).
+# With his commission they explain his credit.
+# review: pending
+print-statement-rows-col-gross = { -kham-bikri }
+
+# review: pending
+print-statement-rows-col-deductions = Deductions
+
 # review: pending
 print-statement-rows-col-debit = { -banaam }
 
@@ -164,9 +190,6 @@ print-statement-rows-col-credit = { -jama }
 # review: pending
 print-statement-rows-col-balance = { -baqaya }
 
-# The statement print box (plan 78 A7): two choices that start off.
-# review: pending
-statement-print-items = Print the items of each entry too
-
+# The statement print box (plan 78 A7, plan 109): one choice, which starts as the screen shows it.
 # review: pending
 statement-print-history = Print cancelled entries too

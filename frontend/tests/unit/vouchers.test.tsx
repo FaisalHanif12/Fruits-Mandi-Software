@@ -409,6 +409,35 @@ describe.each(LANGUAGES)('the voucher screen (%s)', (language) => {
     });
   });
 
+  it("a seller's پیشگی has the tick, off by default; ticked, it is saved so; a buyer's پیشگی has none (plan 110)", async () => {
+    const { user } = await open('advance');
+    await pick(user, language, 'vouchers-field-party', '0020', '0020');
+    await screen.findByLabelText(named(message(language, 'vouchers-field-reason-lent')));
+    const tickName = named(message(language, 'vouchers-field-take-off'));
+    expect(screen.queryByRole('checkbox', { name: tickName })).toBeNull();
+    await pick(user, language, 'vouchers-field-party', 'rahim', '0010');
+    const tick = await screen.findByRole('checkbox', { name: tickName });
+    expect(tick).not.toBeChecked();
+    expect(visible(document.body.textContent)).toContain(
+      message(language, 'vouchers-take-off-hint-off'),
+    );
+    await user.click(tick);
+    expect(tick).toBeChecked();
+    expect(visible(document.body.textContent)).toContain(
+      message(language, 'vouchers-take-off-hint-on'),
+    );
+    await user.click(await labelled(language, 'vouchers-field-amount'));
+    await user.keyboard('5000');
+    press('F10');
+    await waitFor(() => {
+      expect(vouchersApi.vouchersSave).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(vouchersApi.vouchersSave).mock.calls[0]?.[0]).toMatchObject({
+      type: 'advance',
+      input: { amount: '5000', take_off_balance: true },
+    });
+  });
+
   it('a seller returning advance money: the receipt takes the seller side and shows his advances', async () => {
     const { user } = await open('receipt');
     await user.click(

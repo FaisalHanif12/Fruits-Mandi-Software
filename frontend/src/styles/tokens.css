@@ -70,6 +70,10 @@
      drawn (plan 38 G2, Code Standards F34). */
   --list-region-h: 264px;
 
+  /* The tallest a table of an answer in the chat window may be: it holds up to 20 rows and scrolls
+     inside the answer, so a long one never fills the conversation (plan 108, PRD FR-7.73). */
+  --answer-table-max-h: min(360px, 45vh);
+
   /* The list of goods arrived of a busy garden (plan 96): about 90 entries, 30 to a page, so the list has a
      height of its own and the rows scroll inside it, with the page growing no further. The panel beside it
      (the details of the entry with focus) is 384 px wide: the list keeps 660 px of a 1366 px window. */
@@ -138,6 +142,11 @@
   --chat-corner: calc(var(--chat-edge) + var(--chat-launcher) + var(--chat-gap));
   --chat-min-w: 560px;
   --chat-normal-share: 80vh;
+
+  /* The room a bar on the launcher's own row leaves at its end side, inside the screen's side padding
+     (`px-6` of the shell): the corner plus the launcher's ring, so a visible --chat-gap stays between
+     the bar and the button (the numbers strip of بکری بک, Umar 04-12-2026). */
+  --chat-beside: calc(var(--chat-corner) + var(--space-1) - var(--space-6));
 
   /* Focus outline, always visible (design system 5, NFR-USE-22). */
   --focus-width: 3px;
@@ -246,11 +255,10 @@
   /* The same slot in a short table that shares a narrow sheet (the buyers' and sellers' list of a day). */
   --print-unit-slot-narrow: 9mm;
 
-  /* The slot after a figure on a party's slip: the side word is written for the reader, "You owe" or "The
-     shop owes you" (plan 78 A6), so it is longer than بنام and جمع. A buyer's slip shares a narrow page and lets
-     the word turn to two lines; a seller's bill has a whole page and keeps it in one. */
-  --print-slip-side-slot: 20mm;
-  --print-slip-side-slot-wide: 34mm;
+  /* The slot after a figure on a party's slip: the side word is written for the reader, "You owe" or "Owed
+     to you" (plan 78 A6, plan 112), so it is longer than بنام and جمع. A buyer slip that shares its page
+     with others uses a narrower slot (reports.css). */
+  --print-slip-side-slot: 24mm;
 }
 
 /* A window that is short (the `short:` variant of globals.css, 800 px high, so 1366 x 768 and 1024 x 600):
@@ -361,6 +369,7 @@
   --spacing-slip-card: 360px;
   --spacing-strip: var(--strip-clearance);
   --spacing-list-region: var(--list-region-h);
+  --spacing-answer-table: var(--answer-table-max-h);
   --spacing-arrivals-region: var(--arrivals-region-h);
   --spacing-arrivals-panel: var(--arrivals-panel-w);
   --spacing-col-code: var(--col-code-w);
@@ -379,6 +388,7 @@
   --spacing-launcher: var(--chat-launcher);
   --spacing-corner: var(--chat-corner);
   --spacing-chat-edge: var(--chat-edge);
+  --spacing-chat-beside: var(--chat-beside);
 
   /* Icon sizes (Code Standards F13): 16 in grids and field messages, 20 in buttons and
      toasts, 26 inside the round badge of the empty and error states, badge 56. */

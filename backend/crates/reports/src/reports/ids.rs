@@ -204,6 +204,12 @@ pub(crate) const R35_LAGA: &str = "report-r35-laga";
 pub(crate) const R35_TODAY_TOTAL: &str = "report-r35-today-total";
 /// دیگر اندراج: the other entries of the day, with a side.
 pub(crate) const R35_OTHER: &str = "report-r35-other";
+/// The words of the named entries of a day slip that are not the document label of their posting
+/// type (plan 112): cash lent to a buyer (نقد ادھار, PRD FR-15.11), what was paid on the spot, and
+/// the نقد given to a seller with his lots.
+pub(crate) const SLIP_CASH_LENT: &str = "report-detail-cash-lent-plain";
+pub(crate) const SLIP_PAID_ON_SPOT: &str = "glossary-mauqa-par-jama";
+pub(crate) const SLIP_CASH_WITH_LOTS: &str = "report-r35-entry-lot-cash";
 /// آج ادا: paid today.
 pub(crate) const R35_PAID_TODAY: &str = "report-r35-paid-today";
 /// پیشگی: on a seller's slip, the advance he took with his goods today (PRD FR-12.52 v1.57). Shown

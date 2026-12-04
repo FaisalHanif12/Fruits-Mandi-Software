@@ -11,6 +11,7 @@ use mandi_services::core::vouchers::{
     AdvancesSaved, PayableKhatas, PayableKhatasInput, PaymentInput, ReceiptInput, ReceiptsInput,
     ReceiptsSaved, VoucherCancelled, VoucherEditInput, VoucherEditable, VoucherGetInput,
     VoucherPreview, VoucherPreviewInput, VoucherRow, VoucherSaved, VouchersList, VouchersListInput,
+    VouchersListPrintInput,
 };
 use mandi_services::{auth, vouchers};
 use serde::Deserialize;
@@ -91,6 +92,40 @@ pub async fn vouchers_list<R: tauri::Runtime>(
     run(app, "vouchers_list", move |ctx| {
         auth::require(ctx)?;
         vouchers::list(ctx, &input)
+    })
+    .await
+}
+
+/// The table of a روکڑ list (وصولی, ادائیگی, پیشگی, خرچہ, ادھار رقم, الگ کھاتہ, جنرل): every
+/// voucher of the filter with the totals of the whole filter (plan 112, PRD FR-19.10). The print
+/// and the PDF are made from it.
+pub(crate) fn list_table(
+    ctx: &mandi_services::Context,
+    input: &VouchersListPrintInput,
+) -> Result<mandi_reports::reports::TableSpec, mandi_services::ServiceError> {
+    let read = vouchers::list_for_print(ctx, &input.list)?;
+    mandi_reports::reports::voucher_list_spec(
+        ctx.db(),
+        &input.list,
+        input.language,
+        &read.list,
+        &read.per_kind,
+    )
+    .map_err(super::reports_engine::engine_error)
+}
+
+/// The print data of a روکڑ list with every row of the days chosen (plan 112, PRD FR-19.10).
+/// Read only. Errors: as `vouchers_list`.
+#[tauri::command]
+pub async fn vouchers_list_print_data<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: VouchersListPrintInput,
+) -> Result<mandi_reports::reports::TablePrintData, UiError> {
+    run(app, "vouchers_list_print_data", move |ctx| {
+        auth::require(ctx)?;
+        let spec = list_table(ctx, &input)?;
+        mandi_reports::reports::table_print_data(ctx.db(), input.language, input.paper, spec)
+            .map_err(super::reports_engine::engine_error)
     })
     .await
 }

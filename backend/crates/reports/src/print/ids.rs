@@ -48,6 +48,22 @@ pub(super) const PARTY_ACCOUNT: &str = "print-party-account";
 pub(super) const SLIP_AMOUNT_RECEIVED: &str = "print-slip-amount-received";
 pub(super) const SLIP_AMOUNT_PAID: &str = "print-slip-amount-paid";
 pub(super) const SLIP_AMOUNT_ADVANCE: &str = "print-slip-amount-advance";
+// The slips of the other voucher kinds (plan 112).
+pub(super) const TITLE_SHOP_EXPENSE_SLIP: &str = "print-shop-expense-slip-title";
+pub(super) const TITLE_PERSONAL_EXPENSE_SLIP: &str = "print-personal-expense-slip-title";
+pub(super) const TITLE_PERSONAL_RETURN_SLIP: &str = "print-personal-return-slip-title";
+pub(super) const TITLE_MONEY_LENT_SLIP: &str = "print-money-lent-slip-title";
+pub(super) const TITLE_MONEY_LENT_RETURN_SLIP: &str = "print-money-lent-return-slip-title";
+pub(super) const TITLE_KHATA_OUT_SLIP: &str = "print-khata-out-slip-title";
+pub(super) const TITLE_KHATA_IN_SLIP: &str = "print-khata-in-slip-title";
+pub(super) const TITLE_GENERAL_SLIP: &str = "print-general-slip-title";
+pub(super) const SLIP_AMOUNT_RETURNED: &str = "print-slip-amount-returned";
+pub(super) const SLIP_AMOUNT_GENERAL: &str = "print-slip-amount-general";
+pub(super) const FACT_PAID_TO: &str = "print-fact-paid-to";
+pub(super) const FACT_TAKEN_BY: &str = "print-fact-taken-by";
+pub(super) const FACT_RETURN_BY: &str = "print-fact-return-by";
+/// The role of the party of a ذاتی خرچہ or its واپسی: the partner.
+pub(super) const PARTY_PARTNER: &str = "print-fact-partner";
 
 // The collection list (plan 17e, PRD FR-15.6). The facts reuse FACT_DATE and FACT_COLLECTOR.
 pub(super) const TITLE_COLLECTION_LIST: &str = "print-collection-list-title";

@@ -318,6 +318,8 @@ pub(crate) fn run(
         for (kind, _, kind_saved) in &per_kind {
             if *kind_saved > 0 {
                 summary.push(SummaryLine {
+                    entries: Vec::new(),
+                    quiet: false,
                     label_id: ids::doc_id(kind),
                     cell: Cell::Money {
                         paisa: paisa(*kind_saved)?,

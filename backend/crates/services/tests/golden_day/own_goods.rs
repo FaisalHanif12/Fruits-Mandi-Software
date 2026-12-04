@@ -1290,6 +1290,7 @@ fn nothing_but_an_own_lot_can_use_the_own_goods_account() {
         "{e:?}"
     );
     let advance = AdvanceInput {
+        take_off_balance: false,
         date: "10-10-2026".into(),
         seller_account_id: own,
         amount: "100".into(),
@@ -1903,3 +1904,7 @@ fn partner_a_statement_month_shows_the_trip_columns_of_e2e_34() {
     // total of his records (checked inside the service as well).
     assert_eq!(r(m.totals.net_paisa), -296);
 }
+
+// Plan 111 I7: a trip closed by its last sale is one line in the partner statement.
+#[path = "own_goods_trip_close.rs"]
+mod trip_close;

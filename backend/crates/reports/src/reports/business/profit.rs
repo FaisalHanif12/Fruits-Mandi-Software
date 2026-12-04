@@ -235,14 +235,20 @@ pub(crate) fn run(
         ],
         summary: vec![
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::R30_INCOME.to_owned(),
                 cell: money(income_total),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::R30_EXPENSES.to_owned(),
                 cell: money(expense_total),
             },
             SummaryLine {
+                entries: Vec::new(),
+                quiet: false,
                 label_id: ids::R30_PROFIT.to_owned(),
                 cell: money(profit_total),
             },

@@ -50,6 +50,7 @@ pub use khatas::payable_khatas;
 pub use open_edit::open_for_edit;
 pub use payment::save_payment;
 pub use preview::{preview, preview_with_link};
+pub(crate) use reads::seller_payable;
 pub use reads::{
     advances_report, collection_list, open_bills, open_bills_page, open_payables,
     open_payables_page,
@@ -69,6 +70,56 @@ pub const MAX_LIST_LINES: usize = 500;
 /// # Errors
 /// The date codes on `from` and `to`; `ServiceError::Db`.
 pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, ServiceError> {
+    let window = (i64::from(input.offset), crate::page::limit_of(input.limit));
+    list_of(ctx, input, window)
+}
+
+/// What the print of a list reads.
+pub struct ListForPrint {
+    /// Every voucher of the filter in the order asked, with the flags and totals of [`list`].
+    pub list: VouchersList,
+    /// For a list that holds two kinds (money lent and returned, a khata paid out and received):
+    /// the total of each kind over the same filter. Empty for any other list.
+    pub per_kind: Vec<(VoucherType, Paisa)>,
+}
+
+/// Every row of a list, for its print (plan 112, PRD FR-19.10, B31): the same filter as [`list`]
+/// with no page. Read only.
+///
+/// # Errors
+/// As [`list`].
+pub fn list_for_print(
+    ctx: &Context,
+    input: &VouchersListInput,
+) -> Result<ListForPrint, ServiceError> {
+    let mut whole = input.clone();
+    whole.group_by_month = false;
+    let list = list_of(ctx, &whole, (0, i64::MAX))?;
+    let mut kinds = input.voucher_types.clone().unwrap_or_default();
+    kinds.sort_by_key(|kind| kind.as_str());
+    kinds.dedup();
+    let mut per_kind = Vec::new();
+    if kinds.len() > 1 {
+        for kind in kinds {
+            let of_one = VouchersListInput {
+                voucher_type: Some(kind),
+                voucher_types: None,
+                ..whole.clone()
+            };
+            // No row is needed, only the total of the filter.
+            let totals = list_of(ctx, &of_one, (0, 0))?.totals;
+            per_kind.push((kind, totals.total_paisa.unwrap_or(Paisa::ZERO)));
+        }
+    }
+    Ok(ListForPrint { list, per_kind })
+}
+
+/// [`list`] for one window of rows: (rows to skip, rows to take).
+fn list_of(
+    ctx: &Context,
+    input: &VouchersListInput,
+    (offset, limit): (i64, i64),
+) -> Result<VouchersList, ServiceError> {
     // A partner's own money is behind the partner code (PRD FR-17.11, NFR-SEC-14, Code Standards
     // S8): while locked, a list of ذاتی خرچہ, its واپسی, سرمایہ جمع or سرمایہ واپسی is refused, and
     // the list of every type leaves those vouchers out of its rows, count and total.
@@ -137,12 +188,7 @@ pub fn list(ctx: &Context, input: &VouchersListInput) -> Result<VouchersList, Se
     // One page and the totals over the whole filter, each from one query (PRD FR-19.11, B31).
     let (mut rows, totals, months) = ctx.db.read(|conn| {
         let totals = repo::list_totals(conn, &filter)?;
-        let rows = repo::list_page(
-            conn,
-            &filter,
-            i64::from(input.offset),
-            crate::page::limit_of(input.limit),
-        )?;
+        let rows = repo::list_page(conn, &filter, offset, limit)?;
         // Month headings with their subtotals, over the whole filter (plan 38 R4).
         let months = if input.group_by_month && in_date_order {
             repo::list_months(conn, &filter)?

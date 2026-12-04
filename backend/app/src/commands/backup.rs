@@ -213,8 +213,10 @@ pub async fn backup_list<R: tauri::Runtime>(
     .await
 }
 
-/// "Back up now" (FR-20.8): copies to the places asked, then tries the cloud copies that wait.
-/// Returns one result for each place tried; a failure of one place is a result, not an error.
+/// "Back up now" (FR-20.3, FR-20.8): copies to the places asked and sends the cloud copy in the
+/// same run, then the cloud copies that wait. It runs on a worker thread; the screens follow it
+/// by the status (`cloud_state` `uploading`). Returns one result for each place tried and, in
+/// `cloud`, what became of the cloud copy. A failure of one place is a result, not an error.
 /// Errors: `ERR_BACKUP_BUSY`.
 #[tauri::command]
 pub async fn backup_now<R: tauri::Runtime>(
@@ -224,14 +226,7 @@ pub async fn backup_now<R: tauri::Runtime>(
     let handle = app.clone();
     run_backup(app, "backup_now", move |ctx| {
         auth::require(ctx)?;
-        let service = service_of(&handle)?;
-        if input.cloud {
-            // Copies that wait for the internet go first. Busy or offline is not an error here.
-            if let Err(error) = service.retry_queue() {
-                tracing::debug!("queue retry before backup now: {error}");
-            }
-        }
-        Ok(service.run(Scope {
+        Ok(service_of(&handle)?.back_up_now(Scope {
             local: input.local,
             usb: input.usb,
             cloud: input.cloud,

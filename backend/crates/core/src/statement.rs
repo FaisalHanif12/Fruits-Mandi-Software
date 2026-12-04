@@ -109,13 +109,16 @@ pub enum StatementDetail {
     /// `number` is the trip number, `secondary_number` the بکری number (0 or null for another
     /// shop); `subject` is the item; `values`: `qty`, `sales_paisa`, `cost_paisa`, `result_paisa`,
     /// `share_bps` and `part_paisa` (his part of the result: `split_by_bps` of it by the trip's
-    /// shares, plan 76 point 11, PRD FR-17.12; absent when the trip's shares do not total 100%).
+    /// shares, plan 76 point 11, PRD FR-17.12; absent when the trip's shares do not total 100%) and
+    /// `closed`: `yes` on the sale that closed the trip when its closing note is left out (plan 111
+    /// I7), else `no`.
     TripCredit,
     /// `trip`, note: trip goods were written off. No amount.
     TripWriteOff,
     /// `trip`, note: the trip closed. No amount; `values`: `cost_paisa`, `sales_paisa`,
     /// `result_paisa`, `share_bps`, `net_paisa` (his money back less his money in, plan 16b
-    /// finding 3).
+    /// finding 3). Left out when one sale of its day carries exactly the same sales, cost, result
+    /// and part: that sale is then marked `closed` (plan 111 I7).
     TripClosed,
     /// `garden` (D4R): his part paid from the shop's cash.
     GardenPaid,
@@ -134,17 +137,15 @@ pub enum StatementDetail {
     /// `linked`: any other entry on a linked khata (the credit of its goods sold, fruit, a جنرل
     /// line), with its sign. `number` is the بکری or voucher number when it has one.
     LinkedOther,
-    /// `advance`: his part of an advance to a seller that went out, or came to be uncovered again
-    /// by a payment to him (negative). `subject` is the seller; `values`: `amount_paisa` (what of
-    /// the advance went out) and `share_bps` (his share on the advance's day).
+    /// `advance`: his part of an advance to a seller that went out (negative). `subject` is the
+    /// seller; `values`: `amount_paisa` (the advance) and `share_bps` (his share on that day).
     AdvanceOut,
     /// `advance`: his part of what a seller settled (a بکری credit with the tick, or his وصولی),
-    /// added back. `subject` is the seller; `values`: `amount_paisa` (what came back) and
+    /// added back. `subject` is the seller; `values`: `amount_paisa` (what was settled) and
     /// `share_bps`.
     AdvanceBack,
-    /// `advance`: his part of an advance the seller's credit came to cover without a settlement
-    /// ("بقایا میں سے کٹ گئی", PRD FR-17.13 v1.61), added back. `subject` is the seller;
-    /// `values`: `amount_paisa` (what is covered) and `share_bps`.
+    /// Not made since plan 110: an advance comes back only when it is settled, never because the
+    /// seller's credit covers it. Kept so the screens' list of details does not change.
     AdvanceCovered,
     /// `linked`, note: a loan linked to the shop was given or returned. No amount, because the money
     /// is still owed to the shop and his total does not change. `values`: `kind` (`given` or

@@ -233,7 +233,9 @@ describe('the answers carry exactly the fields of the generated types', () => {
         'how',
         'next',
         'parts',
+        'print',
         'read_at',
+        'show_more',
         'sources',
         'tables',
       ]);

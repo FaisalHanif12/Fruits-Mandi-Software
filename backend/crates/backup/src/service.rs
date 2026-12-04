@@ -104,6 +104,8 @@ pub struct BackupService {
     pub(crate) catching_up: AtomicBool,
     /// False until the waiting cloud copies were tried since the app started.
     pub(crate) queue_tried: AtomicBool,
+    /// The cloud copy being sent now (plan 111 I3). In memory only: after a crash it waits.
+    sending: Mutex<Option<String>>,
     /// The data version seen at the last copy, to tell that the data changed.
     pub(crate) data_seen: Mutex<Option<i64>>,
     /// Whether the USB folder was there at the last look.
@@ -123,6 +125,20 @@ pub(crate) struct Busy<'a> {
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
         self.guard.take();
+        self.service.announce();
+    }
+}
+
+/// Marks one cloud copy as being sent. While it lives, the screens say "uploading" for it, not
+/// "waiting for the internet". Dropping it announces the change.
+pub(crate) struct Sending<'a> {
+    before: Option<String>,
+    service: &'a BackupService,
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        *lock(&self.service.sending) = self.before.take();
         self.service.announce();
     }
 }
@@ -159,6 +175,7 @@ impl BackupService {
             catch_gate: Mutex::new(CatchGate::default()),
             catching_up: AtomicBool::new(false),
             queue_tried: AtomicBool::new(false),
+            sending: Mutex::new(None),
             data_seen: Mutex::new(None),
             usb_was_present: Mutex::new(false),
         };
@@ -211,6 +228,21 @@ impl BackupService {
         if let Some(listener) = listener {
             listener();
         }
+    }
+
+    /// Says that the cloud copy `name` is being sent, until the answer is dropped.
+    pub(crate) fn start_sending(&self, name: &str) -> Sending<'_> {
+        let before = lock(&self.sending).replace(name.to_owned());
+        self.announce();
+        Sending {
+            before,
+            service: self,
+        }
+    }
+
+    /// The cloud copy being sent now, if any.
+    pub(crate) fn sending_file(&self) -> Option<String> {
+        lock(&self.sending).clone()
     }
 
     pub(crate) fn now(&self) -> DateTime<Utc> {
@@ -501,7 +533,13 @@ impl BackupService {
             Some(now - at.with_timezone(&Utc))
         };
         let cloud_age = age_of(&state.last_cloud.as_ref().map(|s| s.at.clone()));
-        let view = self.cloud_view(&settings, &state)?;
+        let sending = self.sending_file();
+        let view = self.cloud_view(&settings, &state, sending.is_some())?;
+        let waiting = state
+            .queue
+            .iter()
+            .filter(|q| sending.as_ref() != Some(&q.file))
+            .count();
         // A Keychain that refuses must not blank the status bar: it shows the failed copy (plan
         // 104 rule 4). Whether a key exists then comes from the record that one was made.
         let key_set = match self.parts.secrets.get(SecretName::BackupKey) {
@@ -542,7 +580,7 @@ impl BackupService {
             catch_up_running: self.catching_up.load(Ordering::SeqCst),
             clock_behind: view.clock_behind,
             cloud_conflict_days: state.conflict_days.clone(),
-            queue_len: i64::try_from(state.queue.len()).unwrap_or(i64::MAX),
+            queue_len: i64::try_from(waiting).unwrap_or(i64::MAX),
             usb_enabled: settings.usb_enabled,
             usb_present: settings.usb_enabled && usb_present(&settings.usb_folder),
             cloud_enabled: settings.cloud_enabled,
@@ -591,9 +629,14 @@ impl BackupService {
             ));
         }
         let mut cloud_reachable = true;
-        if wants(BackupKind::Cloud) && settings.cloud_enabled {
-            rows.extend(self.waiting_rows());
-        }
+        // A copy that waits, or is being sent, has one row: that one, until it is confirmed.
+        let waiting = if wants(BackupKind::Cloud) && settings.cloud_enabled {
+            self.waiting_rows()
+        } else {
+            Vec::new()
+        };
+        let not_confirmed: BTreeSet<String> = waiting.iter().map(|row| row.name.clone()).collect();
+        rows.extend(waiting);
         if wants(BackupKind::Cloud)
             && self
                 .parts
@@ -601,15 +644,21 @@ impl BackupService {
                 .ready(&settings, self.parts.secrets.as_ref())
         {
             match self.cloud_rows(&settings) {
-                Ok(found) => rows.extend(found),
+                Ok(found) => rows.extend(
+                    found
+                        .into_iter()
+                        .filter(|row| !not_confirmed.contains(&row.name)),
+                ),
                 Err(error) => {
                     tracing::warn!("cannot list the cloud copies: {error}");
                     cloud_reachable = false;
                 }
             }
         }
-        let uploaded =
-            |row: &BackupRow| row.kind == BackupKind::Cloud && row.status != RowStatus::Waiting;
+        let uploaded = |row: &BackupRow| {
+            row.kind == BackupKind::Cloud
+                && !matches!(row.status, RowStatus::Waiting | RowStatus::Uploading)
+        };
         // The cloud copies as `cloud_rows` ordered them.
         let mut by_books = rows
             .iter()
@@ -682,6 +731,7 @@ impl BackupService {
     fn waiting_rows(&self) -> Vec<BackupRow> {
         let outbox = self.outbox_dir();
         let ours = self.known_shop_id();
+        let sending = self.sending_file();
         self.state_copy()
             .queue
             .into_iter()
@@ -696,7 +746,11 @@ impl BackupService {
                         .map_or_else(|| item.queued_at.clone(), |m| m.created_at.clone()),
                     size_bytes: manifest.as_ref().map_or(0, |m| m.size_bytes),
                     encrypted: true,
-                    status: RowStatus::Waiting,
+                    status: if sending.as_ref() == Some(&item.file) {
+                        RowStatus::Uploading
+                    } else {
+                        RowStatus::Waiting
+                    },
                     shop_day: item.shop_day.or_else(|| day_text(&item.file)),
                     attempts: Some(item.attempts),
                     last_reason: CloudReason::from_text(&item.last_reason),

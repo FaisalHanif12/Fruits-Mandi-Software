@@ -108,7 +108,7 @@ import { editSource, mixedPath, mixedSource } from '../preview-source';
 import { HeadFields } from '../components/HeadFields';
 import { LotMore } from '../components/LotMore';
 import { ArrivalLotPanel } from '../components/ArrivalLotPanel';
-import { OwnLotPanel } from '../components/OwnLotPanel';
+import { OwnLotPanel, OwnPurchaseCard } from '../components/OwnLotPanel';
 import { LotsSection } from '../components/LotsSection';
 import { ProblemList } from '../components/ProblemList';
 import { TimedErrorNotice } from '../components/TimedErrorNotice';
@@ -124,7 +124,14 @@ import {
   useBikriDraft,
   type BikriDraftStores,
 } from '../draft-store';
-import { buildDraft, isArrivalLot, isCarriedLot, isFilledByUser, isOwnLot } from '../draft';
+import {
+  awaitsPurchase,
+  buildDraft,
+  isArrivalLot,
+  isCarriedLot,
+  isFilledByUser,
+  isOwnLot,
+} from '../draft';
 import { useGridViews } from '../hooks/useGridViews';
 import {
   LotCountersProvider,
@@ -669,8 +676,8 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
         {/* The screen scrolls in this area, and it runs down to the status bar through the band the shell
           keeps under every screen for the round assistant button (`fill-to-corner`), so nothing is cut
           off above empty space (Umar, 12-11-2026). Its last row scrolls clear of the button: with no
-          numbers strip the area ends with that band as padding, and with the strip docked under it
-          (never over it, so it cannot cover a grid, plan 38) the band is a spacer under the strip. */}
+          numbers strip the area ends with that band as padding, and with the strip the area ends above
+          it: the strip takes the band (never over the area, so it cannot cover a grid, plan 38). */}
         {/* `relative`: this scroll box holds drop-downs (Radix Select keeps a hidden native <select> beside each), and
           it must be their containing block, or the screen under the shell scrolls instead (plan 92). */}
         <div
@@ -874,21 +881,8 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
                   canRemoveRow={canRemoveLot}
                   onShowLot={showLot}
                 />
-                {lotRow === undefined || !isOwnLot(lotRow) ? null : (
-                  <OwnLotPanel
-                    row={lotRow}
-                    lotIndex={lotIndex}
-                    error={formError}
-                    lot={lotPreview}
-                  />
-                )}
-                {lotRow === undefined || !isArrivalLot(lotRow) ? null : (
-                  <ArrivalLotPanel
-                    row={lotRow}
-                    lotIndex={lotIndex}
-                    error={formError}
-                    lot={lotPreview}
-                  />
+                {lotRow === undefined || !awaitsPurchase(lotRow) ? null : (
+                  <OwnPurchaseCard row={lotRow} lotIndex={lotIndex} error={formError} />
                 )}
                 {lotRow === undefined || isCarriedLot(lotRow) ? null : (
                   <LotMore
@@ -927,6 +921,19 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
                 error={formError}
                 usesWeight={usesWeight}
               />
+              {/* What the selected lot of trip or garden goods is and gives: under the sale lines,
+                never between the lots and the lines (plan 111 I5). */}
+              {lotRow === undefined || !isOwnLot(lotRow) || awaitsPurchase(lotRow) ? null : (
+                <OwnLotPanel row={lotRow} lotIndex={lotIndex} error={formError} lot={lotPreview} />
+              )}
+              {lotRow === undefined || !isArrivalLot(lotRow) ? null : (
+                <ArrivalLotPanel
+                  row={lotRow}
+                  lotIndex={lotIndex}
+                  error={formError}
+                  lot={lotPreview}
+                />
+              )}
               {diff === null ? null : (
                 <>
                   <EditReviewCard
@@ -946,27 +953,34 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
             ) : null}
           </div>
         </div>
-        {/* The key numbers stay in view under the grids where the summary is far below (F22). */}
+        {/* The key numbers stay in view under the grids where the summary is far below (F22). They sit
+          on the row of the round assistant button, at the very bottom of the screen, so the grids get
+          the height above (Umar, 04-12-2026): centred on the button (`pb-chat-edge`, `min-h-launcher`)
+          and stopping short of it at the end side (`pe-chat-beside`). A strip of two lines grows
+          upward. */}
         {!stripShown ? null : (
-          <NumbersStrip
-            lotNumber={lotIndex + 1}
-            lotWho={lotWho(lotRow)}
-            lotCount={preview.lots.length}
-            showWhole={whole}
-            lot={{
-              totals: lotPreview?.totals ?? null,
-              netIsNegative: lotPreview?.net_is_negative ?? false,
-              leftOut: leftOutLot,
-            }}
-            whole={{
-              totals: wholeTotals,
-              netIsNegative: preview.lots.some((lot) => lot.net_is_negative),
-              leftOut: leftOutWhole,
-            }}
-            cash={preview.cash}
-          />
+          <div className="shrink-0 pb-chat-edge pe-chat-beside">
+            <div className="flex min-h-launcher flex-col justify-center">
+              <NumbersStrip
+                lotNumber={lotIndex + 1}
+                lotWho={lotWho(lotRow)}
+                lotCount={preview.lots.length}
+                showWhole={whole}
+                lot={{
+                  totals: lotPreview?.totals ?? null,
+                  netIsNegative: lotPreview?.net_is_negative ?? false,
+                  leftOut: leftOutLot,
+                }}
+                whole={{
+                  totals: wholeTotals,
+                  netIsNegative: preview.lots.some((lot) => lot.net_is_negative),
+                  leftOut: leftOutWhole,
+                }}
+                cash={preview.cash}
+              />
+            </div>
+          </div>
         )}
-        {stripShown ? <div aria-hidden="true" className="h-corner shrink-0" /> : null}
         {flow.asked === null ? null : flow.asked.sellers.length > 0 ? (
           // A seller paid on the spot more than he may take without a question (plan 91): the same question as the
           // cash one, with the sellers named; one yes answers both.

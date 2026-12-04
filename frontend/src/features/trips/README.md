@@ -4,6 +4,8 @@
 `/trips`, a new trip at `/trips/new` and one trip at `/trips/$id` (`?purchase=7` chooses a
 purchase). The main bar item sits after روکڑ; D4R adds باغات before it.
 
+- Only the market is asked for where the goods were bought: who was sent is not (plan 111 I6). A new trip sends
+  `sent_person: null`; an old trip that has it shows it read only on its card and a header edit sends it back unchanged.
 - One trip screen, one type list: خریداری, سفر خرچ, دوسری دکان میں فروخت. `TripEntryEditor` holds the
   day, the amount, the note and the sources of the partners once, so changing the type keeps them
   and clears the rest (FR-7.67). The fields of a purchase are in `features/purchases`.

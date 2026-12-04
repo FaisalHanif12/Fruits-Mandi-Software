@@ -1,5 +1,9 @@
 {
   "check_ms": 0,
+  "cloud": {
+    "outcome": "waiting_for_internet",
+    "shop_day": "2026-10-10"
+  },
   "results": [
     {
       "code": null,

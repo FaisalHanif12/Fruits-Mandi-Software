@@ -57,7 +57,16 @@ only).
   (`assist_collection_list`) as a grid; the user types the amounts received and saves them together
   (`vouchers_save_receipts_batch`). A buyer left at 0 is skipped. A refused row keeps its amount and
   its problem when the round is rebuilt.
-- **Receipt slip** (`print/`): the hidden route, the template and the print box (PRD FR-15.2).
+- **Receipt slip** (`print/`): the hidden route and the template (PRD FR-15.2); its choices (language,
+  printer or PDF, copies, the print-after-save tick) are `print/VoucherSlipPanel.tsx`.
+- **The print box of the روکڑ lists** (plan 112, PRD FR-19.10): `print/ListPrintBox.tsx`, opened by the one
+  `ListPrintButton` of every list. It offers the selected entry (its slip, dimmed with no row chosen), all
+  entries of the list on screen (the default with no row), or chosen dates. A list is given to it as a
+  `ListPrintSource` (`print/list-print.ts`; `print/voucher-list-source.ts` for a list of vouchers): the same
+  filter and order as the screen, every row and the totals from the backend (`vouchers_list_print_data`,
+  `vouchers_print_list`). The window prints it as the `vouchers-list` kind (app/print-kinds). On the voucher
+  screen F9 keeps its old meaning (the voucher last chosen or saved; with none it says to save first) and opens
+  this box with it; on the other lists F9 is `useListPrintBox`. Tests: `rokar-list-print.test.tsx`.
 
 ## Rules kept
 

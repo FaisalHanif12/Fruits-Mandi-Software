@@ -207,6 +207,9 @@ fn row_json(row: &VoucherRow, extra: &VoucherExtra) -> Value {
         "status": row.status,
     });
     super::common::add_extra_json(&mut value, extra);
+    if let Some(tick) = row.take_off_balance {
+        super::advance::add_tick_json(&mut value, tick);
+    }
     value
 }
 
@@ -505,6 +508,9 @@ pub(crate) fn edit_in(
         check_after(tx, new_floor, AMOUNT_FIELD)?;
         let mut new_value =
             super::common::voucher_json(old.row.number, old.row.voucher_type.as_str(), &row);
+        if let super::kinds::Planned::Advance(p) = &planned {
+            super::advance::add_tick_json(&mut new_value, p.take_off_balance);
+        }
         if let (Some(lines), Some(map)) = (planned.general_lines_json(), new_value.as_object_mut())
         {
             map.insert("lines".to_owned(), lines);

@@ -1,12 +1,13 @@
 // The vouchers of the type on the form, in a list under it (PRD 15.1, FR-15.3): by default today's,
 // with the day range and the account as filters. ↑ ↓ and Page Up and Page Down move between rows,
 // Enter (or a double click) opens the row to edit it while its day is open, and the buttons above
-// the list edit, cancel or print the row that has focus. A cancelled voucher stays in the list,
+// the list edit or cancel the row that has focus. Print opens the box of this list (plan 112): the row
+// that has focus, every entry of the list on screen, or other days. A cancelled voucher stays in the list,
 // marked in words. Four states: loading, an error with a retry, nothing to list, and the rows.
 // The amounts are the stored sums and the total under them is the backend's figure.
 
-import { Localized } from '@fluent/react';
-import { FileText, Printer, ReceiptText, SearchX } from 'lucide-react';
+import { Localized, useLocalization } from '@fluent/react';
+import { FileText, ReceiptText, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { VouchersListInput } from '../../../bindings/VouchersListInput';
 import { pickedOf } from '../../../shared/accounts';
@@ -28,8 +29,11 @@ import {
   EntryActions,
 } from '../../../shared/ui';
 import { NO_ENTRY_FLAGS } from '../../../shared/edit';
-import { VOUCHER_COLUMNS } from '../list-columns';
+import { VOUCHER_COLUMNS, voucherNumberText } from '../list-columns';
 import { useVouchersList } from '../hooks';
+import { ListPrintButton } from '../print/ListPrintButton';
+import type { ListPrintRequest } from '../print/list-print';
+import { voucherListSource } from '../print/voucher-list-source';
 import type { ScreenType } from '../screen-type';
 import type { VoucherRow } from '../types';
 
@@ -45,7 +49,9 @@ interface VoucherListSectionProps {
   onSelect: (row: VoucherRow | null) => void;
   onEdit: (row: VoucherRow) => void;
   onCancel: (row: VoucherRow) => void;
-  onPrint: (row: VoucherRow) => void;
+  /** The print box of this list, when open; the screen's F9 opens it too (plan 112). */
+  printRequest: ListPrintRequest | null;
+  onPrintRequest: (request: ListPrintRequest | null) => void;
 }
 
 export function VoucherListSection({
@@ -55,8 +61,10 @@ export function VoucherListSection({
   onSelect,
   onEdit,
   onCancel,
-  onPrint,
+  printRequest,
+  onPrintRequest,
 }: VoucherListSectionProps) {
+  const { l10n } = useLocalization();
   // The list shows 30 days at a time, the latest first (PRD FR-19.11, v1.57, plan 95 items 14 and 18). Rows of finished
   // (cancelled) vouchers are left out until the tick is on.
   const listWindow = useListWindow({
@@ -94,6 +102,15 @@ export function VoucherListSection({
     [type],
   );
   const selected = rows?.find((row) => row.id === selectedId) ?? null;
+  const selectedPrint =
+    selected === null
+      ? null
+      : {
+          id: selected.id,
+          numberText: voucherNumberText(selected, (id, vars) => l10n.getString(id, vars)),
+          afterSaveTick: true,
+        };
+  const printSource = voucherListSource(`vouchers-list-title-${type}`, input, list.sort);
   const onlyToday = listWindow.isLatest && account === null && searchText === '' && !showFinished;
   const months = first === undefined || first.months.length === 0 ? undefined : first.months;
 
@@ -207,16 +224,17 @@ export function VoucherListSection({
             if (selected !== null) onCancel(selected);
           }}
         />
-        <Button
-          shortcut={SHORTCUTS.print}
-          disabled={selected === null}
-          onClick={() => {
-            if (selected !== null) onPrint(selected);
+        <ListPrintButton
+          source={printSource}
+          request={printRequest}
+          onOpen={() => {
+            onPrintRequest({ selected: selectedPrint });
           }}
-        >
-          <Printer aria-hidden="true" className="size-icon-md" />
-          <Localized id="vouchers-print" />
-        </Button>
+          onClose={() => {
+            onPrintRequest(null);
+          }}
+          disabled={!listWindow.ready}
+        />
         <Localized id="vouchers-list-select-help">
           <p className="type-body text-ink-muted" />
         </Localized>

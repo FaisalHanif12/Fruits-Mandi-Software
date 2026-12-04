@@ -1358,12 +1358,46 @@ pub fn plan_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
 pub fn plan_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
     let reads = last_bikri_pre_reads(u)
         .or_else(|| plan_reads(u))
+        .or_else(|| sale_days_pre_reads(u))
         .or_else(|| paid::pre_reads(u))
         .or_else(|| venture_pre_reads(u))
         .or_else(|| pre_reads(u))
         .or_else(|| both_sides_pre_reads(u))
         .or_else(|| party_finds(u))?;
     Some(with_the_gross(u, with_the_buyers_of_a_seller(u, reads)))
+}
+
+/// "Abhi tak kitne din ki bikri kar chuke hain": view G by day with the days that had a sale,
+/// newest first, so its `count` is how many days (plan 108). All the books, or the one period named.
+fn sale_days_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
+    if !u.sale_days_asked
+        || !u.parties.is_empty()
+        || !u.items.is_empty()
+        || u.periods.len() > 1
+        || u.periods.iter().any(|p| p.future)
+    {
+        return None;
+    }
+    let period = u.periods.first();
+    let (from, to) = dates(period);
+    let mut reads = Vec::new();
+    if let Some(p) = period {
+        reads.push(period_read(p)?);
+    }
+    reads.push(with_field(
+        analytics(
+            "G",
+            An {
+                from,
+                to,
+                group_by: Some("day"),
+                ..An::default()
+            },
+        ),
+        "sale_days",
+        json!(true),
+    ));
+    Some(reads)
 }
 
 /// The pre-reads that are safe even when the app is not sure of the whole question: the latest بکری,
@@ -1775,6 +1809,11 @@ pub(super) fn plan(u: &Understanding) -> Option<Planned> {
     // "The last بکری" has its own reads (R1 and R5 of it) and no instant line: the app's other
     // plans would read a sale of all the books or of today.
     if u.last_bikri && u.parties.is_empty() && u.items.is_empty() && u.records.is_empty() {
+        return None;
+    }
+    // "kitne din ki bikri" asks a count of days, which no other plan reads: its own read, and no
+    // instant line of بکری counted in their place.
+    if u.sale_days_asked && u.parties.is_empty() && u.items.is_empty() {
         return None;
     }
     let mut planned = plan_unstopped(u)?;
@@ -2881,6 +2920,10 @@ fn venture_pre_reads(u: &Understanding) -> Option<Vec<PlannedRead>> {
     if let Some(p) = period {
         reads.push(period_read(p)?);
     }
+    // The unsold stock asked beside them is its own report: a trip report holds none of it.
+    if u.unsold_asked && period.is_none() {
+        reads.push(report("R10", Rep::default()));
+    }
     let both = [(u.garden_asked, "R36", "I"), (u.trip_asked, "R33", "J")];
     for (_, id, view) in both.into_iter().filter(|(asked, _, _)| *asked) {
         reads.push(report(
@@ -3853,12 +3896,15 @@ fn party_figure(
             ));
             plan.dated = period.is_some();
         }
-        // What a buyer bought over a period: view A with the buyer holds each item with its nag and
-        // amount (a day is the day sheet above).
+        // What a buyer bought over a period (a day is the day sheet above). A list of what he
+        // bought is view A with him, each item with its nag. How MUCH he bought is view C, whose
+        // purchase value is the buyer's side: view A's `gross` is the sellers' amount, which
+        // differs wherever the two rates do (live gate, 30-11-2026), and is never shown as his
+        // (`measure_guard::buyer_side_failures`).
         FigureKind::Purchases if role == PartyRole::Buyer => {
             plan.find(text, word);
             plan.read(analytics(
-                "A",
+                if listing { "A" } else { "C" },
                 An {
                     from,
                     to,
@@ -4307,8 +4353,8 @@ fn shop_figure(
             );
         }
         FigureKind::Payable if period.is_none() => {
-            // The figure is the tile بیوپاریوں کو ادائیگی باقی, netted for each seller (PRD 9.1
-            // v1.61); R24, with its gross columns, is the list under it.
+            // The figure is the tile بیوپاریوں کو ادائیگی باقی, every seller's payable in full
+            // (plan 110: open advances are not taken off); R24 is the list under it.
             plan.read(tiles());
             plan.read(report(
                 "R24",

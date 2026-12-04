@@ -147,6 +147,7 @@ trips-field-market = منڈی
 # review: pending
 trips-field-market-hint = جہاں سے مال خریدا جائے، جیسا آپ لکھنا چاہیں۔
 
+# Only an old trip that has it shows it (plan 111 I6).
 # review: pending
 trips-field-sent = کس کو بھیجا
 
@@ -437,7 +438,7 @@ trips-cancelled = { $entry } کو منسوخ کر دیا گیا۔
 # review: pending
 trips-cancelled-reopened = { $entry } کو منسوخ کر دیا گیا۔ سفر دوبارہ کھل گیا ہے۔
 
-# The button on the facts of a trip that opens the market, who was sent and the note for change (plan 44).
+# The button on the facts of a trip that opens the market and the note for change (plan 44, plan 111 I6).
 # review: pending
 trips-header-edit = سفر کی تفصیل تبدیل کریں
 

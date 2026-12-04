@@ -3,8 +3,9 @@
 // starts a restore; the buttons below do the same for the row that has focus, and test it. Four
 // states: loading, an error with a retry, nothing yet (with a button), and the rows. A cloud that
 // could not be reached is said in words, not hidden (the cloud copies are missing from the list).
-// While the Owner is asked to pick a copy to bring back (plan 105), a note says so and the focus is on
-// the first row. Only this shop's copies are listed until the Owner switches on the previous shop's and
+// The cloud is the first choice, and the one shown while the cloud copy is on; the USB drive is offered
+// only while the USB copy is on (plan 111 I3). While the Owner is asked to pick a copy to bring back
+// (plan 105), a note says so and the focus is on the first row. Only this shop's copies are listed until the Owner switches on the previous shop's and
 // old ones; while they are left out, a line says how many (plan 105 4.10).
 
 import { Localized, useLocalization } from '@fluent/react';
@@ -30,12 +31,15 @@ import { useBackupList } from '../hooks';
 import type { BackupKind, BackupRow } from '../types';
 
 export type KindChoice = BackupKind | 'all';
-const CHOICES: readonly KindChoice[] = ['all', 'local', 'usb', 'cloud'];
+/** The cloud first: it is the copy that survives the shop (plan 111 I3). */
+const CHOICES: readonly KindChoice[] = ['cloud', 'all', 'local', 'usb'];
 
 interface BackupListSectionProps {
   /** The place shown. The screen holds it, so it can show the cloud copies to pick from. */
   choice: KindChoice;
   onChoice: (choice: KindChoice) => void;
+  /** The USB copy is on: while it is off, the USB drive is not offered (plan 111 I3). */
+  usbOn: boolean;
   /** The Owner is asked to pick a copy to bring back (plan 105). */
   pick: boolean;
   /** The previous shop's and old copies are listed too. Held by the screen, never remembered. */
@@ -54,6 +58,7 @@ interface BackupListSectionProps {
 export function BackupListSection({
   choice,
   onChoice,
+  usbOn,
   pick,
   showOthers,
   onShowOthers,
@@ -74,7 +79,9 @@ export function BackupListSection({
   const startRow = pick && firstRow !== undefined ? backupRowId(firstRow) : null;
   const focused = rows?.find((row) => backupRowId(row) === (focusId ?? startRow));
 
-  const options: readonly SegmentedOption<KindChoice>[] = CHOICES.map((value) => ({
+  const options: readonly SegmentedOption<KindChoice>[] = CHOICES.filter(
+    (value) => value !== 'usb' || usbOn,
+  ).map((value) => ({
     value,
     label: <Localized id={`backup-filter-${value}`} />,
   }));
@@ -189,8 +196,9 @@ export function BackupListSection({
           <Localized id="backup-list-pick" />
         </Notice>
       ) : null}
+      {/* No internet is not a fault of any copy: said plainly. */}
       {first?.cloud_reachable === false ? (
-        <Notice tone="warn">
+        <Notice tone="info">
           <Localized id="backup-list-cloud-unreachable" />
         </Notice>
       ) : null}

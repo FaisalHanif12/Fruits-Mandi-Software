@@ -800,6 +800,7 @@ fn the_last_advance_of_the_seller_card_includes_the_advance_typed_on_a_lot() {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "09-10-2026".into(),
             seller_account_id: w.rahim,

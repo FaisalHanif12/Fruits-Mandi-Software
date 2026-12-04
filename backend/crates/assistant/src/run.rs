@@ -58,6 +58,7 @@ use crate::limits::{
     MAX_OUTPUT_TOKENS, MAX_QUESTION_CHARS, MAX_REWRITES, MAX_TOOL_CALLS, QUESTION_TIMEOUT_SECS,
     RETRY_MIN_LEFT_SECS, RETRY_QUICK_MILLIS, TOOLS_OFF_AT_SECS,
 };
+use crate::lists;
 use crate::measure_guard::{self, Measure};
 use crate::measure_labels;
 use crate::model_answer::{AnswerKind, EntryScreenName, ModelAnswer, Nearest};
@@ -197,6 +198,13 @@ struct Heard {
     narrows_tiles: bool,
     /// The name several records have, for "کون سا؟" with no model call.
     which_party: Option<String>,
+    /// Outside talk with nothing about the books: refused by the app with no model call.
+    off_topic: bool,
+    /// The question says nothing about the books or the app, and asks no advice: a model answer
+    /// that reads nothing is then outside the books.
+    wordless: bool,
+    /// What the answer prints (plan 108 section 3b).
+    print_topic: Option<crate::print_choice::PrintTopic>,
     /// The follow-up written in full.
     written: Option<String>,
     /// The pre-reads safe for a question the app is not sure of.
@@ -206,6 +214,26 @@ struct Heard {
     ranking: Option<crate::understand::RankAsk>,
     /// What the app understood about commissions (plan 107 sections 2b and 2c).
     commission: CommissionHeard,
+    /// A partner's own kharch asked: the days, when one period was named.
+    kharch: Option<Option<(Option<String>, String)>>,
+}
+
+/// The note on the read of a partner's own kharch.
+const KHARCH_NOTE: &str = "a partner's own kharch (ذاتی خرچہ) is open without the partner code: \
+                           answer from this read (what he gave back, واپسی, is in R29, also open); \
+                           read no other partner source; reasons are not given to you";
+
+/// A partner's own kharch as the app reads it ahead: the days named, if one period was.
+fn kharch_of(
+    u: &crate::understand::Understanding,
+    question: &str,
+) -> Option<Option<(Option<String>, String)>> {
+    crate::understand::partner_kharch(u, question).then(|| {
+        u.periods.first().map(|p| {
+            let from = p.from.map(|d| d.format("%Y-%m-%d").to_string());
+            (from, p.to_iso())
+        })
+    })
 }
 
 /// What the app understood of a question about a seller's commission, and of the line it shows.
@@ -764,7 +792,13 @@ impl<'a> Run<'a> {
     ///
     /// When the app is not sure of the question, the last value holds the pre-reads that are safe
     /// all the same ([`crate::understand::plan_scope_reads`], plan 99 A1).
-    fn understand_question(&self, text: &str, follow_up: bool, earlier: Option<&Earlier>) -> Heard {
+    fn understand_question(
+        &self,
+        text: &str,
+        follow_up: bool,
+        earlier: Option<&Earlier>,
+        day_before: Option<&str>,
+    ) -> Heard {
         use crate::understand::{self, Intent};
         let reader = understand::Reader {
             ctx: &self.snap,
@@ -789,13 +823,26 @@ impl<'a> Run<'a> {
         }
         understood.multi_measure = self.d.runtime.multi_measure();
         let narrows = narrows_the_tiles(&understood);
+        let off_topic = understood.off_topic;
+        let wordless = !understood.books_words && understood.intent.value != Intent::Advice;
+        let print_topic = crate::print_choice::topic_of(&understood);
         let ranking = understood
             .sale_day
             .clone()
             .or_else(|| understood.ranked.clone());
-        if !understood.sure
-            || (follow_up && written.is_none() && leans_on_earlier_questions(&understood))
-        {
+        let leans = follow_up && written.is_none() && leans_on_earlier_questions(&understood);
+        // A follow-up that leans on the earlier questions takes its days from them: no ranking of
+        // this year is read ahead for it.
+        // "That day" in a follow-up is the day of the بکری the question before was about.
+        let carried = day_before
+            .filter(|_| follow_up && understood.sale_day.is_none())
+            .and_then(|day| understand::that_day(&understood, text, self.today, day));
+        let ranking = match carried {
+            Some(asked) => Some(asked),
+            None if leans => understood.sale_day.clone(),
+            None => ranking,
+        };
+        if !understood.sure || leans {
             let which = (!follow_up)
                 .then(|| understand::which_one_party(&understood))
                 .flatten();
@@ -803,6 +850,9 @@ impl<'a> Run<'a> {
                 understood: None,
                 narrows_tiles: narrows,
                 which_party: which,
+                off_topic,
+                wordless,
+                print_topic,
                 written: None,
                 scope_reads: understand::plan_scope_reads(&understood),
                 ranking,
@@ -810,6 +860,7 @@ impl<'a> Run<'a> {
                     may_confirm: CommissionHeard::of(&understood).may_confirm,
                     ..CommissionHeard::default()
                 },
+                kharch: kharch_of(&understood, text),
             };
         }
         let kind = match understood.intent.value {
@@ -829,14 +880,19 @@ impl<'a> Run<'a> {
             }],
         });
         let commission = CommissionHeard::of(&understood);
+        let kharch = kharch_of(&understood, text);
         Heard {
             understood: Some(understood),
             narrows_tiles: narrows,
             which_party: None,
+            off_topic,
+            wordless,
+            print_topic,
             written,
             scope_reads: None,
             ranking,
             commission,
+            kharch,
         }
     }
 
@@ -911,6 +967,12 @@ impl<'a> Run<'a> {
         let read_at = self.read_at();
         let composed =
             crate::understand::compose(understood, self.language, &self.words, &read_at)?;
+        // "duniya ka sab se uncha pahar": with no word of the books or the app, a word taken for
+        // a name that nobody has is not said to be a missing name; the model reads the question,
+        // and a text of its own is refused as outside the books (plan 108).
+        if composed.outcome == AskOutcome::NotFound && turn.wordless {
+            return None;
+        }
         // The question log shows what the answer used (the guide topic, the report and its
         // filters), marked `local`: no tool was run for it.
         let logged = local_log(understood, &composed);
@@ -1102,6 +1164,30 @@ impl<'a> Run<'a> {
         finished.model_text = Some(json_text(&content));
         finished.finish_reason = Some("local".to_owned());
         Some(finished)
+    }
+
+    /// The partners' own kharch (PRD FR-17.11 v1.61: open without the partner code), each
+    /// partner's by name: view M's partner part over the days named, or all the books. A partner's
+    /// name is not looked up while the section is locked, so the whole part is read.
+    fn read_partner_kharch(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        days: Option<&(Option<String>, String)>,
+    ) -> bool {
+        let (from, to) = days.map_or((None, None), |(from, to)| (from.clone(), Some(to.clone())));
+        let view = json!({
+            "view": "M", "from": from, "to": to, "period": null, "group_by": null, "item": null,
+            "item_group": null, "seller": null, "buyer": null, "city": null, "adda": null,
+            "garden": null, "trip": null, "goods": null, "partner": null, "side": null,
+            "compare": null, "sort": null, "rows": null, "expense_part": "partner"
+        });
+        let mark = sale_day::Mark {
+            day: None,
+            note: Some(KHARCH_NOTE),
+        };
+        self.preread_marked(conv, turn, "analytics", &view.to_string(), Some(mark))
+            .is_some()
     }
 
     /// "کون سا؟" for the commission or the sale of a name that several records have (plan 82, PRD
@@ -1574,6 +1660,16 @@ impl<'a> Run<'a> {
             {
                 parsed.kind = AnswerKind::GeneralAdvice;
             }
+            // A question with no word of the books or the app is never answered in the model's
+            // own words: a text that reads nothing is outside the books (plan 108).
+            if turn.wordless && parsed.kind.has_text() && !parsed.text.contains("{{") {
+                parsed.kind = AnswerKind::OutsideBooks;
+                parsed.text = String::new();
+                parsed.show = Vec::new();
+                parsed.next = Vec::new();
+                parsed.nearest = None;
+                parsed.entry = None;
+            }
             let numbers = figures::question_numbers(&turn.question);
             let state = State {
                 results: conv.results.clone(),
@@ -1624,6 +1720,26 @@ impl<'a> Run<'a> {
                 if let Some(hold) = &turn.party_hold {
                     wrong.extend(measure_guard::party_failures(hold, &state, &parsed));
                 }
+                // "بکری کتنی تھی" is answered by its value, never by its نگ alone.
+                if turn.bikri_value {
+                    wrong.extend(measure_guard::bikri_value_failures(&state, &parsed));
+                }
+                // باقی مال is answered by its goods and their نگ, never by a count of rows.
+                if turn.unsold_asked {
+                    wrong.extend(measure_guard::unsold_failures(&state, &parsed));
+                }
+                // What a buyer bought is the buyer's side; money paid on the spot is not all the
+                // cash received.
+                wrong.extend(measure_guard::buyer_side_failures(&state, &parsed));
+                if turn.paid_asked {
+                    wrong.extend(measure_guard::paid_on_spot_failures(
+                        &self.words,
+                        &state,
+                        &parsed,
+                    ));
+                }
+                // A list names at most 5 rows; the app says how many more (plan 108).
+                wrong.extend(lists::failures(&state, &parsed));
                 // The model asks back only when the words do not decide (plan 107 section 2b).
                 if parsed.kind == AnswerKind::Confirm && !turn.may_confirm {
                     wrong.push(Failure::new("confirm", "kind"));
@@ -1785,6 +1901,7 @@ impl<'a> Run<'a> {
                     if let Some(answer) = f.answer.as_mut() {
                         let ranking = turn.ranking.as_ref();
                         measure_labels::apply(answer, &env, &state, &parsed, ranking);
+                        lists::apply(answer, &env, &state, &parsed);
                     }
                     f
                 }
@@ -2243,11 +2360,16 @@ impl<'a> Run<'a> {
         }
         let columns: Vec<_> = reads.iter().map(|r| (r.side, r.column)).collect();
         let days = Record::ranking_days(day.as_deref(), asked);
-        turn.record = Record::ranking(&columns, asked.lowest, days);
+        // The line shows only a ranking the answer is held to: for a sale or a quantity the answer
+        // may rest on another column, and the line would name the wrong figure.
+        turn.record = asked
+            .held()
+            .then(|| Record::ranking(&columns, asked.lowest, days))
+            .flatten();
         turn.ranking = Some(sale_day::RankTurn {
             day,
             reads,
-            held: asked.by.held(),
+            held: asked.held(),
         });
         true
     }
@@ -2554,11 +2676,16 @@ impl<'a> Run<'a> {
             AnswerKind::NotUnderstood => Finished::plain(AskOutcome::NotUnderstood),
             AnswerKind::OutsideBooks => {
                 let mut f = Finished::plain(AskOutcome::OutsideBooks);
+                // The panel shows its fixed words. Only a question about a party of the books that
+                // the app cannot answer (his phone) keeps a button to his card (plan 108).
                 f.answer = parsed
                     .nearest
                     .as_ref()
+                    .filter(|n| n.party.is_some())
                     .and_then(|n| nearest_source(env, state, n))
                     .map(|source| Answer {
+                        show_more: Vec::new(),
+                        print: None,
                         parts: Vec::new(),
                         tables: Vec::new(),
                         charts: Vec::new(),
@@ -2605,6 +2732,26 @@ impl<'a> Run<'a> {
                 turn: u32::try_from(conv.turns.len()).unwrap_or(u32::MAX),
             };
             answer.understood = record.line(&self.words, self.language, &state);
+        }
+        // The one print of an answer from the books, chosen from what was asked (plan 108 3b).
+        if matches!(
+            f.outcome,
+            AskOutcome::Answered | AskOutcome::Estimate | AskOutcome::Advice
+        ) && let Some(answer) = f.answer.as_mut()
+        {
+            let first = f.model_text.as_deref().and_then(first_cited_result);
+            let today = self.today.to_iso();
+            let ask = crate::print_choice::PrintAsk {
+                topic: turn.print_topic,
+                days: turn.asked_days.as_ref(),
+                today: &today,
+                first_cited: first.as_deref(),
+            };
+            answer.print = crate::print_choice::choose(&ask, answer, &|id| {
+                mandi_services::bikri::get(self.d.ctx, id)
+                    .ok()
+                    .map(|bikri| bikri.entry_date)
+            });
         }
         let counted = source.counts() && turn.counters.model_calls > 0;
         let sources_json = f.answer.as_ref().map_or_else(
@@ -2672,6 +2819,16 @@ impl<'a> Run<'a> {
             confirm: f.confirm,
         })
     }
+}
+
+/// The result id of the first reference of an answer's logged text (`r3` of `{{r3.rows...}}`).
+fn first_cited_result(model_text: &str) -> Option<String> {
+    let (_, after) = model_text.split_once("{{")?;
+    let id: String = after
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    (!id.is_empty() && !id.starts_with('q')).then_some(id)
 }
 
 /// The id of a find made in this same reply whose match a call reads (`r1.matches.0`), when that
@@ -3315,6 +3472,19 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         question: text.to_owned(),
         ..Turn::default()
     };
+    // "tum kon ho": who the assistant is, in the app's fixed words. No model call, not counted
+    // (plan 111 I4). A follow-up after it still leans on the question before it.
+    if d.runtime.local() && crate::understand::asks_identity(text) {
+        turn.understood = conv
+            .turns
+            .last()
+            .and_then(|before| before.understood.clone());
+        let composed =
+            crate::understand::compose_identity(run.language, &run.words, &run.read_at());
+        let mut finished = Run::finished_of(composed);
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     // The app writes the answer itself when it understood the whole question and the answer is
     // already in the app. It costs no model call, so it is not counted and the daily limit does
     // not stop it (FR-7.81).
@@ -3326,21 +3496,38 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         understood,
         narrows_tiles,
         which_party,
+        off_topic,
+        wordless,
+        print_topic,
         written,
         scope_reads,
         ranking,
         commission,
+        kharch,
     } = if d.runtime.local() || d.runtime.read_first() {
-        run.understand_question(text, !conv.turns.is_empty(), earlier.as_ref())
+        let day_before = u32::try_from(conv.turns.len())
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|last| sale_day::day_of_latest(&conv.results, last));
+        run.understand_question(
+            text,
+            !conv.turns.is_empty(),
+            earlier.as_ref(),
+            day_before.as_deref(),
+        )
     } else {
         Heard {
             understood: None,
             narrows_tiles: false,
             which_party: None,
+            off_topic: false,
+            wordless: false,
+            print_topic: None,
             written: None,
             scope_reads: None,
             ranking: None,
             commission: CommissionHeard::default(),
+            kharch: None,
         }
     };
     // The question the guards read: the follow-up written in full, or the question as typed.
@@ -3354,6 +3541,12 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     turn.party_hold = commission.hold;
     turn.may_confirm = commission.may_confirm;
     turn.record = commission.record;
+    turn.bikri_value = crate::understand::asks_a_bikris_value(meant, run.today);
+    turn.unsold_asked = understood.as_ref().is_some_and(|u| u.unsold_asked);
+    turn.paid_asked = understood.as_ref().is_some_and(|u| u.paid_ask);
+    // A follow-up leans on what was asked before, so its own words decide nothing here.
+    turn.wordless = wordless && conv.turns.is_empty();
+    turn.print_topic = print_topic;
     turn.commission_laga = understood.as_ref().is_some_and(|u| {
         u.figures
             .value
@@ -3369,8 +3562,18 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
                 .collect()
         })
         .unwrap_or_default();
+    // Outside talk with nothing about the books or the app: the app refuses it with the fixed
+    // words, with no model call and no count (plan 108).
+    if d.runtime.local() && off_topic {
+        let mut finished = Finished::plain(AskOutcome::OutsideBooks);
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     if d.runtime.local()
         && let Some(u) = &understood
+        // "udhar kaise kam karun" is shop advice, not the guide of the money lent screen (PRD
+        // FR-7.88; plan 108 keeps advice allowed).
+        && !help_guard::general_advice_asked(text, &figures::question_numbers(text))
         && let Some(finished) = run.local_answer(&mut conv, &mut turn, u)
     {
         return run.conclude(conv, turn, finished, Source::Model, None);
@@ -3452,7 +3655,15 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     }
     // A how-to question about one screen: the guide of that topic is read for the model before
     // its first call, so help takes one call (plan 52 item 7).
-    if matches!(lot_pre, LotPre::Read) {
+    if run.partner_locked
+        && d.runtime.read_first()
+        && let Some(days) = &kharch
+        && run.read_partner_kharch(&mut conv, &mut turn, days.as_ref())
+    {
+        // A partner's own kharch is open without the code: it is read before the first call.
+        turn.read_first = true;
+        turn.planned.clear();
+    } else if matches!(lot_pre, LotPre::Read) {
         // The lot is found and read: the first call answers about it.
     } else if help_guard::general_advice_asked(text, &numbers) && conv.turns.is_empty() {
         // How to do better at something the shop does: no tool, one call (PRD FR-7.88).

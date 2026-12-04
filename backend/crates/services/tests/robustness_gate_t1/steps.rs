@@ -636,6 +636,7 @@ fn run(u: &mut U, step: &Step) -> R {
                 &u.w.env.ctx,
                 &u.w.owner,
                 &AdvanceInput {
+                    take_off_balance: false,
                     date: day(*d).into(),
                     seller_account_id: seller,
                     amount: rupees(*amount),
@@ -1581,6 +1582,7 @@ fn voucher_edit(u: &mut U, p: u8, amount: u16) -> R {
             confirm_cash_below_zero: true,
         }),
         "advance" => VoucherEntry::Advance(AdvanceInput {
+            take_off_balance: false,
             date,
             seller_account_id: account.unwrap_or_default(),
             amount,

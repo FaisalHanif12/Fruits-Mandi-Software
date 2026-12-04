@@ -165,11 +165,20 @@ assistant-open-report-of = { $source }: open the full report
 # review: pending
 assistant-print = Print
 # review: pending
-assistant-print-of = Print { $source }
-# review: pending
 assistant-next-label = Next questions
 # review: pending
 assistant-rerun-note = This old question was run again on today's books. The figures may have changed since then.
+
+# The button of a source when the answer left some of its rows out (plan 108); it opens the same report.
+# review: pending
+assistant-show-more = Show more
+
+# review: pending
+assistant-show-more-of = { $source }: show more
+
+# The backend writes it at the end of a list it cut short (plan 108). $count: how many more there are.
+# review: pending
+assistant-list-more = { $count } more
 
 ## The two bands (FR-7.74, FR-7.86, FR-7.88).
 
@@ -273,7 +282,7 @@ assistant-need-dates = The period is not clear. Ask again with the first and las
 # review: pending
 assistant-need-party = Whose? Type the name or the code.
 # review: pending
-assistant-outside-books = This question is outside the books
+assistant-outside-books = This question is outside the books and the app. Please ask about the app.
 # review: pending
 assistant-outside-books-nearest = The nearest report:
 # review: pending
@@ -290,6 +299,9 @@ assistant-outside-prices = This app does not keep prices outside your shop, such
 assistant-outside-other = This app does not keep this. It keeps your shop's books: sales, parties, cash, expenses and partners.
 # review: pending
 assistant-outside-future = That month has not come yet, so the books hold nothing for it. An estimate goes at most 12 months ahead.
+# The fixed answer to "tum kon ho" / "who are you" (plan 111 I4): said by the app, with no model call.
+# review: pending
+assistant-identity-answer = I am Adnan Assistant. I can answer any question about this shop's ledgers and accounts.
 # review: pending
 assistant-change-refused = I can only tell, not write
 # review: pending

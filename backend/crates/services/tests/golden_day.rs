@@ -128,6 +128,7 @@ pub fn opening_position() -> Position {
         &env.ctx,
         &owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "01-09-2026".into(),
             seller_account_id: rahim,
@@ -320,6 +321,7 @@ fn e2e_19_the_opening_position() {
         &p.env.ctx,
         &p.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "09-10-2026".into(),
             seller_account_id: p.rahim,

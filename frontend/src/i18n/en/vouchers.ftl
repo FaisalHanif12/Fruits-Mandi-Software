@@ -148,6 +148,16 @@ vouchers-field-expected = Expected goods or season
 # review: pending
 vouchers-field-expected-hint = For example, the mango season.
 
+# The tick of a seller's پیشگی (plan 110): off, it is an open advance kept on its own; on, it is taken off what we owe him.
+# review: pending
+vouchers-field-take-off = Take it off what we owe him
+
+# review: pending
+vouchers-take-off-hint-off = This { -peshgi } is kept on its own. What we owe him does not go down.
+
+# review: pending
+vouchers-take-off-hint-on = This money is taken off what we owe him, like a { -adaigi }.
+
 # review: pending
 vouchers-field-narration = Narration
 
@@ -618,3 +628,35 @@ vouchers-cancelled-other = { $number } cancelled
 # Under the seller's payables, when he has an open advance (plan 100 A, PRD v1.61).
 # review: pending
 vouchers-payables-net-note = Open { -peshgi }: <num>{ $advance }</num>, net to pay: <num>{ $net }</num>
+
+## The print box of a list of the cash book area (plan 112, PRD FR-19.10): one entry, the list on screen,
+## or the days chosen.
+
+# The title of the box. $list: the name of the list, for example "List of receipts".
+# review: pending
+vouchers-list-print-title = Print: { $list }
+
+# review: pending
+vouchers-list-print-what = What to print
+
+# review: pending
+vouchers-list-print-selected = Selected entry
+
+# review: pending
+vouchers-list-print-all = All entries in this list
+
+# review: pending
+vouchers-list-print-dates = Choose dates
+
+# review: pending
+vouchers-list-print-no-selection = Choose a row in the list to print that entry alone.
+
+# $from, $to: the days on screen.
+# review: pending
+vouchers-list-print-help-screen = Every entry from <num>{ $from }</num> to <num>{ $to }</num> prints, with the filters of this list.
+
+# review: pending
+vouchers-list-print-help-dates = Every entry of these dates prints, with the other filters of this list.
+
+# review: pending
+vouchers-list-print-shortcuts = Quick dates

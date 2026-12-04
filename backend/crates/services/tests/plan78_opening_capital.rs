@@ -64,6 +64,7 @@ fn advance(w: &World, amount: &str) {
         &w.env.ctx,
         &w.owner,
         &mandi_services::core::vouchers::AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: true,
             date: "10-10-2026".into(),
             seller_account_id: w.rahim,
@@ -162,6 +163,7 @@ fn a_cash_opening_cannot_be_changed_when_cash_would_go_below_zero() {
     let d = make(&w, "50,000", Some(OpeningCapitalWhere::Cash));
     let [a, _, _] = w.partners;
     let expense = mandi_services::core::vouchers::AdvanceInput {
+        take_off_balance: false,
         confirm_cash_below_zero: true,
         date: "10-10-2026".into(),
         seller_account_id: w.rahim,

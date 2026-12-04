@@ -27,7 +27,7 @@ The screen after sign-in, and the attention list that the bell and the dashboard
   the mutation cache (300 ms after the last save), and the bell also asks once a minute (NFR-SPD-22).
 - The gardens tile (PRD 9.1, FR-12.37) is in `DashboardTiles`: the running balance of the open gardens
   and how many are open, from the same `dashboard_get` call as the other tiles (`gardens_open`,
-  `gardens_balance_paisa`). It opens `/gardens`. Under the partners, `components/OpenGardens.tsx` lists
+  `gardens_balance_paisa`). It opens the gardens and trips page with gardens chosen (below). Under the partners, `components/OpenGardens.tsx` lists
   each open garden (name, running balance, rent due) from `Dashboard.gardens`; a name opens that
   garden. With no open garden the tile says so and the section is not drawn.
 - The new-version note comes from `useStartupUpdateCheck` (settings), asked once when the app starts.
@@ -110,15 +110,25 @@ that person's history (the opening balance first, FR-19.16).
 | کل اگراہی                                   | `TotalDuesPage` (`/dues/total`), four sections  | `dashboard_total_dues` + the four lists                  | party ledgers, R13, or the ادھار رقم screen               |
 | ادھار رقم باقی                              | `LentOpenPage` (`/dues/lent`)                   | `dashboard_lent_open`                                    | the ادھار رقم screen, his name chosen                     |
 | پیشگی باقی                                  | `AdvancesOpenPage` (`/dues/advances`)           | `advances_report` with `only_open`                       | the پیشگی screen, his name chosen                         |
-| آج کی نقدی (a quick action since plan 100)   | `CashSalesPage` (`/cash-sales?month=YYYY-MM`)   | `dashboard_cash_sales_month`, `dashboard_cash_sales_day` | a day opens its buyers in place; the بکری number opens it |
+| آج کی نقدی (a quick action since plan 100)  | `CashSalesPage` (`/cash-sales?month=YYYY-MM`)   | `dashboard_cash_sales_month`, `dashboard_cash_sales_day` | a day opens its buyers in place; the بکری number opens it |
 
 The other tiles keep the pages of plans 76 to 78 (`/bikri/today`, `/commission`, `/rokar`, `/dues`, R38, `/others-dues`,
-`/kharch`, `/bikri/stock`, `/trips`, `/gardens`). The books check tile is gone: its result is the line of the Day tab
+`/kharch`, `/bikri/stock`, `/ventures`). The books check tile is gone: its result is the line of the Day tab
 of Settings (`BooksCheck`) and an item of the attention list when the last check found a problem. Files:
 `seller-dues-*`, `other-dues-columns.ts`, `dues-hooks.ts`, `dues-links.ts`, `components/TotalDuesSections.tsx`,
 `components/CashSalesDay.tsx`. Words: `i18n/*/dues.ftl` and `cash_sales.ftl`. Tests: `seller-dues-page`,
 `total-dues-page`, `lent-advances-open-pages`, `cash-sales-page`, `dashboard-screen`. Development pages:
 `#/dev/dues/sellers|total|lent|advances|cash` (flags `?empty`, `?down`, `?full`).
+
+### باغات اور مارکیٹ سفر (plan 111 I2 and I8)
+
+The tiles باغات and مارکیٹ سفر open `VenturesPage` (`/ventures?kind=garden|trip&status=open|closed&text=...`): one row
+for each garden and market trip, newest first under month headings, 30 rows a page, with its profit or loss (word and
+due colour for a loss) and the commission on its goods. Totals over the whole filter come from `ventures_list`: both
+together in the table's totals row, gardens and trips each in the strip under it. Enter (or a double click) on a row
+opens `/gardens/$id` or `/trips/$id`; Back returns to the page with its filters (`ventures-search.ts`). The old lists
+`/gardens` and `/trips` stay in the main bar. Files: `ventures-search.ts`, `ventures-columns.ts`, `ventures-hooks.ts`,
+`components/VentureTotals.tsx`; words `i18n/*/ventures.ftl`; test `ventures-page`.
 
 ### Print, PDF and Excel of these pages (PRD FR-19.10, FR-19.3)
 
@@ -156,6 +166,8 @@ month, and one day from the Print button inside the open row. Tests: `dues-pages
   `/total-worth` (`pages/TotalWorthPage.tsx`): the three figures, then money to have and money to give, each
   with the total of every source and its rows page by page. A row opens that party's history
   (`total-worth-links.ts`). Print, PDF and Excel hold both sides. Every figure is `dashboard_total_worth`.
+  Garden accounts are in neither side (plan 111 I1); a note under the three figures says so
+  (`total-worth-gardens-note`). The ids of the two garden sources stay for the enum but are not shown.
 - The bell opens a large panel (`components/AttentionPanelBody.tsx`): sellers to pay and buyers to collect
   from (top five each, the backend's totals, "See all"), then the general reminders. A payable reminder has
   "Pay", which opens ادائیگی with that account chosen. Every item has "Later" (`assist_snooze`); the backend

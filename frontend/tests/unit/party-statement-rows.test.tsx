@@ -94,6 +94,9 @@ describe.each(LANGUAGES)(
     /** The two ends of the window in the words of the language: "12-08-2026 to 10-09-2026". */
     const rangeWords = (from: string, to: string) => m('party-ledgers-range', { from, to });
     const item = (ur: string, en: string) => (rtl ? ur : en);
+    /** One goods line as the screen writes it, "(item qty . rate)" (plan 109). */
+    const goods = (ur: string, en: string, qty: string, rate: string) =>
+      m('report-detail-sale-short', { item: item(ur, en), qty, rate });
 
     beforeEach(() => {
       resetClientState(language);
@@ -146,23 +149,32 @@ describe.each(LANGUAGES)(
         });
         // 08-20 is before the window: it is not drawn. One date (10-10) holds two entries: two rows.
         expect(entriesShown()).toEqual(NOW);
+        // The goods, the goods value (these doubles have no commission or لاگا), then بنام, جمع and نقد.
         expect(cellsOf(entryRow(109))).toEqual([
           '05-10-2026',
           entryText('report-doc-bikri-first', 9),
-          `${item('سیب', 'Apple')} 20`,
+          goods('سیب', 'Apple', '20', '1,068'),
+          '21,360',
+          '',
+          '',
           '21,360',
           '21,360',
           '21,360',
           `30,000${dr}`,
         ]);
-        // Two items of one بکری are one line: each with its quantity.
-        expect(cellsOf(entryRow(112))[2]).toBe(
-          `${item('مالٹا', 'Orange')} 3${m('party-ledgers-list-separator')}${item('کیلا', 'Banana')} 2`,
-        );
-        // A receipt has no goods and no money paid on the spot.
+        // Two items of one بکری are two short lines inside the same row.
+        expect(
+          Array.from(entryRow(112)?.querySelectorAll('[data-goods-line]') ?? []).map((line) =>
+            visible(line.textContent),
+          ),
+        ).toEqual([goods('مالٹا', 'Orange', '3', '1,000'), goods('کیلا', 'Banana', '2', '1,000')]);
+        // A receipt has no goods, no goods figures and no money paid on the spot.
         expect(cellsOf(entryRow(113))).toEqual([
           '10-10-2026',
           entryText('report-doc-receipt', 3),
+          '',
+          '',
+          '',
           '',
           '0',
           '2,000',
@@ -171,12 +183,15 @@ describe.each(LANGUAGES)(
         ]);
       });
 
-      it('the headings of a buyer: date, entry, details, debit, credit, cash, balance', async () => {
+      it('the headings of a buyer: date, entry, details, goods, commission, laga, debit, credit, cash, balance', async () => {
         await open();
         expect(headings()).toEqual([
           m('party-ledgers-col-date'),
           m('party-ledgers-col-entry'),
           m('party-ledgers-col-detail'),
+          m('party-ledgers-col-goods'),
+          m('party-ledgers-col-commission'),
+          m('party-ledgers-col-laga'),
           m('party-ledgers-col-debit'),
           m('party-ledgers-col-credit'),
           m('party-ledgers-col-cash'),
@@ -207,6 +222,9 @@ describe.each(LANGUAGES)(
           '',
           '',
           '56,360',
+          '0',
+          '0',
+          '56,360',
           '23,360',
           '21,360',
           `33,000${dr}`,
@@ -223,6 +241,9 @@ describe.each(LANGUAGES)(
           '',
           '',
           '',
+          '',
+          '',
+          '',
           `15,000${dr}`,
         ]);
       });
@@ -232,22 +253,28 @@ describe.each(LANGUAGES)(
         expect(leadRow()).toBeNull();
       });
 
-      it('the headings of a seller have no column for cash paid on the spot', async () => {
+      it('the headings of a seller: gross, commission, deductions, then credit before debit; no cash paid on the spot', async () => {
         await open('/bikri/party-ledgers?side=seller&party=19', 202);
         expect(headings()).toEqual([
           m('party-ledgers-col-date'),
           m('party-ledgers-col-entry'),
           m('party-ledgers-col-detail'),
-          m('party-ledgers-col-debit'),
+          m('party-ledgers-col-gross'),
+          m('party-ledgers-col-commission'),
+          m('party-ledgers-col-deductions'),
           m('party-ledgers-col-credit'),
+          m('party-ledgers-col-debit'),
           m('party-ledgers-col-running'),
         ]);
         expect(cellsOf(entryRow(202))).toEqual([
           '10-10-2026',
           entryText('report-doc-bikri-first', 1),
-          `${item('کیلا', 'Banana')} 50`,
-          '5,000',
+          `${goods('کیلا', 'Banana', '20', '600')}${goods('کیلا', 'Banana', '30', '580')}`,
+          '29,400',
+          '1,764',
+          '3,320',
           '24,316',
+          '5,000',
           `4,316${cr}`,
         ]);
       });
@@ -273,6 +300,9 @@ describe.each(LANGUAGES)(
           m('glossary-meezan'),
           '',
           '',
+          '10,000',
+          '0',
+          '0',
           '10,000',
           '10,000',
           '10,000',
@@ -358,17 +388,21 @@ describe.each(LANGUAGES)(
         expect(earlierButton()).toBeEnabled();
       });
 
-      it('at the compact step the details and the cash columns wait for the normal step: five columns, never sideways', async () => {
+      it('at the compact step only the cash column waits: the goods and what makes up a sale always show', async () => {
         stubStep('compact');
         await open();
         expect(cellsOf(entryRow(109))).toEqual([
           '05-10-2026',
           entryText('report-doc-bikri-first', 9),
+          goods('سیب', 'Apple', '20', '1,068'),
+          '21,360',
+          '',
+          '',
           '21,360',
           '21,360',
           `30,000${dr}`,
         ]);
-        expect(cellsOf(footerRow())).toHaveLength(5);
+        expect(cellsOf(footerRow())).toHaveLength(9);
       });
     });
 
@@ -663,7 +697,7 @@ describe.each(LANGUAGES)(
         await waitFor(() => {
           expect(entriesShown()).toEqual([109, 112, 113]);
         }, SLOW_MS);
-        expect(cellsOf(leadRow())[6]).toBe(`30,000${dr}`);
+        expect(cellsOf(leadRow())[9]).toBe(`30,000${dr}`);
         await user.clear(screen.getByRole('textbox', { name: named(m('party-ledgers-from')) }));
         await waitFor(() => {
           expect(nav()).toBeInTheDocument();

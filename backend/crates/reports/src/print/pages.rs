@@ -184,6 +184,7 @@ fn seller_page(ctx: &Ctx, serial: String, lots: &[&SavedLot]) -> Result<PrintPag
         amounts.push(ctx.amount(SELLER_ADVANCE, totals.advance, line_role)?);
     }
     Ok(PrintPage {
+        journal: Vec::new(),
         serial,
         party,
         lines,
@@ -326,6 +327,7 @@ fn slip_page(
         amounts.push(ctx.amount(LEFT_ON_ACCOUNT, left, AmountRole::Line)?);
     }
     Ok(PrintPage {
+        journal: Vec::new(),
         serial,
         party,
         lines,

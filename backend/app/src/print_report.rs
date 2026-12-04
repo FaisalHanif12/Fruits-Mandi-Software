@@ -43,11 +43,12 @@ use mandi_reports::roznamcha::{RoznamchaPrintInput, print_data as roznamcha_prin
 use mandi_services::auth::{self, Actor};
 use mandi_services::core::auth::Language;
 use mandi_services::core::error::ErrorCode;
+use mandi_services::core::expenses::PartnerTakesPrintInput;
 use mandi_services::core::paging::SortInput;
 use mandi_services::core::printing::{Paper, PrintOutcome, PrintTo, parse_copies};
 use mandi_services::core::statement::PartnersStatementMonthInput;
 use mandi_services::core::statement::PartnersStatementMonthPrintInput;
-use mandi_services::core::vouchers::AdvancesReportPrintInput;
+use mandi_services::core::vouchers::{AdvancesReportPrintInput, VouchersListPrintInput};
 use mandi_services::db::audit::AuditEntry;
 use mandi_services::{Context, ServiceError, bikri, party_ledgers, printing};
 use serde::Deserialize;
@@ -239,6 +240,31 @@ pub struct PrintLentOpenInput {
 pub struct PrintAdvancesOpenInput {
     /// The filter of the page, the print language and the paper.
     pub sheet: AdvancesReportPrintInput,
+    /// The printer of the Printing settings, or a PDF.
+    pub to: PrintTo,
+    /// Copies, 1 to 99, typed. Missing means the copies of the Printing settings.
+    #[serde(default)]
+    pub copies: Option<String>,
+}
+
+/// Input of `vouchers_print_list`: a روکڑ list to the printer or to a PDF (plan 112, PRD FR-19.10).
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct PrintVouchersListInput {
+    /// The list's filter and order, the print language and the paper.
+    pub sheet: VouchersListPrintInput,
+    /// The printer of the Printing settings, or a PDF.
+    pub to: PrintTo,
+    /// Copies, 1 to 99, typed. Missing means the copies of the Printing settings.
+    #[serde(default)]
+    pub copies: Option<String>,
+}
+
+/// Input of `partner_takes_print`: the partners' money taken to the printer or to a PDF (plan 112,
+/// PRD FR-19.10).
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct PrintPartnerTakesInput {
+    /// The list's filter and order, the print language and the paper.
+    pub sheet: PartnerTakesPrintInput,
     /// The printer of the Printing settings, or a PDF.
     pub to: PrintTo,
     /// Copies, 1 to 99, typed. Missing means the copies of the Printing settings.
@@ -1292,6 +1318,58 @@ pub async fn run_advances_open<R: tauri::Runtime>(
     };
     run_table_page(app, page, move |ctx| {
         crate::commands::vouchers::advances_table(ctx, &sheet).map(drop)
+    })
+    .await
+}
+
+/// Runs the print of a روکڑ list (plan 112).
+///
+/// # Errors
+/// As `vouchers_list_print_data`, the copies codes on `copies`, `ERR_PRINT_WINDOWS_ONLY`,
+/// `ERR_PRINTER_NOT_FOUND` and `ERR_PRINT_FAILED`.
+pub async fn run_vouchers_list<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PrintVouchersListInput,
+) -> Result<PrintOutcome, UiError> {
+    let sheet = input.sheet;
+    let page = TablePage {
+        command: "vouchers_print_list",
+        kind: "vouchers-list",
+        entity: "vouchers_list",
+        sheet: serde_json::to_value(&sheet).map_err(UiError::internal)?,
+        language: sheet.language,
+        paper: sheet.paper,
+        to: input.to,
+        copies: input.copies,
+    };
+    run_table_page(app, page, move |ctx| {
+        crate::commands::vouchers::list_table(ctx, &sheet).map(drop)
+    })
+    .await
+}
+
+/// Runs the print of the partners' money taken (plan 112).
+///
+/// # Errors
+/// As `partner_takes_print_data`, the copies codes on `copies`, `ERR_PRINT_WINDOWS_ONLY`,
+/// `ERR_PRINTER_NOT_FOUND` and `ERR_PRINT_FAILED`.
+pub async fn run_partner_takes<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PrintPartnerTakesInput,
+) -> Result<PrintOutcome, UiError> {
+    let sheet = input.sheet;
+    let page = TablePage {
+        command: "partner_takes_print",
+        kind: "partner-takes",
+        entity: "partner_takes",
+        sheet: serde_json::to_value(&sheet).map_err(UiError::internal)?,
+        language: sheet.language,
+        paper: sheet.paper,
+        to: input.to,
+        copies: input.copies,
+    };
+    run_table_page(app, page, move |ctx| {
+        crate::commands::expenses::takes_table(ctx, &sheet).map(drop)
     })
     .await
 }

@@ -291,6 +291,12 @@ report engine once the backend adds `R38` to `ReportId`.
   summary line the backend sent EMPTY (nothing paid yet) is a blank to write on (`print-write-line`,
   `slip-write-line`), never a zero. On the 80 mm roll the goods are two rows of text for each line
   (`print/SlipGoods.tsx`). The preview offers the roll only for a slip (`PrintPreviewFrame roll`).
+- **Named entries** (plan 112): a line's `entries` are drawn by their kind and number (پیشگی 4). On
+  `report-r35-other` they replace the line; on `report-r35-paid-today` they stand indented under it,
+  except on the buyer parchi, which stays short (`SlipLines paidParts`). A line with `quiet` is a sale
+  line on a day with no sale and is not drawn; such a day has no goods table. `slip-lines.ts` holds
+  these rules and the seller's words, shared by the screen and the print. The slip is titled by the
+  party's name (`named_title_id`).
 - **R34 has `tables`**: the buyers' and the sellers' short table of each day. On screen
   `components/DayTables.tsx` draws them under the lines (the whole page scrolls, `ReportResults`). In
   print `print/daySheet.ts` cuts the lines after the sellers' lines of each day and puts the two tables

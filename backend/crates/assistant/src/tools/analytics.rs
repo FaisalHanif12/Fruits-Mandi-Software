@@ -23,6 +23,7 @@ use mandi_reports::analytics::{
 };
 use mandi_reports::reports::{Cell, Column, PartyFilter, Row};
 use mandi_services::core::accounts::AccountType;
+use mandi_services::core::money::Paisa;
 use mandi_services::core::paging::{SortDirection, SortInput};
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -105,6 +106,15 @@ pub struct Input {
     /// row of another list can be taken for the one asked; the model's schema does not have it.
     #[serde(default)]
     pub section: Option<String>,
+    /// The part of view M: `partner`, a partner's own kharch, which is open without the partner
+    /// code (PRD FR-17.11 v1.61). The app's own read sets it; the model's schema does not have it.
+    #[serde(default)]
+    pub expense_part: Option<String>,
+    /// View G by day only: keep the days that had a sale, newest first, so `count` is the number of
+    /// days with a sale. The app's own read of "kitne din ki bikri" sets it (plan 108); the
+    /// model's schema does not have it.
+    #[serde(default)]
+    pub sale_days: Option<bool>,
 }
 
 fn bad(code: &str, field: &str, detail: &str) -> ToolError {
@@ -289,6 +299,12 @@ fn build_filters(
         }
         filters.side = side;
         source.side = side;
+    }
+    if let Some(word) = &parsed.expense_part {
+        takes_or(takes, K::ExpensePart, "expense_part")?;
+        let part = serde_json::from_value(Json::String(word.clone()))
+            .map_err(|_| bad("ERR_OUT_OF_RANGE", "expense_part", "shop or partner"))?;
+        filters.expense_part = Some(part);
     }
     if let Some(word) = &parsed.measure {
         if parsed.view != "H" {
@@ -665,12 +681,24 @@ fn read(
     limit: i64,
     sort: Option<SortInput>,
 ) -> Result<AnalyticsPage, Stop> {
+    read_from(env, view, filters, 0, limit, sort)
+}
+
+/// [`read`] from the row `offset`.
+fn read_from(
+    env: &Env<'_>,
+    view: AnalyticsView,
+    filters: &AnalyticsFilters,
+    offset: i64,
+    limit: i64,
+    sort: Option<SortInput>,
+) -> Result<AnalyticsPage, Stop> {
     engine_run(
         env.ctx.db(),
         &AnalyticsRunInput {
             view,
             filters: filters.clone(),
-            offset: 0,
+            offset,
             limit,
             sort,
         },
@@ -727,6 +755,18 @@ fn sort_in_memory(
     Ok(rows)
 }
 
+const REASONS_NOTE: &str = "reasons and notes are never given to you; the خرچہ screen shows them. \
+                            If asked why, say you cannot see the reason, never that none was \
+                            written";
+
+const SALE_DAYS_NOTE: &str = "only the days with a sale, newest first: `count` is how many days \
+                              had a sale. Answer how many with `count`, then the newest dates (up \
+                              to 20)";
+
+const BUYER_SIDE_NOTE: &str = "`gross` here is the SELLERS' amount of the goods this buyer \
+                               bought. What he bought is view C `purchase_value` (or R2 `value`); \
+                               read one of them and cite it";
+
 /// The tool.
 pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
     let mut parsed: Input = input(args)?;
@@ -757,7 +797,18 @@ pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
         return Err(bad("ERR_OUT_OF_RANGE", "rows", "1 to 100").into());
     }
     let dated = fill_dates(env, state, &mut parsed, &entry.filters)?;
-    let keys = parsed.sort.clone().unwrap_or_default();
+    let mut keys = parsed.sort.clone().unwrap_or_default();
+    // The trend by day in no asked order comes newest first (plan 108; PRD A82).
+    if keys.is_empty()
+        && view == AnalyticsView::G
+        && parsed.group_by.as_deref() == Some("day")
+        && parsed.sale_days != Some(true)
+    {
+        keys.push(SortKey {
+            column: "period".to_owned(),
+            order: OrderWord::Desc,
+        });
+    }
     if keys.len() > 2 {
         return Err(bad("ERR_OUT_OF_RANGE", "sort", "up to 2 keys").into());
     }
@@ -851,6 +902,11 @@ pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
         Some(section) => one_section(view, page, rows, section)?,
         None => (page, rows),
     };
+    let (page, rows) = if parsed.sale_days == Some(true) {
+        sale_days_only(env, view, &built.filters, page, rows_wanted)?
+    } else {
+        (page, rows)
+    };
     // The input the guards read holds the days that were read.
     let mut stored = args.clone();
     if (dated.filled || window_filled)
@@ -870,6 +926,20 @@ pub fn run(env: &Env<'_>, state: &State, args: &Json) -> Result<Draft, Stop> {
     let mut draft = assemble(env, &stored, view, &built, &page, &rows, hidden_parts);
     draft.partner_data = partner_data;
     super::report::add_dated(&mut draft.node, dated.period, None);
+    // Reasons are never sent (FR-7.83), which is not the same as none written (live gate,
+    // 30-11-2026: "the reason is not recorded in the books", where a reason is required).
+    if view == AnalyticsView::M {
+        super::typed::add_note(&mut draft.node, REASONS_NOTE);
+    }
+    if parsed.sale_days == Some(true) {
+        super::typed::add_note(&mut draft.node, SALE_DAYS_NOTE);
+    }
+    if page.total_count > i64::try_from(crate::lists::MAX_LISTED).unwrap_or(i64::MAX) {
+        super::typed::add_note(&mut draft.node, crate::lists::LIST_NOTE);
+    }
+    if view == AnalyticsView::A && parsed.buyer.is_some() {
+        super::typed::add_note(&mut draft.node, BUYER_SIDE_NOTE);
+    }
     Ok(draft)
 }
 
@@ -943,6 +1013,46 @@ fn fill_dates(
         }
     }
     Ok(out)
+}
+
+/// View G by day with only the days that had a sale, newest first: `count` is how many there are.
+/// The totals stay the engine's, over the whole filter. Nothing is added up: a day is kept when
+/// its خام بکری is not zero.
+fn sale_days_only(
+    env: &Env<'_>,
+    view: AnalyticsView,
+    filters: &AnalyticsFilters,
+    mut page: AnalyticsPage,
+    rows_wanted: i64,
+) -> Result<(AnalyticsPage, Vec<mandi_reports::analytics::AnalyticsRow>), Stop> {
+    if view != AnalyticsView::G || filters.group_by != Some(AnalyticsGroupBy::Day) {
+        return Err(bad(
+            "ERR_OUT_OF_RANGE",
+            "sale_days",
+            "view G grouped by day only",
+        )
+        .into());
+    }
+    let mut kept = Vec::new();
+    let mut offset = 0_i64;
+    // Every period, a page of the engine's largest size at a time (years of days).
+    while offset < page.total_count {
+        let every = read_from(env, view, filters, offset, SORT_PAGE, None)?;
+        let gross = every
+            .columns
+            .iter()
+            .position(|c| c.key == "gross")
+            .ok_or_else(|| bad("ERR_OUT_OF_RANGE", "sale_days", "the view has no gross"))?;
+        kept.extend(every.rows.into_iter().filter(|row| {
+            matches!(row.cells.get(gross), Some(Cell::Money { paisa }) if *paisa != Paisa::ZERO)
+        }));
+        offset = offset.saturating_add(SORT_PAGE);
+    }
+    // The engine lists the periods oldest first.
+    kept.reverse();
+    page.total_count = i64::try_from(kept.len()).unwrap_or(i64::MAX);
+    kept.truncate(usize::try_from(rows_wanted).unwrap_or(0));
+    Ok((page, kept))
 }
 
 /// View M for one expense head: its row, and its figures as the totals (one row, so its cells are the totals).

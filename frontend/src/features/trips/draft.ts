@@ -46,7 +46,6 @@ export function newTripDraft(defaults: TripDefaults, today: string): TripDraft {
     })),
     date: today === '' ? '' : isoToDisplayDate(today),
     market: '',
-    sentPerson: '',
     note: '',
   };
 }
@@ -64,7 +63,8 @@ export function buildTrip(draft: TripDraft): TripInput {
   return {
     date: draft.date.trim(),
     market: textOrNull(draft.market),
-    sent_person: textOrNull(draft.sentPerson),
+    // Who was sent is not asked any more (plan 111 I6); the column stays for old trips.
+    sent_person: null,
     note: textOrNull(draft.note),
     partners: tripShareInputs(draft.partners).map((row, index) => ({
       partner_id: row.partner_id,
@@ -75,7 +75,7 @@ export function buildTrip(draft: TripDraft): TripInput {
 }
 
 /** The fields of the new trip form, by the field paths the backend's problems use. */
-export const TRIP_FIELD_PATHS = ['date', 'market', 'sent_person', 'note', 'partners'] as const;
+export const TRIP_FIELD_PATHS = ['date', 'market', 'note', 'partners'] as const;
 
 /** True once anything but the filled-in defaults was typed, so leaving asks first. */
 export function tripDraftChanged(draft: TripDraft, start: TripDraft): boolean {
@@ -119,8 +119,6 @@ export function nextEntryDraft(draft: EntryDraft): EntryDraft {
     ...fresh,
     date: draft.date,
     sources: draft.sources,
-    // Several lots from one person are likely in one sitting.
-    purchase: { ...fresh.purchase, supplier: draft.purchase.supplier },
     sale: { ...fresh.sale, shop: draft.sale.shop },
   };
 }

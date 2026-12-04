@@ -31,7 +31,15 @@ export { useOpenReport, partyReportSearch, type OpenReport } from './open-report
 export { parseReportSearch, type ReportSearch } from './search';
 
 // ---- Plan 21: what the analytics module borrows (cells of a report are cells of a view). ----
-export { cellText, detailLines, monthText, nameWithTag, partyText, sideText } from './cells';
+export {
+  cellText,
+  detailLines,
+  goodsLineParts,
+  monthText,
+  nameWithTag,
+  partyText,
+  sideText,
+} from './cells';
 // ---- Plan 49 (ask the app): the answer's tables are drawn with the report screens' own cell
 // renderer, so a cell reads the same in the panel as on its report. ----
 export { emptyNameMessageId, messageText, percentText } from './cells';
@@ -53,6 +61,7 @@ export { BuyerBillsPreview } from './components/BuyerBillsPreview';
 export { PrintPreviewFrame } from './components/PrintPreviewFrame';
 // Plan 76: the print preview of the new table prints (R5 sheet, buyer dues, commission, partner month).
 export { TablePrintPreview } from './components/TablePrintPreview';
+export { ReportPreview } from './components/ReportPreview';
 export { useTableExcel } from './table-excel';
 // Plan 76 point 3: the buyer parchi and the overall sale print (sale book, R5 sheet).
 export {

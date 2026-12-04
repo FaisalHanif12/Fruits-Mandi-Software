@@ -161,10 +161,6 @@ fn refused_commands() -> Vec<(&'static str, Value)> {
         ),
         (
             "reports_run",
-            json!({ "input": { "id": "R29", "filters": { "partner_id": 1 }, "offset": 0, "limit": 10 } }),
-        ),
-        (
-            "reports_run",
             json!({ "input": { "id": "R33", "filters": { "trip_view": "partner" }, "offset": 0, "limit": 10 } }),
         ),
         (
@@ -323,6 +319,11 @@ fn every_partner_command_and_report_is_refused_while_locked() {
     assert_eq!(
         h.ok("partners_code_status", json!({})),
         json!({ "is_set": true, "unlocked": false, "wait_seconds": 0 })
+    );
+    // R29 shows a partner's own kharch only, which is not behind the code (PRD FR-17.11 v1.61).
+    h.ok(
+        "reports_run",
+        json!({ "input": { "id": "R29", "filters": { "partner_id": 1 }, "offset": 0, "limit": 10 } }),
     );
     // A report without a partner figure is not affected.
     h.ok(

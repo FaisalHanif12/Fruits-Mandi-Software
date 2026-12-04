@@ -62,6 +62,29 @@ const RECEIPT_ENTRY = (accountId: number, amount: string) => ({
   narration: '',
 });
 
+/** A seller's پیشگی and the list of the پیشگی kind, for the shape of a row with the tick. */
+const SELLER_ADVANCE = {
+  date: '10-10-2026',
+  seller_account_id: 31,
+  amount: '15000',
+  expected_goods: '',
+  take_off_balance: false,
+  narration: '',
+  confirm_cash_below_zero: true,
+};
+const ALL_ADVANCES = {
+  voucher_type: 'advance',
+  from: '',
+  to: '',
+  account_id: null,
+  offset: 0,
+  limit: 0,
+  show_finished: false,
+  search: null,
+  sort: null,
+  group_by_month: false,
+} as const;
+
 describe('the comparison itself', () => {
   it('sees a missing field, an extra field and a different kind', () => {
     expect(same({ a: 1, b: 2 }, { a: 1 })).toContain('.b');
@@ -96,6 +119,7 @@ describe('the canned data of the component tests has the real shape', () => {
           seller_account_id: 31,
           amount: '15000',
           expected_goods: '',
+          take_off_balance: false,
           narration: '',
           confirm_cash_below_zero: false,
         }),
@@ -160,7 +184,10 @@ describe('the canned data of the component tests has the real shape', () => {
       group_by_month: false,
     });
     expect(same(real.LIST_PAYMENTS, list)).toBeNull();
-    expect(same(real.LIST_ALL, list)).toBeNull();
+    // The first row of the list of every kind is a seller's پیشگی, which carries its tick (plan 110).
+    books.save({ type: 'advance', input: SELLER_ADVANCE });
+    const advances = books.list({ ...ALL_ADVANCES });
+    expect(same(real.LIST_ALL, advances)).toBeNull();
   });
 
   it('a پیشگی to a buyer (plan 88): the preview and the save have the real shape, and a payment voucher comes back', () => {
@@ -170,6 +197,7 @@ describe('the canned data of the component tests has the real shape', () => {
       seller_account_id: 21,
       amount: '3,000',
       expected_goods: '',
+      take_off_balance: false,
       reason: 'نقد ادھار',
       narration: '',
       confirm_cash_below_zero: false,
@@ -178,6 +206,8 @@ describe('the canned data of the component tests has the real shape', () => {
       same(real.PREVIEW_ADVANCE_BUYER, books.preview({ type: 'advance' as const, ...input })),
     ).toBeNull();
     expect(same(real.PREVIEW_RECEIPT_BUYER, real.PREVIEW_ADVANCE_BUYER)).toBeNull();
+    // A seller's پیشگی comes first in the advance view, with its tick (plan 110).
+    books.save({ type: 'advance', input: SELLER_ADVANCE });
     const saved = books.save({ type: 'advance', input });
     expect(same(real.SAVED_ADVANCE_BUYER, saved)).toBeNull();
     // As the backend says: a buyer's advance is a payment voucher, in the payment series.
@@ -314,7 +344,11 @@ describe('the screen builds the request the backend’s own test sent', () => {
       draft('advance', { account: seller, accountType: 'seller', amount: '15,000' }),
       false,
     );
-    expect(advance).toEqual({ type: 'advance', input: real.REQUEST_SAVE_ADVANCE });
+    // The recorded request has no tick, which the backend reads as off; the screen sends it as off.
+    expect(advance).toEqual({
+      type: 'advance',
+      input: { ...real.REQUEST_SAVE_ADVANCE, take_off_balance: false },
+    });
   });
 
   it("a پیشگی to a buyer names him in seller_account_id and carries the reason; a seller's has no reason (plan 88)", () => {
@@ -328,17 +362,27 @@ describe('the screen builds the request the backend’s own test sent', () => {
       }),
       false,
     );
-    expect(built).toEqual({ type: 'advance', input: real.REQUEST_SAVE_ADVANCE_BUYER });
+    expect(built).toEqual({
+      type: 'advance',
+      input: { ...real.REQUEST_SAVE_ADVANCE_BUYER, take_off_balance: false },
+    });
     if (built === null) throw new Error('no voucher');
     // The preview takes the same entry, with the type, and no voucher it replaces.
-    expect(entryOf(built)).toEqual(real.REQUEST_PREVIEW_ADVANCE_BUYER.entry);
+    expect(entryOf(built)).toEqual({
+      ...real.REQUEST_PREVIEW_ADVANCE_BUYER.entry,
+      take_off_balance: false,
+    });
     expect(real.REQUEST_PREVIEW_ADVANCE_BUYER.replacing_voucher_id).toBeNull();
     // With no reason the entry goes with an empty one: it is optional (v1.60, PRD FR-15.11).
     const bare = build(
       draft('advance', { account: buyer, accountType: 'buyer', amount: '3,000' }),
       false,
     );
-    expect(bare?.input).toEqual({ ...real.REQUEST_SAVE_ADVANCE_BUYER, reason: '' });
+    expect(bare?.input).toEqual({
+      ...real.REQUEST_SAVE_ADVANCE_BUYER,
+      take_off_balance: false,
+      reason: '',
+    });
   });
 
   it('the picker of the پیشگی field asks the real scope and gets sellers and buyers with their type (plan 88)', () => {

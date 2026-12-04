@@ -6,7 +6,8 @@
 // (CLAUDE.md rule 1).
 //
 // It sits under the scrolling area of the screen, not over it, so it can never cover a grid or the
-// cell being typed in.
+// cell being typed in. The page puts it at the bottom, on the row of the round assistant button and
+// short of it (Umar, 04-12-2026).
 //
 // It holds no button, link or field, so the Tab key and the arrow keys pass over it (it is not a
 // tab stop). It is a region with a name, not a live region, so a screen reader does not read it

@@ -1,6 +1,7 @@
-// The statement print box on پارٹی کھاتے (plan 74 T3, plan 78 A7, PRD FR-12.47, FR-7.19, FR-7.36): the button
-// "اسٹیٹمنٹ پرنٹ" with its key F9, the box with the period (the last 10 days, the last 30 days by default, the
-// last 6 months, own dates), the items and cancelled-entries choices, the print language and the paper, the
+// The statement print box on پارٹی کھاتے (plan 74 T3, plan 78 A7, plan 109, PRD FR-12.47, FR-7.19, FR-7.36): the
+// button "اسٹیٹمنٹ پرنٹ" with its key F9, the box with the period (the period on the screen, which is the default
+// when the box opens from a statement; the last 10 days, the last 30 days, the last 6 months, own dates), the
+// cancelled-entries choice, the print language and the paper, the
 // preview of the page that is printed (a table with a row for each entry), Print and Save as PDF. Only dates
 // as typed are sent: the backend reads them and builds every figure. The backend's answers are doubles of its
 // contract (tests/helpers/party-statement-rows.ts). In the Urdu and the English app.
@@ -29,12 +30,12 @@ function must<T>(found: T | null | undefined): T {
   return found;
 }
 
-function host() {
+function host(page?: { from: string | null; to: string | null; history: boolean }) {
   return (
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <StatementPrintAction accountId={20} />
+      <StatementPrintAction accountId={20} page={page} />
     </QueryClientProvider>
   );
 }
@@ -53,6 +54,98 @@ beforeEach(() => {
 
 afterEach(() => {
   document.documentElement.removeAttribute('style');
+});
+
+describe.each(LANGUAGES)('the print box opened from a statement (%s)', (language: Language) => {
+  const m = (id: string, args: Record<string, string> = {}) => message(language, id, args);
+
+  beforeEach(() => {
+    resetClientState(language);
+  });
+
+  const lastRequest = () =>
+    vi.mocked(ledgersApi.partyLedgersStatementRowsPrintData).mock.calls.at(-1)?.[0];
+  const period = (box: HTMLElement, id: string) =>
+    within(box).getByRole('button', { name: (name) => visible(name) === m(id) });
+
+  async function openFrom(page: { from: string | null; to: string | null; history: boolean }) {
+    renderIn(language, host(page));
+    const user = userEvent.setup();
+    press('F9');
+    const box = await screen.findByRole('dialog');
+    // The box asks for today's date first.
+    await within(box).findByRole('button', {
+      name: (name) => visible(name) === m('statement-print-page'),
+    });
+    return { user, box };
+  }
+
+  it('starts on the period of the page, with its dates and its cancelled-entries choice (plan 109)', async () => {
+    // The screen shows an older 30-day window: the print holds exactly those days.
+    const { box } = await openFrom({ from: '2026-09-14', to: '2026-10-13', history: true });
+    expect(period(box, 'statement-print-page')).toHaveAttribute('aria-pressed', 'true');
+    expect(visible(box.textContent)).toContain(
+      m('statement-print-range', { from: '14-09-2026', to: '13-10-2026' }),
+    );
+    await waitFor(() => {
+      expect(lastRequest()).toEqual({
+        account_id: 20,
+        from: '14-09-2026',
+        to: '13-10-2026',
+        items: false,
+        include_history: true,
+        language,
+        paper: 'a4',
+      });
+    });
+    expect(
+      within(box).getByRole('checkbox', { name: named(m('statement-print-history')) }),
+    ).toBeChecked();
+  });
+
+  it('a range with only تا prints from the first entry; own dates start from the page days', async () => {
+    const { user, box } = await openFrom({ from: null, to: '2026-10-13', history: false });
+    expect(visible(box.textContent)).toContain(
+      m('statement-print-range-from-start', { to: '13-10-2026' }),
+    );
+    await waitFor(() => {
+      expect(lastRequest()).toEqual({
+        account_id: 20,
+        to: '13-10-2026',
+        items: false,
+        include_history: false,
+        language,
+        paper: 'a4',
+      });
+    });
+    // With no first day on the page, own dates start from the last 30 days.
+    await user.click(period(box, 'statement-print-custom'));
+    expect(
+      within(box).getByRole('textbox', { name: named(m('statement-print-from')) }),
+    ).toHaveValue('14-10-2026');
+  });
+
+  it('a range with only از prints up to today; own dates start from it', async () => {
+    const { user, box } = await openFrom({ from: '2026-11-01', to: null, history: false });
+    await waitFor(() => {
+      expect(lastRequest()).toMatchObject({ from: '01-11-2026', to: '12-11-2026' });
+    });
+    await user.click(period(box, 'statement-print-custom'));
+    expect(
+      within(box).getByRole('textbox', { name: named(m('statement-print-from')) }),
+    ).toHaveValue('01-11-2026');
+    expect(within(box).getByRole('textbox', { name: named(m('statement-print-to')) })).toHaveValue(
+      '12-11-2026',
+    );
+    await user.click(period(box, 'statement-print-last-10'));
+    await waitFor(() => {
+      expect(lastRequest()).toMatchObject({ from: '03-11-2026', to: '12-11-2026' });
+    });
+    await user.click(period(box, 'statement-print-page'));
+    await waitFor(() => {
+      expect(lastRequest()).toMatchObject({ from: '01-11-2026', to: '12-11-2026' });
+    });
+  });
 });
 
 describe.each(LANGUAGES)('the statement print box (%s)', (language: Language) => {
@@ -214,24 +307,20 @@ describe.each(LANGUAGES)('the statement print box (%s)', (language: Language) =>
     expect(within(box).getByRole('button', { name: named(m('report-print-pdf')) })).toBeDisabled();
   });
 
-  it('the items and the cancelled entries start off, and a tick sends them: the page is asked for again', async () => {
+  it('the cancelled entries start off, and the tick sends them: the page is asked for again', async () => {
     const { user, box } = await open();
     await waitFor(() => {
       expect(box.querySelector('.print-doc')).not.toBeNull();
     });
-    const items = within(box).getByRole('checkbox', { name: named(m('statement-print-items')) });
     const history = within(box).getByRole('checkbox', {
       name: named(m('statement-print-history')),
     });
-    expect(items).not.toBeChecked();
     expect(history).not.toBeChecked();
-    await user.click(items);
-    await waitFor(() => {
-      expect(lastRequest()).toMatchObject({ items: true, include_history: false });
-    });
+    // The items of each entry always print now (plan 109): there is no choice for them.
+    expect(within(box).getAllByRole('checkbox')).toHaveLength(1);
     await user.click(history);
     await waitFor(() => {
-      expect(lastRequest()).toMatchObject({ items: true, include_history: true });
+      expect(lastRequest()).toMatchObject({ items: false, include_history: true });
     });
     await waitFor(() => {
       expect(box.querySelector('.print-doc')).not.toBeNull();
@@ -242,7 +331,7 @@ describe.each(LANGUAGES)('the statement print box (%s)', (language: Language) =>
       expect(ledgersApi.partyLedgersStatementRowsPrint).toHaveBeenCalledTimes(1);
     });
     expect(vi.mocked(ledgersApi.partyLedgersStatementRowsPrint).mock.calls[0]?.[0]).toMatchObject({
-      statement: { account_id: 20, items: true, include_history: true, language },
+      statement: { account_id: 20, include_history: true, language },
       to: 'printer',
     });
   });

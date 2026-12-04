@@ -2,6 +2,7 @@
 import type { AnswerChart } from './AnswerChart';
 import type { AnswerEstimate } from './AnswerEstimate';
 import type { AnswerPart } from './AnswerPart';
+import type { AnswerPrint } from './AnswerPrint';
 import type { AnswerSource } from './AnswerSource';
 import type { AnswerTable } from './AnswerTable';
 import type { FigureDifference } from './FigureDifference';
@@ -62,6 +63,16 @@ export type Answer = {
    * new question.
    */
   next: Array<string>;
+  /**
+   * The one print of the answer, chosen by the app from what was asked (plan 108 section 3b).
+   * Null when the answer has no figure of the books. Only this one is a print button.
+   */
+  print: AnswerPrint | null;
+  /**
+   * The results whose rows or items were left out of the answer: the panel calls the button
+   * of each one "مزید دیکھیں" (show more) (plan 108). Empty when nothing was left out.
+   */
+  show_more: Array<string>;
   /**
    * When the books were read, UTC, `YYYY-MM-DDTHH:MM:SSZ`.
    */

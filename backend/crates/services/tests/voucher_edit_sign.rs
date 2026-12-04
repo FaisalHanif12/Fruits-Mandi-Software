@@ -57,6 +57,7 @@ fn receipt(w: &World, amount: &str) -> ReceiptInput {
 
 fn advance(w: &World, amount: &str) -> AdvanceInput {
     AdvanceInput {
+        take_off_balance: false,
         date: "10-10-2026".into(),
         seller_account_id: w.rahim,
         amount: amount.into(),

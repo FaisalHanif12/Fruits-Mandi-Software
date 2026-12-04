@@ -1,7 +1,7 @@
 // A new trip (route /trips/new; PRD 12.10, FR-12.29, FR-7.67): the questions come in this order:
 // first the shares (which partners are in it and each one's %, with the running total), then
 // where each partner's money comes from (the shop's cash or his own pocket), then the details
-// (the day, the market, who was sent, a note). The form starts filled from the last trip (PRD
+// (the day, the market, a note). The form starts filled from the last trip (PRD
 // A56); the first trip starts from the firm's shares. The shares must total exactly 100%: the
 // total is the backend's (partners_check_shares), and the save is refused otherwise. The shares
 // cannot change after the trip's first entry.
@@ -282,7 +282,6 @@ function NewTripForm({ defaults, today }: { defaults: TripDefaults; today: strin
                 />
               )}
             </Field>
-            <div />
             <Field
               label={<Localized id="trips-field-market" />}
               info={
@@ -299,21 +298,6 @@ function NewTripForm({ defaults, today }: { defaults: TripDefaults; today: strin
                   kind="place"
                   onChange={(market) => {
                     setDraft((previous) => ({ ...previous, market }));
-                  }}
-                />
-              )}
-            </Field>
-            <Field
-              label={<Localized id="trips-field-sent" />}
-              error={fieldError(error, 'sent_person')}
-            >
-              {(props) => (
-                <FreeTextInput
-                  {...props}
-                  value={draft.sentPerson}
-                  kind="name"
-                  onChange={(sentPerson) => {
-                    setDraft((previous) => ({ ...previous, sentPerson }));
                   }}
                 />
               )}

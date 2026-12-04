@@ -17,7 +17,7 @@ use chrono::{DateTime, Duration, Utc};
 use mandi_db::clock::format_utc;
 use mandi_db::rusqlite::{Connection, OpenFlags, params};
 
-use crate::api::{RunReport, TargetResult};
+use crate::api::{CloudOutcome, RunReport, TargetResult};
 use crate::cloud::CloudError;
 use crate::daily::{CopyDay, SnapshotBooks, books_hold, read_snapshot_books};
 use crate::daily_pack::seal_file;
@@ -27,7 +27,7 @@ use crate::label::{CopyLabel, may_replace};
 use crate::model::{BackupKind, Embedded, InnerManifest, MANIFEST_FORMAT, Manifest, SecretText};
 use crate::names::{dated_bundle_name, is_copy_name, local_name, manifest_name, stamp};
 use crate::pack::{Sealed, open, seal};
-use crate::retention::{KEEP_LOCAL, KEEP_USB, newest_n_delete};
+use crate::retention::{KEEP_LOCAL, KEEP_USB, cloud_day, newest_n_delete};
 use crate::service::{BackupService, CLOUD_DIR, lock, usb_present};
 use crate::settings::BackupSettings;
 use crate::snapshot::{Inspected, ROOM_MARGIN, inspect, snapshot_copy};
@@ -153,6 +153,61 @@ impl BackupService {
         Ok(self.run_locked(scope, false))
     }
 
+    /// "بیک اپ ابھی لیں" (PRD FR-20.3, FR-20.8, plan 111 I3): makes the copies to the places in
+    /// `scope` and sends the cloud copy in this same run, replacing the day's older copy only
+    /// after the new one is uploaded and checked. Then the copies that waited before it are
+    /// sent too. [`RunReport::cloud`] says what became of the new cloud copy.
+    ///
+    /// # Errors
+    /// `ERR_BACKUP_BUSY`.
+    pub fn back_up_now(&self, scope: Scope) -> Result<RunReport, BackupError> {
+        let _busy = self.try_busy()?;
+        let mut report = self.run_locked(scope, false);
+        let made = report.results.iter().find(|r| r.kind == BackupKind::Cloud);
+        report.cloud = made.map(|result| self.cloud_outcome(result));
+        // When the new copy could not be sent the older ones would fail the same way, so they
+        // wait for their next turn.
+        let not_sent = made.is_some_and(|result| result.queued);
+        let others_wait = !self.state_copy().queue.is_empty();
+        if scope.cloud && others_wait && !not_sent && self.settings()?.cloud_enabled {
+            // The new copy's result stands whatever happens to the older ones.
+            if let Err(error) = self.retry_locked() {
+                tracing::warn!("cannot send the waiting copies now: {error}");
+            }
+        }
+        Ok(report)
+    }
+
+    /// What became of the cloud copy of `result`, in the words of the contract.
+    fn cloud_outcome(&self, result: &TargetResult) -> CloudOutcome {
+        let shop_day = result
+            .file
+            .as_deref()
+            .and_then(cloud_day)
+            .map(|day| day.format("%Y-%m-%d").to_string());
+        if result.ok {
+            // The time its upload was confirmed. An older day's copy is not the furthest one,
+            // so it has no stamp of its own: it was confirmed just now.
+            let uploaded_at = self
+                .state_copy()
+                .last_cloud
+                .filter(|stamp| Some(&stamp.file) == result.file.as_ref())
+                .and_then(|stamp| stamp.uploaded_at)
+                .unwrap_or_else(|| self.now_text());
+            CloudOutcome::Uploaded {
+                shop_day,
+                uploaded_at,
+            }
+        } else if result.queued && result.reason == Some(CloudReason::Offline) {
+            CloudOutcome::WaitingForInternet { shop_day }
+        } else {
+            CloudOutcome::Failed {
+                code: result.code.unwrap_or(BackupCode::ErrBackupCloudFailed),
+                reason: result.reason,
+            }
+        }
+    }
+
     /// A run the app starts by itself, at closing time: no new cloud copy when the newest one
     /// already holds every entry (plan 104: a day with no new entry needs no new copy).
     ///
@@ -216,6 +271,7 @@ impl BackupService {
         let mut report = RunReport {
             started_at: format_utc(started),
             results: Vec::new(),
+            cloud: None,
             snapshot_ms: 0,
             check_ms: 0,
         };
@@ -642,6 +698,8 @@ impl BackupService {
         manifest: &Manifest,
     ) -> TargetResult {
         let kind = BackupKind::Cloud;
+        // It goes into the queue first (a crash must not lose it), but it is being sent.
+        let _sending = self.start_sending(&bundle.name);
         let queued = (|| -> Result<(), BackupError> {
             let outbox = self.outbox_dir();
             fs::create_dir_all(&outbox).map_err(|e| BackupError::io("outbox", &e))?;
@@ -723,9 +781,17 @@ impl BackupService {
     /// `ERR_BACKUP_BUSY`.
     pub fn retry_now(&self) -> Result<RunReport, BackupError> {
         let started_at = self.now_text();
+        let results = self.retry_queue()?;
+        // The first copy that could not be sent says why; else the last one sent.
+        let cloud = results
+            .iter()
+            .find(|result| !result.ok)
+            .or_else(|| results.last())
+            .map(|result| self.cloud_outcome(result));
         Ok(RunReport {
             started_at,
-            results: self.retry_queue()?,
+            results,
+            cloud,
             snapshot_ms: 0,
             check_ms: 0,
         })
@@ -803,6 +869,7 @@ impl BackupService {
     /// files and the queue entry go. On failure the entry stays with its reason.
     fn upload_one(&self, settings: &BackupSettings, name: &str) -> Result<(), BackupError> {
         let kind = BackupKind::Cloud;
+        let _sending = self.start_sending(name);
         let outcome = (|| -> Result<(), BackupError> {
             let bundle_path = self.outbox_dir().join(name);
             let manifest_path = self.outbox_dir().join(manifest_name(name));

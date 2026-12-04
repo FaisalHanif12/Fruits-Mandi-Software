@@ -357,7 +357,12 @@ describe.each(LANGUAGES)('a trip purchase open for edit (%s)', (language) => {
     expect((await labelled('purchases-field-qty')).value).toBe('20');
     expect((await labelled('purchases-field-rate')).value).toBe('500');
     expect((await labelled('glossary-kiraya')).value).toBe('400');
-    expect((await labelled('purchases-field-supplier')).value).toBe('Haji Nazir');
+    // Who the goods were bought from is not typed any more (plan 111 I6).
+    expect(
+      screen.queryByLabelText(
+        (name) => visible(name) === message(language, 'purchases-field-supplier'),
+      ),
+    ).toBeNull();
     expect((await labelled('purchases-field-date')).readOnly).toBe(true);
     expect(visible(document.body.textContent)).toContain(
       message(language, 'edit-band', {
@@ -394,6 +399,7 @@ describe.each(LANGUAGES)('a trip purchase open for edit (%s)', (language) => {
       purchase: {
         trip_id: 1,
         date: '10-10-2026',
+        // The old purchase keeps who it was bought from: sent back as saved (plan 111 I6).
         supplier: 'Haji Nazir',
         item_id: 61,
         packing_id: 71,
@@ -440,7 +446,7 @@ describe.each(LANGUAGES)('the header of a trip open for edit (%s)', (language) =
     return { ...view, user: userEvent.setup() };
   };
 
-  it('opens with the market, who was sent and the note; the day is read only', async () => {
+  it('opens with the market and the note; the day is read only; an old "who was sent" only shows', async () => {
     fakeTrips({ trips: [e34Trip({ market: 'Lahore', sent_person: 'Aslam', note: 'early' })] });
     const { user } = await open();
     await user.click(
@@ -453,16 +459,16 @@ describe.each(LANGUAGES)('the header of a trip open for edit (%s)', (language) =
         )
       ).value,
     ).toBe('Lahore');
-    expect(
-      screen.getByLabelText<HTMLInputElement>(said(message(language, 'trips-field-sent'))).value,
-    ).toBe('Aslam');
+    // Who was sent is not typed any more (plan 111 I6); the header card still shows the old value.
+    expect(screen.queryByLabelText(said(message(language, 'trips-field-sent')))).toBeNull();
+    expect(visible(document.body.textContent)).toContain('Aslam');
     expect(
       screen.getByLabelText<HTMLInputElement>(said(message(language, 'trips-field-date'))).readOnly,
     ).toBe(true);
   });
 
   it('saves the header with its own day and the partners as they are', async () => {
-    fakeTrips({ trips: [e34Trip({ market: 'Lahore' })] });
+    fakeTrips({ trips: [e34Trip({ market: 'Lahore', sent_person: 'Aslam' })] });
     vi.mocked(tripsApi.tripsHeaderEditSave).mockResolvedValue(EDITED);
     const { user } = await open();
     await user.click(
@@ -484,7 +490,8 @@ describe.each(LANGUAGES)('the header of a trip open for edit (%s)', (language) =
     expect(sent).toMatchObject({
       id: 1,
       reason: '',
-      trip: { date: '10-10-2026', market: 'Multan' },
+      // What an old trip has is sent back as it was saved, so it is never lost (plan 111 I6).
+      trip: { date: '10-10-2026', market: 'Multan', sent_person: 'Aslam' },
     });
     expect(sent?.trip.partners).toHaveLength(3);
   });

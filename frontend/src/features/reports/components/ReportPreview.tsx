@@ -27,8 +27,8 @@ interface ReportPreviewProps {
   sort: SortInput | null;
   groupByMonth: boolean;
   onBack: () => void;
-  /** The Excel export of the screen: its button sits in the frame, with the language chosen here. */
-  exporter: ExcelExporter;
+  /** The Excel export of the screen, when it has one: its button takes the language chosen here. */
+  exporter?: ExcelExporter;
 }
 
 export function ReportPreview({
@@ -102,7 +102,9 @@ export function ReportPreview({
       onLanguageChange={setLanguage}
       onPaperChange={setPaper}
       onBack={onBack}
-      excel={<ExcelExportButton exporter={exporter} language={language} />}
+      {...(exporter === undefined
+        ? {}
+        : { excel: <ExcelExportButton exporter={exporter} language={language} /> })}
       job={job}
       canPrint={isPrintable}
       // One party's day slip also goes on the 80 mm roll (PRD FR-19.12).

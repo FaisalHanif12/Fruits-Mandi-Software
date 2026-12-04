@@ -347,6 +347,23 @@ pub struct SaleAsk {
     pub commission_too: bool,
 }
 
+/// The words for what a buyer bought.
+const PURCHASE_ALSO: &[&str] = &[
+    "kharidari",
+    "khareedari",
+    "kharidaari",
+    "khareeda",
+    "kharida",
+    "khareedi",
+    "kharidi",
+    "purchase",
+    "purchases",
+    "bought",
+    "خریداری",
+    "خریدا",
+    "خریدی",
+];
+
 /// The sale measure the words of a question name, read from the words alone (no books, no names), or `None`
 /// for a question that names none, names both, or asks how MANY bills.
 ///
@@ -366,6 +383,12 @@ pub fn asked_sale_measure(question: &str) -> Option<SaleAsk> {
             balance_too: false,
             commission_too: false,
         });
+    }
+    // "sab se bara bill kis ka aur sab se kam kharidari kis ki": the purchase is asked beside the
+    // bill, so no one column answers (live gate of 30-11-2026: the lowest purchase was refused and
+    // the rewrite named the wrong buyer).
+    if bill && has_word(&scan, PURCHASE_ALSO) {
+        return None;
     }
     if bill && !net {
         let inclusive = says_any(

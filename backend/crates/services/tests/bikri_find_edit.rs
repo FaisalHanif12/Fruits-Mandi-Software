@@ -899,6 +899,7 @@ fn a_new_seller_with_an_open_advance_has_it_adjusted_when_the_tick_is_on() {
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: "10-10-2026".into(),
             seller_account_id: w.karim,

@@ -11,6 +11,7 @@ import type { ReportId } from '../../bindings/ReportId';
 import type { ReportMessageArg } from '../../bindings/ReportMessageArg';
 import type { ReportParty } from '../../bindings/ReportParty';
 import type { ReportRowKind } from '../../bindings/ReportRowKind';
+import type { StatementGoodsLine } from '../../bindings/StatementGoodsLine';
 import type { Language } from '../../i18n';
 import { formatBps, formatGrams, gradedItem, isoToDisplayDate } from '../../shared/format';
 import type { ListContext } from '../../shared/grid';
@@ -96,6 +97,40 @@ export function collectionLineText(line: CollectionLine, context: ListContext): 
   });
 }
 
+/**
+ * One goods line of a party's statement (plan 109), the way R5 writes a line, "(item qty . rate)", with the rate
+ * grouped: 20 box of mango at 1,000 reads "(Mango 20 . 1,000)". The item is a lot's name on a seller. Goods sold
+ * by weight also show their kilos, because their rate is per kg. It comes in two parts, "(Mango" and
+ * "20 . 1,000)", so a narrow column breaks it only between them. Every figure is the backend's.
+ */
+export function goodsLineParts(
+  line: StatementGoodsLine,
+  context: Pick<ListContext, 'language' | 'text' | 'money'>,
+): [item: string, figures: string] {
+  const { language, text, money } = context;
+  const item = gradedItem(
+    text,
+    displayName({ name_ur: line.item.ur, name_en: line.item.en }, language),
+    line.grade,
+  );
+  return [
+    text('party-ledgers-goods-item', { item }),
+    goodsFigures(text, String(line.qty), money(line.rate_paisa), line.weight_grams),
+  ];
+}
+
+/** The second part of a goods line: "20 . 1,000)", with the kilos first for goods sold by weight. */
+export function goodsFigures(
+  text: (id: string, vars?: Record<string, string>) => string,
+  qty: string,
+  rate: string,
+  weight: number | string | undefined,
+): string {
+  if (weight === undefined) return text('party-ledgers-goods-figures', { qty, rate });
+  const kilos = typeof weight === 'number' ? formatGrams(weight) : weight;
+  return text('party-ledgers-goods-figures-weight', { qty, rate, weight: kilos });
+}
+
 function detailPartText(part: ReportDetailPart, context: ListContext, shortSale: boolean): string {
   const { language, text, money } = context;
   switch (part.kind) {
@@ -142,6 +177,8 @@ function detailPartText(part: ReportDetailPart, context: ListContext, shortSale:
     case 'paid_on_spot':
       // The mark on the credit line of money paid on the spot (PRD FR-12.44, FR-19.8).
       return text('report-detail-paid-on-spot', { number: String(part.bikri_number) });
+    case 'goods':
+      return goodsLineParts(part, context).join(' ');
     case 'text':
       return part.text;
   }

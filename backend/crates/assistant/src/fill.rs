@@ -18,7 +18,7 @@ use crate::answer::{
     Answer, AnswerChart, AnswerEstimate, AnswerName, AnswerOption, AnswerPart, AnswerSource,
     AnswerTable, FigureDifference, FigureDirection, PlaceValue, ScreenRoute,
 };
-use crate::limits::table_cap;
+use crate::limits::MAX_TABLE_ROWS;
 use crate::model_answer::{ModelAnswer, Piece, ShowAs, pieces};
 use crate::results::{Money, NameVal, Node, Shown, Side, ToolResult, Val};
 use crate::source::AnswerRecord;
@@ -182,11 +182,10 @@ fn next_text(env: &Env<'_>, state: &State, question: &str) -> String {
 
 fn set_table_id(mut table: AnswerTable, result: &ToolResult, rows: Option<i64>) -> AnswerTable {
     table.result_id = result.id.clone();
-    let most = table_cap(&result.input);
     let cap = rows
         .and_then(|r| usize::try_from(r).ok())
-        .unwrap_or(most)
-        .min(most);
+        .unwrap_or(MAX_TABLE_ROWS)
+        .min(MAX_TABLE_ROWS);
     table.rows.truncate(cap);
     table
 }
@@ -516,6 +515,8 @@ pub fn fill(env: &Env<'_>, state: &State, answer: &ModelAnswer, read_at: &str) -
         }
     }
     let mut filled = Answer {
+        show_more: Vec::new(),
+        print: None,
         parts,
         tables,
         charts,
@@ -557,6 +558,8 @@ pub fn plain_tables(state: &State, read_at: &str) -> Answer {
         })
         .collect();
     Answer {
+        show_more: Vec::new(),
+        print: None,
         parts: Vec::new(),
         tables,
         charts: Vec::new(),
@@ -718,6 +721,8 @@ pub fn differences(env: &Env<'_>, state: &State, paths: &[String]) -> Vec<Figure
 /// The answer that carries only the differences and the sources read.
 pub fn differ_answer(env: &Env<'_>, state: &State, paths: &[String], read_at: &str) -> Answer {
     Answer {
+        show_more: Vec::new(),
+        print: None,
         parts: Vec::new(),
         tables: Vec::new(),
         charts: Vec::new(),

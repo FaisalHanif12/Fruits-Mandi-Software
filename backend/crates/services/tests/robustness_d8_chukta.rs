@@ -563,6 +563,7 @@ fn no_voucher_and_no_opening_and_no_edit_can_put_a_balance_on_0030_or_0031() {
             &w.env.ctx,
             &w.owner,
             &AdvanceInput {
+                take_off_balance: false,
                 confirm_cash_below_zero: true,
                 date: "10-10-2026".into(),
                 seller_account_id: account,

@@ -92,6 +92,34 @@
     "how": [],
     "differences": [],
     "next": [],
+    "print": {
+      "kind": "source",
+      "source": {
+        "kind": "analytics",
+        "result_id": "r2",
+        "label_id": "analytics-view-a-title",
+        "view": "A",
+        "filters": {
+          "period": null,
+          "from": "2026-01-01",
+          "to": "2026-10-10",
+          "group_by": null,
+          "item": null,
+          "seller": null,
+          "buyer": null,
+          "city": null,
+          "adda": null,
+          "side": "both",
+          "compare": "off",
+          "partner": null,
+          "trip": null,
+          "garden": null,
+          "goods": "all",
+          "trip_view": null
+        }
+      }
+    },
+    "show_more": [],
     "read_at": "2026-10-10T13:12:00Z"
   },
   "options": [],

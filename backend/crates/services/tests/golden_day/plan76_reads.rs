@@ -935,6 +935,7 @@ fn the_voucher_helpers_and_the_find_take_a_page() {
             &w.env.ctx,
             &w.owner,
             &AdvanceInput {
+                take_off_balance: false,
                 confirm_cash_below_zero: false,
                 date: "10-10-2026".into(),
                 seller_account_id: w.rahim,

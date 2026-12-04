@@ -598,6 +598,9 @@ total-worth-have = لینے کی رقم
 total-worth-give = دینے کی رقم
 
 # review: pending
+total-worth-gardens-note = باغوں کے کھاتے اس میں شامل نہیں، وہ { -bagh } کے شراکت داروں کی اپنی رقم ہے۔
+
+# review: pending
 total-worth-side-have = لینے کی رقم
 
 # review: pending

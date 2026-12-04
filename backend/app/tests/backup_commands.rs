@@ -796,3 +796,60 @@ fn any_command_that_posts_makes_the_missed_copy_first() {
         "the account is not in it: {status}"
     );
 }
+
+/// NFR-BAK-11 (plan 111 I3): the monthly restore test is a reminder on the bell and the dashboard
+/// once a cloud copy exists. It can be hidden with "بعد میں", goes after a good test restore and
+/// comes back 31 days later. Also: "back up now" answers with the uploaded day.
+#[test]
+fn the_monthly_restore_test_is_reminded_on_the_bell_and_dashboard() {
+    let h = Harness::new(true);
+    h.sign_in();
+    let usb = h.root.path().join("usb").join("MandiBackup");
+    let mut cloud_only = settings(&usb, json!({}));
+    cloud_only["usb_enabled"] = json!(false);
+    h.ok(
+        "backup_settings_set",
+        json!({ "input": { "settings": cloud_only, "cloud_access_key_id": "AKIA-EXAMPLE",
+            "cloud_secret_access_key": "example-secret" } }),
+    );
+    h.ok("backup_key_setup", json!({}));
+    let due = |lines: &Value| {
+        lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|line| line["kind"] == "restore_test_due")
+            .cloned()
+    };
+    let on_bell = || due(&h.ok("assist_attention", json!({}))["general"]);
+    let on_dashboard = || due(&h.ok("dashboard_get", json!({}))["attention"]["items"]);
+    assert!(on_bell().is_none(), "there is no cloud copy to test yet");
+
+    let report = h.ok(
+        "backup_now",
+        json!({ "input": { "local": true, "usb": false, "cloud": true } }),
+    );
+    assert_eq!(report["cloud"]["outcome"], "uploaded", "{report}");
+    assert_eq!(report["cloud"]["shop_day"], "2026-10-10");
+    let item = on_bell().expect("a cloud copy was never tested");
+    assert_eq!(item["item_key"], "kind:restore_test_due");
+    assert_eq!(item["count"], 1);
+    assert!(on_dashboard().is_some());
+
+    h.ok(
+        "assist_snooze",
+        json!({ "input": { "item_key": "kind:restore_test_due" } }),
+    );
+    assert!(on_bell().is_none(), "hidden until the next بکری save");
+    assert!(on_dashboard().is_some(), "the dashboard list keeps it");
+
+    let tested = h.ok(
+        "backup_test_restore",
+        json!({ "input": { "backup": null, "key": null } }),
+    );
+    assert_eq!(tested["ok"], true, "{tested}");
+    assert!(on_dashboard().is_none(), "tested today");
+
+    h.env.clock.advance_seconds(31 * 24 * 3600);
+    assert!(on_dashboard().is_some(), "a month later it is due again");
+}

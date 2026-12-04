@@ -22,6 +22,10 @@ import type { OpeningsToCashInput } from '../../bindings/OpeningsToCashInput';
 import type { OpeningsToCashPreview } from '../../bindings/OpeningsToCashPreview';
 import type { PayableKhatas } from '../../bindings/PayableKhatas';
 import type { PartnerTakesInput } from '../../bindings/PartnerTakesInput';
+import type { PartnerTakesPrintInput } from '../../bindings/PartnerTakesPrintInput';
+import type { PrintOutcome } from '../../bindings/PrintOutcome';
+import type { PrintPartnerTakesInput } from '../../bindings/PrintPartnerTakesInput';
+import type { TablePrintData } from '../../bindings/TablePrintData';
 import type { PersonalExpenseInput } from '../../bindings/PersonalExpenseInput';
 import type { PersonalReturnInput } from '../../bindings/PersonalReturnInput';
 import type { RepeatLastMonthInput } from '../../bindings/RepeatLastMonthInput';
@@ -109,6 +113,16 @@ export function savePersonalReturn(input: PersonalReturnInput): Promise<VoucherS
 /** One partner's money taken, oldest first, page by page, with the totals (PRD FR-16.2). */
 export function partnerTakes(input: PartnerTakesInput): Promise<PartnerTakes> {
   return callCommand<PartnerTakes>('partner_takes', { input });
+}
+
+/** Every row of the money taken as it prints, with its totals, in the print language (plan 112). Read only. */
+export function partnerTakesPrintData(input: PartnerTakesPrintInput): Promise<TablePrintData> {
+  return callCommand<TablePrintData>('partner_takes_print_data', { input });
+}
+
+/** Sends that list to the printer or to a PDF file. */
+export function partnerTakesPrint(input: PrintPartnerTakesInput): Promise<PrintOutcome> {
+  return callCommand<PrintOutcome>('partner_takes_print', { input });
 }
 
 /** This month's regular expenses proposed from last month, to check and save (PRD FR-7.62). */

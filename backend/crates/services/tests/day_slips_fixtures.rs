@@ -27,7 +27,9 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use mandi_reports::reports::{ReportPrintInput, ReportRunInput, print_data, run};
-use reports_world::{full_day, save, worked_day};
+use mandi_services::core::vouchers::AdvanceInput;
+use mandi_services::vouchers;
+use reports_world::{d8_paid_world, full_day, receipt, save, worked_day};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -150,4 +152,65 @@ fn the_slip_of_a_weighed_line_fixture_is_the_real_answer() {
             "party": { "account_id": w.akram, "person_key": null }
         })),
     );
+}
+
+fn slip_of(w: &support::World, name: &str, account: i64) {
+    report_files(
+        w,
+        name,
+        "R35",
+        &filters(json!({
+            "as_of": "10-10-2026",
+            "party": { "account_id": account, "person_key": null }
+        })),
+    );
+}
+
+fn pesghi(w: &support::World, account: i64, amount: &str, reason: Option<&str>) {
+    vouchers::save_advance(
+        &w.env.ctx,
+        &w.owner,
+        &AdvanceInput {
+            take_off_balance: false,
+            confirm_cash_below_zero: true,
+            date: "10-10-2026".into(),
+            seller_account_id: account,
+            amount: amount.into(),
+            removed: Default::default(),
+            expected_goods: String::new(),
+            narration: String::new(),
+            reason: reason.map(str::to_owned),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_slips_with_named_entries_fixtures_are_the_real_answers() {
+    // Plan 112. A buyer whose day holds only a پیشگی of 200,000: no goods, quiet sale lines and
+    // "پیشگی 1" instead of "other entries".
+    let w = worked_day();
+    pesghi(&w, w.akram, "200,000", Some("ادھار"));
+    slip_of(&w, "report_r35_slip_buyer_pesghi_only", w.akram);
+
+    // A buyer's sale day with money paid on the spot (10,000, E2E-65) and a وصولی of 5,000: both
+    // under "paid today".
+    let (w, _) = d8_paid_world();
+    let anas: i64 = w
+        .env
+        .ctx
+        .db()
+        .read(|conn| {
+            conn.query_row("SELECT id FROM accounts WHERE name_en = 'Anas'", [], |r| {
+                r.get(0)
+            })
+        })
+        .unwrap();
+    vouchers::save_receipt(&w.env.ctx, &w.owner, &receipt(anas, "5,000")).unwrap();
+    slip_of(&w, "report_r35_slip_buyer_spot_and_receipt", anas);
+
+    // رحیم on the worked day (نقد 5,000 and ادائیگی 4,316) with a پیشگی of 2,000 too.
+    let w = full_day();
+    pesghi(&w, w.rahim, "2,000", None);
+    slip_of(&w, "report_r35_slip_seller_payment_and_advance", w.rahim);
 }

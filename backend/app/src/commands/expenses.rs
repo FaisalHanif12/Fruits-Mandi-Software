@@ -4,8 +4,8 @@
 
 use mandi_services::core::expenses::{
     ExpenseHeads, ExpensePreview, ExpensePreviewInput, PartnerTakes, PartnerTakesInput,
-    PersonalExpenseInput, PersonalReturnInput, RepeatLastMonth, RepeatLastMonthInput,
-    ShopExpenseInput,
+    PartnerTakesPrintInput, PersonalExpenseInput, PersonalReturnInput, RepeatLastMonth,
+    RepeatLastMonthInput, ShopExpenseInput,
 };
 use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::VoucherSaved;
@@ -103,6 +103,39 @@ pub async fn partner_takes<R: tauri::Runtime>(
         // Open without the partner code: personal expense is not behind it (PRD FR-17.11 v1.61).
         auth::require(ctx)?;
         partners::takes(ctx, &input)
+    })
+    .await
+}
+
+/// The table of the partners' money taken: every row of the filter with its totals (plan 112, PRD
+/// FR-19.10, FR-16.2). The print and the PDF are made from it.
+pub(crate) fn takes_table(
+    ctx: &mandi_services::Context,
+    input: &PartnerTakesPrintInput,
+) -> Result<mandi_reports::reports::TableSpec, mandi_services::ServiceError> {
+    // Every row, not a page.
+    let mut whole = input.list.clone();
+    whole.offset = 0;
+    whole.limit = u32::MAX;
+    whole.group_by_month = false;
+    let takes = partners::takes(ctx, &whole)?;
+    mandi_reports::reports::partner_takes_spec(ctx.db(), &whole, input.language, &takes)
+        .map_err(super::reports_engine::engine_error)
+}
+
+/// The print data of the partners' money taken with every row of the days chosen (plan 112, PRD
+/// FR-19.10). Read only. Errors: as `partner_takes`.
+#[tauri::command]
+pub async fn partner_takes_print_data<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: PartnerTakesPrintInput,
+) -> Result<mandi_reports::reports::TablePrintData, UiError> {
+    run(app, "partner_takes_print_data", move |ctx| {
+        // Open without the partner code, as the list is (PRD FR-17.11 v1.61).
+        auth::require(ctx)?;
+        let spec = takes_table(ctx, &input)?;
+        mandi_reports::reports::table_print_data(ctx.db(), input.language, input.paper, spec)
+            .map_err(super::reports_engine::engine_error)
     })
     .await
 }

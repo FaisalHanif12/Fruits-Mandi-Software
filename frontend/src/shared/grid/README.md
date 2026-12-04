@@ -76,14 +76,17 @@ rowsIn, totalOf }`. `data.pages` holds the one page on screen, and `pager` says 
   from a record it showed comes back to the same page.
 - `Pager` is the line under the list: "26 to 50 of 340", rows per page, "Page 2 of 14", and First,
   Previous, Next, Last (the arrows turn round in right-to-left). A filter that fits one page of 25
-  shows only the count. `PagedList` has it built in; a screen that draws its own `ListGrid` adds
+  shows only the count, unless the list passes `always` (`alwaysPager` on `PagedList`): the gardens, the market trips
+  and `/ventures` show the buttons and "Page 1 of 1" with the buttons off. `PagedList` has it built in; a screen that draws its own `ListGrid` adds
   `<Pager pager={query.pager} />` and `paging={useListPaging(query.pager)}`.
 - Page Up and Page Down in a `ListGrid` with `paging` turn the page and put focus on the first row of
   the new page (PRD FR-7.17). A language switch rebuilds the grid; the page lives in the hook, so
   nothing moves.
 - `PagedList` is the list with its four states (loading, error with a retry, empty with a helpful
   message, rows) and the backend's totals row. `onOpen`, `onFocusRow` and `focusRowId` are for a list
-  whose rows open something or whose focused row the screen acts on.
+  whose rows open something or whose focused row the screen acts on. `footer` is drawn
+  right under the page buttons, with the rows only, for more of the backend's totals than one totals row
+  holds (the gardens' and trips' figures apart on `/ventures`).
 - `useClientPager(screen, filterKey, rows)` does the same for a short list that is already in memory
   (the master lists, whose text filter is matched on screen). `useAllPagesQuery` and `useLoadRest`
   read every page, for a choice list or a screen that needs all rows (the opening balances).
@@ -126,8 +129,9 @@ row's trash cell.
 
 ## The "+" under a grid (plan 71 follow-up, Umar; PRD FR-7.3, NFR-USE-8, NFR-SCL-3)
 
-`AddRowButton` is a round button on a row of its own under an entry grid, at the end side (left in Urdu,
-right in English, with no physical side written). A screen gives it a Fluent message that is its name and
+`AddRowButton` is a round button on a row of its own under an entry grid, at the start side (right in Urdu,
+left in English, with no physical side written; Umar, 05-12-2026), with its words after it, so they never
+move it. A screen gives it a Fluent message that is its name and
 its tip (`labelId`, for example "New lot"), the `onAdd` that adds the row, and, at a limit, a `limit`
 (`{ messageId, vars }`): the button is then dimmed and the words stand beside it, linked to it.
 

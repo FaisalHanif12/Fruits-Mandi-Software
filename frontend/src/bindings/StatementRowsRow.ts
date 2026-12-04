@@ -4,6 +4,7 @@ import type { Balance } from './Balance';
 import type { ReportDetailPart } from './ReportDetailPart';
 import type { ReportRowSource } from './ReportRowSource';
 import type { StatementEdited } from './StatementEdited';
+import type { StatementGoodsLine } from './StatementGoodsLine';
 import type { StatementShortItem } from './StatementShortItem';
 
 /**
@@ -42,6 +43,28 @@ export type StatementRowsRow = {
    * The part of `cr_paisa` a buyer paid on the spot (PRD FR-12.44). 0 on any other row.
    */
   on_spot_paisa: Paisa;
+  /**
+   * The goods of a بکری row, one line each (plan 109). Empty on any other row.
+   */
+  goods: Array<StatementGoodsLine>;
+  /**
+   * A buyer's goods value, or a seller's خام بکری. 0 on a row that is not a sale; negative on
+   * a reversal, so a replaced pair nets to 0.
+   */
+  goods_paisa: Paisa;
+  /**
+   * The buyer commission, or the seller commission. As `goods_paisa`.
+   */
+  commission_paisa: Paisa;
+  /**
+   * لاگا, a buyer only. As `goods_paisa`.
+   */
+  laga_paisa: Paisa;
+  /**
+   * A seller's other deductions: کرایہ paid by the firm, مزدوری, منشیانہ, فون, کرایہ سٹور
+   * (نقد is in `dr_paisa`). As `goods_paisa`.
+   */
+  other_deductions_paisa: Paisa;
   /**
    * The balance after this row.
    */

@@ -227,7 +227,13 @@ function StoppedView({ reply, reason }: { reply: AskReply; reason: StopReason | 
           ))}
         </>
       )}
-      {reply.answer === null ? null : <SourceButtons sources={reply.answer.sources} />}
+      {reply.answer === null ? null : (
+        <SourceButtons
+          sources={reply.answer.sources}
+          showMore={reply.answer.show_more}
+          print={reply.answer.print}
+        />
+      )}
     </div>
   );
 }
@@ -467,7 +473,13 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
           {reply.answer?.tables.map((table) => (
             <AnswerTableView key={table.result_id} table={table} />
           ))}
-          {reply.answer === null ? null : <SourceButtons sources={reply.answer.sources} />}
+          {reply.answer === null ? null : (
+            <SourceButtons
+              sources={reply.answer.sources}
+              showMore={reply.answer.show_more}
+              print={reply.answer.print}
+            />
+          )}
         </div>
       );
     case 'records_differ':
@@ -479,7 +491,13 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
             </Localized>
           </Notice>
           <Differences reply={reply} />
-          {reply.answer === null ? null : <SourceButtons sources={reply.answer.sources} />}
+          {reply.answer === null ? null : (
+            <SourceButtons
+              sources={reply.answer.sources}
+              showMore={reply.answer.show_more}
+              print={reply.answer.print}
+            />
+          )}
         </div>
       );
     case 'limit_reached':

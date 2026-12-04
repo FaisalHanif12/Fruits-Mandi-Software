@@ -123,8 +123,16 @@ export function ReportResults({
   // every party has its totals as a strip of facts.
   const sheet = last.id === 'R35';
   const slip = isSlipPage(last);
+  // A day with no sale (only a پیشگی, a payment and so on) still has the slip's lines (plan 112).
+  const noGoods = slip && rows.length === 0 && last.summary.length > 0;
   let body;
-  if (rows.length === 0) {
+  if (noGoods) {
+    body = (
+      <div className="no-scrollbar min-h-0 flex-1 overflow-auto">
+        <SlipSummary lines={last.summary} />
+      </div>
+    );
+  } else if (rows.length === 0) {
     body = balanceOnly ? (
       <Notice tone="info">
         <Localized id="report-balance-only-help" />

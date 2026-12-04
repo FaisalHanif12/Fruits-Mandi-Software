@@ -1425,6 +1425,7 @@ fn t2_06_start_up_preview_and_save() {
             || vouchers::save_receipt(&env.ctx, &actor, &receipt).expect("a receipt"),
         ));
         let advance = AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: BUSY_DAY.into(),
             seller_account_id: gate.busy_seller,

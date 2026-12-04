@@ -1293,7 +1293,13 @@ fn venture_and_partner_names(
             matches!(&p.outcome, Outcome::Found(hit)
                 if matches!(hit.role, PartyRole::Buyer | PartyRole::Seller))
         });
-    if look.reader.partner_locked && (partner_cue || partner_figure) && !share_of_an_account {
+    // A partner's own kharch is open without the code (plan 108): "partner ka kharcha".
+    let own_kharch = !partner_figure && scan.has_any(&[Cue::PartnerTaken, Cue::Expense]);
+    if look.reader.partner_locked
+        && (partner_cue || partner_figure)
+        && !share_of_an_account
+        && !own_kharch
+    {
         names.doubts.push(Doubt::PartnerLocked);
     }
     // A partner is named after the word "partner" even when his name is one letter (A, الف).
@@ -1407,8 +1413,19 @@ fn trip_names(look: &Lookup<'_>, scan: &Scan, periods: &[PeriodRef], names: &mut
         if number.is_none() && nth.is_none() && days.is_empty() {
             continue;
         }
+        // "trip 0070" is the trip's own code, not the number 70 (live gate of 30-11-2026: the
+        // trip was answered as not found).
+        let by_code = beside.into_iter().flatten().find_map(|at| {
+            let word = scan.word(at)?;
+            look.list(SearchScope::TripAll, "")
+                .into_iter()
+                .find(|h| h.code == word)
+        });
         let typed = number.map(|(_, n)| n.to_string()).unwrap_or_default();
-        let listed = look.list(SearchScope::TripAll, &typed);
+        let listed = match by_code {
+            Some(trip) => vec![trip],
+            None => look.list(SearchScope::TripAll, &typed),
+        };
         let listed = match nth {
             Some((_, n)) => {
                 let mut all = listed;

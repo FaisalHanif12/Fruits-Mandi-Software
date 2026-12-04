@@ -19,7 +19,7 @@ export type StatementRowsPrintInput = {
    */
   to?: string;
   /**
-   * True prints each row's items in full, one short line each. Off by default (one line of items).
+   * Not used from plan 109: the goods lines always print. Kept so the screen may still send it.
    */
   items: boolean;
   /**

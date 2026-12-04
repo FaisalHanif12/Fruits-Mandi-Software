@@ -118,9 +118,15 @@
 
 /* The labelled lines of a slip: a card whose figures stand in ONE column on the physical right edge.
    A figure is followed by a slot for the side word of a balance (بنام, جمع); a plain amount keeps the
-   empty slot, so the figures of all the lines are under one another (NFR-USE-19, plan 39 R8). */
+   empty slot, so the figures of all the lines are under one another (NFR-USE-19, plan 39 R8). A slip
+   with a page of its own (a day slip, a seller's bill) gives the card room, so a long label stays on
+   its line beside the figure and its side word, and nothing runs off the page (plan 112). */
+.print-report .print-slip-lines {
+  max-inline-size: 140mm;
+}
+
 .print-report .print-slip-lines .print-num {
-  inline-size: 46mm;
+  inline-size: 52mm;
 }
 
 .print-report .print-slip-value {
@@ -130,26 +136,29 @@
   column-gap: var(--print-gap-2);
 }
 
-/* A seller's bill has a whole page: the longer side word stays on one line. */
-.print-report[data-variant='seller-bills'] .print-slip-lines {
-  max-inline-size: 115mm;
-}
-
-.print-report[data-variant='seller-bills'] .print-slip-lines .print-num {
-  inline-size: 68mm;
-}
-
-.print-report[data-variant='seller-bills'] .print-slip-value {
-  grid-template-columns: auto var(--print-slip-side-slot-wide);
-}
-
 .print-report .print-slip-value > :first-child {
   text-align: end;
 }
 
+/* A side word longer than its slot turns onto a second line inside it; it never runs past the card. */
 .print-report .print-slip-value .print-balance-side {
   grid-column: 2;
   text-align: start;
+  white-space: normal;
+}
+
+/* The entries that make up the line above them (what was paid today) stand a step in, one size smaller. */
+.print-report .print-slip-lines tr.print-slip-sub th {
+  --print-num-size: var(--print-latin-2);
+
+  padding-inline-start: var(--print-gap-4);
+  font-size: var(--print-text-2);
+  color: var(--color-ink-muted);
+}
+
+/* The 80 mm roll is narrow: the figures and the side word take less, so the label keeps room. */
+.print-doc[data-paper='mm80'] .print-report .print-slip-lines .print-num {
+  inline-size: 40mm;
 }
 
 /* Paid today with nothing paid yet: a line to write the amount on, not a zero. */
@@ -235,11 +244,15 @@
 /* A parchi is about 80 mm wide: the figures and the side word take a narrower column so the label of a line
    ("مال کی رقم", "نقد جمع کروایا") has room and stays on one line, never over the line under it (plan 78 A2). */
 .print-report.print-parchi-page[data-variant='parchi'] .print-slip-lines {
-  --print-slip-side-slot: 16mm;
+  --print-slip-side-slot: 18mm;
 }
 
 .print-report.print-parchi-page[data-variant='parchi'] .print-slip-lines .print-num {
   inline-size: 38mm;
+}
+
+.print-report.print-parchi-page[data-variant='parchi'] .print-slip-lines .print-balance-side {
+  font-size: var(--print-text-1);
 }
 
 .print-report.print-parchi-page[data-variant='parchi'] .print-amounts th {

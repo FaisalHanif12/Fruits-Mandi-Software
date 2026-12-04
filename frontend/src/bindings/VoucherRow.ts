@@ -66,6 +66,11 @@ export type VoucherRow = {
    */
   cheque_date: string | null;
   /**
+   * A seller's پیشگی only: its tick "پچھلے بقایا سے کاٹیں" (plan 110). True: it was taken off what
+   * the shop owes him; false: it is an open advance. Absent for every other voucher.
+   */
+  take_off_balance?: boolean;
+  /**
    * The expected goods of an advance. Empty if none.
    */
   expected_goods: string;

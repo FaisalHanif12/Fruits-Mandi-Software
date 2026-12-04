@@ -23,8 +23,7 @@ use mandi_assistant::ask::{AskOutcome, AskedRole};
 use mandi_assistant::prompt::guide;
 use mandi_assistant::results::Words;
 use mandi_assistant::understand::{
-    Composed, Doubt, OutsideKind, Reader, Understanding, compose, outside_message, plan_reads,
-    understand,
+    Composed, Doubt, Reader, Understanding, compose, plan_reads, understand,
 };
 use mandi_reports::reports::{ArgValue, ReportId};
 use mandi_services::core::accounts::AccountType;
@@ -598,59 +597,27 @@ fn a_name_the_books_do_not_have_is_not_found_with_the_role_asked() {
 }
 
 #[test]
-fn a_question_outside_the_books_says_so_with_the_nearest_thing_the_app_keeps() {
+fn a_question_outside_the_books_has_only_the_fixed_words() {
+    // Plan 108 (Umar, 30-11-2026; PRD FR-7.79): no other text, no figure and no button; the panel
+    // shows `assistant-outside-books`.
     let w = books();
-    let words = Words::new().expect("words");
-    let table: [(&str, OutsideKind, Option<ReportId>); 7] = [
-        ("weather kaisa hai", OutsideKind::Weather, None),
-        ("gst kitna lagta hai", OutsideKind::Tax, Some(ReportId::R2)),
-        (
-            "bank balance kitna hai",
-            OutsideKind::Bank,
-            Some(ReportId::R12),
-        ),
-        (
-            "bank mein kitne paise hain",
-            OutsideKind::Bank,
-            Some(ReportId::R12),
-        ),
-        (
-            "lahore mein aaj kele ka rate kya hai",
-            OutsideKind::MarketRate,
-            Some(ReportId::R2),
-        ),
-        ("dollar ka rate kya hai", OutsideKind::Prices, None),
-        (
-            "mandi ka rate kya hai",
-            OutsideKind::MarketRate,
-            Some(ReportId::R2),
-        ),
-    ];
-    for (question, kind, nearest) in table {
+    for question in [
+        "weather kaisa hai",
+        "gst kitna lagta hai",
+        "bank balance kitna hai",
+        "bank mein kitne paise hain",
+        "lahore mein aaj kele ka rate kya hai",
+        "dollar ka rate kya hai",
+        "mandi ka rate kya hai",
+        "cricket match kab hai",
+    ] {
         for language in [Language::Ur, Language::En] {
             let c = compose_for(&w, question, language)
                 .unwrap_or_else(|| panic!("no local answer for {question:?}"));
             assert_eq!(c.outcome, AskOutcome::OutsideBooks, "{question}");
-            let a = answer_of(&c);
-            assert_eq!(
-                a.parts,
-                [AnswerPart::Text {
-                    text: words.text(language, outside_message(kind))
-                }],
-                "{question}"
-            );
-            match nearest {
-                Some(report) => assert_eq!(button(a, 0).0, report, "{question}"),
-                None => assert!(a.sources.is_empty(), "{question}"),
-            }
+            assert!(c.answer.is_none(), "{question}: {:?}", c.answer);
         }
     }
-    // Anything else the app does not keep: the dashboard.
-    let c = compose_for(&w, "cricket match kab hai", Language::En).expect("local");
-    assert!(matches!(
-        answer_of(&c).sources.first(),
-        Some(AnswerSource::Tiles { .. })
-    ));
 }
 
 #[test]
@@ -858,19 +825,9 @@ fn a_request_that_is_unclear_or_also_asks_something_goes_to_the_model_path() {
 fn the_new_messages_exist_in_both_languages() {
     let words = Words::new().expect("words");
     let mut missing = Vec::new();
-    for kind in [
-        OutsideKind::Weather,
-        OutsideKind::Tax,
-        OutsideKind::Bank,
-        OutsideKind::MarketRate,
-        OutsideKind::Prices,
-        OutsideKind::Other,
-    ] {
-        let id = outside_message(kind);
-        for language in [Language::Ur, Language::En] {
-            if words.text(language, id) == id {
-                missing.push(format!("{id} ({language:?})"));
-            }
+    for language in [Language::Ur, Language::En] {
+        if words.text(language, "assistant-outside-books") == "assistant-outside-books" {
+            missing.push(format!("assistant-outside-books ({language:?})"));
         }
     }
     for id in ["assistant-how-set-record", "assistant-how-find-row"] {

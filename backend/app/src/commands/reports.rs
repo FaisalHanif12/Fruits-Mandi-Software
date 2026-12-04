@@ -135,8 +135,10 @@ pub async fn reports_list_printers<R: tauri::Runtime>(
 
 /// The print data of the slip of one voucher (PRD FR-15.2): the firm header, the title and
 /// every label as a Fluent message ID, the party, the amount and its words in the print
-/// language, the paper class, `dir` and `lang`. One page. No line about how it was paid.
-/// Read only. Errors: `ERR_NOT_FOUND` on `voucher_id`.
+/// language, the paper class, `dir` and `lang`. One page. No line about how it was paid. Every
+/// voucher kind has a slip (plan 112) but سرمایہ; a جنرل entry's page lists its journal lines.
+/// Read only. Errors: `ERR_NOT_FOUND` on `voucher_id`; `ERR_OUT_OF_RANGE` on `voucher_id` for a
+/// سرمایہ voucher.
 #[tauri::command]
 pub async fn reports_voucher_print_data<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

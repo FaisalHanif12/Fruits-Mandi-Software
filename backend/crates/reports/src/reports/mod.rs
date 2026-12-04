@@ -33,6 +33,7 @@ mod model;
 pub(crate) mod print_data;
 mod sales;
 pub mod statement;
+pub(crate) mod statement_figures;
 mod statement_rows;
 mod statement_rows_print;
 pub(crate) mod view;
@@ -178,18 +179,22 @@ pub use model::{
     ArgValue, CatalogEntry, Cell, Column, ColumnKind, DateShortcut, DetailPart, FilterKind,
     GardenView, GroupBy, MessageArg, Names, PaidFilter, PartyFilter, PartyRef, ReportFilters,
     ReportGroup, ReportId, ReportPage, ReportPrintInput, ReportRunInput, ReportTable,
-    ResolvedFilters, Row, RowKind, RowSource, SourceKind, StockView, SummaryLine, TripView,
+    ResolvedFilters, Row, RowKind, RowSource, SlipEntry, SourceKind, StockView, SummaryLine,
+    TripView,
 };
 mod day_slips;
+mod rokar_lists;
 mod statement_month_print;
 mod table_print;
 pub use day_slips::{DaySlipsInput, DaySlipsPrintData, SlipSections, day_slips, seller_bills};
 pub use print_data::{
     PrintArgValue, PrintCell, PrintDetailPart, PrintMessageArg, PrintOptions, PrintReportColumn,
-    PrintReportParty, PrintReportRow, PrintReportTable, PrintSummaryLine, ReportPrintData,
-    build_print,
+    PrintReportParty, PrintReportRow, PrintReportTable, PrintSlipEntry, PrintSummaryLine,
+    ReportPrintData, build_print,
 };
+pub use rokar_lists::{partner_takes_spec, voucher_list_spec};
 pub use statement::{StatementRequest, statement_page, statement_paging, statement_request};
+pub use statement_figures::StatementGoodsLine;
 pub use statement_month_print::{partner_statement_month_print_data, partner_statement_month_spec};
 pub use statement_rows::{
     StatementEdited, StatementRows, StatementRowsInput, StatementRowsRow, StatementShortItem,

@@ -54,6 +54,15 @@ pub(super) fn backup_problem<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Op
     }
 }
 
+/// True when the monthly restore test is due (NFR-BAK-11), as the backup page says it. False
+/// when the backup service is not running.
+fn restore_test_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    BackupRuntime::of(app)
+        .ok()
+        .and_then(|runtime| runtime.service().status().ok())
+        .is_some_and(|status| status.test_restore_due)
+}
+
 /// What the backup service says about the cloud copy. If the service is not running, the cloud
 /// copy counts as off: no old-backup item is made up for a copy that cannot run.
 pub(super) fn backup_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> BackupFacts {
@@ -86,11 +95,15 @@ pub async fn dashboard_get<R: tauri::Runtime>(
 ) -> Result<Dashboard, UiError> {
     let backup = backup_facts(&app);
     let problem = backup_problem(&app);
+    let test_due = restore_test_due(&app);
     run(app, "dashboard_get", move |ctx| {
         auth::require(ctx)?;
         let mut shown = dashboard::get(ctx.db(), backup).map_err(engine_error)?;
         if let Some(problem) = problem {
             shown.attention.add_backup_problem(problem);
+        }
+        if test_due {
+            shown.attention.add_restore_test_due();
         }
         if partner_code::is_locked(ctx)? {
             shown.hide_partners();
@@ -109,6 +122,7 @@ pub async fn assist_attention<R: tauri::Runtime>(
 ) -> Result<AttentionPanel, UiError> {
     let backup = backup_facts(&app);
     let problem = backup_problem(&app);
+    let test_due = restore_test_due(&app);
     run(app, "assist_attention", move |ctx| {
         let actor = auth::require(ctx)?;
         let hidden = assist::snoozed_keys(ctx, &actor)?;
@@ -118,6 +132,9 @@ pub async fn assist_attention<R: tauri::Runtime>(
             shown
                 .add_backup_problem(problem, &hidden)
                 .map_err(engine_error)?;
+        }
+        if test_due {
+            shown.add_restore_test_due(&hidden).map_err(engine_error)?;
         }
         if partner_code::is_locked(ctx)? {
             shown.hide_partners();

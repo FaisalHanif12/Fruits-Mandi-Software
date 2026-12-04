@@ -604,6 +604,9 @@ total-worth-have = Money to have
 total-worth-give = Money to give
 
 # review: pending
+total-worth-gardens-note = Garden accounts are not included: they are the garden partners' own money.
+
+# review: pending
 total-worth-side-have = Money to have
 
 # review: pending

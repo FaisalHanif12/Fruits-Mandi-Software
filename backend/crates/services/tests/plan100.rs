@@ -105,7 +105,7 @@ fn scalar(w: &support::World, sql: &str) -> i64 {
         .unwrap()
 }
 
-// ---- A: the sellers' figures are netted -----------------------------------------------------------
+// ---- A: the sellers' figures, both in full (plan 110 replaced plan 100's netting) ------------------
 
 /// فیصل's numbers of plan 100: payable 117,040 and advance 100,000 on کریم. رحیم keeps his open
 /// opening advance of 15,000.
@@ -133,13 +133,13 @@ fn umar_sellers() -> support::World {
 }
 
 #[test]
-fn umars_seller_shows_the_net_on_every_tile_and_page() {
+fn umars_seller_shows_both_figures_on_every_tile_and_page() {
     let w = umar_sellers();
     let db = w.env.ctx.db();
     // کریم: P 117,040, A 100,000, L 17,040 جمع. رحیم: P 0, A 15,000.
     let tiles = dashboard::get(db, off()).unwrap().tiles;
-    assert_eq!(tiles.sellers_payable_paisa, rupees(17_040));
-    assert_eq!(tiles.advances_open_paisa, rupees(15_000));
+    assert_eq!(tiles.sellers_payable_paisa, rupees(117_040));
+    assert_eq!(tiles.advances_open_paisa, rupees(115_000));
     assert_eq!(tiles.sellers_dues_paisa, rupees(0));
     let today = mandi_services::core::dates::BusinessDate::parse_iso("2026-10-10").unwrap();
     let narrow = dashboard::sellers(db, today).unwrap();
@@ -149,7 +149,7 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
             narrow.advances_open_paisa,
             narrow.dues_paisa
         ),
-        (rupees(17_040), rupees(15_000), rupees(0))
+        (rupees(117_040), rupees(115_000), rupees(0))
     );
 
     let page = dashboard::seller_dues(db, &SellerDuesInput::default()).unwrap();
@@ -167,8 +167,8 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
             karim.balance.side
         ),
         (
-            rupees(17_040),
-            rupees(0),
+            rupees(117_040),
+            rupees(100_000),
             rupees(0),
             rupees(17_040),
             BalanceSide::Cr
@@ -191,7 +191,7 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
     .unwrap();
     assert_eq!(shop.total_count, 1);
 
-    // ادائیگی: "پورا بقایا" fills the net; the working keeps the gross figures.
+    // ادائیگی: "پورا بقایا" fills the whole payable.
     let open = vouchers::open_payables(
         &w.env.ctx,
         &OpenPayablesInput {
@@ -206,10 +206,10 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
             open.open_paisa,
             open.advances_open_paisa
         ),
-        (rupees(17_040), rupees(117_040), rupees(100_000))
+        (rupees(117_040), rupees(117_040), rupees(100_000))
     );
 
-    // The پیشگی page lists only the advance no payable covers; its total is the tile.
+    // The پیشگی page lists every open advance; its total is the tile.
     let page_of = |only_open| {
         vouchers::advances_report(
             &w.env.ctx,
@@ -225,22 +225,21 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
         .unwrap()
     };
     let only = page_of(true);
-    assert_eq!(only.total_count, 1);
-    assert_eq!(only.rows[0].account.id, w.rahim);
-    assert_eq!(only.uncovered_paisa, Some(rupees(15_000)));
+    assert_eq!(only.total_count, 2);
+    assert_eq!(only.uncovered_paisa, Some(rupees(115_000)));
     let all = page_of(false);
     assert_eq!(all.open_paisa, rupees(115_000));
-    assert_eq!(all.uncovered_paisa, Some(rupees(15_000)));
+    assert_eq!(all.uncovered_paisa, Some(rupees(115_000)));
     let karim_row = all.rows.iter().find(|r| r.account.id == w.karim).unwrap();
-    assert_eq!(karim_row.uncovered_paisa, Some(rupees(0)));
-    assert_eq!(karim_row.advance_covered, Some(rupees(100_000)));
-    assert_eq!(all.advance_covered, Some(rupees(100_000)));
+    assert_eq!(karim_row.uncovered_paisa, Some(rupees(100_000)));
+    assert_eq!(karim_row.advance_covered, None);
+    assert_eq!(all.advance_covered, None);
 
-    // The covered advance (Umar, follow-up): no screen shows it as پیشگی باقی.
+    // An advance the payable could cover is still پیشگی باقی on every screen.
     let card = assist::party_card(&w.env.ctx, w.karim).unwrap();
     assert_eq!(
         (card.advance_open, card.advance_covered, card.net_payable),
-        (Some(rupees(0)), Some(rupees(100_000)), Some(rupees(17_040)))
+        (Some(rupees(100_000)), None, Some(rupees(117_040)))
     );
     assert!(card.warnings.is_empty());
     let advances = assist::advances(&w.env.ctx, w.karim).unwrap();
@@ -250,11 +249,11 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
             advances.uncovered_paisa,
             advances.advance_covered
         ),
-        (rupees(100_000), rupees(0), Some(rupees(100_000)))
+        (rupees(100_000), rupees(100_000), None)
     );
     assert_eq!(
         (open.uncovered_advance_paisa, open.advance_covered),
-        (rupees(0), Some(rupees(100_000)))
+        (rupees(100_000), None)
     );
     // رحیم: nothing covers his 15,000.
     let card = assist::party_card(&w.env.ctx, w.rahim).unwrap();
@@ -263,7 +262,7 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
         (Some(rupees(15_000)), None, Some(rupees(0)))
     );
 
-    // R26 keeps the open advance and splits it: covered and uncovered.
+    // R26 keeps its two columns of plan 100: covered 0, uncovered the whole open advance.
     let r26 = report(&w, ReportId::R26, ReportFilters::default(), 0, 100);
     let row = |code: &str| {
         let row = r26
@@ -278,10 +277,10 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
         ]
     };
     let karim_code = karim_row.account.code.clone();
-    assert_eq!(row(&karim_code), [100_000, 100_000, 0]);
+    assert_eq!(row(&karim_code), [100_000, 0, 100_000]);
     let totals: Vec<i64> = [4, 5, 6].iter().map(|i| money(&r26.totals[*i])).collect();
-    assert_eq!(totals, vec![115_000, 100_000, 15_000]);
-    // As of an earlier day the payables are not known, so the two columns are empty.
+    assert_eq!(totals, vec![115_000, 0, 115_000]);
+    // As of an earlier day the same two columns hold what was open then (رحیم's 15,000 only).
     let past = report(
         &w,
         ReportId::R26,
@@ -292,17 +291,15 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
         0,
         100,
     );
-    assert!(
-        past.rows
-            .iter()
-            .all(|r| r.cells[5] == Cell::Empty && r.cells[6] == Cell::Empty)
-    );
     assert_eq!(
-        (past.totals[5].clone(), past.totals[6].clone()),
-        (Cell::Empty, Cell::Empty)
+        [4, 5, 6]
+            .iter()
+            .map(|i| money(&past.totals[*i]))
+            .collect::<Vec<_>>(),
+        vec![15_000, 0, 15_000]
     );
 
-    // FR-15.7 and FR-7.68 use the net: 17,040 is not above it, 17,041 is.
+    // FR-15.7 and FR-7.68 use the whole payable: 117,040 is not above it, 117,041 is.
     let preview = |amount: &str| {
         vouchers::preview(
             &w.env.ctx,
@@ -313,10 +310,10 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
         )
         .unwrap()
     };
-    let whole = preview("17,040");
-    assert_eq!(whole.payable_open_paisa, Some(rupees(17_040)));
+    let whole = preview("117,040");
+    assert_eq!(whole.payable_open_paisa, Some(rupees(117_040)));
     assert!(!whole.payable_is_zero_for_seller && whole.warnings.is_empty());
-    let above = preview("17,041");
+    let above = preview("117,041");
     assert_eq!(above.warnings.len(), 1);
     assert_eq!(above.warnings[0].code, ErrorCode::ErrPaymentAbovePayable);
     // رحیم has an advance and nothing payable: the پیشگی note.
@@ -331,7 +328,7 @@ fn umars_seller_shows_the_net_on_every_tile_and_page() {
     assert!(rahim.payable_is_zero_for_seller);
 }
 
-// ---- FR-17.13: the partners carry only the uncovered advance --------------------------------------
+// ---- FR-17.13: the partners carry the whole open advance (plan 110) --------------------------------
 
 /// (detail, amount) of partner `index`'s advance lines.
 fn advance_lines(w: &support::World, index: usize) -> Vec<(StatementDetail, i64)> {
@@ -356,10 +353,10 @@ fn advance_lines(w: &support::World, index: usize) -> Vec<(StatementDetail, i64)
 }
 
 #[test]
-fn a_covered_advance_comes_back_to_the_partners_and_a_payment_takes_it_out_again() {
-    // PRD FR-17.13 v1.61, Umar's example at 40 / 30 / 30: کریم takes 100,000 in advance; a
-    // جنرل credit of 117,040 covers it; paying him the 117,040 uncovers it again. رحیم's
-    // opening advance of 15,000 is never covered.
+fn an_advance_stays_with_the_partners_until_it_is_settled() {
+    // PRD FR-17.13 with plan 110, at 40 / 30 / 30: کریم takes 100,000 in advance. A جنرل credit
+    // of 117,040 does not settle it (a جنرل line never adjusts an advance, 16.4), and neither does
+    // paying him the 117,040: the partners' parts stay out until the advance is settled.
     let w = worked_day();
     let totals = |w: &support::World| -> Vec<i64> {
         partners::overview(&w.env.ctx)
@@ -390,22 +387,25 @@ fn a_covered_advance_comes_back_to_the_partners_and_a_payment_takes_it_out_again
         "confirm_cash_below_zero": false
     }));
     mandi_services::vouchers::general_save(&w.env.ctx, &w.owner, &general).unwrap();
-    assert_eq!(totals(&w), before, "covered: all of it is back");
+    let out: Vec<i64> = totals(&w).iter().zip(&before).map(|(a, b)| a - b).collect();
+    assert_eq!(
+        out,
+        vec![-40_000, -30_000, -30_000],
+        "the credit does not settle it"
+    );
     assert_partner_equity(&w);
     let mut whole = payment(w.karim, "117,040");
     whole.confirm_cash_below_zero = true;
     vouchers::save_payment(&w.env.ctx, &w.owner, &whole).unwrap();
     let out: Vec<i64> = totals(&w).iter().zip(&before).map(|(a, b)| a - b).collect();
-    assert_eq!(out, vec![-40_000, -30_000, -30_000], "uncovered again");
+    assert_eq!(out, vec![-40_000, -30_000, -30_000], "nor does the payment");
     assert_partner_equity(&w);
-    // ب (30%): رحیم's 4,500 out, then کریم's 30,000 out, covered and out again.
+    // ب (30%): رحیم's 4,500 out, then کریم's 30,000 out. Nothing comes back.
     let lines = advance_lines(&w, 1);
     assert_eq!(
         lines,
         vec![
             (StatementDetail::AdvanceOut, -4_500),
-            (StatementDetail::AdvanceOut, -30_000),
-            (StatementDetail::AdvanceCovered, 30_000),
             (StatementDetail::AdvanceOut, -30_000),
         ]
     );
@@ -428,8 +428,39 @@ fn equity(w: &support::World) -> i64 {
     )
 }
 
-/// The tile is the books: have less give is the equity, every part adds up to its side, every
-/// row of a side adds up to its part, and the named parts equal their own tiles.
+/// What the garden accounts (control 0306) hold, جمع above 0. کل مالیت leaves them out (plan 111),
+/// so its net is the equity plus this.
+fn garden_balances(w: &support::World) -> i64 {
+    scalar(
+        w,
+        "SELECT COALESCE(SUM(l.cr_paisa - l.dr_paisa), 0) / 100
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+         JOIN accounts a ON a.id = l.account_id
+         JOIN account_controls k ON k.id = a.control_id
+         WHERE k.code = '0306'",
+    )
+}
+
+/// The ids of the garden accounts.
+fn garden_account_ids(w: &support::World) -> Vec<i64> {
+    let conn = common::raw(&w.dir);
+    let mut statement = conn
+        .prepare(
+            "SELECT a.id FROM accounts a JOIN account_controls k ON k.id = a.control_id
+             WHERE k.code = '0306'",
+        )
+        .unwrap();
+    statement
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// The tile is the books: have less give is the equity plus what the garden accounts hold, no
+/// garden account is on either side, every part adds up to its side, every row of a side adds up
+/// to its part, and the named parts equal their own tiles.
 fn assert_total_worth_is_the_books(w: &support::World) {
     let db = w.env.ctx.db();
     let tiles = dashboard::get(db, off()).unwrap().tiles;
@@ -446,6 +477,20 @@ fn assert_total_worth_is_the_books(w: &support::World) {
         .unwrap();
         assert_eq!(page.totals, tiles.total_worth);
         assert_eq!(page.total_count, i64::try_from(page.rows.len()).unwrap());
+        let gardens = garden_account_ids(w);
+        assert!(
+            page.rows
+                .iter()
+                .all(|r| !gardens.contains(&r.party.account_id)),
+            "a garden account is listed"
+        );
+        assert!(
+            page.parts.iter().all(|p| !matches!(
+                p.source,
+                TotalWorthSource::GardenMinus | TotalWorthSource::GardenPlus
+            )),
+            "a garden source is listed"
+        );
         let mut side_total = 0;
         for part in page.parts.iter().filter(|p| p.side == side) {
             let rows: i64 = page
@@ -489,8 +534,8 @@ fn assert_total_worth_is_the_books(w: &support::World) {
     assert_eq!(tiles.total_worth.net_paisa.rupees(), sides[0] - sides[1]);
     assert_eq!(
         tiles.total_worth.net_paisa.rupees(),
-        equity(w),
-        "net = equity"
+        equity(w) + garden_balances(w),
+        "net = equity + the garden accounts"
     );
     // The linked partner accounts (0605) and their contra are outside both: they cancel out.
     let linked = scalar(
@@ -507,8 +552,8 @@ fn assert_total_worth_is_the_books(w: &support::World) {
     assert_partner_equity(w);
 }
 
-/// PRD FR-17.9 v1.61: Σ کل رقم + ابتدائی سرمایہ (06010001 and 06019999) + what the partners'
-/// advances still have out (the uncovered ones, dead sellers included) = the equity of the books.
+/// PRD FR-17.9: Σ کل رقم + ابتدائی سرمایہ (06010001 and 06019999) + what the partners'
+/// advances still have out (every open one, dead sellers included) = the equity of the books.
 fn assert_partner_equity(w: &support::World) {
     let totals: i64 = partners::overview(&w.env.ctx)
         .unwrap()
@@ -711,6 +756,63 @@ fn total_worth_stays_the_books_with_lent_money_a_linked_khata_a_dead_person_and_
     assert_total_worth_is_the_books(&garden);
     let (trip, _, _, _) = trip_34_world();
     assert_total_worth_is_the_books(&trip);
+}
+
+/// Plan 111 I1 (PRD FR-9.10, Umar 04-12-2026): a garden's account holds its partners' money, so a
+/// جمع balance is not money to give and a بنام balance is not money to have.
+///
+/// E2E-40 up to the day before the closing: cash 27,000, ارشد 64,400 and رحیم's open advance
+/// 15,000, so have 106,400 and nothing to give. The equity is 40,000 and the garden holds 66,400
+/// جمع. A second garden then sells 10 نگ at 100 with 3,000 freight paid by the firm: its account is
+/// 1,000 - 60 - 3,000 = 2,060 بنام. ارشد owes 1,000 + 60 + 80 = 1,140 more, کرایہ کھاتہ owes 3,000
+/// and the equity grows by the commission and لاگا 60 + 60 + 80 = 200.
+#[test]
+fn no_garden_account_is_money_to_have_or_to_give() {
+    let worth = |w: &support::World| {
+        let tile = dashboard::get(w.env.ctx.db(), off())
+            .unwrap()
+            .tiles
+            .total_worth;
+        (tile.have_paisa, tile.give_paisa, tile.net_paisa)
+    };
+    let (w, _) = garden_40();
+    assert_eq!(
+        worth(&w),
+        (rupees(106_400), rupees(0), rupees(106_400)),
+        "one garden holds 66,400"
+    );
+    assert_eq!((equity(&w), garden_balances(&w)), (40_000, 66_400));
+    assert_total_worth_is_the_books(&w);
+
+    let (second, _) = garden_with_arrival(&w, "10", "12-10-2026");
+    let mut lot = support::with_sales(
+        support::bare_lot(&w, "garden-2", second, w.banana, "10"),
+        vec![support::sale("s-1", w.arshad, "10", "100")],
+    );
+    lot.freight = Some("3,000".into());
+    lot.adjust_advance = false;
+    let mut draft = support::draft(vec![lot]);
+    draft.header.entry_date = "12-10-2026".into();
+    save(&w, &draft);
+
+    // The second garden is بنام: it is not money to have, and the first is still not to give.
+    assert_eq!(worth(&w), (rupees(107_540), rupees(3_000), rupees(104_540)));
+    assert_eq!((equity(&w), garden_balances(&w)), (40_200, 66_400 - 2_060));
+    assert_total_worth_is_the_books(&w);
+
+    // The print has the four rows of the other accounts only (cash, ارشد, رحیم's advance, the
+    // freight), and no line of a garden.
+    let gardens = garden_account_ids(&w);
+    assert_eq!(gardens.len(), 2);
+    let spec = dashboard::total_worth_spec(w.env.ctx.db()).unwrap();
+    assert_eq!(spec.total_count, 4);
+    for cell in spec.rows.iter().flat_map(|row| &row.cells) {
+        match cell {
+            Cell::Party { party } => assert!(!gardens.contains(&party.account_id)),
+            Cell::Label { id } => assert!(!id.contains("garden"), "{id}"),
+            _ => {}
+        }
+    }
 }
 
 proptest! {

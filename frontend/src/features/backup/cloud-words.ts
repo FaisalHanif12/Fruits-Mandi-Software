@@ -20,6 +20,7 @@ export const TONE_CLASS: Record<CloudTone, string> = {
 const TONES: Record<CloudState, CloudTone> = {
   off: 'quiet',
   uploaded: 'good',
+  uploading: 'quiet',
   waiting: 'warn',
   new_entries: 'warn',
   failed: 'bad',
@@ -52,6 +53,21 @@ export function problemMessageId(problem: string): string {
 /** The problem of a failure: why the upload failed, else the code. */
 export function failureProblem(failure: CloudFailure): string {
   return failure.reason ?? failure.code;
+}
+
+/**
+ * The view of the cloud card (plan 111 I3). A copy being made and sent wins over the older state (the
+ * screen knows it asked for one before the backend starts sending). No internet is not a failure,
+ * because the copy is sent by itself when the internet is back; a copy that is already old stays red,
+ * because 24 hours without a copy is a real problem (NFR-BAK-10).
+ */
+export function cardViewOf(status: BackupStatus, sending: boolean): CloudState {
+  if (status.cloud_state === 'off') return 'off';
+  if (sending) return 'uploading';
+  if (status.cloud_state === 'failed' && status.cloud_failure?.reason === 'offline') {
+    return 'waiting';
+  }
+  return status.cloud_state;
 }
 
 export interface CloudWords {
@@ -88,6 +104,8 @@ export function cloudWords(status: BackupStatus): CloudWords {
       return words(
         day === '' || time === null ? 'backup-cloud-fresh-undated' : 'backup-cloud-fresh',
       );
+    case 'uploading':
+      return { ...words('backup-cloud-uploading'), problemId: null };
     case 'waiting':
       return words('backup-cloud-waiting');
     case 'new_entries':

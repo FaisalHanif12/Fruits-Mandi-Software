@@ -631,6 +631,7 @@ export const BACKEND_LITERALS_OK = new Map([
   ['seller-dues', 'a kind of print'],
   ['statement-rows', 'a kind of print'],
   ['total-dues', 'a kind of print, and a source name of the assistant'],
+  ['vouchers-list', 'a kind of print (print_report.rs)'],
   ['seller-bill', 'the file stem of a PDF (core/printing.rs)'],
   ['seller-goods', 'a $role variant of assistant-instant-commission (assistant confirm.rs)'],
   ['backup-exit', 'the name of an event'],

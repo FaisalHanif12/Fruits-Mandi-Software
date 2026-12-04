@@ -1,28 +1,37 @@
-//! The tile and the page کل مالیت (Total Worth, PRD FR-9.10, v1.61, plan 100 B): every rupee the
-//! shop has or must take, less what it must give.
+//! The tile and the page کل مالیت (Total Worth, PRD FR-9.10, v1.61, plan 100 B, plan 111 I1):
+//! every rupee the shop has or must take, less what it must give.
 //!
 //! **One account, one balance.** The working reads the ledger balance (Σ بنام − Σ جمع) of every
-//! account of the heads 01 (assets), 02 (payables) and 03 (parties), but for the linked money
-//! contra 0307. It puts each account's balance in the named lists, which are the very figures of
-//! their own tiles and reports:
+//! account of the heads 01 (assets), 02 (payables) and 03 (parties), but for the garden accounts
+//! 0306 and the linked money contra 0307. It puts each account's balance in the named lists, which
+//! are the very figures of their own tiles and reports:
 //!
 //! * روکڑ: the cash tile (R12), which can be below 0 (PRD FR-6.7);
 //! * گاہکوں کے ذمے: the rows of R20;
-//! * the sellers: their payable and open advance netted ([`mandi_core::seller_net`]) and what
-//!   they owe beyond them (R24), so each seller's have less give is exactly his balance;
+//! * the sellers: their payable and their open advances, both in full (plan 110), and what they
+//!   owe beyond them (R24), so each seller's have less give is exactly his balance;
 //! * ڈوبی رقم: what each moved person still owes (R38);
 //! * ادھار رقم: the open loans of R32, people in the dead amount left out;
-//! * الگ کھاتے, the garden accounts, the payables of head 02 and buyers with a جمع balance, each
-//!   by the side of its balance.
+//! * الگ کھاتے, the payables of head 02 and buyers with a جمع balance, each by the side of its
+//!   balance.
+//!
+//! **No garden account** (plan 111, Umar 04-12-2026). A garden's account holds the money of the
+//! garden's partners until the garden is closed, when it goes to their own accounts (PRD
+//! FR-12.38). It is not money the shop must give to anyone, and a بنام balance is not money anyone
+//! owes the shop. So it is on neither side, whatever its balance.
 //!
 //! Whatever part of a balance no named list explains (an old amount on an old closed account, a
 //! جنرل line on a lent person, a dead person with a جمع balance, which R38 shows as 0) goes to the
-//! "other" lists. So **have less give is exactly the sum of the balances**, always. That sum is the
-//! books' equity (heads 04, 05, 06) without the linked partner accounts 0605: every posting of
-//! 0605 has its contra on 0307, so the two together are 0 and move no money.
+//! "other" lists. So **have less give is exactly the sum of the balances read**, always. That sum
+//! is the books' equity (heads 04, 05, 06) without the linked partner accounts 0605 (every posting
+//! of 0605 has its contra on 0307, so the two together are 0 and move no money), **plus what the
+//! garden accounts hold** (their جمع less their بنام; a closed garden's account is 0).
 //!
 //! Example (PRD 4.9, after Events 1 to 5): have 58,484 + 21,564 = 80,048; give 10,160 + 300 +
 //! 4,000 + 100 = 14,560; net 65,488 = capital 65,000 + profit 2,488 − drawings 2,000.
+//!
+//! Example (PRD E2E-40, the day before the closing): have 27,000 + 64,400 + 15,000 = 106,400;
+//! give 0; net 106,400 = equity 40,000 + the garden's account 66,400.
 
 use std::collections::{HashMap, HashSet};
 
@@ -51,11 +60,12 @@ use crate::reports::{
 
 /// The rows a page holds when no limit is sent, and the most one page holds.
 const MAX_PAGE: usize = 100;
-/// The controls of the heads that hold money: assets, payables and parties, without the linked
-/// money contra 0307 (it is only the other side of the partners' 0605).
+/// The controls of the heads that hold money: assets, payables and parties, without the gardens
+/// (`?1`, their money is their partners', plan 111) and without the linked money contra 0307 (it is
+/// only the other side of the partners' 0605).
 const CONTROLS_SQL: &str = "SELECT k.code, h.code FROM account_controls k
     JOIN account_heads h ON h.id = k.head_id
-    WHERE h.code IN ('01', '02', '03') AND k.code <> '0307' ORDER BY k.code";
+    WHERE h.code IN ('01', '02', '03') AND k.code NOT IN (?1, '0307') ORDER BY k.code";
 /// The head of the payables (مزدوری, کرایہ, کرایہ سٹور, منشیانہ).
 const PAYABLE_HEAD: &str = "02";
 
@@ -174,8 +184,6 @@ fn unexplained_source(
         BUYER_CONTROL if !owes_us && plain_party => TotalWorthSource::BuyersCredit,
         KHATA_CONTROL if owes_us => TotalWorthSource::KhataMinus,
         KHATA_CONTROL => TotalWorthSource::KhataPlus,
-        GARDEN_CONTROL_CODE if owes_us => TotalWorthSource::GardenMinus,
-        GARDEN_CONTROL_CODE => TotalWorthSource::GardenPlus,
         _ if head == PAYABLE_HEAD && !owes_us => TotalWorthSource::Payables,
         _ if owes_us => TotalWorthSource::OtherHave,
         _ => TotalWorthSource::OtherGive,
@@ -213,17 +221,12 @@ fn working_from(
     }
     for seller in sellers {
         let Some(w) = seller.working else { continue };
-        let net = w.net()?;
         let id = seller.party.account_id;
         let party = || Some(seller.party.clone());
         explained.put(TotalWorthSource::SellersDues, id, w.owes_firm, party())?;
-        explained.put(
-            TotalWorthSource::OpenAdvances,
-            id,
-            net.uncovered_advance,
-            party(),
-        )?;
-        explained.put(TotalWorthSource::SellersPayable, id, net.payable, party())?;
+        // Both in full (plan 110): each side grows by the same amount, so the net is the books'.
+        explained.put(TotalWorthSource::OpenAdvances, id, w.advances_open, party())?;
+        explained.put(TotalWorthSource::SellersPayable, id, w.open, party())?;
     }
     for (account_id, still_owed) in crate::dead::still_owed_by_account(conn)? {
         explained.put(TotalWorthSource::DeadAmount, account_id, still_owed, None)?;
@@ -241,7 +244,9 @@ fn working_from(
     let controls = {
         let mut statement = conn.prepare(CONTROLS_SQL)?;
         statement
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .query_map([GARDEN_CONTROL_CODE], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?
     };
     let chukta = chukta_accounts(conn)?;

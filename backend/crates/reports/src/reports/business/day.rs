@@ -888,15 +888,16 @@ pub(crate) fn run(
             None,
             amount(exp_dr.checked_sub(exp_cr)?),
         ));
-        // What partners took, gave back and invested is behind the partner code (PRD FR-17.11).
+        // A partner's own kharch (taken and given back) is not behind the partner code; what
+        // partners invested is (PRD FR-17.11 v1.61).
+        all_rows.push(row(day, label(ids::R34_PARTNER_TAKEN), None, amount(taken)));
+        all_rows.push(row(
+            day,
+            label(ids::R34_PARTNER_RETURNED),
+            None,
+            amount(returned),
+        ));
         if !typed.hide_partners {
-            all_rows.push(row(day, label(ids::R34_PARTNER_TAKEN), None, amount(taken)));
-            all_rows.push(row(
-                day,
-                label(ids::R34_PARTNER_RETURNED),
-                None,
-                amount(returned),
-            ));
             all_rows.push(row(
                 day,
                 label(ids::R34_CAPITAL),

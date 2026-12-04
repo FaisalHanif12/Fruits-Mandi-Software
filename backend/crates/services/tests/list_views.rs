@@ -270,6 +270,7 @@ fn advance_on(w: &World, date: &str, seller: i64, amount: &str, narration: &str)
         &w.env.ctx,
         &w.owner,
         &AdvanceInput {
+            take_off_balance: false,
             confirm_cash_below_zero: false,
             date: date.into(),
             seller_account_id: seller,

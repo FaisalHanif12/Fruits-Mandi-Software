@@ -49,7 +49,7 @@ pub mod purchases;
 pub mod row_source;
 pub mod rules;
 pub mod search;
-pub mod seller_net;
+pub mod seller_days;
 pub mod split;
 pub mod statement;
 pub mod text;
