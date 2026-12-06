@@ -29,7 +29,7 @@ import {
   typeAmount,
 } from '../helpers/cashbook-screen';
 import { leaveAppWindow, press, renderApp } from '../helpers/app';
-import { PAGE_ROWS, pagerButton } from '../helpers/pager';
+import { CASHBOOK_ROWS, pagerButton } from '../helpers/pager';
 import { message, visible } from '../helpers/render';
 
 vi.mock('../../src/app/api');
@@ -81,12 +81,15 @@ describe.each(LANGUAGES)('the روکڑ بک with the real answers (%s)', (langua
       name: named(message(language, 'cashbook-list-label')),
     });
     await waitFor(() => {
-      expect(visible(list.textContent)).toContain('50,000');
+      expect(visible(list.textContent)).toContain('50,500');
     });
     const text = visible(list.textContent);
-    // Every row says what it is, with its number and its party or head (PRD FR-16.14): the opening cash, then the
-    // sale's cash paid to Rahim, then the shop expense of electricity.
-    expect(text).toContain(message(language, 'cashbook-row-kind-opening-cash'));
+    // The book is newest first (plan 113 B1): page 1 holds the five newest rows, and the opening cash, the oldest, is
+    // on the next page. Every row says what it is, with its number and its party or head (PRD FR-16.14): the loan to
+    // Aslam, the sale's cash paid to Rahim, the shop expense of electricity.
+    expect(text).toContain(message(language, 'cashbook-row-kind-money-lent'));
+    expect(text).toContain(nameOf(language, 'اسلم', 'Aslam'));
+    expect(text).not.toContain(message(language, 'cashbook-row-kind-opening-cash'));
     const sale = [
       visible(message(language, 'cashbook-row-bikri', { number: '1' })),
       message(language, 'cashbook-row-kind-bikri-seller-cash'),
@@ -99,6 +102,10 @@ describe.each(LANGUAGES)('the روکڑ بک with the real answers (%s)', (langua
     // The totals are the backend's over all six rows, not the five on screen.
     expect(text).toContain('50,500');
     expect(text).toContain('15,000');
+    // The newest row is on top, and the balance of the top row is the closing.
+    expect(text.indexOf(message(language, 'cashbook-row-kind-money-lent'))).toBeLessThan(
+      text.indexOf(message(language, 'cashbook-row-kind-personal-return')),
+    );
     expect(pageText()).toContain('32,700');
     // The card of the opening cash was removed in v1.61 (plan 100 G): the range's opening, which is
     // below zero in this answer, is not shown. The cards are the capital and the cash at the end.
@@ -106,31 +113,36 @@ describe.each(LANGUAGES)('the روکڑ بک with the real answers (%s)', (langua
     expect(pageText()).not.toContain('ERR_');
   });
 
-  it('asks for the next page by the offset of the page size, and shows the loan rows with their person', async () => {
-    // The real files hold a page of five rows. The screen pages by 25, so the first page says the
-    // range has 30 rows (the other fields are the backend's own) and the next page is the real second one.
+  it('opens on the newest rows with the loan and its person, and a turn to the next page asks by the offset of the page size', async () => {
+    // The real files hold a page of five rows. The screen pages by 50, so the first page says the range has 120 rows
+    // (the other fields are the backend's own) and the next page is the real second one, with the oldest row.
     vi.mocked(cashbookApi.cashbookGet).mockImplementation((input) =>
       Promise.resolve(
-        input.offset === 0 ? { ...real.CASHBOOK_DAY, total_count: 30 } : real.CASHBOOK_SECOND_PAGE,
+        input.offset === 0 ? { ...real.CASHBOOK_DAY, total_count: 120 } : real.CASHBOOK_SECOND_PAGE,
       ),
     );
     const { user } = { user: userEvent.setup() };
     await renderApp('/rokar');
-    await user.click(await pagerButton(language, 'next'));
-    await waitFor(() => {
-      expect(cashbookApi.cashbookGet).toHaveBeenLastCalledWith(
-        expect.objectContaining({ offset: PAGE_ROWS, limit: PAGE_ROWS }),
-      );
-    });
     const list = await screen.findByRole('group', {
       name: named(message(language, 'cashbook-list-label')),
     });
+    // Page 1: the newest rows, the loan to Aslam on top.
     await waitFor(() => {
       expect(visible(list.textContent)).toContain(nameOf(language, 'اسلم', 'Aslam'));
     });
-    expect(visible(list.textContent)).toContain(
-      message(language, 'cashbook-row-kind-money-lent-return'),
-    );
+    expect(visible(list.textContent)).toContain(message(language, 'cashbook-row-kind-money-lent'));
+    await user.click(await pagerButton(language, 'next'));
+    await waitFor(() => {
+      expect(cashbookApi.cashbookGet).toHaveBeenLastCalledWith(
+        expect.objectContaining({ offset: CASHBOOK_ROWS, limit: CASHBOOK_ROWS }),
+      );
+    });
+    // Page 2: the oldest row, the opening cash.
+    await waitFor(() => {
+      expect(visible(list.textContent)).toContain(
+        message(language, 'cashbook-row-kind-opening-cash'),
+      );
+    });
   });
 });
 

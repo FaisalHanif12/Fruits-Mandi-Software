@@ -159,6 +159,8 @@ export interface CashbookBooksOptions {
   cash?: number;
   /** The cash book rows already there, oldest first. */
   cashRows?: CashRec[];
+  /** The book answers the month headings of `group_by_month` (the stand-in leaves them out by default). */
+  months?: boolean;
 }
 
 export interface CashbookBooks {
@@ -228,6 +230,38 @@ const CASH_OUT: ReadonlySet<string> = new Set([
   'money_lent',
   'khata_out',
 ]);
+
+/** How many pages `total` rows make, at least 1. */
+export function pageCountOf(total: number, limit: number): number {
+  return total <= 0 ? 1 : Math.floor((total - 1) / limit) + 1;
+}
+
+/**
+ * `count` lines of cash, a line a day, oldest first, each with its running cash in rupees: a book longer than a page,
+ * for the tests and the dev page (plan 113 B1). Receipts, payments and shop expenses in turn from `start`. From
+ * 12-09-2026 a book of 28 lines ends on 09-10-2026, so it fills the last 30 days of the dev day and spans two
+ * months (19 lines of September, 9 of October).
+ */
+export function longCashRows(count: number, start = '2026-09-12', opening = 100_000): CashRec[] {
+  const first = new Date(`${start}T00:00:00Z`).getTime();
+  const kinds = ['receipt', 'payment', 'shop_expense'] as const;
+  let running = opening;
+  return Array.from({ length: count }, (_, index) => {
+    const type = kinds[index % kinds.length] ?? 'receipt';
+    const moneyIn = type === 'receipt';
+    const amount = 500 * ((index % 9) + 1) * (moneyIn ? 4 : 1);
+    running += moneyIn ? amount : -amount;
+    return {
+      date: new Date(first + index * 86_400_000).toISOString().slice(0, 10),
+      type,
+      number: Math.floor(index / kinds.length) + 1,
+      narration: '',
+      inRupees: moneyIn ? amount : 0,
+      outRupees: moneyIn ? 0 : amount,
+      running,
+    };
+  });
+}
 
 export function createCashbookBooks(options: CashbookBooksOptions = {}) {
   const store: CashbookBooks = {
@@ -741,10 +775,26 @@ export function createCashbookBooks(options: CashbookBooksOptions = {}) {
       if (row.type === 'capital_in') return total + row.inRupees;
       return row.type === 'capital_out' ? total - row.outRupees : total;
     }, 0);
-    const rows = page(shown, input.offset, input.limit).map((row, index) => {
-      const made = cashRowOf(row, input.offset + index);
-      return kinds === null ? made : { ...made, running_paisa: null };
+    // As the backend: with no sort, or the day column either way, the book is in day order, NEWEST FIRST unless the day
+    // column is asked ascending (plan 113 B1). Every other column is a plain sort in the order the rows are kept.
+    const newestFirst =
+      input.sort === null ||
+      (input.sort.column === 'entry_date' && input.sort.direction === 'desc');
+    // The entry id follows the row's place in day order, oldest first, whichever way the page is read.
+    const placed = shown.map((row, index) => ({ row, index }));
+    const ordered = newestFirst ? [...placed].reverse() : placed;
+    const limit = input.limit === 0 ? 50 : input.limit;
+    const offset = input.offset;
+    const listed = page(ordered, offset, limit);
+    const onPage = listed.map((entry) => entry.row);
+    // Only a book in day order and of every type has the cash in hand after each line.
+    const hasRunning =
+      kinds === null && (input.sort === null || input.sort.column === 'entry_date');
+    const rows = listed.map(({ row, index }) => {
+      const made = cashRowOf(row, index);
+      return hasRunning ? made : { ...made, running_paisa: null };
     });
+    const pageLive = onPage.filter((row) => (row.status ?? 'live') === 'live');
     const summary = CASH_GROUPS.map(([group, groupKinds]) => {
       const mine = live.filter((row) => groupKinds.includes(row.kind ?? kindOfType(row.type)));
       return {
@@ -765,9 +815,62 @@ export function createCashbookBooks(options: CashbookBooksOptions = {}) {
         in_paisa: money(sum(counted, 'inRupees')),
         out_paisa: money(sum(counted, 'outRupees')),
       },
+      page_totals: {
+        in_paisa: money(sum(pageLive, 'inRupees')),
+        out_paisa: money(sum(pageLive, 'outRupees')),
+      },
+      offset,
+      limit,
+      page_number: Math.floor(offset / limit) + 1,
+      page_count: pageCountOf(shown.length, limit),
       summary,
-      months: [],
+      ...monthsOf(
+        ordered.map((entry) => entry.row),
+        onPage,
+        offset,
+        input.group_by_month && input.sort === null && options.months === true,
+      ),
       first_entry_date: store.cashRows[0]?.date ?? null,
+    };
+  }
+
+  /** The months the page touches, each whole month with its count and subtotals, and where its other rows are. */
+  function monthsOf(
+    shown: readonly CashRec[],
+    onPage: readonly CashRec[],
+    offset: number,
+    wanted: boolean,
+  ): Pick<Cashbook, 'months' | 'month_pages'> {
+    if (!wanted) return { months: [], month_pages: [] };
+    const monthOf = (row: CashRec) => row.date.slice(0, 7);
+    const touched = [...new Set(onPage.map(monthOf))];
+    const live = (rows: readonly CashRec[]) =>
+      rows.filter((row) => (row.status ?? 'live') === 'live');
+    const total = (rows: readonly CashRec[], side: 'inRupees' | 'outRupees') =>
+      rows.reduce((sum, row) => sum + row[side], 0);
+    return {
+      months: touched.map((month) => {
+        const mine = shown.filter((row) => monthOf(row) === month);
+        return {
+          month,
+          count: mine.length,
+          figures: [
+            { key: 'in_paisa', is_money: true, value: total(live(mine), 'inRupees') * 100 },
+            { key: 'out_paisa', is_money: true, value: total(live(mine), 'outRupees') * 100 },
+          ],
+        };
+      }),
+      month_pages: touched.map((month) => {
+        const first = shown.findIndex((row) => monthOf(row) === month);
+        const last = shown.map(monthOf).lastIndexOf(month);
+        return {
+          month,
+          rows_on_page: onPage.filter((row) => monthOf(row) === month).length,
+          rows_in_month: shown.filter((row) => monthOf(row) === month).length,
+          continues_before: first < offset,
+          continues_after: last >= offset + onPage.length,
+        };
+      }),
     };
   }
 

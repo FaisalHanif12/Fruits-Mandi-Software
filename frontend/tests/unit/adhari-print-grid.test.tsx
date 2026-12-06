@@ -9,13 +9,61 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DaySlipsDocument, ReportPrintDocument, printTableOf } from '../../src/features/reports';
 import { useLanguageStore } from '../../src/shared/i18n';
-import { adhariPrintData, daySlipsData } from '../helpers/day-slips';
+import { adhariLongPrintData, adhariPrintData, daySlipsData } from '../helpers/day-slips';
 
 afterEach(() => {
   useLanguageStore.setState({ language: 'ur' });
 });
 
 const LANGS = ['ur', 'en'] as const;
+
+// Plan 113 B2: the buyer column of the real print broke a name letter by letter ("نعما / ن") because every cell of a
+// print table may break anywhere. The buyer's cell (his code and his name, one line) and the total's label (it stands
+// in the same column) never wrap; the column takes the width it needs and the other columns give way.
+describe.each(LANGS)('the buyer column of R5 never wraps, in %s', (language) => {
+  const render5 = () => {
+    const data = adhariLongPrintData(language, 'a4');
+    return render(<ReportPrintDocument data={printTableOf(data, 'R5')} frame={data.frame} />)
+      .container;
+  };
+
+  it('keeps the code and the name of every buyer in one cell that does not wrap', () => {
+    const table = render5().querySelector('table.print-table');
+    const cells = Array.from(table?.querySelectorAll('tbody tr td:first-child') ?? []);
+    expect(cells).toHaveLength(4);
+    for (const cell of cells) expect(cell.classList.contains('print-nowrap')).toBe(true);
+    const longest = cells[1]?.textContent ?? '';
+    // His running number, his whole name and his tag are all in that one cell.
+    expect(longest).toContain('2');
+    expect(longest).toContain(language === 'ur' ? 'عبد الرحمان ملتانی' : 'Abdul Rehman Multani');
+    expect(longest).toContain('K');
+  });
+
+  it('keeps the label of the total on one line', () => {
+    const table = render5().querySelector('table.print-table');
+    const label = table?.querySelector('tfoot tr td:first-child');
+    expect(label?.classList.contains('print-nowrap')).toBe(true);
+    expect((label?.textContent ?? '').trim()).not.toBe('');
+  });
+
+  it('gives the no-wrap rule to the table cell, in the report print style', () => {
+    const css = readFileSync('src/features/reports/reports.css', 'utf8');
+    expect(css).toMatch(
+      /\.print-report \.print-table td\.print-nowrap[^{]*\{[^}]*white-space:\s*nowrap/,
+    );
+  });
+});
+
+describe('another report does not get the no-wrap buyer column', () => {
+  it('the party day sheet R35 draws its party column as before', () => {
+    const data = adhariPrintData('en', 'a4');
+    const { container } = render(
+      <ReportPrintDocument data={printTableOf(data, 'R35')} frame={data.frame} />,
+    );
+    const first = container.querySelector('table.print-table tbody tr td:first-child');
+    expect(first?.classList.contains('print-nowrap')).toBe(false);
+  });
+});
 
 describe.each(LANGS)('the buyers’ list R5 on A4 in %s', (language) => {
   it('draws its table with the grid class: heading, rows and totals are in the one table that has it', () => {

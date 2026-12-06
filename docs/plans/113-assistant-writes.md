@@ -14,14 +14,14 @@ Status: **approved by Umar, 07-12-2026**, with his answers in Section 22. Phase 
 - The page lists rows oldest first, 25 to a page, and opens on page 1 of 2. The last 3 December entries, with بکری 7, are on page 2. The heading counts all 6, so the money looks missing, and the last balance on page 1 (922,960) looks like the closing. The true closing is 922,960 − 17,000 − 37,500 + 47,900 = 916,360.
 
 So no rupee is lost in the books, but the cash book misleads the Owner, which is as bad as a wrong figure. Fix:
-1. روکڑ opens on the page that holds the newest entry (today), with the latest rows and the closing in view. Rows stay oldest first inside the page, so the running balance reads down.
+1. روکڑ lists rows **newest first**, **50 rows a page** by default (Umar, 07-12-2026, after he confirmed the paging diagnosis). Page 1 holds the newest entries; each row keeps its balance after that row, so the top row's balance is the closing.
 2. The closing (آخر میں روکڑ) is always shown, from the backend, and equals the tile موجود روکڑ and R12 for the same date. A test proves it after a بکری with money paid on the spot, a seller's نقد ادائیگی and a lot پیشگی.
 3. A month heading split over two pages says so ("جاری، اگلے صفحے پر") and its count and totals stay the month's.
 4. The totals row says what it totals (this page, or the whole filter) in words; the whole-filter totals come from the backend (B31).
 5. Every row type of a بکری's cash (موقع پر جمع, نقد ادائیگی, پیشگی) is checked to show as its own row with its بکری number, on screen, in print and in the assistant's R12.
 6. The money-calculations agent reviews that roker rows, cards, tile and R12 agree on fixtures with every cash posting type.
 
-Worked numbers (the dev data, 07-12-2026): closing 916,360 = journal balance of 01010001 = tile موجود روکڑ. The page that opens shows بکری 7, موقع پر جمع +47,900 (or its two buyer rows 21,000 and 26,900) and the closing 916,360.
+Worked numbers (the dev data, 07-12-2026): closing 916,360 = journal balance of 01010001 = tile موجود روکڑ. Page 1 starts with بکری 7, موقع پر جمع +47,900, balance 916,360.
 
 ### B2. ادھاری تفصیل print: the buyer name breaks into letters
 

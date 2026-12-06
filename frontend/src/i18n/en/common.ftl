@@ -193,6 +193,17 @@ common-screen-failed = This screen could not be opened
 # review: pending
 common-month-count = { $count } entries
 
+# The note on the heading row of a month whose other rows are on another page of the list (plan 113 B1):
+# next page, previous page, or pages on both sides when the page holds only that month.
+# review: pending
+common-month-continues-next = Continued on the next page
+
+# review: pending
+common-month-continues-previous = Continued from the previous page
+
+# review: pending
+common-month-continues-other = Continued on other pages
+
 # The button at the end of a row of tabs that opens the tabs that did not fit.
 # review: pending
 common-tabs-more = More

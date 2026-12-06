@@ -711,6 +711,15 @@ cashbook-filter-type-all = All
 # review: pending
 cashbook-show-reversed = Show old and cancelled entries too
 
+# The label of the totals row under the columns of the book: it totals EVERY page of the filter, not only the page on
+# screen (plan 113 B1). The figures are the backend's, over the whole range and filter.
+# review: pending
+cashbook-totals-all = { -meezan } of all pages
+
+# The label of the page's own totals under the page buttons, when the book has more than one page (plan 113 B1).
+# review: pending
+cashbook-page-totals = { -meezan } of this page
+
 # review: pending
 cashbook-running-all-types-only = The cash after each line shows only with every type.
 

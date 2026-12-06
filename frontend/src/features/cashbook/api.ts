@@ -51,7 +51,8 @@ import type { VoucherSaved } from '../vouchers';
 
 /**
  * The cash book of a range, one page: opening cash, every cash movement of every module, closing
- * cash, and the totals over the whole range (PRD 16.1, FR-19.11). There is no cash count (FR-16.1).
+ * cash, and the totals over the whole range (PRD 16.1, FR-19.11). With no sort the rows are NEWEST FIRST, so
+ * page 1 holds the newest money (PRD FR-16.14, plan 113 B1). There is no cash count (FR-16.1).
  */
 export function cashbookGet(input: CashbookInput): Promise<Cashbook> {
   return callCommand<Cashbook>('cashbook_get', { input });

@@ -410,6 +410,63 @@ pub fn range(
     })
 }
 
+/// The larger of two optional lower bounds of a day range (`None` is open).
+fn later_of<'a>(a: Option<&'a str>, b: Option<&'a str>) -> Option<&'a str> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(x.max(y)),
+        (x, None) => x,
+        (None, y) => y,
+    }
+}
+
+/// The smaller of two optional upper bounds of a day range (`None` is open).
+fn earlier_of<'a>(a: Option<&'a str>, b: Option<&'a str>) -> Option<&'a str> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(x.min(y)),
+        (x, None) => x,
+        (None, y) => y,
+    }
+}
+
+/// The count and sums of the rows SHOWN on the days `lo..=hi` of the filter: the rows in force, or
+/// every row with `show_reversed`, inside the type filter and clipped to the range of the filter
+/// (`None` leaves an end open). `lo` and `hi` are only compared with the stored days as text, so
+/// `YYYY-MM-01` and `YYYY-MM-31` are the first and the last possible day of a month, whatever its
+/// length (plan 113 B1: how many rows the list has in a month a page goes on into).
+///
+/// # Errors
+/// Any SQLite error; a sum that does not fit.
+pub fn rows_in_days(
+    conn: &Connection,
+    filter: &Filter<'_>,
+    lo: Option<&str>,
+    hi: Option<&str>,
+) -> rusqlite::Result<RowSums> {
+    let (lo, hi) = (later_of(filter.from, lo), earlier_of(filter.to, hi));
+    if let (Some(first), Some(last)) = (lo, hi)
+        && first > last
+    {
+        return Ok(RowSums::default());
+    }
+    if filter.kinds.is_empty() {
+        let sums = range_sums(conn, filter.cash_id, lo, hi)?;
+        Ok(if filter.show_reversed {
+            sums.all
+        } else {
+            sums.live
+        })
+    } else {
+        filtered_sums(
+            conn,
+            &Filter {
+                from: lo,
+                to: hi,
+                ..*filter
+            },
+        )
+    }
+}
+
 /// The rows and sums of a range, all and in force, without a type filter. A reversal and the entry
 /// it reverses are on the same day, so a pair is inside the range when its reversal is.
 ///

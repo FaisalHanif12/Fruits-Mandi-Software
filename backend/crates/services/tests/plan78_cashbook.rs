@@ -40,8 +40,9 @@ fn the_opening_cash_and_the_capital_rows_are_named_with_their_partner() {
     let book = cashbook::get(&w.env.ctx, &CashbookInput::default()).unwrap();
     assert_eq!(book.first_entry_date.as_deref(), Some("2026-08-31"));
     assert_eq!(book.closing_paisa.rupees(), 98_484);
-    // The first row is the opening cash of the cash account, 65,000 on 31-08-26.
-    let first = book.rows.first().unwrap();
+    // The book is newest first (plan 113 B1), so the opening cash of the cash account, 65,000 on
+    // 31-08-26, is the last row, the oldest.
+    let first = book.rows.last().unwrap();
     assert_eq!(first.kind, CashKind::OpeningCash);
     assert_eq!(first.entry_date, "2026-08-31");
     assert_eq!(first.in_paisa.rupees(), 65_000);

@@ -75,8 +75,26 @@ import type { VoucherSaved } from '../../src/bindings/VoucherSaved';
 function readAttentionOverdue(value: unknown): AttentionOverdue {
   return value as AttentionOverdue;
 }
+/** The fields the backend added to the answer in plan 113 B1 (the page's own totals, where the page is, the months' pages). */
+type PageFields = 'page_totals' | 'offset' | 'limit' | 'page_number' | 'page_count' | 'month_pages';
+
+/**
+ * A recorded answer of the cash book. The answers recorded before plan 113 B1 have none of the page fields: they are
+ * filled as a one-page book of the rows recorded (the page is the whole answer, so its totals are the totals and no
+ * month goes on). An answer recorded after it has them all, and they are kept as they are.
+ */
 function readCashbook(value: unknown): Cashbook {
-  return value as Cashbook;
+  const recorded = value as Omit<Cashbook, PageFields> & Partial<Pick<Cashbook, PageFields>>;
+  const limit = recorded.limit ?? 50;
+  return {
+    page_totals: recorded.totals,
+    offset: 0,
+    limit,
+    page_number: 1,
+    page_count: Math.max(1, Math.ceil(recorded.total_count / limit)),
+    month_pages: [],
+    ...recorded,
+  };
 }
 function readCashbookInput(value: unknown): CashbookInput {
   return value as CashbookInput;

@@ -187,11 +187,21 @@ export interface ListMonths<T> {
    * register's `open` figure goes under the column of paid or due).
    */
   columnOf?: Readonly<Record<string, string>> | undefined;
+  /**
+   * Where the rest of a month's rows are, when they are not all on the page on screen: "Continued on the next
+   * page" shows on its heading (plan 113 B1). The backend says it (a month that has rows on an earlier or a later
+   * page); the grid only puts the words. Without it no month says anything.
+   */
+  continues?: ((month: string) => MonthContinues | null) | undefined;
 }
+
+/** Where the rest of a month's rows are, when they are not all on this page. */
+export type MonthContinues = 'previous' | 'next' | 'other';
 
 /** The heading row of a month, among the rows of the grid. Never a record: no key opens it. */
 interface MonthHeading {
   readonly monthHeading: MonthSubtotal;
+  readonly continues: MonthContinues | null;
 }
 
 function isMonthHeading(row: unknown): row is MonthHeading {
@@ -265,6 +275,7 @@ function withMonthHeadings<T>(
   rows: readonly T[],
   subtotals: readonly MonthSubtotal[] | undefined,
   monthOf: ((row: T) => string) | undefined,
+  continuesOf: ((month: string) => MonthContinues | null) | undefined,
 ): (T | MonthHeading)[] {
   if (subtotals === undefined || monthOf === undefined || subtotals.length === 0) return [...rows];
   const made: (T | MonthHeading)[] = [];
@@ -273,7 +284,9 @@ function withMonthHeadings<T>(
     const month = monthOf(row);
     if (month !== previous) {
       const found = subtotals.find((candidate) => candidate.month === month);
-      if (found !== undefined) made.push({ monthHeading: found });
+      if (found !== undefined) {
+        made.push({ monthHeading: found, continues: continuesOf?.(month) ?? null });
+      }
       previous = month;
     }
     made.push(row);
@@ -394,10 +407,13 @@ function toColDef<T>(
     // A long header (for example "Credit allowed") wraps instead of being cut off.
     wrapHeaderText: true,
     autoHeaderHeight: true,
+    // A heading row (a month, a day) holds no record: AG Grid still asks it for its value when a column title is
+    // clicked (it sorts every node, even with a comparator that never moves one), so it gets the empty text, and
+    // `column.value` is never called with something that is not a row of the list (plan 113 B1).
     valueGetter: (params: ValueGetterParams<T>) =>
       params.node?.rowPinned === 'bottom'
         ? (total?.[column.field] ?? '')
-        : params.data === undefined
+        : params.data === undefined || isHeadingRow(params.data)
           ? ''
           : column.value(params.data, context),
     cellClass: [
@@ -533,6 +549,8 @@ function toColDef<T>(
 interface MonthHeadingText {
   title: string;
   count: string;
+  /** "Continued on the next page": where the rest of the month's rows are, when they are on another page. */
+  note: string | null;
   figures: readonly { key: string; label: string; value: string }[];
 }
 
@@ -542,7 +560,7 @@ interface MonthHeadingText {
  */
 function MonthHeadingCell(
   props: ICellRendererParams & {
-    describe: (heading: MonthSubtotal) => MonthHeadingText;
+    describe: (heading: MonthSubtotal, continues: MonthContinues | null) => MonthHeadingText;
     // Not `context`: AG Grid's own params have a field of that name.
     listContext: ListContext;
   },
@@ -557,7 +575,7 @@ function MonthHeadingCell(
     );
   }
   if (!isMonthHeading(data)) return null;
-  const text = props.describe(data.monthHeading);
+  const text = props.describe(data.monthHeading, data.continues);
   return (
     <div className="month-heading">
       <span className="month-heading-title">
@@ -566,6 +584,7 @@ function MonthHeadingCell(
       <span className="month-heading-count">
         <NumberRuns text={text.count} />
       </span>
+      {text.note === null ? null : <span className="month-heading-note">{text.note}</span>}
       {text.figures.map((figure) => (
         <span key={figure.key} className="month-heading-figure">
           <span className="month-heading-label">{figure.label}</span>
@@ -624,18 +643,19 @@ function GridInner<T>({
   const monthSubtotals = months?.months;
   const monthOf = months?.monthOf;
   const monthColumnOf = months?.columnOf;
+  const monthContinuesOf = months?.continues;
   const groupHeadings = groups?.headings;
   const groupOf = groups?.groupOf;
   const displayRows = useMemo(
     () =>
       groupHeadings !== undefined && groupOf !== undefined
         ? withGroupHeadings(rows, { headings: groupHeadings, groupOf })
-        : withMonthHeadings(rows, monthSubtotals, monthOf),
-    [rows, monthSubtotals, monthOf, groupHeadings, groupOf],
+        : withMonthHeadings(rows, monthSubtotals, monthOf, monthContinuesOf),
+    [rows, monthSubtotals, monthOf, monthContinuesOf, groupHeadings, groupOf],
   );
   /** The words of a month heading: the month, its count and the subtotals under their column names. */
   const describeMonth = useCallback(
-    (heading: MonthSubtotal) => {
+    (heading: MonthSubtotal, continues: MonthContinues | null) => {
       const [year = '', month = ''] = heading.month.split('-');
       const figures = heading.figures.flatMap((figure) => {
         const field = monthColumnOf?.[figure.key] ?? figure.key;
@@ -654,6 +674,7 @@ function GridInner<T>({
       return {
         title: `${l10n.getString(`report-month-${String(Number(month))}`)} ${year}`,
         count: l10n.getString('common-month-count', { count: String(heading.count) }),
+        note: continues === null ? null : l10n.getString(`common-month-continues-${continues}`),
         figures,
       };
     },

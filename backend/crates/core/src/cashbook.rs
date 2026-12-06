@@ -5,6 +5,15 @@
 //!
 //! Command `cashbook_get`: input `CashbookInput`, answer `Cashbook`. Read only.
 //!
+//! **The page that opens (PRD FR-16.14 v1.69, plan 113 B1).** With no sort the rows are NEWEST first
+//! and a page holds 50 (when `limit` is 0), so page 1 (`offset` 0) holds the newest money, and the
+//! first row of it has the closing cash as its running cash. Each row keeps the cash after that row
+//! (in day order, whatever the order of the list). The answer says where the page is (`offset`,
+//! `limit`, `page_number`, `page_count`). Every page carries the closing cash (`closing_paisa`), the
+//! totals of the page (`page_totals`) and of the whole range (`totals`) apart, and for each month of
+//! the page whether it goes on in another page (`month_pages`). An explicit sort by `entry_date`
+//! gives the other order, oldest first.
+//!
 //! Rows:
 //! - A journal entry that moves cash is one row, except a بکری posting, which gives one row for the
 //!   money the buyers paid on the spot (موقع پر جمع, in) and one for the نقد given to the sellers
@@ -39,12 +48,14 @@ pub struct CashbookInput {
     /// How many rows to skip. 0 for the first page.
     #[serde(default)]
     pub offset: u32,
-    /// How many rows to return. 0 gives the default page of 100 rows (PRD FR-19.11).
+    /// How many rows to return. 0 gives the cash book's default page of 50 rows (PRD FR-16.14 v1.69,
+    /// FR-19.11).
     #[serde(default)]
     pub limit: u32,
     /// The column to sort the whole range by: `entry_date`, `posting_type`, `number`, `narration`,
-    /// `in_paisa` or `out_paisa`. Null is by day and entry, oldest first (plan 38 R4). Only the day
-    /// order (either way) has the running cash: for any other column `running_paisa` is null.
+    /// `in_paisa` or `out_paisa`. Null is by day and entry, NEWEST first (plan 113 B1; `entry_date`
+    /// ascending is oldest first). Only the day order (either way) has the running cash: for any
+    /// other column `running_paisa` is null.
     #[serde(default)]
     pub sort: Option<SortInput>,
     /// True to give the subtotal of each month in `months`. Used only in date order.
@@ -445,13 +456,33 @@ pub struct Cashbook {
     /// The day of the first entry that ever moved cash (not only in this range), `YYYY-MM-DD`, or
     /// null when cash never moved. The window screen goes back to it (plan 78 E, PRD FR-16.14).
     pub first_entry_date: Option<String>,
-    /// The page, by day and posting order (a بکری posting: موقع پر جمع then نقد ادائیگی).
+    /// The page, by day and posting order, newest first unless a sort says otherwise (a بکری
+    /// posting is two rows: in day order موقع پر جمع then نقد ادائیگی, so newest first the نقد
+    /// ادائیگی row comes before the موقع پر جمع row).
     pub rows: Vec<CashbookRow>,
     /// How many rows there are in the range and filter.
     #[ts(type = "number")]
     pub total_count: i64,
-    /// The totals over the whole range and filter.
+    /// The totals over the whole range and filter (one indexed query, never a sum of pages, B31).
     pub totals: CashbookTotals,
+    /// What the rows of THIS page add up to, worked out here with checked maths: the screen labels
+    /// it apart from `totals` (plan 113 B1). On a one-page book it equals `totals`; the pages of a
+    /// book add up to `totals` (with a type filter or `show_reversed` the rows shown are the rows
+    /// of the page, so only the rows in force count in `totals`).
+    pub page_totals: CashbookTotals,
+    /// Where the rows of this page start in the list in the order shown (0 is the first row: the
+    /// newest, with no sort). It is the `offset` asked for.
+    #[ts(type = "number")]
+    pub offset: i64,
+    /// How many rows a page holds (the `limit` asked for, 50 when 0).
+    #[ts(type = "number")]
+    pub limit: i64,
+    /// The number of this page, from 1: `offset` ÷ `limit` rounded down, plus 1.
+    #[ts(type = "number")]
+    pub page_number: i64,
+    /// How many pages the range and filter have (1 when there is no row).
+    #[ts(type = "number")]
+    pub page_count: i64,
     /// In and out by type over the whole range: every group, in filter order, also one with
     /// nothing.
     pub summary: Vec<CashGroupSummary>,
@@ -459,4 +490,30 @@ pub struct Cashbook {
     /// on the page), in the order of the list, when asked with `group_by_month` and the list is in
     /// day order. Figures: `in_paisa` and `out_paisa`.
     pub months: Vec<MonthSubtotal>,
+    /// For each month on this page, in the order of the list: how many of its rows are on the page
+    /// and whether it goes on in another page. Given with `months`, in day order only.
+    pub month_pages: Vec<CashMonthPage>,
+}
+
+/// One month on a page of the book (plan 113 B1): the screen says "continued on the next page" or
+/// "continued from the page before" beside the month heading. The money of the whole month, and its
+/// count of rows in force, are in `Cashbook.months` (the same month key). With `show_reversed` the
+/// rows shown are more than the rows in force, so `rows_in_month` here (the rows SHOWN) can be more
+/// than `months[].count` (the rows in force): use `rows_on_page` and `rows_in_month` for "x of y rows
+/// on this page", and `months` for the heading's count and money.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct CashMonthPage {
+    /// The month, `YYYY-MM`.
+    pub month: String,
+    /// How many rows of the month are on this page.
+    #[ts(type = "number")]
+    pub rows_on_page: i64,
+    /// How many rows the whole month has in the rows shown (the rows in force, or every row with
+    /// `show_reversed`; within the type filter and the range).
+    #[ts(type = "number")]
+    pub rows_in_month: i64,
+    /// True when the month has rows on an earlier page of the list.
+    pub continues_before: bool,
+    /// True when the month has rows on a later page of the list.
+    pub continues_after: bool,
 }

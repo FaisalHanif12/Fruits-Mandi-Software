@@ -5,6 +5,7 @@ export { REMOVE_COLUMN_ID, REMOVE_COLUMN_WIDTH, type RemoveQuestion } from './re
 export {
   ListGrid,
   LIST_GRID_SELECTOR,
+  type MonthContinues,
   type ListCellControl,
   type ListColumn,
   type ListContext,

@@ -253,6 +253,7 @@ const EXPECTED_FILES: &[&str] = &[
     "CashRefs.ts",
     "CashGroupSummary.ts",
     "CashbookRow.ts",
+    "CashMonthPage.ts",
     "ShopExpenseInput.ts",
     "PersonalExpenseInput.ts",
     "PersonalReturnInput.ts",
@@ -1268,6 +1269,7 @@ fn export_bindings() {
     cashbook::CashRefs::export_all(&cfg).unwrap();
     cashbook::CashGroupSummary::export_all(&cfg).unwrap();
     cashbook::CashbookRow::export_all(&cfg).unwrap();
+    cashbook::CashMonthPage::export_all(&cfg).unwrap();
     cashbook::CashbookTotals::export_all(&cfg).unwrap();
     cashbook::Cashbook::export_all(&cfg).unwrap();
     expenses::ShopExpenseInput::export_all(&cfg).unwrap();

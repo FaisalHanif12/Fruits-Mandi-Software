@@ -56,6 +56,67 @@ export function adhariPrintData(language: Language, paper: Paper = 'a4'): TableP
   return { ...data, paper };
 }
 
+/** The names and goods of the long-name rows of `adhariLongPrintData`, in each print language. */
+const LONG_BUYERS = {
+  ur: [
+    { name: 'نعمان', tag: null, items: ['کیلا', 'سیب'] },
+    { name: 'عبد الرحمان ملتانی', tag: 'K', items: ['آم', 'کیلا', 'سیب', 'مالٹا'] },
+    { name: 'عبدالرحمان', tag: null, items: ['آم'] },
+    { name: 'محمد اکرم ٹول ٹیکس والا', tag: 'GM', items: ['انگور', 'آم', 'کیلا'] },
+  ],
+  en: [
+    { name: 'Numan', tag: null, items: ['Banana', 'Apple'] },
+    { name: 'Abdul Rehman Multani', tag: 'K', items: ['Mango', 'Banana', 'Apple', 'Orange'] },
+    { name: 'Abdul Rahman', tag: null, items: ['Mango'] },
+    { name: 'Muhammad Akram Toll Tax Wala', tag: 'GM', items: ['Grapes', 'Mango', 'Banana'] },
+  ],
+} as const;
+
+/**
+ * ادھاری تفصیل with long buyer names and several goods lines each (plan 113 B2): the case that made the buyer
+ * column break into letters ("نعما / ن") on the real print. The rows are made here in the shape of the backend's
+ * answer, for the layout only; their figures are not the worked day's (the page adds nothing up, so none is checked).
+ */
+export function adhariLongPrintData(language: Language, paper: Paper = 'a4'): TablePrintData {
+  const data = adhariPrintData(language, paper);
+  const money = (text: string) => ({ type: 'money', text }) as const;
+  const balance = (text: string) => ({ type: 'balance', text, side_id: 'report-side-dr' }) as const;
+  const rows = LONG_BUYERS[language].map((buyer, index) => ({
+    kind: 'normal' as const,
+    cells: [
+      {
+        type: 'party' as const,
+        party: {
+          short_code: String(index + 1),
+          code: `002${String(index + 1)}`,
+          name: buyer.name,
+          tag: buyer.tag,
+          person_key: null,
+        },
+      },
+      {
+        type: 'detail' as const,
+        parts: buyer.items.map((item, line) => ({
+          kind: 'sale' as const,
+          bikri_number: '1',
+          item,
+          packing: '',
+          qty: String(20 + line),
+          rate: String(1_500 + line * 250),
+          value: '30,000',
+          commission: '1,800',
+          laga: '160',
+        })),
+      },
+      money('31,960'),
+      money('31,960'),
+      balance('120,500'),
+      balance('152,460'),
+    ],
+  }));
+  return { ...data, rows, row_count: String(rows.length) };
+}
+
 /** Makes the print-data commands and the print jobs of the slips and the whole sale answer. */
 export function fakeDaySlips(): void {
   vi.mocked(reportsApi.reportsBuyerParchiPrintData).mockImplementation((input) =>

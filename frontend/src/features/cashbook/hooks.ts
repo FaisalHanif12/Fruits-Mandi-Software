@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { PaymentInput } from '../../bindings/PaymentInput';
 import type { SortInput } from '../../bindings/SortInput';
-import { usePagedQuery, usePreviewQuery } from '../../shared/hooks';
+import { usePagedQuery, usePreviewQuery, type PageSize } from '../../shared/hooks';
 import { VOUCHERS_KEY, vouchersPreview, vouchersSave } from '../vouchers';
 import {
   cashbookGet,
@@ -53,6 +53,9 @@ import type {
 
 export const CASHBOOK_KEY = ['cashbook'] as const;
 
+/** Rows a page of the cash book holds until the Owner chooses another number (Umar, plan 113 B1). */
+const CASHBOOK_PAGE_SIZE: PageSize = 50;
+
 /** Everything a saved entry changes, to read again (PRD 6.2). */
 const READ_AGAIN: readonly (readonly string[])[] = [
   CASHBOOK_KEY,
@@ -93,6 +96,9 @@ export function useCashbook(
   return usePagedQuery({
     screen: 'cashbook.book',
     queryKey: [...CASHBOOK_KEY, 'book', range, groupByMonth, showReversed, kinds],
+    // The book opens on page 1 of 50 rows, and with no column title chosen the backend lists the rows NEWEST FIRST,
+    // so the newest money and its balance are at the very top (PRD FR-16.14, plan 113 B1).
+    defaultPageSize: CASHBOOK_PAGE_SIZE,
     fetchPage: (offset, limit, sort) =>
       cashbookGet({
         ...range,

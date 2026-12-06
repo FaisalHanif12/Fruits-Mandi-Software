@@ -623,7 +623,14 @@ describe.each(LANGUAGES)('opening an entry from the cash book (%s)', (language) 
       })),
       total_count: rows.length,
       totals: { in_paisa: paisaForTest(0), out_paisa: paisaForTest(300_000) },
+      // The page fields of the answer (plan 113 B1): one page of the rows given.
+      page_totals: { in_paisa: paisaForTest(0), out_paisa: paisaForTest(300_000) },
+      offset: 0,
+      limit: 50,
+      page_number: 1,
+      page_count: 1,
       months: [],
+      month_pages: [],
     } as never);
   }
 

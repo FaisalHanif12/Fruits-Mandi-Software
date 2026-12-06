@@ -20,13 +20,15 @@ export type CashbookInput = {
    */
   offset: number;
   /**
-   * How many rows to return. 0 gives the default page of 100 rows (PRD FR-19.11).
+   * How many rows to return. 0 gives the cash book's default page of 50 rows (PRD FR-16.14 v1.69,
+   * FR-19.11).
    */
   limit: number;
   /**
    * The column to sort the whole range by: `entry_date`, `posting_type`, `number`, `narration`,
-   * `in_paisa` or `out_paisa`. Null is by day and entry, oldest first (plan 38 R4). Only the day
-   * order (either way) has the running cash: for any other column `running_paisa` is null.
+   * `in_paisa` or `out_paisa`. Null is by day and entry, NEWEST first (plan 113 B1; `entry_date`
+   * ascending is oldest first). Only the day order (either way) has the running cash: for any
+   * other column `running_paisa` is null.
    */
   sort: SortInput | null;
   /**

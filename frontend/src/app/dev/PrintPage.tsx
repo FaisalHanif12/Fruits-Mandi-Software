@@ -4,7 +4,8 @@
 // the hash choose the document: `?doc=seller_bill|buyer_slips|collection_list&language=
 // ur|en&paper=a4|a5|mm80&window&cancelled&long=15&lines=60&contacts&mark=RH&grade`. `grade`
 // puts a quality on the lines, First, Second, Third in turn (plan 58). The prints of plan 78 are
-// `?doc=parchi|seller-bills|sale|adhari` (with `named` the slips carry the party's name in their title).
+// `?doc=parchi|seller-bills|sale|adhari` (with `named` the slips carry the party's name in their title; `adhari&long`
+// has long buyer names, plan 113).
 // `doc=rokar-list&which=receipts|shop|lent|takes` is a list of the cash book area (plan 112): the
 // backend's own answer, copied in tests/fixtures. `contacts` and
 // `mark` set the firm's contact persons and trade mark in the header. Never shipped: the route
@@ -23,7 +24,12 @@ import rokarReceiptsEn from '../../../tests/fixtures/rokar_list_receipts_en.json
 import rokarReceiptsUr from '../../../tests/fixtures/rokar_list_receipts_ur.json';
 import rokarShop from '../../../tests/fixtures/rokar_list_shop_khata_ur.json';
 import rokarTakes from '../../../tests/fixtures/rokar_list_takes_ur.json';
-import { adhariPrintData, daySlipsData, salePrintData } from '../../../tests/helpers/day-slips';
+import {
+  adhariLongPrintData,
+  adhariPrintData,
+  daySlipsData,
+  salePrintData,
+} from '../../../tests/helpers/day-slips';
 import { BikriPrintDocument } from '../../features/bikri/print/BikriPrintDocument';
 import {
   DaySlipsDocument,
@@ -95,7 +101,11 @@ export function PrintPage() {
     return <SalePrintDocument data={salePrintData(language, paper ?? 'a4')} applyRoot={asWindow} />;
   }
   if (kind === 'adhari') {
-    const data = adhariPrintData(language, paper ?? 'a4');
+    // `long` gives long buyer names with several goods lines each (plan 113 B2).
+    const data = (search.has('long') ? adhariLongPrintData : adhariPrintData)(
+      language,
+      paper ?? 'a4',
+    );
     return (
       <ReportPrintDocument
         data={printTableOf(data, 'R5')}
