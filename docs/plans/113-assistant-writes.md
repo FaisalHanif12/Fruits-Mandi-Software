@@ -500,3 +500,19 @@ Built in four phases, each ending green before the next (smaller risk, earlier u
 | Q8 | Closing a garden | (a) Allowed with the normal confirm. (b) Screen only | (a) |
 | Q9 | Commission rules | (a) Allowed (shows "test a rule"). (b) Screen only | (a) |
 | Q10 | The "extra zero" warning (X5) | 10 times the largest of at least 3 earlier entries of the same type in 12 months | As stated, changeable later |
+
+## 23. Status for the next lead session (07-12-2026, 18:45)
+
+Branch `feature/assistant-writes`, pushed. Committed: Phase 0 (fa6d48e9), T1 + T2 service side + T3 (d3f98c00), Phase A (f96aedb0), docs moved to `docs/` (0a1e613d). Docs: PRD v1.70, NFR v1.29, Code Standards v1.32, Architecture v1.33, Tech Stack v1.15.
+
+**Uncommitted in the working tree (do not lose; never `git stash`, `checkout` or `reset`):**
+- **Phase B (T4), built.** Backend (`backend-3`): engine for payable khata, ادھار رقم دی / واپسی, الگ کھاتہ رقم دی / آئی, جنرل (sign and reason), پھل, commission rule (X15 overlap), the انڈکس lists; "pura bakaya" / "purana bill" fill through the screen's helper. Its checks passed: fmt, clippy, draft_engine 16, draft_engine_b 10, assistant lib 231, assistant_checks 13, origin_audit, assistant_secret, golden_day 188. NOT confirmed: the whole `mandi-assistant` crate run (it was running when the network dropped). Frontend (`frontend-3`, shut down): every Phase B form (`draft/forms/{General,Rule,Fruit,Master,Lent,Khata}CardForm.tsx`), choice words, write chips with مزید; 1587 tests passed; then the record-letter fix (expense head h, staff t, city c, item i, packing p …) with `tests/unit/assistant-draft-record-keys.test.tsx`, 195 draft tests passed.
+- **Phase C (T5), part-checked.** Backend (`backend-4`): engine for gardens and trips in `draft/phase_c.rs`, `draft/hear/ventures.rs` and PHASE_C in `keys.rs`; one test showed FAILED in its whole-crate run, not yet identified; its money review result not read. Frontend (`frontend-4`): 11 forms (`Garden*`, `Arrival*`, `Trip*`, `Purchase*`, `GoodsCardLines`, `venture-parts`), `assistant_draft_ventures.ftl`; 187 draft tests passed with a mocked backend; not run against the real engine.
+
+**Next steps, in order:**
+1. One backend builder: `cargo clippy --workspace --all-targets -- -D warnings`; the whole `cargo test -p mandi-assistant --no-fail-fast` (find and fix the failing test); `cargo test -p mandi-services --test assistant_checks --test golden_day`; the money-calculations review of any Phase C maths; `pnpm gen:types` if types changed.
+2. One frontend builder: the Urdu gender of the saved line (Fluent selector by kind: باغ محفوظ ہو گیا، وصولی محفوظ ہو گئی, NFR-URD-6); check `choice-words.ts` covers the garden and trip keys; typecheck, eslint, i18n:check, `tests/unit/assistant*`; screenshots of a garden and a trip card in English and at 1024x600.
+3. Lead: commit Phase B + C together with the evidence; push.
+4. Then Phase D (T6, edits: `find_entry`, edit cards with reason and sign, `exclude_voucher_id` to the warnings), then T7 (D6 prompt files with `prepare_entry` and `find_entry`, Umar approves the prompt change; the list card FR-7.101), then the full frontend suite once, then stop for Umar's "continue" before the reviewer and robustness gate (T9).
+
+**Open decisions:** (a) "test a rule" example line on the commission rule card (plan Q9 a): options kept rule in words + overlap warning (built), five optional test boxes, or a button that opens the rule test screen. (b) The write-off card shows the trip result before, not after (no preview command). (c) The trip purchase card has no supplier box (the screen sends null since plan 111).
