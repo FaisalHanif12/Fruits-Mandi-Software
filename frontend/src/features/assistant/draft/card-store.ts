@@ -22,8 +22,10 @@ export type CardEnd = 'left' | 'expired';
 export interface OpenCard {
   /** The conversation entry whose reply opened the card; its chat line is the one above the card. */
   entryId: number;
-  /** The card as the backend sent it last, with the Owner's typing in its fields (source `card`). */
+  /** The card as it is now: the backend's, with the Owner's typing in its fields (source `card`). */
   card: DraftCard;
+  /** The card exactly as the backend sent it last, so a reply can tell what the backend itself just changed. */
+  backend: DraftCard;
   stage: CardStage;
   ended: CardEnd | null;
   /** What the form says about itself now: ready, warnings, the need of a yes, a save on its way. */
@@ -52,8 +54,13 @@ interface CardStore {
   swapToWaiting: (now: number) => OpenCard | null;
   /** The Owner chose to keep the first card: the waiting one is dropped. */
   dropWaiting: () => void;
-  /** The backend sent the card again (an answer, a correction): what the Owner typed stays. */
-  updateCard: (card: DraftCard, now: number) => void;
+  /**
+   * The backend sent the card again. `reply`: an answer or a correction from the chat: what the backend just changed
+   * wins (the Owner said "6000" after typing 5000), and a box it did not touch keeps what the Owner typed.
+   * `sync`: only the backend's reading of what the Owner typed in the card (the warnings, the next question): his
+   * typing always stays, because he may have typed on while the reply was on its way.
+   */
+  updateCard: (card: DraftCard, now: number, mode: 'reply' | 'sync') => void;
   /** The Owner typed or picked in a box. */
   setField: (key: string, text: string, now: number) => void;
   /** The form reported its state. */
@@ -66,7 +73,33 @@ interface CardStore {
 }
 
 function fresh(entryId: number, card: DraftCard, now: number): OpenCard {
-  return { entryId, card, stage: 'open', ended: null, form: null, saved: null, touchedAt: now };
+  return {
+    entryId,
+    card,
+    backend: card,
+    stage: 'open',
+    ended: null,
+    form: null,
+    saved: null,
+    touchedAt: now,
+  };
+}
+
+/** The text of one box of a card, or null when the card has no such box. */
+function textIn(card: DraftCard, key: string): string | null {
+  return card.fields.find((field) => field.key === key)?.text ?? null;
+}
+
+/**
+ * The card after the backend sent it again. Every box the Owner typed (`source: 'card'`) keeps his text, unless the
+ * reply is not a `sync` and the backend itself changed that box (its text now differs from the last backend card).
+ */
+function merged(open: OpenCard, reply: DraftCard, mode: 'reply' | 'sync'): DraftCard {
+  const typed = open.card.fields.filter((field) => field.source === 'card');
+  const keep = typed.filter(
+    (field) => mode === 'sync' || textIn(open.backend, field.key) === textIn(reply, field.key),
+  );
+  return keep.reduce((next, field) => withField(next, field.key, field.text), reply);
 }
 
 /** The card with one field's text changed and marked as typed on the card. A field the card lacks is added. */
@@ -95,6 +128,14 @@ export const useCardStore = create<CardStore>((set, get) => ({
       set({ waiting: { entryId, card } });
       return;
     }
+    // The same card again (the Owner corrected it in the chat): it changes in place, nothing he typed is lost.
+    if (open?.stage === 'open') {
+      set({
+        open: { ...open, card: merged(open, card, 'reply'), backend: card, touchedAt: now },
+        waiting: null,
+      });
+      return;
+    }
     set({ open: fresh(entryId, card, now), waiting: null });
   },
   swapToWaiting: (now) => {
@@ -106,13 +147,18 @@ export const useCardStore = create<CardStore>((set, get) => ({
   dropWaiting: () => {
     set({ waiting: null });
   },
-  updateCard: (card, now) => {
+  updateCard: (card, now, mode) => {
     const { open } = get();
     if (open?.card.draft_id !== card.draft_id) return;
-    // A box the Owner typed (source `card`) keeps his text; every other box takes the backend's.
-    const typed = open.card.fields.filter((field) => field.source === 'card');
-    const merged = typed.reduce((next, field) => withField(next, field.key, field.text), card);
-    set({ open: { ...open, card: merged, touchedAt: now } });
+    // What the app read from a typed box is not the Owner touching the card: the 30 minutes do not restart.
+    set({
+      open: {
+        ...open,
+        card: merged(open, card, mode),
+        backend: card,
+        touchedAt: mode === 'reply' ? now : open.touchedAt,
+      },
+    });
   },
   setField: (key, text, now) => {
     const { open } = get();

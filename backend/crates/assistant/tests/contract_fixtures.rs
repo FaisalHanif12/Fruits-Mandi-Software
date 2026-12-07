@@ -255,6 +255,8 @@ fn card_of(
         fields,
         missing,
         question,
+        warnings: None,
+        then: None,
     }
 }
 

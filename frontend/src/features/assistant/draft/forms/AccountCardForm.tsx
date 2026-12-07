@@ -169,6 +169,12 @@ export function AccountCardForm({
           entityId: row.id,
           number: null,
           code: row.code,
+          named: {
+            name_ur: row.name_ur,
+            name_en: row.name_en,
+            tag: row.tag ?? null,
+            code: row.code,
+          },
           action: card.action,
           balanceAfter: row.balance,
           cashAfter: null,

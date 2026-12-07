@@ -6,6 +6,8 @@ pub mod accounts;
 pub mod assist;
 pub mod assistant;
 pub mod assistant_checks;
+pub mod assistant_drafts;
+pub mod assistant_secret;
 pub mod audit;
 pub mod auth;
 pub mod backup_key;

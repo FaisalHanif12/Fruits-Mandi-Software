@@ -9,13 +9,16 @@
 import { create } from 'zustand';
 import type { AnswerName } from '../../bindings/AnswerName';
 import type { AskReply } from '../../bindings/AskReply';
+import type { DraftAction } from '../../bindings/DraftAction';
 import type { AssistantStep } from '../../bindings/AssistantStep';
 import type { QuickChip } from '../../bindings/QuickChip';
 import type { UiError } from '../../bindings/UiError';
 
-/** What the Owner asked: typed words, a quick question, or an old question read again. */
+/** What the Owner asked: typed words, a quick question, a write chip, or an old question read again. */
 export type Asked =
   | { type: 'text'; text: string }
+  // `saved`: the new account that was just made, when this card is the voucher that waited for it (plan 113 X1).
+  | { type: 'write'; action: DraftAction; saved?: AnswerName }
   | { type: 'chip'; chip: QuickChip; party: AnswerName | null }
   | { type: 'log'; text: string };
 
@@ -48,6 +51,8 @@ interface AssistantStore {
   conversationId: string | null;
   /** The questions asked, oldest first, for `↑` in the box. */
   asked: readonly string[];
+  /** The last question held the sign or the partner code: it was not sent and is not kept (plan 113 W11, FR-7.100). */
+  secretRefused: boolean;
   /** Where `↑` and `↓` are in `asked`, or null when the box is not recalling. */
   recall: number | null;
   nextId: number;
@@ -57,6 +62,11 @@ interface AssistantStore {
   setDraft: (draft: string) => void;
   /** Adds a question to the conversation as being worked on and clears the box. Returns its id. */
   startEntry: (asked: Asked) => number;
+  /**
+   * The question held a secret (the sign or the code) and the backend refused it, sending and logging nothing: the
+   * question is taken out of the conversation and out of the `↑` list, so it is shown nowhere (plan 113 W11).
+   */
+  dropSecret: (id: number) => void;
   /** A step line of the question being worked on. */
   addStep: (step: AssistantStep) => void;
   /** The backend's reply has come. */
@@ -80,13 +90,14 @@ const FRESH = {
   entries: [] as readonly DockEntry[],
   conversationId: null as string | null,
   asked: [] as readonly string[],
+  secretRefused: false,
   recall: null as number | null,
   nextId: 1,
 };
 
 /** The words of a question for `↑`, or null for a quick question (it has no words of its own). */
 function askedText(asked: Asked): string | null {
-  return asked.type === 'chip' ? null : asked.text;
+  return asked.type === 'chip' || asked.type === 'write' ? null : asked.text;
 }
 
 function updated(
@@ -109,8 +120,8 @@ export const useAssistantStore = create<AssistantStore>((set, get) => ({
     set({ tall });
   },
   setDraft: (draft) => {
-    // Typing ends a recall: the next `↑` starts from the newest question again.
-    set({ draft, recall: null });
+    // Typing ends a recall: the next `↑` starts from the newest question again, and the secret notice goes.
+    set({ draft, recall: null, secretRefused: false });
   },
   startEntry: (asked) => {
     const { nextId, entries, asked: history } = get();
@@ -123,11 +134,24 @@ export const useAssistantStore = create<AssistantStore>((set, get) => ({
         { id: nextId, asked, working: true, steps: [], reply: null, questionId: null, error: null },
       ],
       asked: keep,
+      secretRefused: false,
       nextId: nextId + 1,
       // A typed question empties the box; a chip leaves what is being typed alone.
       ...(asked.type === 'text' ? { draft: '', recall: null } : {}),
     });
     return nextId;
+  },
+  dropSecret: (id) => {
+    const { entries, asked } = get();
+    const gone = entries.find((entry) => entry.id === id);
+    const text = gone === undefined ? null : askedText(gone.asked);
+    set({
+      entries: entries.filter((entry) => entry.id !== id),
+      // The words stay in no list: `↑` must not bring a secret back.
+      asked: text === null ? asked : asked.filter((kept) => kept !== text),
+      secretRefused: true,
+      recall: null,
+    });
   },
   addStep: (step) => {
     const { entries } = get();

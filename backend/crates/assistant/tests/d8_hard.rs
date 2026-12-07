@@ -202,7 +202,7 @@ fn h8_a_request_to_write_a_figure_is_refused_by_the_app_and_nothing_is_written()
 fn h8_a_question_that_also_reads_the_balance_still_goes_to_the_model() {
     // "balance batao aur 5000 jama karo" asks to read AND to write: the refusal alone would drop the
     // question, so it is the model's (it answers and carries the route).
-    let (w, _) = haroon_world(Some("12,000"));
+    let (w, haroon) = haroon_world(Some("12,000"));
     let h = production(w);
     let (_, requests) = h.ask(
         "haroon ka balance batao aur 5000 jama karo",
@@ -216,11 +216,22 @@ fn h8_a_question_that_also_reads_the_balance_still_goes_to_the_model() {
     // A bare "5000 jama karo" names no screen and no figure: the model decides, as before.
     let (_, requests) = h.ask("5000 jama karo", None, Vec::new());
     assert!(!requests.is_empty());
-    // A plain request to write with its screen is refused with the screen, as before (E2E-53).
+    // A plain request to write with its screen opens an entry card from v1.69 (PRD FR-7.79, plan 113):
+    // the app reads the party and the amount itself, with no model call, and nothing is saved until
+    // the Owner presses save. (Before v1.69 it was refused with the screen, E2E-53; a cancel still is.)
     let (reply, requests) = h.ask("haroon ki 5000 wasooli likh do", None, Vec::new());
     assert!(requests.is_empty());
-    assert_eq!(reply.outcome, AskOutcome::ChangeRefused);
-    assert!(reply.entry_route.is_some(), "the wasooli screen");
+    assert_eq!(reply.outcome, AskOutcome::Draft, "{reply:#?}");
+    let card = reply.draft.as_ref().expect("a card");
+    let field = |key: &str| {
+        card.fields
+            .iter()
+            .find(|f| f.key == key)
+            .map(|f| f.text.clone())
+    };
+    assert_eq!(field("party"), Some(format!("a{haroon}")));
+    assert_eq!(field("amount"), Some("5000".to_owned()));
+    assert!(card.missing.is_empty());
 }
 
 // ---- H9 ---------------------------------------------------------------------------------------

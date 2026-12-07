@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use mandi_services::Context;
 
 use crate::conversation::Conversation;
+use crate::draft::state::{CardState, PendingVoucher};
 use crate::keys::{KeyStore, KeyringStore};
 
 /// The assistant's memory while the app runs.
@@ -17,6 +18,13 @@ pub struct Runtime {
     keys: Arc<dyn KeyStore>,
     conversations: AtomicU64,
     memory: Mutex<HashMap<String, Conversation>>,
+    /// The entry cards that are open, by draft id (plan 113): the boxes live here between
+    /// messages; the database keeps only the draft row.
+    cards: Mutex<HashMap<String, CardState>>,
+    /// A voucher that named someone with no account, by conversation: kept until the new account is
+    /// saved (PRD FR-7.94). Memory only: a draft row stores no amount.
+    pending: Mutex<HashMap<String, PendingVoucher>>,
+    drafts: AtomicU64,
     busy: AtomicBool,
     /// When the warm-up call may go out (plan 82, `crate::warm`).
     warm: Mutex<crate::warm::WarmGate>,
@@ -74,6 +82,9 @@ impl Runtime {
             keys,
             conversations: AtomicU64::new(0),
             memory: Mutex::new(HashMap::new()),
+            cards: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
+            drafts: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             warm: Mutex::new(crate::warm::WarmGate::default()),
             prefind: AtomicBool::new(false),
@@ -165,6 +176,70 @@ impl Runtime {
             .filter(char::is_ascii_digit)
             .collect();
         format!("c-{stamp}-{n}")
+    }
+
+    /// A new draft id (1 to 64 of `A-Z a-z 0-9 - _`), unique in this run of the app and across runs.
+    pub fn new_draft_id(&self, ctx: &Context) -> String {
+        let n = self.drafts.fetch_add(1, Ordering::Relaxed);
+        let stamp: String = ctx
+            .now_text()
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        format!("d-{stamp}-{n}")
+    }
+
+    /// Keeps an open card.
+    pub fn put_card(&self, card: CardState) {
+        self.cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(card.draft_id.clone(), card);
+    }
+
+    /// Takes a card out of memory to work on it (put it back with [`Runtime::put_card`]), or ends
+    /// it.
+    pub fn take_card(&self, draft_id: &str) -> Option<CardState> {
+        self.cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(draft_id)
+    }
+
+    /// The open card of a conversation, if it has one. A conversation has at most one.
+    pub fn card_of_conversation(&self, conversation_id: &str) -> Option<CardState> {
+        self.cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .find(|card| card.conversation_id == conversation_id)
+            .cloned()
+    }
+
+    /// Keeps the voucher of a conversation that waits for its new account.
+    pub fn put_pending(&self, conversation_id: &str, pending: PendingVoucher) {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(conversation_id.to_owned(), pending);
+    }
+
+    /// The conversation's voucher that waits for its new account, if it has one and it is not stale.
+    pub fn pending_of(&self, conversation_id: &str) -> Option<PendingVoucher> {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(conversation_id)
+            .filter(|p| !p.is_stale())
+            .cloned()
+    }
+
+    /// Drops the conversation's waiting voucher.
+    pub fn take_pending(&self, conversation_id: &str) -> Option<PendingVoucher> {
+        self.pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(conversation_id)
     }
 
     /// True while a question is running.

@@ -417,7 +417,7 @@ fn t5_a_question_that_crosses_midnight_is_counted_once_on_one_day() {
 /// The count of a day is the number of counted rows of that Pakistan day: a log with rows on
 /// several days counts each day by itself, to the 40.
 #[test]
-fn t5_each_day_has_its_own_twenty() {
+fn t5_each_day_has_its_own_forty() {
     let h = Harness::day();
     for (day, hour) in [(10u32, 9u32), (11, 9), (12, 9)] {
         h.world.env.clock.set(
@@ -431,7 +431,13 @@ fn t5_each_day_has_its_own_twenty() {
         assert_eq!(over.outcome, AskOutcome::LimitReached, "day {day}");
         assert!(requests.is_empty());
     }
+    // 3 days of 40 counted rows and one refused row each: 123 rows, so the log's page of 100 is
+    // read twice (FR-7.81 is 40 a day since plan 113).
     let (rows, total, _) = assistant::list_questions(&h.world.env.ctx, 0, 100).unwrap();
-    assert!(total >= 63, "{total}");
-    assert_eq!(rows.iter().filter(|r| r.counted).count(), 60);
+    let (rest, _, _) = assistant::list_questions(&h.world.env.ctx, 100, 100).unwrap();
+    assert!(total >= 123, "{total}");
+    assert_eq!(
+        rows.iter().chain(rest.iter()).filter(|r| r.counted).count(),
+        120
+    );
 }

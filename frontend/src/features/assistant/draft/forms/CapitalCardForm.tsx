@@ -20,6 +20,7 @@ import {
   CashLine,
   SaveRefusal,
   WarningNotes,
+  noteWarnings,
   useStartAt,
   type BoxSpec,
 } from './parts';
@@ -57,6 +58,7 @@ export function CapitalCardForm({
     (asked) => vouchersPreview(asked, null),
   );
   const preview = query.data;
+  const noted = noteWarnings(preview?.warnings, card);
   const complete = card.fields
     .filter((field) => field.required)
     .every((field) => !isEmpty(field.text));
@@ -65,7 +67,7 @@ export function CapitalCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
-    warnings: preview?.warnings.map((warning) => warning.code) ?? [],
+    warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {
       const origin = assistantOrigin(card.draft_id);
@@ -170,7 +172,7 @@ export function CapitalCardForm({
                 <CashNote cash={preview.cash} />
               </>
             )}
-            <WarningNotes warnings={preview?.warnings ?? []} />
+            <WarningNotes warnings={noted} />
             <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
           </CardPart>
         }

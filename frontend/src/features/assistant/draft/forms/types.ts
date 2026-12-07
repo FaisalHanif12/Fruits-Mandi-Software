@@ -4,6 +4,7 @@
 // do, and saves through the screen's own save command with the origin `assistant` (PRD FR-7.94, FR-7.97).
 // Money is always text the Owner typed or the app read from his words; a form never works out an amount.
 
+import type { AnswerName } from '../../../../bindings/AnswerName';
 import type { Balance } from '../../../../bindings/Balance';
 import type { DraftAction } from '../../../../bindings/DraftAction';
 import type { DraftCard } from '../../../../bindings/DraftCard';
@@ -29,6 +30,8 @@ export interface DraftSaved {
   number: number | null;
   /** The code of a new account. Null for a voucher. */
   code: string | null;
+  /** The names of a new account, from the save's answer, for the chat line "a new account was made". Absent for a voucher. */
+  named?: AnswerName;
   action: DraftAction;
   /** The party's balance after the entry, when the save says it. */
   balanceAfter: Balance | null;

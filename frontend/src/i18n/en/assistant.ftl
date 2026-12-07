@@ -1049,3 +1049,29 @@ assistant-draft-choice-kind-seller = { -beopari }
 assistant-draft-choice-kind-money-lent-person = { -adhar-raqam }
 # review: pending
 assistant-draft-choice-kind-khata = { -alag-khata }
+
+# PRD FR-7.94, plan 113 Section 7.5: the second row of chips. Each opens an empty entry card, with no model and no count.
+# review: pending
+assistant-write-chips-label = Write an entry
+# review: pending
+assistant-write-chip-account = { accounts-new-title }
+# review: pending
+assistant-write-chip-receipt = { -wasooli }
+# review: pending
+assistant-write-chip-payment = { -adaigi }
+# review: pending
+assistant-write-chip-advance = { -peshgi }
+# review: pending
+assistant-write-chip-shop-expense = { -kharcha }
+# review: pending
+assistant-write-chip-capital = { -sarmaya }
+# PRD FR-7.98 (X1): a name that is in no account. The button opens the new account card.
+# review: pending
+assistant-not-found-new-account = Make a new account
+# PRD FR-7.102: a message of the chat changed the card that was already open.
+# review: pending
+assistant-draft-chat-updated = I changed the card. Check it and press Save.
+
+# PRD FR-7.94 (X1): said in the chat before the voucher that waited for a new account comes back.
+# review: pending
+assistant-account-made = A new account was made:

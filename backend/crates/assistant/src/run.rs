@@ -3461,6 +3461,14 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
             "text",
         ));
     }
+    // The Owner's sign or the partner code in the question box: nothing is sent and nothing is
+    // logged, the secret goes in the card's masked boxes (PRD FR-7.100, plan 113 W11, E2E-78).
+    if mandi_services::assistant_secret::question_holds_secret(d.ctx, text)? {
+        return Err(ServiceError::reject_field(
+            ErrorCode::ErrSecretInQuestion,
+            "text",
+        ));
+    }
     // The conversation id comes from the screen and is untrusted (V0): when one is given it must be
     // a short text with no control character, or the log row would be refused after the model's
     // reply was paid for (plan 80, T5-7). An empty or blank one starts a new conversation.
@@ -3492,6 +3500,14 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
             crate::understand::compose_identity(run.language, &run.words, &run.read_at());
         let mut finished = Run::finished_of(composed);
         finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
+    // A clear request to write an entry ("akram se 5000 wasooli"), or a message for the card that
+    // is open (an answer or a correction), is read by the app itself: it opens or changes an entry
+    // card with no model call, so it is not counted (PRD FR-7.94, FR-7.98, FR-7.102, plan 113).
+    if d.runtime.local()
+        && let Some(finished) = crate::draft::engine::try_ask(&run, &conv, text)?
+    {
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
     // The app writes the answer itself when it understood the whole question and the answer is
@@ -3765,6 +3781,20 @@ pub fn pick(d: &Deps<'_>, input: &AssistantPickInput) -> Result<AskReply, Servic
     let Some(mut turn) = conv.turns.pop() else {
         return Err(not_waiting());
     };
+    // The partner code for an entry card of سرمایہ: the card opens now, as the request asked. Not
+    // counted again (PRD FR-7.82, plan 113).
+    if let (Wait::Draft { action, text }, PickChoice::PartnerCode) = (&waiting.wait, &input.choice)
+    {
+        conv.waiting = None;
+        return crate::draft::engine::continue_after_code(
+            &run,
+            conv,
+            turn,
+            *action,
+            text.as_deref(),
+            row.id,
+        );
+    }
     // The question as it was before the click, kept for a try again if the call fails (plan 80, T5-6).
     let before_click = turn.clone();
     // The question as understood with the record the Owner chose, when it is a figure the app writes.

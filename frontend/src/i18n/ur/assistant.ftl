@@ -1008,3 +1008,29 @@ assistant-draft-choice-kind-seller = { -beopari }
 assistant-draft-choice-kind-money-lent-person = { -adhar-raqam } والا
 # review: pending
 assistant-draft-choice-kind-khata = { -alag-khata }
+
+# PRD FR-7.94، plan 113 Section 7.5: چپس کی دوسری قطار۔ ہر چپ خالی اندراج کارڈ کھولتی ہے، ماڈل اور گنتی کے بغیر۔
+# review: pending
+assistant-write-chips-label = اندراج لکھیں
+# review: pending
+assistant-write-chip-account = { accounts-new-title }
+# review: pending
+assistant-write-chip-receipt = { -wasooli }
+# review: pending
+assistant-write-chip-payment = { -adaigi }
+# review: pending
+assistant-write-chip-advance = { -peshgi }
+# review: pending
+assistant-write-chip-shop-expense = { -kharcha }
+# review: pending
+assistant-write-chip-capital = { -sarmaya }
+# PRD FR-7.98 (X1): ایسا نام جو کسی کھاتے میں نہیں۔ بٹن نئے کھاتے کا کارڈ کھولتا ہے۔
+# review: pending
+assistant-not-found-new-account = نیا کھاتہ بنائیں
+# PRD FR-7.102: چیٹ کے پیغام نے پہلے سے کھلے کارڈ میں تبدیلی کی۔
+# review: pending
+assistant-draft-chat-updated = میں نے کارڈ میں تبدیلی کر دی۔ دیکھ لیں اور محفوظ کریں دبائیں۔
+
+# PRD FR-7.94 (X1): جس وصولی نے نئے کھاتے کا انتظار کیا وہ واپس آنے سے پہلے چیٹ میں یہ بتایا جاتا ہے۔
+# review: pending
+assistant-account-made = نیا کھاتہ بن گیا:

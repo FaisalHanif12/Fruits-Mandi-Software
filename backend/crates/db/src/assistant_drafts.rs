@@ -164,6 +164,42 @@ pub fn mark_saved(
     )
 }
 
+/// Ends every open draft as `expired`: the Owner logged out, the app locked or it started again, so no
+/// card of an earlier time can be answered or saved (PRD FR-7.73, plan 113 state S14). Returns how
+/// many drafts ended. A saved or left draft never changes.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn expire_all_open(conn: &Connection, now: &str, user: Option<i64>) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE assistant_drafts
+         SET outcome = 'expired', updated_at = ?1, updated_by = ?2, version = version + 1
+         WHERE outcome = 'open'",
+        params![now, user],
+    )
+}
+
+/// Changes the action of an open draft: the Owner picked another `kind` on a card that several
+/// types share (the خرچہ types, PRD FR-7.67). The id stays. Returns how many rows changed: 0 when
+/// the draft is not open.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn set_action(
+    conn: &Connection,
+    draft_id: &str,
+    action: &str,
+    now: &str,
+    user: Option<i64>,
+) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE assistant_drafts
+         SET action = ?2, updated_at = ?3, updated_by = ?4, version = version + 1
+         WHERE draft_id = ?1 AND outcome = 'open'",
+        params![draft_id, action, now, user],
+    )
+}
+
 /// Ends an open draft without a save: `left` (the Owner closed the card), `expired` or `failed`.
 /// Returns how many rows changed: 0 when the draft is not open, so a saved draft never changes.
 ///

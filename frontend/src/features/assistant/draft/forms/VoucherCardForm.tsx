@@ -30,6 +30,7 @@ import {
   CardPart,
   CashLine,
   SaveRefusal,
+  noteWarnings,
   WarningNotes,
   useStartAt,
   type BoxSpec,
@@ -115,8 +116,10 @@ export function VoucherCardForm({
 
   const extraCredit =
     type === 'receipt' && preview !== undefined && isPositivePaisa(preview.extra_credit_paisa);
+  // The form draws "more than he owes" itself, from its own preview, so the backend's note of it is left out.
+  const noted = noteWarnings(preview?.warnings, card, ['ERR_RECEIPT_ABOVE_DUES']);
   const warnings = [
-    ...(preview?.warnings.map((warning) => warning.code) ?? []),
+    ...noted.map((warning) => warning.code),
     ...(extraCredit ? [EXTRA_CREDIT] : []),
   ];
   const complete = card.fields
@@ -285,7 +288,7 @@ export function VoucherCardForm({
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
             <VoucherEffect type={type} preview={preview} />
-            <WarningNotes warnings={preview?.warnings ?? []} />
+            <WarningNotes warnings={noted} />
             <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
           </CardPart>
         }

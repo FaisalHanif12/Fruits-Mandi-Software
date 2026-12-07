@@ -2555,9 +2555,10 @@ fn attack_07_the_day_changes_at_midnight_pakistan_time() {
     assert_eq!(user_of(&requests[0])["today"], "2026-10-11");
     // The log keeps the Pakistan day of each row.
     let (rows, _, _) = assistant::list_questions(&h.world.env.ctx, 0, 100).unwrap();
+    // 40 counted questions and the one the limit refused (FR-7.81: 40 a day since plan 113).
     assert_eq!(
         rows.iter().filter(|r| r.asked_day == "2026-10-10").count(),
-        21
+        41
     );
     assert_eq!(
         rows.iter().filter(|r| r.asked_day == "2026-10-11").count(),

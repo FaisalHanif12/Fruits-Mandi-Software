@@ -80,6 +80,25 @@ export function useStartAt(key: string | null | undefined) {
   return root;
 }
 
+/**
+ * The warnings a card shows (plan 113 Section 9, PRD FR-7.99): those of the screen's own preview, then the backend's
+ * reading of the card (`card.warnings`: above the usual, the same entry today, a date that is not today, a credit
+ * limit passed ...), once each by code. A code the form already draws itself is left out (`own`). They ask and never
+ * block: the shell reads them as the need of a yes.
+ */
+export function noteWarnings(
+  preview: readonly FieldError[] | undefined,
+  card: DraftCard,
+  own: readonly string[] = [],
+): FieldError[] {
+  const seen = new Set<string>(own);
+  return [...(preview ?? []), ...(card.warnings ?? [])].filter((warning) => {
+    if (seen.has(warning.code)) return false;
+    seen.add(warning.code);
+    return true;
+  });
+}
+
 /** The warnings of the backend's preview, one amber note each, as the screens show them. */
 export function WarningNotes({ warnings }: { warnings: readonly FieldError[] }) {
   return (

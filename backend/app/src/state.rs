@@ -72,7 +72,11 @@ impl AppState {
 
     /// State for an already open database, with the real parts, and starts its check.
     pub fn with_db(db: Arc<Db>) -> Self {
-        Self::build(Arc::new(Context::new(db)), Arc::new(Runtime::real()))
+        let ctx = Arc::new(Context::new(db));
+        // A card of the question panel does not survive the app: any draft still open from an earlier
+        // run ends as expired (PRD FR-7.73, plan 113 state S14). A failure is not a start-up failure.
+        let _ = mandi_services::assistant_drafts::expire_all_open(&ctx);
+        Self::build(ctx, Arc::new(Runtime::real()))
     }
 
     /// State for a ready context (tests give one with fake parts), and starts its check.

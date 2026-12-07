@@ -17,16 +17,18 @@
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { AskReply } from '../../../bindings/AskReply';
+import type { UiError } from '../../../bindings/UiError';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../shared/keyboard';
 import { Button, Notice } from '../../../shared/ui';
+import { useAssistantRunner } from '../hooks';
 import { ReplyBody } from '../components/ReplyBody';
 import { useCardStore, type OpenCard } from './card-store';
 import { ActionForm } from './ActionForm';
 import { DraftQuestion } from './DraftQuestion';
 import { DraftSavedLine } from './DraftSavedLine';
 import type { DraftSaveFn } from './forms/types';
-import { closeOnBackend, useCardExpiry, useCardRunner } from './hooks';
+import type { AskReply } from '../../../bindings/AskReply';
+import { closeOnBackend, useCardExpiry, useCardRunner, useCardSync } from './hooks';
 import { hasForm, openQuestionOf, titleIdOf } from './model';
 
 /** The first compulsory box that is still empty, for the form to put the cursor in. */
@@ -46,15 +48,29 @@ function hasTyping(open: OpenCard): boolean {
 function CardBody({ open }: { open: OpenCard }) {
   const { l10n } = useLocalization();
   const runner = useCardRunner();
+  const chat = useAssistantRunner();
+  // The voucher that waited for this new account comes back once the account is saved (plan 113 X1, PRD FR-7.94): the
+  // backend kept it and its amount, and a new start of that action in this conversation gives the voucher card.
+  const comesBack = useRef(false);
   const saveFn = useRef<DraftSaveFn | null>(null);
   const root = useRef<HTMLElement>(null);
   const [asking, setAsking] = useState(false);
-  const [other, setOther] = useState<AskReply | null>(null);
+  // What the last answer came back with besides the card: words (a name that matches nothing) or a refusal.
+  const [other, setOther] = useState<{ reply: AskReply | null; error: UiError | null }>({
+    reply: null,
+    error: null,
+  });
 
   const needsConfirm = open.form?.needsConfirm === true;
   const ready = open.form?.ready === true;
   const saving = open.form?.saving === true;
   const { stage } = open;
+  const then = open.card.then;
+  useEffect(() => {
+    if (stage !== 'saved' || then === undefined || comesBack.current) return;
+    comesBack.current = true;
+    chat.write(then, open.saved?.named);
+  }, [stage, then, chat, open.saved]);
   const nothingMissing = firstMissingKey(open) === null;
 
   const askOrLeave = () => {
@@ -184,19 +200,25 @@ function CardBody({ open }: { open: OpenCard }) {
                 }}
               />
             )}
-            {other === null ? null : (
+            {other.reply === null && other.error === null ? null : (
               <ReplyBody
                 entry={{
                   id: -1,
                   asked: { type: 'text', text: '' },
                   working: false,
                   steps: [],
-                  reply: other,
-                  questionId: other.question_id,
-                  error: null,
+                  reply: other.reply,
+                  questionId: other.reply?.question_id ?? null,
+                  error: other.error,
                 }}
                 onAsk={() => undefined}
-                onPick={() => undefined}
+                // A button of "which one?" or "not found" answers the card's own question.
+                onPick={(_entryId, choice) => {
+                  if (choice.type !== 'match') return;
+                  void runner
+                    .answer(question?.key ?? 'party', { choice: choice.key })
+                    .then(setOther);
+                }}
                 busy={false}
               />
             )}
@@ -248,6 +270,8 @@ export function DraftCardView() {
   const open = useCardStore((state) => state.open);
   const waiting = useCardStore((state) => state.waiting);
   useCardExpiry();
+  // What the Owner types in a box the warnings depend on is told to the backend, so they follow the card.
+  useCardSync();
   // A new draft starts with no old question, no old leave-box and no old save: the key makes it a new body.
   const body = open === null ? null : <CardBody key={open.card.draft_id} open={open} />;
   if (waiting === null) return body;

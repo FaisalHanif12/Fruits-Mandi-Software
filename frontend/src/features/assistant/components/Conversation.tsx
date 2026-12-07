@@ -6,16 +6,20 @@
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import type { DraftAction } from '../../../bindings/DraftAction';
 import type { PickChoice } from '../../../bindings/PickChoice';
 import type { Asked, DockEntry } from '../store';
 import { NameWithCode } from './AnswerText';
 import { QUICK_CHIPS } from './QuickChips';
+import { WRITE_CHIPS } from './WriteChips';
 import { ReplyBody } from './ReplyBody';
 
 interface ConversationProps {
   entries: readonly DockEntry[];
   onAsk: (text: string) => void;
   onPick: (entryId: number, choice: PickChoice) => void;
+  /** A write chip: opens an empty entry card (the "make a new account" button of a name that is nowhere). */
+  onWrite: (action: DraftAction) => void;
   /** Any question is being worked on. */
   busy: boolean;
   /** The quick questions, shown under the greeting while the conversation is empty. */
@@ -24,6 +28,10 @@ interface ConversationProps {
 
 /** The question line: his own words as typed, or the name of the quick question he pressed. */
 function QuestionLine({ asked }: { asked: Asked }) {
+  if (asked.type === 'write') {
+    const chip = WRITE_CHIPS.find((found) => found.action === asked.action);
+    return chip === undefined ? null : <Localized id={chip.messageId} />;
+  }
   if (asked.type === 'chip') {
     const chip = QUICK_CHIPS.find((found) => found.chip === asked.chip);
     return (
@@ -59,7 +67,7 @@ const SCROLL_TOP_GAP_PX = 8;
 /** What the assistant says, as a card: the corner by the speaker is square, the others are round. */
 const ASSISTANT_BUBBLE = 'rounded-4 rounded-ss-1 border border-border bg-surface';
 
-export function Conversation({ entries, onAsk, onPick, busy, chips }: ConversationProps) {
+export function Conversation({ entries, onAsk, onPick, onWrite, busy, chips }: ConversationProps) {
   const { l10n } = useLocalization();
   const end = useRef<HTMLLIElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -126,7 +134,13 @@ export function Conversation({ entries, onAsk, onPick, busy, chips }: Conversati
                   <p className="type-body text-ink-muted" />
                 </Localized>
               ) : null}
-              <ReplyBody entry={entry} onAsk={onAsk} onPick={onPick} busy={busy} />
+              <ReplyBody
+                entry={entry}
+                onAsk={onAsk}
+                onPick={onPick}
+                onWrite={onWrite}
+                busy={busy}
+              />
             </div>
           </li>
         ))}

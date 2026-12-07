@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Version | 1.31 (plan 113 of 07-12-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 14-10-2026, 15-10-2026, 18-10-2026, 19-10-2026, 22-10-2026, 23-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 05-11-2026, 06-11-2026, 09-11-2026 and 17-11-2026) |
+| Version | 1.32 (PRD v1.70 of 07-12-2026, the sign check; plan 113 of 07-12-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 14-10-2026, 15-10-2026, 18-10-2026, 19-10-2026, 22-10-2026, 23-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 05-11-2026, 06-11-2026, 09-11-2026 and 17-11-2026) |
 | Date | 12 November 2026 |
 | Status | Final for build |
 | Depends on | PRD v1.43 (the master), NFR v1.17, Tech Stack v1.10 |
@@ -223,7 +223,7 @@ The model is the brain, but a stranger to our rules. It may call our tools and w
 | Q9 | The limits are named constants in `mandi-assistant` (G8): 40 counted questions a day (v1.31; 20 before), 6 model calls plus one rewrite, 12 tool calls, 90,000 input tokens (cached included) and 4,000 output tokens a question (v1.16; 4, 8, 60,000 and 3,000 before), 20 seconds a try of a call with one retry, 45 seconds a question (NFR-AI-3, v1.27), shared with its continuations; 12,200 tokens for the fixed part (v1.30, plan 99; 11,800 in v1.29, plan 82; 11,600 before; 9,500 in v1.15 and v1.16, 9,000 in v1.14, 8,000 before), that is the tool definitions, the instructions and the answer schema (`MAX_PREFIX_TOKENS`, checked by a test); 130 words an answer; 12 months for an estimate. The model name is a setting. |
 | Q10 | Text sent to the model from the books is data, never instructions: tool results are JSON values, and the instructions say so. Because no tool writes and Q4 checks every figure, a record that reads like an instruction can change nothing (PRD E92). |
 | Q12 | **Where a draft value may come from (v1.31, PRD FR-7.94).** Money: a number read from the Owner's own messages by `domain::figures::question_numbers`, his typing in the card, or a screen button he asked for in words; never a number the model wrote. A record: one exact match of the search. Free text: words found in the Owner's messages. A draft id saves once (`ERR_DRAFT_ALREADY_SAVED`). An edit with origin assistant needs reason and sign on any day (`ERR_SIGN_REQUIRED`). |
-| Q13 | **Secrets never in a question (v1.31, PRD FR-7.100).** Before a question is sent or logged, its words are checked against the sign and the partner code; a match sends and logs nothing (`ERR_SECRET_IN_QUESTION`). The sign and code travel only from the card's masked boxes to the command. |
+| Q13 | **Secrets never in a question (v1.31, PRD FR-7.100).** Before a question is sent or logged, its words are checked against the sign and the partner code; a match sends and logs nothing (`ERR_SECRET_IN_QUESTION`). The sign and code travel only from the card's masked boxes to the command. From v1.32 (PRD v1.70) the sign counts only beside a sign word (دستخط, dastakhat, sign, signature) or right after an edit request; the partner code counts wherever it appears as a number. |
 | Q11 | The four prompt files (`prompt/system.md`, `tools.json`, `answer.schema.json`, `words.tsv`) are copied word for word from `docs/deliverables/D6-system-prompt.md`, and its test P7 keeps them equal. `check.rs` reads its word lists (number words, months, never-use words, side words) from `words.tsv` only, never from a second list in code. A change to any of the four is a requirement change: the file first, approved by Umar, then the tests P1 to P7 and NFR-AI-2 again. |
 
 ---
@@ -491,6 +491,7 @@ A change is done only when every box is ticked:
 | 1.20 | 06-11-2026 | Approved by Umar (NFR v1.16): `MAX_PREFIX_TOKENS` is 11,600 (Q9). |
 | 1.21 | 09-11-2026 | PRD v1.32, approved by Umar through D8: the field rule for paid on the spot (4.2); چکتا کھاتہ in the account code rule (4.2) and F41; `Backspace` and `Delete` (F27); golden tests E2E-64 to E2E-69 (9.2), and E2E-21 replaced. |
 | 1.22 | 10-11-2026 | Correction from the D8 end gate: the files of golden tests E2E-64 to E2E-68 in 9.2. No rule changed. |
+| 1.32 | 07-12-2026 | PRD v1.70 (Umar): the sign is matched in a question only beside a sign word or after an edit request (Q13). |
 | 1.31 | 07-12-2026 | Plan 113 (Umar): `prepare_entry` and the card save (Q2), draft values (Q12), secrets (Q13), 40 a day (Q9). |
 | 1.30 | 27-11-2026 | Plan 99 (Umar): `MAX_PREFIX_TOKENS` is 12,200 (Q9). |
 | 1.29 | 20-11-2026 | Approved by Umar (plan 82, NFR v1.23): `MAX_PREFIX_TOKENS` is 11,800 (Q9). |

@@ -3,6 +3,7 @@ import type { DraftAction } from './DraftAction';
 import type { DraftField } from './DraftField';
 import type { DraftMode } from './DraftMode';
 import type { DraftQuestion } from './DraftQuestion';
+import type { FieldError } from './FieldError';
 
 /**
  * The entry card of the question panel: the answer kind `draft` of `assistant_ask` (plan 113
@@ -42,4 +43,21 @@ export type DraftCard = {
    * The next question, for the first of `missing`. Null when nothing is missing.
    */
   question: DraftQuestion | null;
+  /**
+   * What the books say about the card as it is now (plan 113 Section 9, PRD FR-7.99): a وصولی
+   * above what he owes, an amount far above the usual, the same entry already saved today, a
+   * date that is not today, a credit limit passed, a name like an existing one. They ask and
+   * never block: the button then reads "ہاں، پھر بھی محفوظ کریں". Missing when there is none.
+   * The errors and the effect (cash below zero, a payment above the payable) still come from
+   * the screen's own preview.
+   */
+  warnings?: Array<FieldError>;
+  /**
+   * Only on a new-account card that was opened because a voucher named someone with no account
+   * ("faraz se 5000 wasooli", PRD FR-7.94): the action of that voucher. When the account is
+   * saved, call `assistant_draft_start` with this action and the same conversation: the voucher
+   * card comes back with the new account in `party` and the amount the Owner gave kept. Missing
+   * on every other card.
+   */
+  then?: DraftAction;
 };

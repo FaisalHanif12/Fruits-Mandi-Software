@@ -16,8 +16,12 @@
 //! question) and `date` (today, `app_default`), nothing missing and no question.
 
 pub mod action;
+pub mod engine;
+pub mod hear;
 pub mod keys;
+pub mod state;
 
+use mandi_services::core::error::FieldError;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -114,6 +118,23 @@ pub struct DraftCard {
     pub missing: Vec<String>,
     /// The next question, for the first of `missing`. Null when nothing is missing.
     pub question: Option<DraftQuestion>,
+    /// What the books say about the card as it is now (plan 113 Section 9, PRD FR-7.99): a وصولی
+    /// above what he owes, an amount far above the usual, the same entry already saved today, a
+    /// date that is not today, a credit limit passed, a name like an existing one. They ask and
+    /// never block: the button then reads "ہاں، پھر بھی محفوظ کریں". Missing when there is none.
+    /// The errors and the effect (cash below zero, a payment above the payable) still come from
+    /// the screen's own preview.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub warnings: Option<Vec<FieldError>>,
+    /// Only on a new-account card that was opened because a voucher named someone with no account
+    /// ("faraz se 5000 wasooli", PRD FR-7.94): the action of that voucher. When the account is
+    /// saved, call `assistant_draft_start` with this action and the same conversation: the voucher
+    /// card comes back with the new account in `party` and the amount the Owner gave kept. Missing
+    /// on every other card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub then: Option<DraftAction>,
 }
 
 /// How a draft ended (the `outcome` column of `assistant_drafts`, plan 113 Section 6).
@@ -263,6 +284,8 @@ mod tests {
                     option: None,
                 }],
             }),
+            warnings: None,
+            then: None,
         };
         let json = serde_json::to_value(&card).unwrap();
         assert_eq!(json["action"], "receipt");
@@ -272,6 +295,9 @@ mod tests {
         assert_eq!(json["missing"], serde_json::json!(["party"]));
         // A fixed-word choice has no `option` key at all.
         assert!(json["question"]["choices"][0].get("option").is_none());
+        // No warning, no key.
+        assert!(json.get("warnings").is_none());
+        assert!(json.get("then").is_none());
     }
 
     #[test]

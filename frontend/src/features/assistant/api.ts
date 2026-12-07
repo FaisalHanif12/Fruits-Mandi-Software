@@ -7,6 +7,7 @@ import type { ConversationStarted } from '../../bindings/ConversationStarted';
 import type { AssistantAskInput } from '../../bindings/AssistantAskInput';
 import type { AssistantDraftAnswerInput } from '../../bindings/AssistantDraftAnswerInput';
 import type { AssistantDraftCloseInput } from '../../bindings/AssistantDraftCloseInput';
+import type { AssistantDraftStartInput } from '../../bindings/AssistantDraftStartInput';
 import type { DraftClosed } from '../../bindings/DraftClosed';
 import type { AssistantKeyRemoveInput } from '../../bindings/AssistantKeyRemoveInput';
 import type { AssistantKeySaveInput } from '../../bindings/AssistantKeySaveInput';
@@ -54,6 +55,15 @@ export function assistantQuick(input: AssistantQuickInput): Promise<AskReply> {
 /** Goes on with a question that waits: after "کون سا؟" or after the partner code. */
 export function assistantPick(input: AssistantPickInput): Promise<AskReply> {
   return callCommand<AskReply>('assistant_pick', { input });
+}
+
+/**
+ * A write chip (plan 113 Section 7.5): opens an EMPTY card of one action. No model, no count, no internet. The reply
+ * is a card (outcome `draft`), or, for a سرمایہ card while the partner section is locked, outcome `locked` with no
+ * card: the code box shows and the question goes on with `assistantPick` after the code.
+ */
+export function assistantDraftStart(input: AssistantDraftStartInput): Promise<AskReply> {
+  return callCommand<AskReply>('assistant_draft_start', { input });
 }
 
 /**

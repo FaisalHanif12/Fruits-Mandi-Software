@@ -32,7 +32,7 @@ pub const KEY_OWNER_SIGN: &str = "owner_sign";
 pub const DEFAULT_SIGN: &str = "adnan";
 
 /// The Urdu spelling of the default sign, accepted while the sign is the default.
-const DEFAULT_SIGN_URDU: &str = "عدنان";
+pub(crate) const DEFAULT_SIGN_URDU: &str = "عدنان";
 
 /// The longest sign, in characters.
 pub const MAX_SIGN_CHARS: usize = 40;
