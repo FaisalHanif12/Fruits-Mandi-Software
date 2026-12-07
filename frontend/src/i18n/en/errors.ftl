@@ -777,3 +777,49 @@ err-undo-expired = Undo works only straight after saving. To take this entry bac
 # PRD FR-21.5 (plan 102). The after-hours box asks for both; this shows when it is left. Nothing was saved.
 # review: pending
 err-outside-hours = The shop hours are over. A reason and the { -dastakhat } are needed to save.
+
+## The entry card of the question panel (plan 113, PRD FR-7.94 to FR-7.102). The assistant only prepares an entry; the Owner saves it.
+
+# PRD FR-7.96. A cancel never comes from the assistant. Nothing was changed.
+# review: pending
+err-assistant-cannot-cancel = I cannot cancel or delete an entry. Open the entry and cancel it yourself.
+
+# PRD FR-7.96. A { -bikri } is never entered through the assistant. Nothing was saved.
+# review: pending
+err-assistant-no-bikri = A { -bikri } is entered only in the { -bikri-book }.
+
+# PRD FR-7.94. A card saves once only.
+# review: pending
+err-draft-already-saved = This entry is already saved. It cannot be saved again.
+
+# PRD FR-7.100. The question was not sent and not kept.
+# review: pending
+err-secret-in-question = Do not write the { -dastakhat } or the code in the question. Write it in the box on the card.
+
+# PRD FR-7.94. The card is not known to the app (the app was restarted, or the card ended long ago).
+# review: pending
+err-draft-not-found = This entry card was not found. Ask again.
+
+# PRD FR-7.94. The card was saved, left or ended after 30 minutes.
+# review: pending
+err-draft-not-open = This entry card is not open any more. Ask for a new one.
+
+# PRD FR-7.99 (X3). $dues is what he owes, $extra is the part of the amount above it, in rupees. A warning, not an error.
+# review: pending
+err-receipt-above-dues = This amount is more than he owes. The extra { $extra } will stay as his { -jama }.
+
+# PRD FR-7.99 (X5). $usual is the largest of the earlier entries of the same kind, in rupees. A warning, not an error.
+# review: pending
+err-amount-far-above-usual = This amount is much more than usual (the largest before was { $usual }). Please check it again.
+
+# PRD FR-7.99 (X6). $number is the number of the entry saved earlier, $time the time it was saved. A warning, not an error.
+# review: pending
+err-same-entry-today = The same entry for the same account and the same amount was already saved today at { $time } (number { $number }).
+
+# PRD FR-7.99 (X8). $date is the date typed. A warning, not an error.
+# review: pending
+err-date-not-today = The date is not today: { $date }
+
+# PRD FR-7.99 (X12), FR-7.63. $code is the code of the account that looks like this one. A warning, not an error.
+# review: pending
+err-similar-name = An account with a similar name already exists ({ $code }). Make sure this one is really new.

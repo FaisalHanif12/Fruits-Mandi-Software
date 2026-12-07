@@ -1,0 +1,54 @@
+{
+  "question_id": 31,
+  "conversation_id": "c-1",
+  "outcome": "draft",
+  "answer": null,
+  "options": [],
+  "more_options": false,
+  "entry_route": null,
+  "locked": false,
+  "failure": null,
+  "stop_reason": null,
+  "count_today": 3,
+  "limit": 40,
+  "draft": {
+    "draft_id": "d-7a1f",
+    "action": "receipt",
+    "mode": "new",
+    "entity_id": null,
+    "fields": [
+      {
+        "key": "party",
+        "text": "a20",
+        "source": "question",
+        "required": true
+      },
+      {
+        "key": "amount",
+        "text": "5000",
+        "source": "question",
+        "required": true
+      },
+      {
+        "key": "date",
+        "text": "2026-10-10",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "collector",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "narration",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      }
+    ],
+    "missing": [],
+    "question": null
+  }
+}

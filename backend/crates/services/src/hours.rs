@@ -168,6 +168,8 @@ pub(crate) fn verified(reason: &str) -> PassScope {
 /// # Errors
 /// `ERR_OUTSIDE_HOURS` on `after_hours` (values `opening`, `closing`); `ServiceError::Db`.
 pub(crate) fn gate(ctx: &Context, tx: &Connection) -> Result<(), ServiceError> {
+    // A save from the question panel uses up its draft in this same transaction (plan 113 rule W13).
+    crate::origin::claim(ctx, tx)?;
     let hours = hours_in(ctx, tx)?;
     if !hours.outside_now {
         return Ok(());

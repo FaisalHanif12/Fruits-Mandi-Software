@@ -104,6 +104,7 @@ const EXPECTED_FILES: &[&str] = &[
     "PackingInput.ts",
     "AddaInput.ts",
     "AfterHoursPass.ts",
+    "Origin.ts",
     "MarkaInput.ts",
     "StoreInput.ts",
     "NarrationInput.ts",
@@ -1014,6 +1015,22 @@ const EXPECTED_FILES: &[&str] = &[
     "AssistantTestResult.ts",
     "AssistantLogListInput.ts",
     "AssistantLogPage.ts",
+    // Plan 113 T1: the entry card of the question panel.
+    "DraftCard.ts",
+    "DraftAction.ts",
+    "DraftMode.ts",
+    "DraftField.ts",
+    "FieldSource.ts",
+    "DraftQuestion.ts",
+    "DraftChoice.ts",
+    "DraftOutcome.ts",
+    "DraftCloseOutcome.ts",
+    "DraftClosed.ts",
+    "AssistantDraftAnswerInput.ts",
+    "AssistantDraftCloseInput.ts",
+    "AssistantDraftStartInput.ts",
+    "AmountWordsInput.ts",
+    "AmountWords.ts",
     "AssistantLogRow.ts",
     "LogSource.ts",
     "LogTool.ts",
@@ -1324,6 +1341,7 @@ fn export_bindings() {
     general::GeneralLineInput::export_all(&cfg).unwrap();
     general::GeneralInput::export_all(&cfg).unwrap();
     mandi_services::core::hours::AfterHoursPass::export_all(&cfg).unwrap();
+    mandi_services::core::origin::Origin::export_all(&cfg).unwrap();
     general::GeneralPreviewInput::export_all(&cfg).unwrap();
     general::GeneralLinePreview::export_all(&cfg).unwrap();
     general::GeneralPreview::export_all(&cfg).unwrap();
@@ -1807,6 +1825,16 @@ fn export_bindings() {
     mandi_assistant::settings::AssistantTestResult::export_all(&cfg).unwrap();
     mandi_assistant::log::AssistantLogListInput::export_all(&cfg).unwrap();
     mandi_assistant::log::AssistantLogPage::export_all(&cfg).unwrap();
+    // Plan 113 T1: the entry card of the question panel.
+    mandi_assistant::draft::DraftCard::export_all(&cfg).unwrap();
+    mandi_assistant::draft::DraftOutcome::export_all(&cfg).unwrap();
+    mandi_assistant::draft::DraftCloseOutcome::export_all(&cfg).unwrap();
+    mandi_assistant::draft::DraftClosed::export_all(&cfg).unwrap();
+    mandi_assistant::draft::AssistantDraftAnswerInput::export_all(&cfg).unwrap();
+    mandi_assistant::draft::AssistantDraftCloseInput::export_all(&cfg).unwrap();
+    mandi_assistant::draft::AssistantDraftStartInput::export_all(&cfg).unwrap();
+    mandi_app_lib::commands::assist::AmountWordsInput::export_all(&cfg).unwrap();
+    mandi_app_lib::commands::assist::AmountWords::export_all(&cfg).unwrap();
     mandi_assistant::step::AssistantStep::export_all(&cfg).unwrap();
     // Plan 74 (append-only block).
     party_ledgers::PartyLedgerGoToInput::export_all(&cfg).unwrap();

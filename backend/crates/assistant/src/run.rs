@@ -48,6 +48,7 @@ use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
 use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
+use crate::draft::DraftCard;
 use crate::dues_guard;
 use crate::echo;
 use crate::fill;
@@ -115,6 +116,8 @@ pub(crate) struct Finished {
     pub found_as: Option<FoundAs>,
     /// The buttons of a question asked back.
     pub confirm: Option<Vec<ConfirmOption>>,
+    /// The entry card of the outcome `draft` (plan 113).
+    pub draft: Option<DraftCard>,
 }
 
 impl Finished {
@@ -134,6 +137,7 @@ impl Finished {
             asked_role: None,
             found_as: None,
             confirm: None,
+            draft: None,
         }
     }
 
@@ -332,6 +336,10 @@ fn outcome_word(outcome: AskOutcome) -> &'static str {
         AskOutcome::NotFound => "not_found",
         AskOutcome::OutsideBooks => "outside_books",
         AskOutcome::ChangeRefused => "change_refused",
+        // A card has no word of its own in the log (the table's outcome list is closed since
+        // migration 18): the question that made it is an answered one. The draft itself is in
+        // `assistant_drafts`.
+        AskOutcome::Draft => "answered",
         AskOutcome::NotUnderstood => "not_understood",
         AskOutcome::ChecksFailed => "checks_failed",
         AskOutcome::RecordsDiffer => "records_differ",
@@ -2817,6 +2825,7 @@ impl<'a> Run<'a> {
             asked_role: f.asked_role,
             found_as: f.found_as,
             confirm: f.confirm,
+            draft: f.draft,
         })
     }
 }

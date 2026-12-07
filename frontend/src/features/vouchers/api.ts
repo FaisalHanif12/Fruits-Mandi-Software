@@ -1,7 +1,7 @@
 // Typed wrappers around the voucher commands (plans 10 and 15; module `vouchers`, Tech Stack 5.2).
 // Components never call invoke() (Code Standards F4). The only file that knows the wire shape.
 
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { VoucherCancelRequest } from '../../bindings/VoucherCancelRequest';
 import type { CancelSecrets } from '../../shared/ui';
 import type { VoucherEditable } from '../../bindings/VoucherEditable';
@@ -50,14 +50,16 @@ export function vouchersPreview(
 }
 
 /** Saves one voucher: one posting event and one transaction (PRD 15.2 to 15.4, NFR-SPD-9). */
-export function vouchersSave(built: BuiltVoucher): Promise<VoucherSaved> {
+export function vouchersSave(built: BuiltVoucher, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113); a screen leaves it out.
+  const extra = originArg(origin);
   switch (built.type) {
     case 'receipt':
-      return callCommand<VoucherSaved>('vouchers_save_receipt', { input: built.input });
+      return callCommand<VoucherSaved>('vouchers_save_receipt', { input: built.input, ...extra });
     case 'payment':
-      return callCommand<VoucherSaved>('vouchers_save_payment', { input: built.input });
+      return callCommand<VoucherSaved>('vouchers_save_payment', { input: built.input, ...extra });
     case 'advance':
-      return callCommand<VoucherSaved>('vouchers_save_advance', { input: built.input });
+      return callCommand<VoucherSaved>('vouchers_save_advance', { input: built.input, ...extra });
   }
 }
 

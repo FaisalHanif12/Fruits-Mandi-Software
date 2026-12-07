@@ -34,6 +34,7 @@ pub mod client;
 pub mod commission_button;
 pub mod confirm;
 pub mod conversation;
+pub mod draft;
 pub mod dues_guard;
 pub mod echo;
 pub mod fill;

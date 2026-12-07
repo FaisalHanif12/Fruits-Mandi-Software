@@ -1,0 +1,103 @@
+{
+  "question_id": 34,
+  "conversation_id": "c-1",
+  "outcome": "draft",
+  "answer": null,
+  "options": [],
+  "more_options": false,
+  "entry_route": null,
+  "locked": false,
+  "failure": null,
+  "stop_reason": null,
+  "count_today": 3,
+  "limit": 40,
+  "draft": {
+    "draft_id": "d-7a22",
+    "action": "receipt",
+    "mode": "new",
+    "entity_id": null,
+    "fields": [
+      {
+        "key": "party",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "amount",
+        "text": "5000",
+        "source": "question",
+        "required": true
+      },
+      {
+        "key": "date",
+        "text": "2026-10-10",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "collector",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "narration",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      }
+    ],
+    "missing": [
+      "party"
+    ],
+    "question": {
+      "key": "party",
+      "choices": [
+        {
+          "value": "a20",
+          "option": {
+            "key": "a20",
+            "name": {
+              "name_ur": "اکرم ٹول ٹیکس",
+              "name_en": "Akram Toll Tax",
+              "tag": null,
+              "code": "0020"
+            },
+            "city": {
+              "ur": "کوٹ رادھا کشن",
+              "en": "Kot Radha Kishan"
+            },
+            "balance": {
+              "type": "balance",
+              "paisa": 288000,
+              "side": "dr"
+            },
+            "checked": true,
+            "dead": false
+          }
+        },
+        {
+          "value": "a22",
+          "option": {
+            "key": "a22",
+            "name": {
+              "name_ur": "اکرم",
+              "name_en": "Akram",
+              "tag": "K",
+              "code": "0022"
+            },
+            "city": null,
+            "balance": {
+              "type": "balance",
+              "paisa": 0,
+              "side": "zero"
+            },
+            "checked": true,
+            "dead": false
+          }
+        }
+      ]
+    }
+  }
+}

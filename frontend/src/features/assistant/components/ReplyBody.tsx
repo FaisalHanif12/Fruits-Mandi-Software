@@ -26,6 +26,7 @@ import { OptionsList } from './OptionsList';
 import { SourceButtons } from './SourceFooter';
 import { Figure } from './Figure';
 import { StepLines } from './StepLines';
+import { DraftChatLine } from '../draft/DraftChatLine';
 import { useListContext } from '../../analytics';
 
 /** The reviewed words for a failed model call (D6 Section 2, `FailureKind`). */
@@ -515,6 +516,9 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
           </Localized>
         </Notice>
       );
+    case 'draft':
+      // The card is pinned above the question box; the chat only says what was opened (plan 113 S4).
+      return reply.draft === undefined ? null : <DraftChatLine draft={reply.draft} />;
     case 'offline':
     case 'error':
       return (

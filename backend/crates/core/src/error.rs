@@ -519,11 +519,51 @@ pub enum ErrorCode {
     /// A save of an entry outside the shop hours with no reason and sign (PRD FR-21.5, plan 102).
     /// Field `after_hours`. Values `opening` and `closing` (`HH:MM`, shop time).
     ErrOutsideHours,
+    /// Ask the app (PRD FR-7.96, plan 113 W1): a cancel, undo, make inactive or active, dead amount
+    /// move, day close or reopen was sent with the origin `assistant`. The assistant never does
+    /// these; the Owner does them on the screen. Nothing was changed. No field.
+    ErrAssistantCannotCancel,
+    /// Ask the app (PRD FR-7.96, plan 113 W2): a بکری command (save, later sale, edit or cancel)
+    /// was sent with the origin `assistant`. بکری is entered on the بکری screen only. Nothing was
+    /// changed. No field.
+    ErrAssistantNoBikri,
+    /// Plan 113 (PRD FR-7.94, rule W13): the draft id of the origin `assistant` was saved already, so
+    /// a second press, a repeated message or a crash can never save it twice. Nothing was changed.
+    /// Field `origin.draft_id`.
+    ErrDraftAlreadySaved,
+    /// Plan 113 (PRD FR-7.100, rule W11): the question holds the Owner's sign or the partner code. It
+    /// is not sent and not logged; the panel asks the Owner to type them in the card. Field `text`.
+    ErrSecretInQuestion,
+    /// Plan 113: no draft has this id (or it belongs to another conversation). Field `draft_id`.
+    ErrDraftNotFound,
+    /// Plan 113 (states S13, S14): the draft is not open any more (it was saved, left, expired or
+    /// failed), so it takes no more answers. Field `draft_id`.
+    ErrDraftNotOpen,
+    /// A WARNING on a card of the question panel (PRD FR-7.99, plan 113 X3): a وصولی is more than the
+    /// buyer owes, so the extra stays as his credit. Field `amount`. Values `dues_paisa` (what he
+    /// owes, 0 when nothing) and `extra_paisa`.
+    ErrReceiptAboveDues,
+    /// A WARNING on a card (PRD FR-7.99, plan 113 X5, A102): the amount is 10 times or more the
+    /// largest of at least 3 earlier entries of the same type for that party or head in the last 12
+    /// months (a possible extra zero). Field `amount`. Values `usual_paisa` (that largest) and
+    /// `count` (how many earlier entries).
+    ErrAmountFarAboveUsual,
+    /// A WARNING on a card (PRD FR-7.99, plan 113 X6): an entry of the same type for the same party
+    /// and the same amount was already saved today. Field `amount`. Values `number` (its voucher
+    /// number) and `time` (the shop time, `HH:MM`).
+    ErrSameEntryToday,
+    /// A WARNING on a card (PRD FR-7.99, plan 113 X8): the date typed is not today. Field `date`.
+    /// Value `date` (`DD-MM-YYYY`).
+    ErrDateNotToday,
+    /// A WARNING on a card (PRD FR-7.63, FR-10.7, FR-7.99, plan 113 X12): an account with a like name
+    /// or the same phone exists. Field `name_ur`. Values `account_id`, `code` and `is_duplicate`
+    /// (1 when its name, tag and phone are all the same).
+    ErrSimilarName,
 }
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 178] = [
+    pub const ALL: [ErrorCode; 189] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -702,6 +742,17 @@ impl ErrorCode {
         ErrorCode::ErrOpeningsAlreadyInCash,
         ErrorCode::ErrUndoExpired,
         ErrorCode::ErrOutsideHours,
+        ErrorCode::ErrAssistantCannotCancel,
+        ErrorCode::ErrAssistantNoBikri,
+        ErrorCode::ErrDraftAlreadySaved,
+        ErrorCode::ErrSecretInQuestion,
+        ErrorCode::ErrDraftNotFound,
+        ErrorCode::ErrDraftNotOpen,
+        ErrorCode::ErrReceiptAboveDues,
+        ErrorCode::ErrAmountFarAboveUsual,
+        ErrorCode::ErrSameEntryToday,
+        ErrorCode::ErrDateNotToday,
+        ErrorCode::ErrSimilarName,
     ];
 }
 

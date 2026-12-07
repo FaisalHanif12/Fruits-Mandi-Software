@@ -5,6 +5,7 @@ import type { AskOutcome } from './AskOutcome';
 import type { AskedRole } from './AskedRole';
 import type { AssistantFailure } from './AssistantFailure';
 import type { ConfirmOption } from './ConfirmOption';
+import type { DraftCard } from './DraftCard';
 import type { EntryRoute } from './EntryRoute';
 import type { FoundAs } from './FoundAs';
 import type { StopReason } from './StopReason';
@@ -73,11 +74,11 @@ export type AskReply = {
    */
   stop_reason: StopReason | null;
   /**
-   * Today's counted questions, after this one (PRD FR-7.81). The panel shows "آج 5 / 20".
+   * Today's counted questions, after this one (PRD FR-7.81). The panel shows "آج 5 / 40".
    */
   count_today: number;
   /**
-   * The daily limit, 20.
+   * The daily limit, 40.
    */
   limit: number;
   /**
@@ -94,4 +95,9 @@ export type AskReply = {
    * The buttons of the outcome `confirm`, in order.
    */
   confirm?: Array<ConfirmOption>;
+  /**
+   * The entry card of the outcome `draft` (plan 113 Section 17). Missing for every other
+   * outcome.
+   */
+  draft?: DraftCard;
 };

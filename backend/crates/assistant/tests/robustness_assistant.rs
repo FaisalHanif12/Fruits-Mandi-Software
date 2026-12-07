@@ -2384,32 +2384,32 @@ fn attack_06_a_question_past_45_seconds_is_stopped_with_what_was_read() {
     assert_app_still_free(&h);
 }
 
-// ---- attack 7: the limit of 20 ------------------------------------------------------------------
+// ---- attack 7: the limit of 40 ------------------------------------------------------------------
 
 fn gives_up() -> Vec<Value> {
     vec![final_reply(&answer("not_understood", ""))]
 }
 
 #[test]
-fn attack_07_the_twenty_first_question_is_refused_and_sends_no_request() {
+fn attack_07_the_forty_first_question_is_refused_and_sends_no_request() {
     let h = Harness::day();
-    for n in 1..=20 {
+    for n in 1..=40 {
         let (reply, _) = ask(&h, "aaj ka commission", None, gives_up());
         assert_eq!(reply.count_today, n);
     }
     let (reply, requests) = ask(&h, "aaj ka commission", None, gives_up());
     assert_eq!(reply.outcome, AskOutcome::LimitReached);
     assert!(requests.is_empty(), "no request over the limit");
-    assert_eq!((reply.count_today, reply.limit), (20, 20));
+    assert_eq!((reply.count_today, reply.limit), (40, 40));
     // Not counted, and again refused, and nothing else is cut off.
     let (again, requests) = ask(&h, "aaj ka commission", None, gives_up());
     assert_eq!(
         (again.outcome, again.count_today),
-        (AskOutcome::LimitReached, 20)
+        (AskOutcome::LimitReached, 40)
     );
     assert!(requests.is_empty());
     assert_app_still_free(&h);
-    assert_eq!(h.chip(QuickChip::TodaySales).count_today, 20);
+    assert_eq!(h.chip(QuickChip::TodaySales).count_today, 40);
 }
 
 #[test]
@@ -2539,7 +2539,7 @@ fn attack_07_the_day_changes_at_midnight_pakistan_time() {
     };
     // 18:59:59 UTC is 23:59:59 in Pakistan: still 10 October.
     h.world.env.clock.set(at(2026, 10, 10, 18, 59, 59));
-    for _ in 0..20 {
+    for _ in 0..40 {
         ask(&h, "aaj ka commission", None, gives_up());
     }
     let (late, requests) = ask(&h, "aaj ka commission", None, gives_up());

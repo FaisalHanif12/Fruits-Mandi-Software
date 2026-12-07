@@ -57,7 +57,7 @@ describe.each(LANGUAGES)('the Settings group (%s)', (language) => {
       screen.getByRole('textbox', { name: message(language, 'assistant-settings-model') }),
     ).toHaveValue('openai/gpt-6-luna');
     expect(visible(document.body.textContent)).toContain(
-      message(language, 'assistant-settings-count', { used: 9, limit: 20 }),
+      message(language, 'assistant-settings-count', { used: 9, limit: 40 }),
     );
     expect(visible(document.body.textContent)).toContain(
       message(language, 'assistant-settings-limit-fixed'),
@@ -74,7 +74,7 @@ describe.each(LANGUAGES)('the Settings group (%s)', (language) => {
     expect(visible(table.textContent)).toContain('party_card, report R13');
   });
 
-  it('the daily limit of 20 is not a setting: there is no box for it', async () => {
+  it('the daily limit of 40 is not a setting: there is no box for it', async () => {
     show(language);
     await screen.findByRole('checkbox');
     expect(screen.queryByRole('spinbutton')).toBeNull();

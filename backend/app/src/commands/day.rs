@@ -12,6 +12,8 @@ use mandi_services::{auth, day};
 
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Today and the closed-up-to date.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -87,9 +89,12 @@ pub async fn day_close_preview<R: tauri::Runtime>(
 pub async fn day_close<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DayCloseInput,
+    origin: Option<Origin>,
 ) -> Result<DayStatus, UiError> {
     run(app, "day_close", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         status_of(ctx, day::close(ctx, &actor, &input)?)
     })
     .await
@@ -101,9 +106,12 @@ pub async fn day_close<R: tauri::Runtime>(
 pub async fn day_reopen<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DayReopenInput,
+    origin: Option<Origin>,
 ) -> Result<DayStatus, UiError> {
     run(app, "day_reopen", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         status_of(ctx, day::reopen(ctx, &actor, &input)?)
     })
     .await
@@ -117,9 +125,11 @@ pub async fn day_reopen<R: tauri::Runtime>(
 pub async fn day_fix_open<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DayFixOpenInput,
+    origin: Option<Origin>,
 ) -> Result<DayFixOpened, UiError> {
     run(app, "day_fix_open", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
         day::fix_open(ctx, &actor, &input)
     })
     .await
@@ -132,9 +142,11 @@ pub async fn day_fix_open<R: tauri::Runtime>(
 pub async fn day_fix_close<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DayFixCloseInput,
+    origin: Option<Origin>,
 ) -> Result<DayFixClosed, UiError> {
     run(app, "day_fix_close", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
         day::fix_close(ctx, &actor, &input)
     })
     .await

@@ -17,6 +17,8 @@ use mandi_services::{auth, purchases};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Works out a typed purchase for the live screen: the value, the paid-now amount, the cost for
 /// each نگ, each partner's part (shop or pocket), each with its working, and the cash note. Nothing
@@ -42,9 +44,11 @@ pub async fn purchases_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<PurchaseSaved, UiError> {
     run_save(app, "purchases_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         purchases::save(ctx, &actor, &input)
     })
     .await
@@ -62,9 +66,12 @@ pub async fn purchases_save<R: tauri::Runtime>(
 pub async fn purchases_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<PurchaseCancelled, UiError> {
     run(app, "purchases_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::cancel_purchase(ctx, &actor, &input)
     })
     .await
@@ -105,9 +112,11 @@ pub async fn purchases_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseWriteOffInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<PurchaseWriteOffDone, UiError> {
     run_save(app, "purchases_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         purchases::write_off(ctx, &actor, &input)
     })
     .await
@@ -123,9 +132,12 @@ pub async fn purchases_write_off<R: tauri::Runtime>(
 pub async fn purchases_write_off_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseWriteOffUndoRequest,
+    origin: Option<Origin>,
 ) -> Result<PurchaseWriteOffUndone, UiError> {
     run(app, "purchases_write_off_undo", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::undo_purchase_write_off(ctx, &actor, &input)
     })
     .await
@@ -138,9 +150,11 @@ pub async fn purchases_write_off_undo<R: tauri::Runtime>(
 pub async fn purchases_set_sell_date<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: SellDateInput,
+    origin: Option<Origin>,
 ) -> Result<SellDateSet, UiError> {
     run(app, "purchases_set_sell_date", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         purchases::set_sell_date(ctx, &actor, &input)
     })
     .await
@@ -169,9 +183,11 @@ pub async fn purchases_entry_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PurchaseEntryInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<PurchaseEntrySaved, UiError> {
     run_save(app, "purchases_entry_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         purchases::entry_save(ctx, &actor, &input)
     })
     .await
@@ -184,9 +200,11 @@ pub async fn purchases_change_split<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: SplitInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<SplitSet, UiError> {
     run_save(app, "purchases_change_split", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         purchases::change_split(ctx, &actor, &input)
     })
     .await

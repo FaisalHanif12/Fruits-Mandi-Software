@@ -15,3 +15,12 @@ export { voucherListSource } from './print/voucher-list-source';
 export { vouchersListPrintData } from './api';
 export { SavedVoucherView } from './components/SavedVoucherView';
 export type { VoucherEntry, VoucherPreview, VoucherRow, VoucherSaved, VoucherType } from './types';
+// The entry card of the question panel (plan 113) builds a voucher from what the Owner typed and checks and
+// saves it with these, the screen's own functions.
+export {
+  build as buildVoucher,
+  entryOf as voucherEntryOf,
+  newDraft as newVoucherDraft,
+} from './draft';
+export type { VoucherDraft } from './types';
+export type { ScreenType as VoucherScreenType } from './screen-type';

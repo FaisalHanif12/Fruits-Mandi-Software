@@ -9,6 +9,8 @@ use mandi_services::{auth, rules};
 
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// One page of the rules that match a filter with the counts over every match (PRD FR-19.11).
 /// Each row says the level it decides at (2 to 6).
@@ -46,9 +48,11 @@ pub async fn rules_get<R: tauri::Runtime>(
 pub async fn rules_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: RuleInput,
+    origin: Option<Origin>,
 ) -> Result<RuleSaved, UiError> {
     run(app, "rules_save", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         rules::save(ctx, &actor, &input)
     })
     .await
@@ -59,9 +63,12 @@ pub async fn rules_save<R: tauri::Runtime>(
 pub async fn rules_set_active<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: RulesSetActiveInput,
+    origin: Option<Origin>,
 ) -> Result<RuleSaved, UiError> {
     run(app, "rules_set_active", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         rules::set_active(ctx, &actor, input.id, input.is_active)
     })
     .await

@@ -567,6 +567,10 @@ assistant-outcome-time-limit = وقت ختم، پڑھا ہوا ریکارڈ دک
 # review: pending
 assistant-outcome-confirm = تصدیق پوچھی
 
+# PRD FR-7.84، FR-7.94: سوال سے اندراج کارڈ کھلا۔ ریکارڈ میں کوئی رقم نہیں رکھی جاتی۔
+# review: pending
+assistant-outcome-draft = اندراج کارڈ تیار کیا
+
 ## Sources, buttons and the estimate band (FR-7.74, FR-7.86).
 
 # review: pending
@@ -925,3 +929,82 @@ assistant-instant-city-dues = { $name } کے گاہکوں کے ذمے: { $figure
 # The last button of a list of lots: every lot of that seller and item (key `l*`).
 # review: pending
 assistant-option-all-lots = سب { -lot }
+
+## اندراج کارڈ: اسسٹنٹ اندراج تیار کرتا ہے اور مالک ایک دبانے سے محفوظ کرتا ہے (plan 113, PRD FR-7.94 to FR-7.102).
+
+# review: pending
+assistant-draft-label = اندراج کارڈ
+# review: pending
+assistant-draft-heading = نیا اندراج: { $kind }
+# review: pending
+assistant-draft-title-other = نیا اندراج
+# review: pending
+assistant-draft-chat-line = میں نے { $kind } کا کارڈ کھول دیا ہے۔ دیکھ لیں اور محفوظ کریں دبائیں۔
+# review: pending
+assistant-draft-unsupported = یہ اندراج ابھی یہاں تیار نہیں ہو سکتا۔ اسے اس کی اسکرین پر درج کریں۔
+# review: pending
+assistant-draft-save = محفوظ کریں
+# review: pending
+assistant-draft-save-anyway = ہاں، پھر بھی محفوظ کریں
+# review: pending
+assistant-draft-back = واپس جائیں
+# review: pending
+assistant-draft-leave = رہنے دیں
+# review: pending
+assistant-draft-close = بند کریں
+# review: pending
+assistant-draft-another = ایک اور
+# review: pending
+assistant-draft-leave-ask = کیا یہ اندراج چھوڑ دیں؟ کچھ محفوظ نہیں ہوا۔
+# review: pending
+assistant-draft-leave-yes = چھوڑیں
+# review: pending
+assistant-draft-leave-no = رکیں
+# review: pending
+assistant-draft-waiting = پہلا اندراج ابھی محفوظ نہیں ہوا۔ اسے چھوڑ دیں؟
+# review: pending
+assistant-draft-waiting-yes = چھوڑیں
+# review: pending
+assistant-draft-waiting-no = واپس
+# review: pending
+assistant-draft-saved = { $kind } <num>{ $number }</num> محفوظ ہو گئی۔
+# review: pending
+assistant-draft-saved-code = نیا کھاتہ <num>{ $code }</num> محفوظ ہو گیا۔
+# review: pending
+assistant-draft-saved-balance = نیا بقایا
+# review: pending
+assistant-draft-saved-cash = موجود روکڑ
+# review: pending
+assistant-draft-expired = یہ اندراج 30 منٹ بعد ختم ہو گیا۔ نیا شروع کرنے کے لیے دوبارہ کہیں۔
+# review: pending
+assistant-draft-left = اندراج چھوڑ دیا گیا۔ کچھ محفوظ نہیں ہوا۔
+# review: pending
+assistant-draft-ask-party = کس پارٹی کا؟
+# review: pending
+assistant-draft-ask-amount = کتنی رقم؟
+# review: pending
+assistant-draft-ask-kind = کون سی قسم ہے؟
+# review: pending
+assistant-draft-ask-partner = کون سا { -shirakat-dar }؟
+# review: pending
+assistant-draft-ask-head = کون سا { -kharcha }؟
+# review: pending
+assistant-draft-ask-other = ایک بات اور چاہیے۔
+# review: pending
+assistant-draft-answer-label = آپ کا جواب
+# review: pending
+assistant-draft-choice-kind-shop = { -dukan-kharcha }
+# review: pending
+assistant-draft-choice-kind-partner = { -zati-kharcha }
+# review: pending
+assistant-draft-choice-kind-partner-return = { -zati-kharcha } { -wapsi }
+# review: pending
+assistant-draft-choice-kind-payable-khata = ادائیگی (کرایہ یا مزدوری کھاتے کی)
+# review: pending
+assistant-draft-choice-kind-buyer = { -gahak }
+# review: pending
+assistant-draft-choice-kind-seller = { -beopari }
+# review: pending
+assistant-draft-choice-kind-money-lent-person = { -adhar-raqam } والا
+# review: pending
+assistant-draft-choice-kind-khata = { -alag-khata }

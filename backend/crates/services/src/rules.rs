@@ -348,6 +348,8 @@ pub fn save(ctx: &Context, actor: &Actor, input: &RuleInput) -> Result<RuleSaved
     let (_, today) = day::window(ctx)?;
     let prepared = prepare_rule(input, today)?;
     let saved = ctx.db.write(|tx| {
+        // A save from the question panel uses up its draft in this transaction (plan 113 rule W13).
+        crate::origin::claim(ctx, tx)?;
         let now = ctx.now_text();
         if let Some(account) = prepared.account_id {
             check_party(tx, prepared.side, account)?;

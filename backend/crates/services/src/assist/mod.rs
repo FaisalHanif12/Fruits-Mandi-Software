@@ -2,6 +2,7 @@
 //! memories and hints of plans 12 and 13 later. Nothing here writes the books (Code Standards B29).
 //! The one thing kept is which reminders the Owner hid with "بعد میں" (module `snooze`).
 
+pub mod amount_words;
 mod snooze;
 
 pub(crate) use snooze::clear_snoozes;

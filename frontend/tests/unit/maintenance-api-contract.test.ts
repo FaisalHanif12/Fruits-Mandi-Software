@@ -175,7 +175,8 @@ describe('the answers carry exactly the fields of the generated types', () => {
   });
 
   it('DaySettings, DailyHealth, UpdateCheck, UpdateInstalled and SupportInfoSaved', () => {
-    expect(keys(DAY_GET)).toEqual(['auto_day_close', 'closing_time']);
+    // `opening_time` is the shop's opening time of the shop hours (PRD FR-21.5, plan 102).
+    expect(keys(DAY_GET)).toEqual(['auto_day_close', 'closing_time', 'opening_time']);
     expect(keys(HEALTH_RUN)).toEqual(['backup', 'books', 'checked_at', 'data', 'ok']);
     expect(keys(HEALTH_RUN.books)).toEqual([
       'audit_chain',

@@ -225,6 +225,9 @@ describe('the address of a print', () => {
       'sales',
       'total-worth',
       'roznamcha',
+      // The lists of the cash book area (plan 112).
+      'vouchers-list',
+      'partner-takes',
     ]);
     expect(isKindAddress('print=parchi&job=a')).toBe(true);
     expect(isKindAddress('print=nothing&job=a')).toBe(true);

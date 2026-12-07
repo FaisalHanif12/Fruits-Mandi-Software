@@ -572,6 +572,10 @@ assistant-outcome-time-limit = Out of time, the records read were shown
 # review: pending
 assistant-outcome-confirm = Asked to confirm
 
+# PRD FR-7.84, FR-7.94: the question opened an entry card. The log keeps no amount.
+# review: pending
+assistant-outcome-draft = Prepared an entry card
+
 ## Sources, buttons and the estimate band (FR-7.74, FR-7.86).
 
 # review: pending
@@ -966,3 +970,82 @@ assistant-instant-city-dues = Buyers' dues of { $name }: { $figure }
 # The last button of a list of lots: every lot of that seller and item (key `l*`).
 # review: pending
 assistant-option-all-lots = All { -lot }s
+
+## The entry card: the assistant prepares an entry and the Owner saves it with one press (plan 113, PRD FR-7.94 to FR-7.102).
+
+# review: pending
+assistant-draft-label = Entry card
+# review: pending
+assistant-draft-heading = New entry: { $kind }
+# review: pending
+assistant-draft-title-other = New entry
+# review: pending
+assistant-draft-chat-line = I opened a card for the { $kind }. Check it and press Save.
+# review: pending
+assistant-draft-unsupported = This entry cannot be prepared here yet. Open its screen to enter it.
+# review: pending
+assistant-draft-save = Save
+# review: pending
+assistant-draft-save-anyway = Yes, save anyway
+# review: pending
+assistant-draft-back = Go back
+# review: pending
+assistant-draft-leave = Never mind
+# review: pending
+assistant-draft-close = Close
+# review: pending
+assistant-draft-another = Another one
+# review: pending
+assistant-draft-leave-ask = Leave this entry? Nothing has been saved.
+# review: pending
+assistant-draft-leave-yes = Leave it
+# review: pending
+assistant-draft-leave-no = Stay
+# review: pending
+assistant-draft-waiting = The first entry is not saved yet. Leave it?
+# review: pending
+assistant-draft-waiting-yes = Leave it
+# review: pending
+assistant-draft-waiting-no = Back
+# review: pending
+assistant-draft-saved = { $kind } <num>{ $number }</num> saved.
+# review: pending
+assistant-draft-saved-code = New account <num>{ $code }</num> saved.
+# review: pending
+assistant-draft-saved-balance = New balance
+# review: pending
+assistant-draft-saved-cash = Cash in hand
+# review: pending
+assistant-draft-expired = This entry ended after 30 minutes. Ask again to start a new one.
+# review: pending
+assistant-draft-left = The entry was left. Nothing was saved.
+# review: pending
+assistant-draft-ask-party = Which party?
+# review: pending
+assistant-draft-ask-amount = How much?
+# review: pending
+assistant-draft-ask-kind = What kind is it?
+# review: pending
+assistant-draft-ask-partner = Which { -shirakat-dar }?
+# review: pending
+assistant-draft-ask-head = Which { -kharcha }?
+# review: pending
+assistant-draft-ask-other = One more thing is needed.
+# review: pending
+assistant-draft-answer-label = Your answer
+# review: pending
+assistant-draft-choice-kind-shop = { -dukan-kharcha }
+# review: pending
+assistant-draft-choice-kind-partner = { -zati-kharcha }
+# review: pending
+assistant-draft-choice-kind-partner-return = { -zati-kharcha } { -wapsi }
+# review: pending
+assistant-draft-choice-kind-payable-khata = { -adaigi } to a payable account
+# review: pending
+assistant-draft-choice-kind-buyer = { -gahak }
+# review: pending
+assistant-draft-choice-kind-seller = { -beopari }
+# review: pending
+assistant-draft-choice-kind-money-lent-person = { -adhar-raqam }
+# review: pending
+assistant-draft-choice-kind-khata = { -alag-khata }

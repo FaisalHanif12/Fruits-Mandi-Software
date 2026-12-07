@@ -492,6 +492,8 @@ fn write(
     prepared: &mandi_domain::core::accounts::PreparedAccount,
     checks: &[SpellingCheck],
 ) -> Result<(i64, Vec<crate::spelling::Learned>), ServiceError> {
+    // A save from the question panel uses up its draft in this transaction (plan 113 rule W13).
+    crate::origin::claim(ctx, tx)?;
     let now = ctx.now_text();
     for reference in &prepared.references {
         if !mandi_db::masters::exists(tx, reference.table, reference.id)? {

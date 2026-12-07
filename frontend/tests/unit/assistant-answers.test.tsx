@@ -1411,10 +1411,10 @@ describe.each(LANGUAGES)('the states that are not an answer (%s)', (language) =>
     expect(panelOf(language).querySelector('[data-checked]')).toBeNull();
   });
 
-  it('limit reached: the words with the 20, and the quick questions still work', async () => {
+  it('limit reached: the words with the 40, and the quick questions still work', async () => {
     await renderShellRouted();
     await ask(language, real.REPLY_LIMIT_REACHED);
-    expect(text(language)).toContain(message(language, 'assistant-limit-reached', { limit: 20 }));
+    expect(text(language)).toContain(message(language, 'assistant-limit-reached', { limit: 40 }));
     // The quick questions are open, not folded behind their button.
     expect(
       within(panelOf(language)).getByRole('list', {
@@ -1945,7 +1945,7 @@ describe.each(LANGUAGES)('the steps and the count (%s)', (language) => {
     const bar = await screen.findByRole('contentinfo');
     await waitFor(() => {
       expect(visible(bar.textContent)).toContain(
-        message(language, 'assistant-button-count', { used: 9, limit: 20 }),
+        message(language, 'assistant-button-count', { used: 9, limit: 40 }),
       );
     });
     await ask(language, real.REPLY_ANSWERED);

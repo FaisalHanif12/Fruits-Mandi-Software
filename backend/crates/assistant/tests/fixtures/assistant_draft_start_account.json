@@ -1,0 +1,172 @@
+{
+  "question_id": 36,
+  "conversation_id": "c-1",
+  "outcome": "draft",
+  "answer": null,
+  "options": [],
+  "more_options": false,
+  "entry_route": null,
+  "locked": false,
+  "failure": null,
+  "stop_reason": null,
+  "count_today": 3,
+  "limit": 40,
+  "draft": {
+    "draft_id": "d-7a24",
+    "action": "account",
+    "mode": "new",
+    "entity_id": null,
+    "fields": [
+      {
+        "key": "kind",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "name_ur",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "name_en",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "opening_side",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "opening_amount",
+        "text": "",
+        "source": "app_default",
+        "required": true
+      },
+      {
+        "key": "code",
+        "text": "next_free_code",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "opening_date",
+        "text": "2026-10-10",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "tag",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "father_or_firm_ur",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "father_or_firm_en",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "city",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "adda",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "phone1",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "phone2",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "address",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "linked_account",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "opening_is_advance",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "credit_allowed",
+        "text": "true",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "credit_limit",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "default_marka",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "collector",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      },
+      {
+        "key": "note",
+        "text": "",
+        "source": "app_default",
+        "required": false
+      }
+    ],
+    "missing": [
+      "kind",
+      "name_ur",
+      "name_en",
+      "opening_side",
+      "opening_amount"
+    ],
+    "question": {
+      "key": "kind",
+      "choices": [
+        {
+          "value": "seller"
+        },
+        {
+          "value": "buyer"
+        }
+      ]
+    }
+  }
+}

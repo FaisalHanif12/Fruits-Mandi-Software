@@ -24,7 +24,7 @@ use rusqlite_migration::{HookError, M, Migrations};
 use tempfile::tempdir;
 
 /// The schema version of the newest migration (`migrate::migrations()`).
-const LATEST: usize = 31;
+const LATEST: usize = 32;
 
 fn clock() -> FixedClock {
     FixedClock(Utc.with_ymd_and_hms(2026, 10, 10, 7, 30, 12).unwrap())
@@ -542,6 +542,178 @@ fn migration_31_adds_the_peshgi_mark_and_drops_the_buyer_reason_rule() {
     assert!(
         sql.contains("entered_as = 'advance' AND type = 'payment'"),
         "{sql}"
+    );
+}
+
+#[test]
+fn migration_32_makes_the_drafts_table_with_one_guarded_outcome_change() {
+    // Plan 113 T1, Architecture 15.3: a draft saves once. The table stores no amount and no secret.
+    let dir = tempdir().unwrap();
+    let mut conn = connection(&dir.path().join("mandi.db"));
+    migrate::migrate(&mut conn, &dir.path().join("backups"), &clock()).unwrap();
+    let columns: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('assistant_drafts') ORDER BY cid")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let wanted = [
+        "draft_id",
+        "conversation_id",
+        "action",
+        "mode",
+        "created_at",
+        "outcome",
+        "entity",
+        "entity_id",
+        "saved_at",
+    ];
+    for name in wanted {
+        assert!(
+            columns.iter().any(|c| c == name),
+            "{name} is in {columns:?}"
+        );
+    }
+    // No amount, name, reason, sign or code: nothing that holds money or a secret.
+    assert!(
+        columns.iter().all(|c| !c.contains("paisa")
+            && !c.contains("amount")
+            && !c.contains("sign")
+            && !c.contains("code")
+            && !c.contains("reason")
+            && !c.contains("name")),
+        "{columns:?}"
+    );
+    let triggers = schema(&conn, "trigger").join("\n");
+    for name in [
+        "assistant_drafts_insert_is_open",
+        "assistant_drafts_no_replace",
+        "assistant_drafts_one_outcome_change",
+        "assistant_drafts_no_delete",
+    ] {
+        assert!(triggers.contains(name), "{name}");
+    }
+
+    let make = |draft: &str, mode: &str| {
+        conn.execute(
+            "INSERT INTO assistant_drafts (draft_id, conversation_id, action, mode) VALUES (?1, 'c-1', 'receipt', ?2)",
+            [draft, mode],
+        )
+    };
+    make("d-1", "new").unwrap();
+    // A new draft starts open, with no entry and no saved time.
+    let (outcome, entity, saved): (String, Option<String>, Option<String>) = conn
+        .query_row(
+            "SELECT outcome, entity, saved_at FROM assistant_drafts WHERE draft_id = 'd-1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!((outcome.as_str(), entity, saved), ("open", None, None));
+    // A draft id is unique, a mode is new or edit, and an outcome is one of five words.
+    assert!(make("d-1", "new").is_err(), "the same draft id twice");
+    assert!(make("d-2", "later").is_err(), "a mode that does not exist");
+    assert!(
+        conn.execute(
+            "INSERT OR REPLACE INTO assistant_drafts (draft_id, conversation_id, action, mode) VALUES ('d-1', 'c-1', 'receipt', 'new')",
+            [],
+        )
+        .is_err(),
+        "a draft id is never replaced"
+    );
+    assert!(
+        conn.execute(
+            "INSERT INTO assistant_drafts (draft_id, conversation_id, action, mode, outcome) VALUES ('d-3', 'c-1', 'receipt', 'new', 'saved')",
+            [],
+        )
+        .is_err(),
+        "a new draft is always open"
+    );
+    assert!(
+        make(&"x".repeat(65), "new").is_err(),
+        "a draft id of 65 characters"
+    );
+
+    // The one change: open to a final outcome. A new draft's saved entry and time are set with it.
+    assert!(
+        conn.execute(
+            "UPDATE assistant_drafts SET outcome = 'saved' WHERE draft_id = 'd-1'",
+            [],
+        )
+        .is_err(),
+        "saved needs its time"
+    );
+    conn.execute(
+        "UPDATE assistant_drafts SET outcome = 'saved', entity = 'voucher', entity_id = 7, \
+         saved_at = '2026-10-10T07:30:12Z', version = version + 1 WHERE draft_id = 'd-1'",
+        [],
+    )
+    .unwrap();
+    // A final draft never changes again, and nothing it names can change.
+    for sql in [
+        "UPDATE assistant_drafts SET outcome = 'left', saved_at = NULL WHERE draft_id = 'd-1'",
+        "UPDATE assistant_drafts SET outcome = 'saved' WHERE draft_id = 'd-1'",
+        "UPDATE assistant_drafts SET entity_id = 8 WHERE draft_id = 'd-1'",
+        "UPDATE assistant_drafts SET draft_id = 'd-9' WHERE draft_id = 'd-1'",
+        "UPDATE assistant_drafts SET action = 'payment' WHERE draft_id = 'd-1'",
+        "DELETE FROM assistant_drafts WHERE draft_id = 'd-1'",
+    ] {
+        assert!(conn.execute(sql, []).is_err(), "{sql}");
+    }
+    // An open draft may change its action (a card with a kind box, PRD FR-7.67), and may only end
+    // otherwise: its conversation, mode and id stay, it takes no entry before it ends, and it is
+    // never deleted.
+    make("d-4", "edit").unwrap();
+    for sql in [
+        "UPDATE assistant_drafts SET conversation_id = 'c-2' WHERE draft_id = 'd-4'",
+        "UPDATE assistant_drafts SET mode = 'new' WHERE draft_id = 'd-4'",
+        "UPDATE assistant_drafts SET outcome = 'maybe' WHERE draft_id = 'd-4'",
+        "UPDATE assistant_drafts SET entity = 'voucher', entity_id = 5 WHERE draft_id = 'd-4'",
+        "DELETE FROM assistant_drafts WHERE draft_id = 'd-4'",
+    ] {
+        assert!(conn.execute(sql, []).is_err(), "{sql}");
+    }
+    assert_eq!(
+        conn.execute(
+            "UPDATE assistant_drafts SET action = 'payment', version = version + 1 WHERE draft_id = 'd-4'",
+            [],
+        )
+        .unwrap(),
+        1
+    );
+    // The entry an edit changes is set when the draft is made, so the end keeps it.
+    conn.execute(
+        "INSERT INTO assistant_drafts (draft_id, conversation_id, action, mode, entity, entity_id) \
+         VALUES ('d-5', 'c-1', 'receipt', 'edit', 'voucher', 3)",
+        [],
+    )
+    .unwrap();
+    assert!(
+        conn.execute(
+            "UPDATE assistant_drafts SET outcome = 'left', entity_id = 4 WHERE draft_id = 'd-5'",
+            [],
+        )
+        .is_err(),
+        "an edit's entry does not change"
+    );
+    for (draft, outcome) in [("d-4", "expired"), ("d-5", "failed")] {
+        assert_eq!(
+            conn.execute(
+                "UPDATE assistant_drafts SET outcome = ?2 WHERE draft_id = ?1",
+                [draft, outcome],
+            )
+            .unwrap(),
+            1
+        );
+    }
+    // An entity needs its id and the other way round.
+    assert!(
+        conn.execute(
+            "INSERT INTO assistant_drafts (draft_id, conversation_id, action, mode, entity) VALUES ('d-6', 'c-1', 'receipt', 'new', 'voucher')",
+            [],
+        )
+        .is_err()
     );
 }
 
@@ -4745,10 +4917,10 @@ fn migration_23_adds_the_link_columns_and_the_0605_accounts_and_touches_no_numbe
         ("fruit_takes", "deduction_paisa"),
     ];
     // A table is one text of all its rows; the rows the migration made are taken out of it by line.
-    // `venture_items` is the table of migration 25.
+    // `venture_items` is the table of migration 25 and `assistant_drafts` that of migration 32.
     let after: Vec<(String, String)> = all_rows_without(&conn, &skip)
         .into_iter()
-        .filter(|(table, _)| table != "venture_items")
+        .filter(|(table, _)| table != "venture_items" && table != "assistant_drafts")
         .map(|(table, rows)| {
             let kept: Vec<&str> = rows
                 .lines()

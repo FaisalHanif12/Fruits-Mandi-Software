@@ -8,7 +8,7 @@
 //!   `IMMEDIATE` transaction and commits only if the closure returns `Ok`.
 //! - [`Db::read`] uses the second connection, so reads never wait for a save.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -154,7 +154,13 @@ pub struct Db {
 /// Runs before every write transaction (see [`Db::set_before_write`]).
 type BeforeWrite = Arc<dyn Fn() + Send + Sync>;
 
+/// A step that runs inside a write transaction, after its action and before the commit (see
+/// [`before_commit`]).
+type CommitStep = Box<dyn FnOnce(&Connection) -> Result<(), DbError>>;
+
 thread_local! {
+    /// The steps registered by the action of the write this thread is running.
+    static COMMIT_STEPS: RefCell<Vec<CommitStep>> = const { RefCell::new(Vec::new()) };
     /// How many reads this thread is inside. The before-write hook reads the data, so it is not
     /// run while this thread holds the read connection.
     static READING: Cell<u32> = const { Cell::new(0) };
@@ -185,6 +191,21 @@ impl Drop for InHook {
     fn drop(&mut self) {
         IN_HOOK.set(false);
     }
+}
+
+/// Registers a step for the write transaction this thread is running: it runs after the action
+/// returned `Ok` and before the commit, inside the same transaction. If it fails, nothing is saved.
+/// A transaction that fails or ends with an error runs none of its steps. A step registered outside
+/// a write is dropped when the next write starts.
+///
+/// Example: the save of an entry card registers the step that marks its draft `saved`, so the draft
+/// and the entry are saved together or not at all (plan 113 rule W13).
+pub fn before_commit(step: impl FnOnce(&Connection) -> Result<(), DbError> + 'static) {
+    COMMIT_STEPS.with(|steps| steps.borrow_mut().push(Box::new(step)));
+}
+
+fn clear_commit_steps() {
+    COMMIT_STEPS.with(|steps| steps.borrow_mut().clear());
 }
 
 impl std::fmt::Debug for Db {
@@ -572,7 +593,18 @@ impl Db {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(DbError::from)?;
-        let value = action(&tx)?;
+        clear_commit_steps();
+        let value = match action(&tx) {
+            Ok(value) => value,
+            Err(error) => {
+                clear_commit_steps();
+                return Err(error);
+            }
+        };
+        let steps = COMMIT_STEPS.with(|steps| std::mem::take(&mut *steps.borrow_mut()));
+        for step in steps {
+            step(&tx)?;
+        }
         tx.commit().map_err(DbError::from)?;
         Ok(value)
     }

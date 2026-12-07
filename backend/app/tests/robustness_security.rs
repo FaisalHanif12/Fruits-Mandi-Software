@@ -1726,6 +1726,29 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         // Plan 82 (NFR-SEC-9 v1.22): the warm-up call needs the Owner like every other assistant
         // command, and a refused one writes nothing (it is no question: no log row, no count).
         ("assistant_warm", json!({}), true),
+        // Plan 113 T1 (PRD FR-7.94): the entry card's two commands need the Owner like every other
+        // assistant command; until T2 they answer ERR_NOT_IMPLEMENTED after the sign-in check.
+        (
+            "assistant_draft_answer",
+            json!({ "input": { "conversation_id": "c-1", "draft_id": "d-1", "key": "party", "text": "x", "choice": null } }),
+            true,
+        ),
+        (
+            "assistant_draft_close",
+            json!({ "input": { "draft_id": "d-1", "outcome": "left" } }),
+            true,
+        ),
+        (
+            "assistant_draft_start",
+            json!({ "input": { "action": "receipt", "conversation_id": null } }),
+            true,
+        ),
+        // Plan 113: the amount in words of a typed amount, for the card. Read only.
+        (
+            "assist_amount_words",
+            json!({ "input": { "text": "19,316", "language": "ur" } }),
+            true,
+        ),
         (
             "assistant_log_list",
             json!({ "input": { "offset": 0, "limit": 100 } }),

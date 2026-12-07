@@ -770,3 +770,49 @@ err-undo-expired = واپس لینا صرف محفوظ کرنے کے فوراً 
 # PRD FR-21.5 (plan 102). The after-hours box asks for both; this shows when it is left. Nothing was saved.
 # review: pending
 err-outside-hours = دکان کا وقت ختم ہے۔ محفوظ کرنے کے لیے وجہ اور { -dastakhat } چاہیے۔
+
+## سوال کا پینل: اندراج کارڈ (plan 113, PRD FR-7.94 to FR-7.102)۔ اسسٹنٹ صرف اندراج تیار کرتا ہے، محفوظ مالک خود کرتا ہے۔
+
+# PRD FR-7.96۔ منسوخی اسسٹنٹ سے کبھی نہیں ہوتی۔ کچھ نہیں بدلا۔
+# review: pending
+err-assistant-cannot-cancel = میں کوئی اندراج منسوخ یا حذف نہیں کر سکتا۔ اندراج کھول کر خود منسوخ کریں۔
+
+# PRD FR-7.96۔ { -bikri } اسسٹنٹ کے ذریعے کبھی درج نہیں ہوتی۔ کچھ محفوظ نہیں ہوا۔
+# review: pending
+err-assistant-no-bikri = { -bikri } کا اندراج { -bikri-book } میں ہی ہوتا ہے۔
+
+# PRD FR-7.94۔ ایک کارڈ ایک ہی بار محفوظ ہوتا ہے۔
+# review: pending
+err-draft-already-saved = یہ اندراج پہلے ہی محفوظ ہو چکا ہے، دوبارہ محفوظ نہیں ہو سکتا۔
+
+# PRD FR-7.100۔ سوال بھیجا نہیں گیا اور محفوظ بھی نہیں ہوا۔
+# review: pending
+err-secret-in-question = { -dastakhat } یا کوڈ سوال میں نہ لکھیں، کارڈ کے خانے میں لکھیں۔
+
+# PRD FR-7.94۔ ایپ اس کارڈ کو نہیں جانتی (ایپ دوبارہ کھلی ہے، یا کارڈ بہت پہلے ختم ہو گیا تھا)۔
+# review: pending
+err-draft-not-found = یہ اندراج کارڈ نہیں ملا، دوبارہ کہیں۔
+
+# PRD FR-7.94۔ کارڈ محفوظ ہو چکا ہے، چھوڑ دیا گیا ہے یا 30 منٹ بعد ختم ہو گیا ہے۔
+# review: pending
+err-draft-not-open = یہ اندراج کارڈ اب کھلا نہیں ہے، نیا کارڈ بنوائیں۔
+
+# PRD FR-7.99 (X3)۔ $dues اس کے ذمے رقم ہے، $extra رقم کا وہ حصہ ہے جو اس سے زیادہ ہے، روپوں میں۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-receipt-above-dues = یہ رقم بقایا سے زیادہ ہے۔ زائد { $extra } ان کا { -jama } رہے گا۔
+
+# PRD FR-7.99 (X5)۔ $usual اسی قسم کے پچھلے اندراجات میں سب سے بڑی رقم ہے، روپوں میں۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-amount-far-above-usual = یہ رقم معمول سے بہت زیادہ ہے (پچھلی سب سے بڑی { $usual })۔ دوبارہ دیکھ لیں۔
+
+# PRD FR-7.99 (X6)۔ $number پہلے محفوظ ہونے والے اندراج کا نمبر ہے، $time اس کا وقت۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-same-entry-today = یہی اندراج، اسی کھاتے اور اسی رقم کا، آج { $time } پر درج ہو چکا ہے (نمبر { $number })۔
+
+# PRD FR-7.99 (X8)۔ $date لکھی ہوئی تاریخ ہے۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-date-not-today = تاریخ آج کی نہیں: { $date }
+
+# PRD FR-7.99 (X12)، FR-7.63۔ $code اس کھاتے کا کوڈ ہے جو اس سے ملتا جلتا ہے۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-similar-name = ملتے جلتے نام کا کھاتہ پہلے سے موجود ہے ({ $code })۔ یقین کر لیں کہ یہ نیا ہی ہے۔

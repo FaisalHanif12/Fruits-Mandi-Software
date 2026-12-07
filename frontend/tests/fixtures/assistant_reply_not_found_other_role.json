@@ -28,7 +28,7 @@
   "failure": null,
   "stop_reason": null,
   "count_today": 3,
-  "limit": 20,
+  "limit": 40,
   "asked_role": "seller",
   "found_as": {
     "key": "a20",

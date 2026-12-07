@@ -30,6 +30,8 @@ import {
   assistantWarm,
   listenSteps,
 } from './api';
+import { leaveOpenCard } from './draft/hooks';
+import { useCardStore } from './draft/card-store';
 import { useAssistantStore, type Asked } from './store';
 
 export const ASSISTANT_STATUS_KEY = ['assistant_status'] as const;
@@ -112,6 +114,10 @@ export function useAssistantRunner(): AssistantRunner {
         (reply) => {
           useAssistantStore.getState().setReply(id, reply);
           syncCount(reply);
+          // An entry the assistant prepared opens as a card above the question box (plan 113, PRD FR-7.94).
+          if (reply.outcome === 'draft' && reply.draft !== undefined) {
+            useCardStore.getState().openCard(id, reply.draft, Date.now());
+          }
         },
         (failure: unknown) => {
           useAssistantStore.getState().setError(id, uiErrorOf(failure));
@@ -163,6 +169,8 @@ export function useStartNewConversation(): () => void {
         // Not shown: see above.
       }
     })();
+    // A card ends with the conversation (plan 113 S14).
+    leaveOpenCard('expired');
     useAssistantStore.getState().newConversation();
   }, []);
 }

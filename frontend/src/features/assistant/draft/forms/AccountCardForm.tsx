@@ -1,0 +1,442 @@
+// The small form of a new seller or buyer inside the entry card (plan 113 Section 13.1, PRD FR-10.2, FR-10.9, FR-7.24).
+// It is the quick add's form (the shared name pair, the tag, the phone, the city) with the opening balance, which the
+// Owner chooses: none, بنام or جمع. The names go through the spelling check (PRD FR-7.66) like every save of a name;
+// the account that looks like this one shows under the names (PRD FR-7.63, X12). The save is the screen's own
+// `accounts_save` with the origin `assistant`; an opening posts through روکڑ on the backend (PRD FR-10.9).
+// Nothing here works out money (CLAUDE.md rule 1).
+
+import { Localized } from '@fluent/react';
+import { useState } from 'react';
+import {
+  kindMessageId,
+  useAccountNextCode,
+  useSaveAccount,
+  useSimilarAccounts,
+  type AccountDraft,
+  type AccountKind,
+} from '../../../../shared/accounts';
+import { formNavigationProps } from '../../../../shared/keyboard';
+import { assistantOrigin, cashAfterOfRefusal } from '../../../../shared/api';
+import { todayText } from '../../../../shared/format';
+import { useSpellingFlow } from '../../../../shared/hooks';
+import {
+  Code,
+  Field,
+  NamePair,
+  Notice,
+  Select,
+  SimilarAccounts,
+  TagInput,
+  TextInput,
+  fieldError,
+  type NamePairValue,
+} from '../../../../shared/ui';
+import { DateBox, MasterBox, MoneyBox, TextBox, TickBox } from './boxes';
+import { dateShown, isEmpty, recordIdOf, valuesOf } from './fields';
+import { AmountWords, Boxes, CardPart, SaveRefusal, useStartAt, type BoxSpec } from './parts';
+import { DraftNotSaved, type DraftFormProps } from './types';
+import { useCardForm } from './useCardForm';
+import type { Paisa } from '../../../../shared/format/money';
+
+const FIELD_PATHS = [
+  'account_type',
+  'code',
+  'name_ur',
+  'name_en',
+  'tag',
+  'phone1',
+  'phone2',
+  'city_id',
+  'father_or_firm_ur',
+  'father_or_firm_en',
+  'opening_date',
+  'opening_dr',
+  'opening_cr',
+  'credit_limit',
+  'note',
+];
+
+/** The code the form gives the warning "an account like this one exists" (PRD FR-7.63, X12). */
+const SIMILAR = 'similar_account';
+
+type OpeningSide = 'none' | 'debit' | 'credit';
+const SIDES: readonly OpeningSide[] = ['none', 'debit', 'credit'];
+const KINDS: readonly AccountKind[] = ['buyer', 'seller'];
+
+function sideOf(text: string | undefined): OpeningSide | null {
+  return SIDES.find((side) => side === text) ?? null;
+}
+
+export function AccountCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const saveAccount = useSaveAccount();
+  const spelling = useSpellingFlow();
+  const type: AccountKind = v['party_type'] === 'seller' ? 'seller' : 'buyer';
+  const side = sideOf(v['opening_side']);
+  const hasOpening = side === 'debit' || side === 'credit';
+  // The marks of the spelling check live here beside the text of the names, so they are not lost by a redraw.
+  const [marks, setMarks] = useState<NamePairValue['spelling']>(undefined);
+  const names: NamePairValue = {
+    urdu: v['name_ur'] ?? '',
+    english: v['name_en'] ?? '',
+    spelling: marks,
+  };
+  const father: NamePairValue = {
+    urdu: v['father_or_firm_ur'] ?? '',
+    english: v['father_or_firm_en'] ?? '',
+  };
+  const setNames = (next: NamePairValue) => {
+    setMarks(next.spelling);
+    // The two names are told to the shell one after the other: it must apply each change to the card as it is then.
+    if (next.urdu !== names.urdu) onChange('name_ur', next.urdu);
+    if (next.english !== names.english) onChange('name_en', next.english);
+  };
+
+  const nextCode = useAccountNextCode(type, null, true);
+  const similar = useSimilarAccounts(
+    names.urdu,
+    names.english,
+    v['phone1'] ?? '',
+    v['tag'] ?? '',
+    null,
+  );
+  // The cash the backend named when it refused the opening for the cash question (PRD FR-6.7).
+  const [cashRefused, setCashRefused] = useState<Paisa | null>(null);
+
+  const cityId = recordIdOf(v['city'] ?? '');
+  const draft: AccountDraft = {
+    id: null,
+    version: null,
+    account_type: type,
+    control_id: null,
+    code: nextCode.data ?? '',
+    names,
+    tag: v['tag'] ?? '',
+    father,
+    city: cityId === null ? null : { id: cityId, code: '', name_ur: '', name_en: '' },
+    adda: null,
+    phone1: v['phone1'] ?? '',
+    phone2: v['phone2'] ?? '',
+    address: '',
+    linked_account: null,
+    opening_date: hasOpening
+      ? isEmpty(v['date'])
+        ? todayText(new Date())
+        : dateShown(v['date'] ?? '')
+      : '',
+    opening_dr: side === 'debit' ? (v['opening_amount'] ?? '') : '',
+    opening_cr: side === 'credit' ? (v['opening_amount'] ?? '') : '',
+    opening_is_advance: false,
+    credit_allowed: v['credit_allowed'] !== 'false',
+    credit_limit: v['credit_limit'] ?? '',
+    default_marka: null,
+    collector: null,
+    is_active: true,
+    note: v['note'] ?? '',
+  };
+
+  const complete =
+    card.fields.filter((field) => field.required).every((field) => !isEmpty(field.text)) &&
+    side !== null &&
+    (!hasOpening || !isEmpty(v['opening_amount']));
+  const { error, tried } = useCardForm({
+    onState,
+    registerSave,
+    complete,
+    // An account has no preview: the backend's checks come with the save, and its refusal shows under the box.
+    blocked: false,
+    warnings: (similar.data?.length ?? 0) > 0 ? [SIMILAR] : [],
+    cashNeedsConfirm: cashRefused !== null,
+    save: async (confirmed) => {
+      try {
+        const row = await spelling.guard(names, setNames, (confirmedWords) =>
+          saveAccount.mutateAsync({
+            draft,
+            confirmedWords,
+            confirmCashBelowZero: confirmed,
+            origin: assistantOrigin(card.draft_id),
+          }),
+        );
+        if (row === undefined) throw new DraftNotSaved();
+        return {
+          entityId: row.id,
+          number: null,
+          code: row.code,
+          action: card.action,
+          balanceAfter: row.balance,
+          cashAfter: null,
+        };
+      } catch (failure: unknown) {
+        const after = cashAfterOfRefusal(failure);
+        if (after !== null) setCashRefused(after);
+        throw failure;
+      }
+    },
+  });
+  const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
+
+  const boxes: BoxSpec[] = [
+    {
+      key: 'party_type',
+      required: true,
+      node: (
+        <div data-box="party_type">
+          <Field label={<Localized id="accounts-field-type" />} error={shown('account_type')}>
+            {(props) => (
+              <Select
+                {...props}
+                value={type}
+                onChange={(kind: AccountKind) => {
+                  onChange('party_type', kind);
+                }}
+                options={KINDS.map((kind) => ({
+                  value: kind,
+                  label: <Localized id={kindMessageId(kind)} />,
+                }))}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'names',
+      required: true,
+      node: (
+        <div data-box="name_ur" className="col-span-full">
+          <NamePair
+            value={names}
+            onChange={setNames}
+            urduLabel={<Localized id="accounts-field-name-ur" />}
+            englishLabel={<Localized id="accounts-field-name-en" />}
+            urduError={shown('name_ur')}
+            englishError={shown('name_en')}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'opening_side',
+      required: true,
+      node: (
+        <div data-box="opening_side">
+          <Field label={<Localized id="assistant-draft-form-opening-side" />}>
+            {(props) => (
+              <Select
+                {...props}
+                value={side ?? undefined}
+                onChange={(chosen: OpeningSide) => {
+                  onChange('opening_side', chosen);
+                }}
+                options={SIDES.map((option) => ({
+                  value: option,
+                  label: <Localized id={`assistant-draft-form-opening-${option}`} />,
+                }))}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'opening_amount',
+      required: hasOpening,
+      node: hasOpening ? (
+        <MoneyBox
+          name="opening_amount"
+          labelId={side === 'debit' ? 'accounts-field-opening-dr' : 'accounts-field-opening-cr'}
+          value={v['opening_amount'] ?? ''}
+          onChange={onChange}
+          error={shown(side === 'debit' ? 'opening_dr' : 'opening_cr')}
+          words={<AmountWords text={v['opening_amount'] ?? ''} />}
+        />
+      ) : null,
+    },
+    {
+      key: 'tag',
+      required: false,
+      node: (
+        <div data-box="tag">
+          <Field label={<Localized id="accounts-field-tag" />} error={shown('tag')}>
+            {(props) => (
+              <TagInput
+                {...props}
+                value={v['tag'] ?? ''}
+                onChange={(text) => {
+                  onChange('tag', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'city',
+      required: false,
+      node: (
+        <MasterBox
+          name="city"
+          labelId="accounts-field-city"
+          scope="city"
+          value={v['city'] ?? ''}
+          onChange={onChange}
+          error={shown('city_id')}
+        />
+      ),
+    },
+    {
+      key: 'phone1',
+      required: false,
+      node: (
+        <div data-box="phone1">
+          <Field label={<Localized id="accounts-field-phone1" />} error={shown('phone1')}>
+            {(props) => (
+              <TextInput
+                {...props}
+                value={v['phone1'] ?? ''}
+                lang="en"
+                onChange={(text) => {
+                  onChange('phone1', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'phone2',
+      required: false,
+      node: (
+        <div data-box="phone2">
+          <Field label={<Localized id="accounts-field-phone2" />} error={shown('phone2')}>
+            {(props) => (
+              <TextInput
+                {...props}
+                value={v['phone2'] ?? ''}
+                lang="en"
+                onChange={(text) => {
+                  onChange('phone2', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'father_or_firm',
+      required: false,
+      node: (
+        <div data-box="father_or_firm_ur" className="col-span-full">
+          <NamePair
+            value={father}
+            checkSpelling={false}
+            onChange={(next) => {
+              if (next.urdu !== father.urdu) onChange('father_or_firm_ur', next.urdu);
+              if (next.english !== father.english) onChange('father_or_firm_en', next.english);
+            }}
+            urduLabel={<Localized id="accounts-field-father-ur" />}
+            englishLabel={<Localized id="accounts-field-father-en" />}
+            urduError={shown('father_or_firm_ur')}
+            englishError={shown('father_or_firm_en')}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'credit_allowed',
+      required: false,
+      node: (
+        <TickBox
+          name="credit_allowed"
+          labelId="accounts-field-credit-allowed"
+          checked={v['credit_allowed'] !== 'false'}
+          onChange={onChange}
+        />
+      ),
+    },
+    {
+      key: 'credit_limit',
+      required: false,
+      node: (
+        <MoneyBox
+          name="credit_limit"
+          labelId="accounts-field-credit-limit"
+          value={v['credit_limit'] ?? ''}
+          onChange={onChange}
+          error={shown('credit_limit')}
+        />
+      ),
+    },
+    {
+      key: 'date',
+      required: false,
+      node: hasOpening ? (
+        <DateBox
+          name="date"
+          labelId="accounts-field-opening-date"
+          value={isEmpty(v['date']) ? todayText(new Date()) : (v['date'] ?? '')}
+          onChange={onChange}
+          error={shown('opening_date')}
+        />
+      ) : null,
+    },
+    {
+      key: 'note',
+      required: false,
+      node: (
+        <TextBox
+          name="note"
+          labelId="accounts-field-note"
+          value={v['note'] ?? ''}
+          onChange={onChange}
+          error={shown('note')}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div ref={root} {...formNavigationProps} className="flex min-h-0 flex-1 flex-col gap-2">
+      <Boxes
+        card={card}
+        boxes={boxes}
+        between={
+          <CardPart titleId="assistant-draft-form-part-effect">
+            {nextCode.data === undefined ? null : (
+              <Localized
+                id="assistant-draft-form-new-code"
+                vars={{ code: nextCode.data }}
+                elems={{ code: <Code /> }}
+              >
+                <p className="type-body" />
+              </Localized>
+            )}
+            {hasOpening ? (
+              <Localized id="assistant-draft-form-opening-note">
+                <p className="type-body text-ink-muted" />
+              </Localized>
+            ) : null}
+            <SimilarAccounts matches={similar.data ?? []} />
+            {cashRefused === null ? null : (
+              <Notice tone="warn">
+                <Localized id="assistant-draft-form-opening-cash" />
+              </Notice>
+            )}
+            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+          </CardPart>
+        }
+      />
+      {spelling.dialog}
+    </div>
+  );
+}

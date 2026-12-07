@@ -12,6 +12,9 @@ use mandi_assistant::ask::{
     AssistantQuickInput, AssistantRerunInput, ConversationStarted,
 };
 use mandi_assistant::client::OpenRouterClient;
+use mandi_assistant::draft::{
+    AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftClosed,
+};
 use mandi_assistant::log::{AssistantLogListInput, AssistantLogPage};
 use mandi_assistant::run::Deps;
 use mandi_assistant::runtime::Runtime;
@@ -22,7 +25,8 @@ use mandi_assistant::settings::{
 use mandi_assistant::step::{AssistantStep, STEP_EVENT};
 use mandi_assistant::{quick, run as asker, service};
 use mandi_services::auth::Actor;
-use mandi_services::{Context, auth};
+use mandi_services::core::error::ErrorCode;
+use mandi_services::{Context, ServiceError, auth};
 use tauri::Emitter;
 
 use super::run;
@@ -250,6 +254,66 @@ pub async fn assistant_warm<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Resu
             let _ = mandi_assistant::warm::warm(deps);
         });
         Ok(())
+    })
+    .await
+}
+
+/// A write chip: opens an empty entry card of one action (plan 113 Section 7.5, state S0). No model
+/// call, no internet, nothing counted (PRD FR-7.81, FR-7.94); it works offline and when the
+/// assistant is off. Gives an `AskReply` of outcome `draft`. Errors: `ERR_NOT_IMPLEMENTED` for an
+/// action whose phase is not built. Plan 113 T1 gives the contract only: until T2 it answers
+/// `ERR_NOT_IMPLEMENTED` after the sign-in check and changes nothing.
+#[tauri::command]
+pub async fn assistant_draft_start<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: AssistantDraftStartInput,
+) -> Result<AskReply, UiError> {
+    run(app, "assistant_draft_start", move |ctx| {
+        auth::require(ctx)?;
+        let _input = input;
+        Err(ServiceError::reject(ErrorCode::ErrNotImplemented))
+    })
+    .await
+}
+
+/// Answers the question of an entry card (PRD FR-7.98, plan 113 Section 17): a typed answer or a
+/// button for the first missing box. The app reads the answer itself when it can, with no model
+/// call; otherwise the question goes on to the model, not counted again (FR-7.81). Gives the card
+/// again with the box filled and the next question, as an `AskReply` of outcome `draft`.
+///
+/// Errors: `ERR_REQUIRED` on `text` when neither `text` nor `choice` is given; `ERR_TEXT_TOO_LONG`
+/// on `text`; `ERR_DRAFT_NOT_FOUND` on `draft_id`; `ERR_DRAFT_NOT_OPEN` on `draft_id`; the
+/// `assistant_ask` errors. Plan 113 T1 gives the contract only: until T2 it answers
+/// `ERR_NOT_IMPLEMENTED` after the sign-in check, and changes nothing.
+#[tauri::command]
+pub async fn assistant_draft_answer<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: AssistantDraftAnswerInput,
+) -> Result<AskReply, UiError> {
+    run(app, "assistant_draft_answer", move |ctx| {
+        auth::require(ctx)?;
+        // The logic is plan 113 T2; the input is read and checked by its type already.
+        let _input = input;
+        Err(ServiceError::reject(ErrorCode::ErrNotImplemented))
+    })
+    .await
+}
+
+/// Ends a draft the Owner left ("رہنے دیں") or that timed out (plan 113 Section 6, S13 and S14): the
+/// row of `assistant_drafts` goes from `open` to `left` or `expired`. A saved draft is ended by
+/// its save, never by this. Writes no entry and does not count as a question.
+///
+/// Errors: `ERR_DRAFT_NOT_FOUND` on `draft_id`; `ERR_DRAFT_NOT_OPEN` on `draft_id`. Plan 113 T1
+/// gives the contract only: until T2 it answers `ERR_NOT_IMPLEMENTED` after the sign-in check.
+#[tauri::command]
+pub async fn assistant_draft_close<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: AssistantDraftCloseInput,
+) -> Result<DraftClosed, UiError> {
+    run(app, "assistant_draft_close", move |ctx| {
+        auth::require(ctx)?;
+        let _input = input;
+        Err(ServiceError::reject(ErrorCode::ErrNotImplemented))
     })
     .await
 }

@@ -12,6 +12,8 @@ use mandi_services::{auth, khata, vouchers};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Makes a separate khata (an account under control 0305; the `F4` of the screen), with its link
 /// (plan 76 point 5; no link is the firm's, as before). Errors: the name codes on `name_ur` and
@@ -21,9 +23,11 @@ use crate::error::UiError;
 pub async fn khata_create<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: KhataCreateRequest,
+    origin: Option<Origin>,
 ) -> Result<KhataAccount, UiError> {
     run(app, "khata_create", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         khata::create_linked(ctx, &actor, &input)
     })
     .await
@@ -53,9 +57,11 @@ pub async fn vouchers_save_khata_out<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: KhataOutInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_khata_out", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_khata_out(ctx, &actor, &input)
     })
     .await
@@ -68,9 +74,11 @@ pub async fn vouchers_save_khata_in<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: KhataInInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_khata_in", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_khata_in(ctx, &actor, &input)
     })
     .await

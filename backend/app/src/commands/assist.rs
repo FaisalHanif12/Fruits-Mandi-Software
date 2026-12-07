@@ -2,6 +2,7 @@
 //! (Code Standards B29).
 
 use mandi_services::core::accounts::{PartyCard, PartyCardInput};
+use mandi_services::core::auth::Language;
 use mandi_services::core::bikri::{LastRateInput, RateHint, SellerMemory, SellerMemoryInput};
 use mandi_services::core::paging::PageInput;
 use mandi_services::core::vouchers::{
@@ -74,6 +75,41 @@ pub async fn assist_party_card<R: tauri::Runtime>(
             Some(chukta_id) => assist::chukta_card(ctx, chukta_id),
             None => assist::party_card(ctx, input.account_id),
         }
+    })
+    .await
+}
+
+/// Input of `assist_amount_words`: the text of an amount box and the language of the words.
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct AmountWordsInput {
+    /// What is typed in the box: whole rupees with optional commas, or a simple sum such as
+    /// `20+25` (PRD FR-7.48).
+    pub text: String,
+    /// The language of the words: the app language, or the print language.
+    pub language: Language,
+}
+
+/// The amount in words of a typed amount.
+#[derive(Debug, Clone, serde::Serialize, TS)]
+pub struct AmountWords {
+    /// "انیس ہزار تین سو سولہ روپے" or "Nineteen thousand three hundred sixteen rupees only". Null
+    /// when the text is empty, is not whole rupees, is below 0 or is above the largest amount; the
+    /// screen's own preview says what is wrong.
+    pub words: Option<String>,
+}
+
+/// The amount in words of the amount typed in a box, live, for the entry card of the question
+/// panel (PRD FR-7.97, FR-19.7, plan 113 Section 7.2). Read only, no errors but the sign-in check:
+/// text that is not an amount gives `words: null`. English words follow the saved number grouping.
+#[tauri::command]
+pub async fn assist_amount_words<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: AmountWordsInput,
+) -> Result<AmountWords, UiError> {
+    run(app, "assist_amount_words", move |ctx| {
+        auth::require(ctx)?;
+        let words = assist::amount_words::amount_words(ctx, &input.text, input.language)?;
+        Ok(AmountWords { words })
     })
     .await
 }

@@ -7,6 +7,7 @@ export {
   type SavePathOptions,
 } from './dialog';
 export { emitEvent, listenEvent } from './events';
+export { assistantOrigin, originArg, type Origin } from './origin';
 export {
   FALLBACK_ERROR_MESSAGE_ID,
   cashAfterOfRefusal,

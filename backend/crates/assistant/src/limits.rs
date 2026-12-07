@@ -4,8 +4,10 @@
 //! (1,500 a call) and 90,000 input tokens, within 20 seconds a try and 45 seconds in all (plan 82).
 //! The last call always answers: it goes out with the tools switched off (plan 52 item 1).
 
-/// Counted questions a day, a hard stop (PRD FR-7.81). The day starts at midnight, Pakistan time.
-pub const DAILY_LIMIT: i64 = 20;
+/// Counted questions a day, a hard stop (PRD FR-7.81, v1.69, Code Standards Q9). The day starts at
+/// midnight, Pakistan time. 40 since Umar's decision of 07-12-2026 (plan 113; it was 20): an entry
+/// card that needs the model counts once, however many corrections follow.
+pub const DAILY_LIMIT: i64 = 40;
 /// Model calls of one question, not counting the rewrite. 6 since Umar's answer of 02-11-2026
 /// (plan 52, NFR-AI-5): the last of them has the tools switched off, so it always answers.
 pub const MAX_MODEL_CALLS: u32 = 6;

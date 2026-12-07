@@ -6,7 +6,7 @@ import type { PartnerCodeChangeInput } from '../../bindings/PartnerCodeChangeInp
 import type { PartnerCodeResetInput } from '../../bindings/PartnerCodeResetInput';
 import type { PartnerCodeSetInput } from '../../bindings/PartnerCodeSetInput';
 import type { PartnerCodeStatus } from '../../bindings/PartnerCodeStatus';
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { PartnerStatementDay } from '../../bindings/PartnerStatementDay';
 import type { PartnerStatementMonth } from '../../bindings/PartnerStatementMonth';
 import type { PartnerOpenVentures } from '../../bindings/PartnerOpenVentures';
@@ -79,13 +79,14 @@ export function partnersOverview(): Promise<PartnerOverviewRow[]> {
 }
 
 /** A partner puts money into the shop: cash comes in, his capital grows (PRD 17.4, E2E-35). */
-export function saveCapitalIn(input: CapitalInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_capital_in', { input });
+export function saveCapitalIn(input: CapitalInput, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_capital_in', { input, ...originArg(origin) });
 }
 
 /** A partner takes capital back: cash goes out, his capital goes down (PRD 17.4, FR-17.8). */
-export function saveCapitalOut(input: CapitalInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_capital_out', { input });
+export function saveCapitalOut(input: CapitalInput, origin?: Origin): Promise<VoucherSaved> {
+  return callCommand<VoucherSaved>('vouchers_save_capital_out', { input, ...originArg(origin) });
 }
 
 /** One partner's capital history, oldest first, page by page, with his balance (PRD 17.4). */

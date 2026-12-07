@@ -12,6 +12,8 @@ use mandi_services::{auth, lent, vouchers};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Saves money lent (PRD 16.5): the person's account بنام, روکڑ جمع. One transaction. The link of
 /// the person (plan 76 point 10) is set in the same transaction when it is sent, differs from his
@@ -24,9 +26,11 @@ pub async fn vouchers_save_money_lent<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MoneyLentRequest,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_money_lent", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_money_lent_linked(ctx, &actor, &input)
     })
     .await
@@ -42,6 +46,7 @@ pub async fn vouchers_save_money_lent_return<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MoneyLentReturnInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(
         app,
@@ -49,6 +54,7 @@ pub async fn vouchers_save_money_lent_return<R: tauri::Runtime>(
         after_hours,
         move |ctx| {
             let actor = auth::require(ctx)?;
+            let _origin = origin::enter(ctx, origin)?;
             vouchers::save_money_lent_return(ctx, &actor, &input)
         },
     )
@@ -64,9 +70,11 @@ pub async fn vouchers_save_money_lent_return<R: tauri::Runtime>(
 pub async fn lent_person_create<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: LentPersonCreateRequest,
+    origin: Option<Origin>,
 ) -> Result<LentPerson, UiError> {
     run(app, "lent_person_create", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         lent::person_create_linked(ctx, &actor, &input)
     })
     .await
@@ -80,9 +88,11 @@ pub async fn lent_person_create<R: tauri::Runtime>(
 pub async fn lent_person_update<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: LentPersonUpdateInput,
+    origin: Option<Origin>,
 ) -> Result<LentPerson, UiError> {
     run(app, "lent_person_update", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         lent::person_update(ctx, &actor, &input)
     })
     .await

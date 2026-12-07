@@ -1,0 +1,687 @@
+[
+  {
+    "action": "account",
+    "save_command": "accounts_save",
+    "preview_command": null,
+    "preview_type": null,
+    "fields": [
+      {
+        "key": "kind",
+        "required": true,
+        "required_when": null,
+        "kind": "choice",
+        "input": "account_type",
+        "default": null,
+        "choices": [
+          "seller",
+          "buyer"
+        ]
+      },
+      {
+        "key": "name_ur",
+        "required": true,
+        "required_when": null,
+        "kind": "text",
+        "input": "name_ur",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "name_en",
+        "required": true,
+        "required_when": null,
+        "kind": "text",
+        "input": "name_en",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "opening_side",
+        "required": true,
+        "required_when": null,
+        "kind": "choice",
+        "input": "opening_dr or opening_cr",
+        "default": null,
+        "choices": [
+          "none",
+          "dr",
+          "cr"
+        ]
+      },
+      {
+        "key": "opening_amount",
+        "required": true,
+        "required_when": "opening_side is dr or cr",
+        "kind": "money",
+        "input": "opening_dr or opening_cr",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "code",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "code",
+        "default": "next_free_code",
+        "choices": []
+      },
+      {
+        "key": "opening_date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "opening_date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "tag",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "tag",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "father_or_firm_ur",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "father_or_firm_ur",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "father_or_firm_en",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "father_or_firm_en",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "city",
+        "required": false,
+        "required_when": null,
+        "kind": "city",
+        "input": "city_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "adda",
+        "required": false,
+        "required_when": null,
+        "kind": "adda",
+        "input": "adda_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "phone1",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "phone1",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "phone2",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "phone2",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "address",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "address",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "linked_account",
+        "required": false,
+        "required_when": null,
+        "kind": "account",
+        "input": "linked_account_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "opening_is_advance",
+        "required": false,
+        "required_when": null,
+        "kind": "flag",
+        "input": "opening_is_advance",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "credit_allowed",
+        "required": false,
+        "required_when": null,
+        "kind": "flag",
+        "input": "credit_allowed",
+        "default": "true",
+        "choices": []
+      },
+      {
+        "key": "credit_limit",
+        "required": false,
+        "required_when": null,
+        "kind": "money",
+        "input": "credit_limit",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "default_marka",
+        "required": false,
+        "required_when": null,
+        "kind": "marka",
+        "input": "default_marka_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "collector",
+        "required": false,
+        "required_when": null,
+        "kind": "staff",
+        "input": "collector_staff_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "note",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "note",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "receipt",
+    "save_command": "vouchers_save_receipt",
+    "preview_command": "vouchers_preview",
+    "preview_type": "receipt",
+    "fields": [
+      {
+        "key": "party",
+        "required": true,
+        "required_when": null,
+        "kind": "account",
+        "input": "account_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "collector",
+        "required": false,
+        "required_when": null,
+        "kind": "staff",
+        "input": "collector_staff_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "payment",
+    "save_command": "vouchers_save_payment",
+    "preview_command": "vouchers_preview",
+    "preview_type": "payment",
+    "fields": [
+      {
+        "key": "party",
+        "required": true,
+        "required_when": null,
+        "kind": "account",
+        "input": "account_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "reason",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "reason",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "advance",
+    "save_command": "vouchers_save_advance",
+    "preview_command": "vouchers_preview",
+    "preview_type": "advance",
+    "fields": [
+      {
+        "key": "party",
+        "required": true,
+        "required_when": null,
+        "kind": "account",
+        "input": "seller_account_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "expected_goods",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "expected_goods",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "reason",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "reason",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "take_off_balance",
+        "required": false,
+        "required_when": null,
+        "kind": "flag",
+        "input": "take_off_balance",
+        "default": "false",
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "shop_expense",
+    "save_command": "vouchers_save_shop_expense",
+    "preview_command": "vouchers_preview_expense",
+    "preview_type": "shop_expense",
+    "fields": [
+      {
+        "key": "kind",
+        "required": true,
+        "required_when": null,
+        "kind": "choice",
+        "input": "(picks the action)",
+        "default": null,
+        "choices": [
+          "shop",
+          "partner",
+          "partner_return"
+        ]
+      },
+      {
+        "key": "head",
+        "required": true,
+        "required_when": null,
+        "kind": "expense_head",
+        "input": "expense_head_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "paid_to",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "paid_to",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "personal_expense",
+    "save_command": "vouchers_save_personal_expense",
+    "preview_command": "vouchers_preview_expense",
+    "preview_type": "personal_expense",
+    "fields": [
+      {
+        "key": "kind",
+        "required": true,
+        "required_when": null,
+        "kind": "choice",
+        "input": "(picks the action)",
+        "default": null,
+        "choices": [
+          "shop",
+          "partner",
+          "partner_return"
+        ]
+      },
+      {
+        "key": "partner",
+        "required": true,
+        "required_when": null,
+        "kind": "partner",
+        "input": "partner_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "reason",
+        "required": true,
+        "required_when": null,
+        "kind": "text",
+        "input": "reason",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "return_by",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "return_by",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "taken_by",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "taken_by",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "personal_return",
+    "save_command": "vouchers_save_personal_return",
+    "preview_command": "vouchers_preview_expense",
+    "preview_type": "personal_return",
+    "fields": [
+      {
+        "key": "kind",
+        "required": true,
+        "required_when": null,
+        "kind": "choice",
+        "input": "(picks the action)",
+        "default": null,
+        "choices": [
+          "shop",
+          "partner",
+          "partner_return"
+        ]
+      },
+      {
+        "key": "partner",
+        "required": true,
+        "required_when": null,
+        "kind": "partner",
+        "input": "partner_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "capital_in",
+    "save_command": "vouchers_save_capital_in",
+    "preview_command": "vouchers_preview",
+    "preview_type": "capital_in",
+    "fields": [
+      {
+        "key": "partner",
+        "required": true,
+        "required_when": null,
+        "kind": "partner",
+        "input": "partner_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  },
+  {
+    "action": "capital_out",
+    "save_command": "vouchers_save_capital_out",
+    "preview_command": "vouchers_preview",
+    "preview_type": "capital_out",
+    "fields": [
+      {
+        "key": "partner",
+        "required": true,
+        "required_when": null,
+        "kind": "partner",
+        "input": "partner_id",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "amount",
+        "required": true,
+        "required_when": null,
+        "kind": "money",
+        "input": "amount",
+        "default": null,
+        "choices": []
+      },
+      {
+        "key": "date",
+        "required": false,
+        "required_when": null,
+        "kind": "date",
+        "input": "date",
+        "default": "today",
+        "choices": []
+      },
+      {
+        "key": "narration",
+        "required": false,
+        "required_when": null,
+        "kind": "text",
+        "input": "narration",
+        "default": null,
+        "choices": []
+      }
+    ]
+  }
+]

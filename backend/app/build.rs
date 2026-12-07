@@ -384,6 +384,12 @@ const APP_COMMANDS: &[&str] = &[
     "assistant_log_list",
     // Plan 82: the warm-up call when the panel opens.
     "assistant_warm",
+    // Plan 113 T1: the entry card of the question panel.
+    "assistant_draft_answer",
+    "assistant_draft_close",
+    "assistant_draft_start",
+    // Plan 113: the amount in words of a typed amount, for the card.
+    "assist_amount_words",
     // Plan 103, the روزنامچہ page.
     "roznamcha_day",
     "roznamcha_print_data",

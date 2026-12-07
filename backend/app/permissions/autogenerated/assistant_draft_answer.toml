@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-draft-answer"
+description = "Enables the assistant_draft_answer command without any pre-configured scope."
+commands.allow = ["assistant_draft_answer"]
+
+[[permission]]
+identifier = "deny-assistant-draft-answer"
+description = "Denies the assistant_draft_answer command without any pre-configured scope."
+commands.deny = ["assistant_draft_answer"]

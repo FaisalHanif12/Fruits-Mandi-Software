@@ -11,6 +11,8 @@ use mandi_services::{auth, masters};
 
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// One page of the masters of one kind, by code (names for kinds without a code), with the counts
 /// over the whole list (PRD FR-19.11). Inactive ones only when asked.
@@ -34,9 +36,11 @@ pub async fn masters_list<R: tauri::Runtime>(
 pub async fn masters_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MasterInput,
+    origin: Option<Origin>,
 ) -> Result<MasterRow, UiError> {
     run(app, "masters_save", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         masters::save(ctx, &actor, &input)
     })
     .await
@@ -47,9 +51,12 @@ pub async fn masters_save<R: tauri::Runtime>(
 pub async fn masters_set_active<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MastersSetActiveInput,
+    origin: Option<Origin>,
 ) -> Result<MasterRow, UiError> {
     run(app, "masters_set_active", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         masters::set_active(ctx, &actor, input.kind, input.id, input.is_active)
     })
     .await
