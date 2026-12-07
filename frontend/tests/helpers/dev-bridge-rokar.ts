@@ -31,6 +31,7 @@ import {
   HEADS,
   PARTNERS,
   createCashbookBooks,
+  longCashRows,
   type HeadRec,
 } from './cashbook-books';
 import type { CapitalHistoryInput } from '../../src/bindings/CapitalHistoryInput';
@@ -51,7 +52,7 @@ import { CASHBOOK_UMAR_REAL } from './cashbook-real';
 import type { CashRec } from './cashbook-books';
 import type { OpeningsToCashPreview } from '../../src/bindings/OpeningsToCashPreview';
 import { nothingToMove } from './cash-groups';
-import { devFlag } from './dev-bridge';
+import { devFlag, devValue } from './dev-bridge';
 import { plan76Handlers } from './dev-bridge-plan76';
 import { createFruitBooks, HAJI_NAZIR } from './fruit-data';
 import { account as accountRow } from './accounts';
@@ -207,9 +208,54 @@ function headAt(index: number): HeadRec {
   return found;
 }
 
+// `&long=N` is a book of N lines over many days (a book longer than a page, plan 113 B1) with the month headings.
+// `&bikri7` makes its last two lines the money paid on the spot of بکری 7 (Umar's case): انس 21,000 and عمران 26,900.
+const LONG_ROWS = Number(devValue('long') ?? 0);
+/** The day, 01 to 10 October, of line `index` of `total` lines spread evenly over them. */
+function octoberDay(index: number, total: number): string {
+  return `2026-10-${String(1 + Math.floor((index * 10) / total)).padStart(2, '0')}`;
+}
+function rowAt(rows: readonly CashRec[], index: number): CashRec {
+  const found = rows[index];
+  if (found === undefined) throw new Error('no such line in the long book');
+  return found;
+}
+function longBook(count: number): CashRec[] {
+  // The 4 oldest lines are on 29 and 30 September, the rest are spread over 01 to 10 October: they all fall in the
+  // 30 days that end on the dev day (10-10-2026), and the newest month is the one cut by a page (60 lines: 56 in October).
+  const rows = longCashRows(count).map((line, index) => {
+    const day =
+      index < 4
+        ? `2026-09-${String(29 + Math.floor(index / 2))}`
+        : octoberDay(index - 4, count - 4);
+    return { ...line, date: day };
+  });
+  if (!flag('bikri7') || rows.length < 3) return rows;
+  const before = rows[rows.length - 3]?.running ?? 0;
+  const paid = (index: number, rupees: number, who: ReturnType<typeof named>, running: number) => ({
+    ...rowAt(rows, index),
+    type: 'receipt' as const,
+    number: 7,
+    kind: 'bikri_paid' as const,
+    refs: who,
+    inRupees: rupees,
+    outRupees: 0,
+    running,
+  });
+  return [
+    ...rows.slice(0, -2),
+    paid(rows.length - 2, 21_000, named(40, '0040', 'انس', 'Anas'), before + 21_000),
+    paid(rows.length - 1, 26_900, named(41, '0041', 'عمران', 'Imran'), before + 47_900),
+  ];
+}
 const books = createCashbookBooks({
   cash: flag('cash') ? 1000 : 58484,
-  cashRows: flag('empty') ? [] : [...DAY_ROWS, ...(flag('named') ? NAMED_ROWS : [])],
+  cashRows: flag('empty')
+    ? []
+    : LONG_ROWS > 0
+      ? longBook(LONG_ROWS)
+      : [...DAY_ROWS, ...(flag('named') ? NAMED_ROWS : [])],
+  months: LONG_ROWS > 0 || flag('months'),
 });
 if (flag('repeat')) {
   books.store.repeat.push(

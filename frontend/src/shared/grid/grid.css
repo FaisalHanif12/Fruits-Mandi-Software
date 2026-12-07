@@ -339,6 +339,13 @@
   color: var(--color-ink-muted);
 }
 
+/* "Continued on the next page": the rest of this month's rows are on another page (plan 113 B1). It is a
+   word, so nothing is told by shade alone; the warm tone only draws the eye to it. */
+.entry-grid .month-heading-note {
+  color: var(--color-warn);
+  font-weight: var(--weight-strong);
+}
+
 .entry-grid .month-heading-figure {
   display: inline-flex;
   align-items: baseline;

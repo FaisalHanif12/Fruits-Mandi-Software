@@ -19,6 +19,8 @@ use ts_rs::TS;
 
 use super::{run, run_save, run_save_with_box};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Input of `vouchers_preview`: the entry as before and, since plan 76 point 10, the link typed on
 /// a new loan (ادھار رقم). Null uses the person's stored link, so every other caller sends null.
@@ -45,9 +47,11 @@ pub async fn vouchers_save_advance<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AdvanceInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_advance", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_advance(ctx, &actor, &input)
     })
     .await
@@ -75,9 +79,11 @@ pub async fn vouchers_save_advances<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AdvancesInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<AdvancesSaved, UiError> {
     run_save(app, "vouchers_save_advances", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_advances(ctx, &actor, &input)
     })
     .await
@@ -158,9 +164,11 @@ pub async fn vouchers_save_receipt<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ReceiptInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_receipt", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_receipt(ctx, &actor, &input)
     })
     .await
@@ -178,9 +186,11 @@ pub async fn vouchers_save_payment<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PaymentInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_payment", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_payment(ctx, &actor, &input)
     })
     .await
@@ -215,9 +225,11 @@ pub async fn vouchers_edit<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: VoucherEditInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save_with_box(app, "vouchers_edit", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::edit(ctx, &actor, &input)
     })
     .await
@@ -236,9 +248,12 @@ pub async fn vouchers_edit<R: tauri::Runtime>(
 pub async fn vouchers_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: VoucherCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<VoucherCancelled, UiError> {
     run(app, "vouchers_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::cancel_voucher(ctx, &actor, &input)
     })
     .await
@@ -281,6 +296,7 @@ pub async fn vouchers_save_receipts_batch<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ReceiptsInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<ReceiptsSaved, UiError> {
     run_save(
         app,
@@ -288,6 +304,7 @@ pub async fn vouchers_save_receipts_batch<R: tauri::Runtime>(
         after_hours,
         move |ctx| {
             let actor = auth::require(ctx)?;
+            let _origin = origin::enter(ctx, origin)?;
             vouchers::save_receipts_batch(ctx, &actor, &input)
         },
     )

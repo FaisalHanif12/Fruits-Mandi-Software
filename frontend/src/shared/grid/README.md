@@ -79,6 +79,10 @@ rowsIn, totalOf }`. `data.pages` holds the one page on screen, and `pager` says 
   shows only the count, unless the list passes `always` (`alwaysPager` on `PagedList`): the gardens, the market trips
   and `/ventures` show the buttons and "Page 1 of 1" with the buttons off. `PagedList` has it built in; a screen that draws its own `ListGrid` adds
   `<Pager pager={query.pager} />` and `paging={useListPaging(query.pager)}`.
+- `ListMonths.continues(month)` puts "Continued on the next page" (or "from the previous page", or "on other pages") on
+  a month heading whose rows are not all on the page on screen. The backend says it (the cash book's `month_pages`);
+  the grid only puts the words. A heading row holds no record: its value is the empty text, so a click on a column
+  title never calls a column with something that is not a row.
 - Page Up and Page Down in a `ListGrid` with `paging` turn the page and put focus on the first row of
   the new page (PRD FR-7.17). A language switch rebuilds the grid; the page lives in the hook, so
   nothing moves.

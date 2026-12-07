@@ -11,12 +11,13 @@
 //!
 //! Example (worked day): `assistant_ask {"text": "ikram ke total bakaya kitne hai",
 //! "conversation_id": null}` gives outcome `answered`, one `name`, one `text` and one `figure`
-//! part (288000 paisa, side `dr`, checked), the R13 table, and `count_today` 1 of `limit` 20.
+//! part (288000 paisa, side `dr`, checked), the R13 table, and `count_today` 1 of `limit` 40.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::answer::{Answer, AnswerName, AnswerOption, ConfirmOption, EntryRoute};
+use crate::draft::DraftCard;
 
 /// How a question ended (PRD FR-7.84). The log stores the same word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -44,6 +45,10 @@ pub enum AskOutcome {
     OutsideBooks,
     /// The Owner asked for a change; the assistant only tells (`entry_route`).
     ChangeRefused,
+    /// The assistant prepared an entry (PRD FR-7.94, plan 113): `draft` holds the card, which the
+    /// panel draws in its form size. Nothing is saved until the Owner presses محفوظ کریں. The
+    /// question log keeps it as `answered`.
+    Draft,
     /// The model's reply could not be used, or it said it could not tell what was asked, or a limit
     /// stopped the question (then `stop_reason` says which).
     NotUnderstood,
@@ -53,7 +58,7 @@ pub enum AskOutcome {
     RecordsDiffer,
     /// A partner figure is needed and the section is locked: the question waits for the code.
     Locked,
-    /// 20 questions are done today.
+    /// 40 questions are done today.
     LimitReached,
     /// There is no internet.
     Offline,
@@ -228,10 +233,10 @@ pub struct AskReply {
     /// For `not_understood` after a limit: which one (plan 51 B2). Null for every other reply,
     /// including a `not_understood` where the model could not tell what was asked.
     pub stop_reason: Option<StopReason>,
-    /// Today's counted questions, after this one (PRD FR-7.81). The panel shows "آج 5 / 20".
+    /// Today's counted questions, after this one (PRD FR-7.81). The panel shows "آج 5 / 40".
     #[ts(type = "number")]
     pub count_today: i64,
-    /// The daily limit, 20.
+    /// The daily limit, 40.
     #[ts(type = "number")]
     pub limit: i64,
     /// For `not_found`: the kind of record that was asked for (plan 52 Section 8). Missing for
@@ -248,6 +253,11 @@ pub struct AskReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub confirm: Option<Vec<ConfirmOption>>,
+    /// The entry card of the outcome `draft` (plan 113 Section 17). Missing for every other
+    /// outcome.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub draft: Option<DraftCard>,
 }
 
 /// A typed question.

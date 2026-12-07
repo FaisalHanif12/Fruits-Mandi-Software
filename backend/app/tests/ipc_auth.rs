@@ -1955,6 +1955,28 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
         ),
         // Plan 82: the warm-up call when the panel opens.
         ("assistant_warm", json!({}), true),
+        // Plan 113 T1: the entry card of the question panel.
+        (
+            "assistant_draft_answer",
+            json!({ "input": { "conversation_id": "c-1", "draft_id": "d-1", "key": "party", "text": "x", "choice": null } }),
+            true,
+        ),
+        (
+            "assistant_draft_close",
+            json!({ "input": { "draft_id": "d-1", "outcome": "left" } }),
+            true,
+        ),
+        (
+            "assistant_draft_start",
+            json!({ "input": { "action": "receipt", "conversation_id": null } }),
+            true,
+        ),
+        // Plan 113: the amount in words of a typed amount, for the card. Read only.
+        (
+            "assist_amount_words",
+            json!({ "input": { "text": "19,316", "language": "ur" } }),
+            true,
+        ),
         // Plan 103, the روزنامچہ page.
         ("roznamcha_day", json!({ "input": {} }), true),
         (

@@ -5,6 +5,7 @@
 export { EntryBalances } from './components/EntryBalances';
 export { EntryFrame } from './components/EntryFrame';
 export { EntryNotes } from './components/EntryNotes';
+export { ExpensePreviewCard } from './components/ExpensePreviewCard';
 export { ExpenseTabs } from './components/ExpenseTabs';
 export { SignedNum } from './components/SignedNum';
 export {
@@ -20,3 +21,5 @@ export { CASHBOOK_KEY, useEntryPreview, useReadAgain } from './hooks';
 export { kindId } from './list-columns';
 // The hidden print window reads the sheet of the money taken (app/print-kinds, plan 112).
 export { partnerTakesPrintData } from './api';
+// The entry card of the question panel (plan 113) checks and saves a shop expense with the screen's own functions.
+export { expensePreview, saveShopExpense } from './api';

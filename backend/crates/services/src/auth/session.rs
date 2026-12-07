@@ -129,6 +129,8 @@ pub fn logout(ctx: &Context) -> Result<(), ServiceError> {
     ctx.set_partner_open(false);
     ctx.undo_lock().clear();
     audit_session_change(ctx, open.user_id, "logout");
+    // The question panel's open entry cards end with the session (PRD FR-7.73).
+    let _ = crate::assistant_drafts::expire_all_open(ctx);
     Ok(())
 }
 
@@ -153,6 +155,8 @@ pub fn lock(ctx: &Context) -> Result<(), ServiceError> {
     ctx.set_partner_open(false);
     ctx.undo_lock().clear();
     audit_session_change(ctx, open.user_id, "lock");
+    // The question panel's open entry cards end with the lock (PRD FR-7.73).
+    let _ = crate::assistant_drafts::expire_all_open(ctx);
     Ok(())
 }
 

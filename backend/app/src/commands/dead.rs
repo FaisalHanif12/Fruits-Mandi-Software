@@ -11,6 +11,8 @@ use mandi_services::{auth, dead};
 use super::reports_engine::engine_error;
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// What moving a person to the dead amount would do: what he owes now, whether he can be moved
 /// (and the code that says why not), the day of his last posting and his linked account with its
@@ -37,9 +39,12 @@ pub async fn masters_dead_preview<R: tauri::Runtime>(
 pub async fn masters_dead_mark<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DeadMarkInput,
+    origin: Option<Origin>,
 ) -> Result<DeadMarked, UiError> {
     run(app, "masters_dead_mark", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         dead::mark(ctx, &actor, &input)
     })
     .await
@@ -52,9 +57,12 @@ pub async fn masters_dead_mark<R: tauri::Runtime>(
 pub async fn masters_dead_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: DeadUndoInput,
+    origin: Option<Origin>,
 ) -> Result<DeadUndone, UiError> {
     run(app, "masters_dead_undo", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         dead::undo(ctx, &actor, &input)
     })
     .await

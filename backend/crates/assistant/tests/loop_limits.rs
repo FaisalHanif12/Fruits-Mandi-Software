@@ -451,7 +451,7 @@ fn the_connection_test_counts_as_a_question_and_says_why_it_failed() {
     };
     let worked = run_test(&ok);
     assert!(worked.worked && worked.failure.is_none());
-    assert_eq!((worked.count_today, worked.limit), (1, 20));
+    assert_eq!((worked.count_today, worked.limit), (1, 40));
     // A model that Azure does not serve: 404, no zero-retention endpoint.
     let missing = RecordedClient::with_results(vec![Err(CallError {
         kind: FailureKind::NoEndpoint,

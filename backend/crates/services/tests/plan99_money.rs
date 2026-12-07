@@ -241,7 +241,26 @@ fn book(kinds: Option<Vec<CashKind>>) -> CashbookInput {
 fn the_cash_book_of_the_worked_day_names_every_row_and_gives_the_three_cards() {
     // PRD FR-16.14 v1.60: 10-10-26 opens at 50,000 and closes at 58,484; capital 65,000.
     let w = full_day();
-    let answer = cashbook::get(&w.env.ctx, &book(None)).unwrap();
+    // The book opens newest first (plan 113 B1); the worked numbers below read oldest first, by an
+    // explicit sort by the day.
+    let oldest = CashbookInput {
+        sort: Some(mandi_services::core::paging::SortInput {
+            language: None,
+            column: "entry_date".into(),
+            direction: mandi_services::core::paging::SortDirection::Asc,
+        }),
+        ..book(None)
+    };
+    let answer = cashbook::get(&w.env.ctx, &oldest).unwrap();
+    let newest = cashbook::get(&w.env.ctx, &book(None)).unwrap();
+    assert_eq!(
+        newest.rows.iter().rev().cloned().collect::<Vec<_>>(),
+        answer.rows
+    );
+    assert_eq!(
+        newest.rows[0].running_paisa.map(|p| p.rupees()),
+        Some(58_484)
+    );
     assert_eq!(
         (
             answer.total_capital_paisa.rupees(),

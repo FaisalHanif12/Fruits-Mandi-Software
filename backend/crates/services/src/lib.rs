@@ -5,6 +5,9 @@
 pub mod accounts;
 pub mod assist;
 pub mod assistant;
+pub mod assistant_checks;
+pub mod assistant_drafts;
+pub mod assistant_secret;
 pub mod audit;
 pub mod auth;
 pub mod backup_key;
@@ -48,6 +51,7 @@ pub mod settings;
 pub mod health;
 pub mod hours;
 pub mod month;
+pub mod origin;
 pub mod owner_sign;
 pub mod screen_prefs;
 pub mod settings_ext;

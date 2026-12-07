@@ -287,6 +287,14 @@ pub enum Wait {
         /// The calls not yet run, the one that paused first.
         pending: Vec<ToolCall>,
     },
+    /// The partner code, for an entry card of سرمایہ (PRD FR-7.82, plan 113 W6): the code box comes
+    /// first, and after it the card opens as the request asked.
+    Draft {
+        /// The action of the card.
+        action: crate::draft::DraftAction,
+        /// The words of the request, when it was typed (a write chip has none).
+        text: Option<String>,
+    },
 }
 
 /// A question that waits.

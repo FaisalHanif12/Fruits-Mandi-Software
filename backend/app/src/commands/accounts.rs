@@ -13,6 +13,8 @@ use mandi_services::{accounts, auth, coa, search};
 
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Adds an account (`id` null) or edits one (`id` and the `version` read). One transaction:
 /// the account, its opening entry (PRD FR-10.9), the spelling check and the audit row.
@@ -26,9 +28,11 @@ use crate::error::UiError;
 pub async fn accounts_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AccountSaveRequest,
+    origin: Option<Origin>,
 ) -> Result<AccountRow, UiError> {
     run(app, "accounts_save", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         accounts::save_with_confirm(ctx, &actor, &input.base, input.confirm_cash_below_zero)
     })
     .await
@@ -67,9 +71,12 @@ pub async fn accounts_list<R: tauri::Runtime>(
 pub async fn accounts_set_active<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AccountsSetActiveInput,
+    origin: Option<Origin>,
 ) -> Result<AccountRow, UiError> {
     run(app, "accounts_set_active", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         accounts::set_active(ctx, &actor, input.id, input.is_active)
     })
     .await
@@ -163,9 +170,12 @@ pub async fn accounts_openings_to_cash_preview<R: tauri::Runtime>(
 pub async fn accounts_openings_to_cash<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: OpeningsToCashInput,
+    origin: Option<Origin>,
 ) -> Result<OpeningsToCashDone, UiError> {
     run(app, "accounts_openings_to_cash", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         accounts::openings_to_cash(ctx, &actor, &input)
     })
     .await

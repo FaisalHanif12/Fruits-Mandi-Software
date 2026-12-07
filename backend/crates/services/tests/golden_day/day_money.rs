@@ -276,11 +276,13 @@ fn the_cash_book_after_the_whole_day_has_no_cash_count_and_pages_add_up() {
         assert!(types.contains(needed), "{needed} is in the cash book");
     }
 
-    // Pages of 3: the rows of every page add up to the totals of the whole range, and the running
-    // cash of the last row of the last page is the closing cash.
+    // Pages of 3: the rows of every page add up to the totals of the whole range. The book is newest
+    // first (PRD FR-16.14 v1.69, plan 113 B1), so the running cash of the FIRST row of the FIRST page
+    // is the closing cash, and the last row of the last page is the opening cash entry, 65,000.
     let mut in_sum = Paisa::ZERO;
     let mut out_sum = Paisa::ZERO;
-    let mut last = Paisa::ZERO;
+    let mut first = None;
+    let mut oldest = Paisa::ZERO;
     let mut seen = 0_i64;
     let mut offset = 0;
     loop {
@@ -306,7 +308,8 @@ fn the_cash_book_after_the_whole_day_has_no_cash_count_and_pages_add_up() {
         for row in &page.rows {
             in_sum = in_sum.checked_add(row.in_paisa).unwrap();
             out_sum = out_sum.checked_add(row.out_paisa).unwrap();
-            last = row.running_paisa.unwrap();
+            first.get_or_insert(row.running_paisa.unwrap());
+            oldest = row.running_paisa.unwrap();
             seen += 1;
         }
         offset += 3;
@@ -316,10 +319,12 @@ fn the_cash_book_after_the_whole_day_has_no_cash_count_and_pages_add_up() {
         (in_sum, out_sum),
         (all.totals.in_paisa, all.totals.out_paisa)
     );
-    assert_eq!(last, all.closing_paisa);
+    assert_eq!(first, Some(all.closing_paisa));
+    assert_eq!(oldest, rupees(65_000));
     // The pages together are the rows of the single big page, with the same running cash.
     let running: Vec<Paisa> = all.rows.iter().map(|r| r.running_paisa.unwrap()).collect();
-    assert_eq!(running.last().copied(), Some(rupees(58_484)));
+    assert_eq!(running.first().copied(), Some(rupees(58_484)));
+    assert_eq!(running.last().copied(), Some(rupees(65_000)));
     // The shop expense names its head and its voucher number.
     let expense_row = all
         .rows

@@ -1120,6 +1120,9 @@ function windowsOnly(): Error {
   });
 }
 
+/** The answers of the بکری and voucher pages, for another dev page (the question panel's entry card) to build on. */
+export { handlers as bikriDevHandlers };
+
 /** The commands a page asked that the stand-in has no answer for (development only). */
 const missingCommands: string[] = [];
 

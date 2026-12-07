@@ -476,6 +476,12 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assistant::assistant_log_list,
         // Plan 82: the warm-up call when the panel opens.
         commands::assistant::assistant_warm,
+        // Plan 113 T1: the entry card of the question panel.
+        commands::assistant::assistant_draft_answer,
+        commands::assistant::assistant_draft_close,
+        commands::assistant::assistant_draft_start,
+        // Plan 113: the amount in words of a typed amount, for the card.
+        commands::assist::assist_amount_words,
         // Plan 103, the روزنامچہ page.
         commands::roznamcha::roznamcha_day,
         commands::roznamcha::roznamcha_print_data,

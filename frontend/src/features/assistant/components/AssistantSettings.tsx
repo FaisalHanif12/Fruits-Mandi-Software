@@ -2,7 +2,7 @@
 // connection test, today's count of the 20 and the question log. The key is only ever in the paste
 // field until it is sent: the field is masked, the text lives in this component's state, it is sent
 // with the Owner's password, and after that only the last 4 characters are shown (NFR-SEC-15). It is
-// not put into a store, the query cache, a log or a test. The daily limit of 20 is fixed, not a
+// not put into a store, the query cache, a log or a test. The daily limit of 40 is fixed, not a
 // setting. Four states for the log: loading, an error with a retry, nothing yet, and the rows.
 
 import { Localized, useLocalization, type ReactLocalization } from '@fluent/react';

@@ -30,7 +30,7 @@ import type { PersonalExpenseInput } from '../../bindings/PersonalExpenseInput';
 import type { PersonalReturnInput } from '../../bindings/PersonalReturnInput';
 import type { RepeatLastMonthInput } from '../../bindings/RepeatLastMonthInput';
 import type { ShopExpenseInput } from '../../bindings/ShopExpenseInput';
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type {
   Cashbook,
   CashbookInput,
@@ -51,7 +51,8 @@ import type { VoucherSaved } from '../vouchers';
 
 /**
  * The cash book of a range, one page: opening cash, every cash movement of every module, closing
- * cash, and the totals over the whole range (PRD 16.1, FR-19.11). There is no cash count (FR-16.1).
+ * cash, and the totals over the whole range (PRD 16.1, FR-19.11). With no sort the rows are NEWEST FIRST, so
+ * page 1 holds the newest money (PRD FR-16.14, plan 113 B1). There is no cash count (FR-16.1).
  */
 export function cashbookGet(input: CashbookInput): Promise<Cashbook> {
   return callCommand<Cashbook>('cashbook_get', { input });
@@ -96,8 +97,9 @@ export function expensePreview(
 }
 
 /** Saves a دکان خرچہ: one posting event, split by the shares of the day (PRD 16.2, E2E-20). */
-export function saveShopExpense(input: ShopExpenseInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_shop_expense', { input });
+export function saveShopExpense(input: ShopExpenseInput, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_shop_expense', { input, ...originArg(origin) });
 }
 
 /** Saves a ذاتی خرچہ: charged to that partner only, never split (PRD 16.3). */

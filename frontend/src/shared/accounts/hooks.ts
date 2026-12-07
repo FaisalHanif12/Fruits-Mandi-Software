@@ -10,6 +10,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import type { Origin } from '../api';
 import { useAllPagesQuery, usePagedQuery } from '../hooks';
 import {
   accountsGet,
@@ -181,12 +182,15 @@ export function useSaveAccount() {
       draft,
       confirmedWords,
       confirmCashBelowZero = false,
+      origin,
     }: {
       draft: AccountDraft;
       confirmedWords: readonly string[];
       /** The yes of the cash box: the change of an opening in روکڑ may take cash below 0 (PRD FR-6.7). */
       confirmCashBelowZero?: boolean;
-    }) => accountsSave(draft, confirmedWords, confirmCashBelowZero),
+      /** Set only by an entry card of the question panel (plan 113); a screen leaves it out. */
+      origin?: Origin;
+    }) => accountsSave(draft, confirmedWords, confirmCashBelowZero, origin),
     onSuccess: refresh,
   });
 }

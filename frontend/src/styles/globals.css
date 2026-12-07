@@ -26,6 +26,10 @@
    like `short:`. */
 @custom-variant shortest (@media (max-height: 640px));
 
+/* A window as narrow as 1024 or 1100 points (NFR-USE-15): the entry card of the question panel takes the whole
+   width then (plan 113 Section 7.1). `narrow:` is used like `short:`. */
+@custom-variant narrow (@media (max-width: 1100px));
+
 html {
   background-color: var(--color-bg);
   color: var(--color-ink);
@@ -419,12 +423,33 @@ body {
     block-size: var(--chat-room);
   }
 
+  /* An entry card is open (plan 113 Section 7.1): the whole height under the top bar and about 60% of the
+     window wide; the large size at 1100 points and below. */
+  &[data-size='form'] {
+    inline-size: min(max(var(--chat-min-w), 60%), 100% - 2 * var(--chat-edge));
+    block-size: calc(var(--chat-room) - var(--topbar-h));
+  }
+
+  @variant narrow {
+    &[data-size='form'] {
+      inline-size: calc(100% - 2 * var(--chat-edge));
+    }
+  }
+
   &[data-open='false'] {
     visibility: hidden;
     opacity: 0;
     transform: translateY(var(--space-3)) scale(0.96);
     transition-delay: 0s, 0s, 0s, 0s, var(--motion-fast);
   }
+}
+
+/* The boxes of the entry card (plan 113 Section 7.2): as many columns as the card is wide enough for, so a
+   receipt's party, amount and date stand in one row at 1366 x 768 and the card stays short. */
+@utility card-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-box-min-w)), 1fr));
+  gap: var(--space-2) var(--space-4);
 }
 
 /* The bell's panel (plan 100 J). Radix says how much room is under the bell; the panel takes no more. */

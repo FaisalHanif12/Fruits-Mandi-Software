@@ -1,6 +1,6 @@
-//! The daily limit of 20 (PRD FR-7.81, FR-7.85, NFR-AI-5, Code Standards Q9).
+//! The daily limit of 40 (PRD FR-7.81 v1.69, FR-7.85, NFR-AI-5, Code Standards Q9).
 //!
-//! `robustness_assistant.rs` attack 7 has: the 21st question refused with no request, 8 tools
+//! `robustness_assistant.rs` attack 7 has: the 41st question refused with no request, 8 tools
 //! counted once, two Enters at once, and the midnight Pakistan time boundary. This file adds the
 //! rows of the table that are not there: what does not count (chips, a "which one" pick, the
 //! partner code, the automatic rewrite, a call that failed before any reply, reading an answer
@@ -46,13 +46,13 @@ fn fill_to(h: &Harness, n: i64) {
     }
 }
 
-/// The 20th question is the last; a question that is a rewrite costs one, not two.
+/// The 40th question is the last; a question that is a rewrite costs one, not two.
 #[test]
 fn t5_a_rewrite_is_not_a_second_question() {
     let h = Harness::day();
-    fill_to(&h, 19);
+    fill_to(&h, 39);
     let typed = answer("answer", "{{r1.matches.0.name}} کے ذمے 2,800 باقی ہیں۔");
-    // The 20th: the answer fails the checks, the one rewrite is good. Two replies, one question.
+    // The 40th: the answer fails the checks, the one rewrite is good. Two replies, one question.
     let (reply, requests) = ask(
         &h,
         "ikram ke total bakaya kitne hai",
@@ -61,20 +61,20 @@ fn t5_a_rewrite_is_not_a_second_question() {
     );
     assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
     assert_eq!(requests.len(), 4, "find, card, answer, rewrite");
-    assert_eq!(reply.count_today, 20);
-    // The 21st is refused with no request.
+    assert_eq!(reply.count_today, 40);
+    // The 41st is refused with no request.
     let (over, requests) = ask(&h, "aaj ka commission", None, gives_up());
     assert_eq!(over.outcome, AskOutcome::LimitReached);
     assert!(requests.is_empty());
     // Every row of the log is one question, and only model questions are counted.
-    assert_eq!(counted_flags(&h).iter().filter(|c| **c == 1).count(), 20);
+    assert_eq!(counted_flags(&h).iter().filter(|c| **c == 1).count(), 40);
 }
 
-/// Chips never count and are never stopped, at 19, at 20 and past it.
+/// Chips never count and are never stopped, at 39, at 40 and past it.
 #[test]
 fn t5_chips_are_not_counted_and_never_stopped() {
     let h = Harness::day();
-    for target in [0, 19, 20] {
+    for target in [0, 39, 40] {
         fill_to(&h, target);
         for chip in [
             QuickChip::CashInHand,
@@ -95,8 +95,8 @@ fn t5_chips_are_not_counted_and_never_stopped() {
     }
     // The chip rows are in the log and none of them is counted.
     let flags = counted_flags(&h);
-    assert_eq!(flags.iter().filter(|c| **c == 1).count(), 20, "{flags:?}");
-    assert!(flags.len() > 20, "the chips are logged");
+    assert_eq!(flags.iter().filter(|c| **c == 1).count(), 40, "{flags:?}");
+    assert!(flags.len() > 40, "the chips are logged");
 }
 
 fn two_akrams() -> Harness {
@@ -116,7 +116,7 @@ fn two_akrams() -> Harness {
 #[test]
 fn t5_a_click_on_a_which_one_button_is_not_counted_and_is_not_stopped_at_the_limit() {
     let h = two_akrams();
-    fill_to(&h, 19);
+    fill_to(&h, 39);
     let which = answer_full(
         "which_one",
         "",
@@ -132,9 +132,9 @@ fn t5_a_click_on_a_which_one_button_is_not_counted_and_is_not_stopped_at_the_lim
         vec![tool_reply(&[find("akram", "buyer")]), final_reply(&which)],
     );
     assert_eq!(asked.outcome, AskOutcome::WhichOne, "{asked:#?}");
-    assert_eq!(asked.count_today, 20, "the 20th question");
+    assert_eq!(asked.count_today, 40, "the 40th question");
     assert_eq!(asked.options.len(), 2);
-    // At 20 the pick still goes on: it is not a new question.
+    // At 40 the pick still goes on: it is not a new question.
     let choice = PickChoice::Match {
         key: asked.options[0].key.clone(),
     };
@@ -147,7 +147,7 @@ fn t5_a_click_on_a_which_one_button_is_not_counted_and_is_not_stopped_at_the_lim
         ],
     );
     assert_ne!(done.outcome, AskOutcome::LimitReached, "{done:#?}");
-    assert_eq!(done.count_today, 20, "the pick did not count");
+    assert_eq!(done.count_today, 40, "the pick did not count");
     assert!(!requests.is_empty(), "the pick reached the model");
     let flags = counted_flags(&h);
     assert_eq!(
@@ -173,7 +173,7 @@ fn t5_the_partner_code_continuation_is_not_counted_and_is_not_stopped_at_the_lim
     )
     .unwrap();
     partner_code::lock(ctx).unwrap();
-    fill_to(&h, 19);
+    fill_to(&h, 39);
     let (waiting, requests) = ask(
         &h,
         "partner ki kiya total hain abhi tak",
@@ -186,8 +186,8 @@ fn t5_the_partner_code_continuation_is_not_counted_and_is_not_stopped_at_the_lim
     assert_eq!(waiting.outcome, AskOutcome::Locked);
     assert_eq!(requests.len(), 1);
     // A question that stops on the code made no model reply of its own (the first call replied
-    // with the tool call, so it counts: the 20th).
-    assert_eq!(waiting.count_today, 20, "{:?}", counted_flags(&h));
+    // with the tool call, so it counts: the 40th).
+    assert_eq!(waiting.count_today, 40, "{:?}", counted_flags(&h));
     partner_code::unlock(
         ctx,
         &h.world.owner,
@@ -200,7 +200,7 @@ fn t5_the_partner_code_continuation_is_not_counted_and_is_not_stopped_at_the_lim
     let (done, _) = h.pick(waiting.question_id, PickChoice::PartnerCode, transcript);
     assert_ne!(done.outcome, AskOutcome::LimitReached, "{done:#?}");
     assert_eq!(
-        done.count_today, 20,
+        done.count_today, 40,
         "the continuation after the code did not count"
     );
 }
@@ -247,8 +247,8 @@ fn t5_a_failed_first_call_is_never_counted() {
         }
     }
     assert_eq!(count(&h), 0, "{} failed questions", 8 * 3);
-    // And the 20 that work are all allowed afterwards.
-    fill_to(&h, 20);
+    // And the 40 that work are all allowed afterwards.
+    fill_to(&h, 40);
     let (over, _) = ask(&h, "aaj ka commission", None, gives_up());
     assert_eq!(over.outcome, AskOutcome::LimitReached);
 }
@@ -280,7 +280,7 @@ fn t5_a_retry_that_works_is_one_question() {
 #[test]
 fn t5_a_next_question_that_is_asked_counts_and_the_limit_stops_it() {
     let h = Harness::day();
-    fill_to(&h, 20);
+    fill_to(&h, 40);
     let (reply, requests) = ask(&h, "pichle mahine ka?", None, gives_up());
     assert_eq!(reply.outcome, AskOutcome::LimitReached);
     assert!(requests.is_empty());
@@ -296,7 +296,7 @@ fn t5_reading_an_answer_again_is_not_counted_and_not_stopped() {
         None,
         akram_then(vec![final_reply(&good_akram())]),
     );
-    fill_to(&h, 20);
+    fill_to(&h, 40);
     let client = RecordedClient::new(Vec::new());
     let emit = |_s| {};
     let deps = h.deps(&client, &emit);
@@ -307,19 +307,19 @@ fn t5_reading_an_answer_again_is_not_counted_and_not_stopped() {
         },
     )
     .unwrap();
-    assert_eq!(again.count_today, 20);
+    assert_eq!(again.count_today, 40);
     assert!(client.requests().is_empty(), "no model call");
     let flags = counted_flags(&h);
     assert_eq!(*flags.last().unwrap(), 0, "{flags:?}");
 }
 
 /// FINDING T5-5: "کنکشن جانچیں" counts as a question (FR-7.85) but `test_connection` never reads
-/// the count: at 20 it still calls the model, and the day goes past 20 (21, 22 ...). The limit is "a
+/// the count: at 40 it still calls the model, and the day goes past 40 (41, 42 ...). The limit is "a
 /// hard stop" (FR-7.81, NFR-AI-5).
 #[test]
 fn t5_5_the_connection_test_is_stopped_at_the_limit() {
     let h = Harness::day();
-    fill_to(&h, 20);
+    fill_to(&h, 40);
     let client = RecordedClient::new(vec![final_reply(&answer("not_understood", ""))]);
     let emit = |_s| {};
     let deps = h.deps(&client, &emit);
@@ -330,10 +330,10 @@ fn t5_5_the_connection_test_is_stopped_at_the_limit() {
     };
     assert!(
         stopped && client.requests().is_empty(),
-        "the connection test went to the model at 20 questions: {result:?}, requests {}",
+        "the connection test went to the model at 40 questions: {result:?}, requests {}",
         client.requests().len()
     );
-    assert_eq!(count(&h), 20, "no 21st counted question");
+    assert_eq!(count(&h), 40, "no 41st counted question");
 }
 
 /// The test below the limit counts (FR-7.85), and a chip after it is still free.
@@ -379,7 +379,7 @@ fn t5_a_question_that_crosses_midnight_is_counted_once_on_one_day() {
             .single()
             .unwrap(),
     );
-    fill_to(&h, 19);
+    fill_to(&h, 39);
     let client = CrossesMidnight {
         h: &h,
         calls: AtomicUsize::new(0),
@@ -405,7 +405,7 @@ fn t5_a_question_that_crosses_midnight_is_counted_once_on_one_day() {
     let (first, second) = (on_day("2026-10-10"), on_day("2026-10-11"));
     assert_eq!(
         first + second,
-        20,
+        40,
         "every counted question is on one day: {first} + {second}"
     );
     // The day the count reads now is the day the row says.
@@ -415,9 +415,9 @@ fn t5_a_question_that_crosses_midnight_is_counted_once_on_one_day() {
 }
 
 /// The count of a day is the number of counted rows of that Pakistan day: a log with rows on
-/// several days counts each day by itself, to the 20.
+/// several days counts each day by itself, to the 40.
 #[test]
-fn t5_each_day_has_its_own_twenty() {
+fn t5_each_day_has_its_own_forty() {
     let h = Harness::day();
     for (day, hour) in [(10u32, 9u32), (11, 9), (12, 9)] {
         h.world.env.clock.set(
@@ -426,12 +426,18 @@ fn t5_each_day_has_its_own_twenty() {
                 .single()
                 .unwrap(),
         );
-        fill_to(&h, 20);
+        fill_to(&h, 40);
         let (over, requests) = ask(&h, "aaj ka commission", None, gives_up());
         assert_eq!(over.outcome, AskOutcome::LimitReached, "day {day}");
         assert!(requests.is_empty());
     }
+    // 3 days of 40 counted rows and one refused row each: 123 rows, so the log's page of 100 is
+    // read twice (FR-7.81 is 40 a day since plan 113).
     let (rows, total, _) = assistant::list_questions(&h.world.env.ctx, 0, 100).unwrap();
-    assert!(total >= 63, "{total}");
-    assert_eq!(rows.iter().filter(|r| r.counted).count(), 60);
+    let (rest, _, _) = assistant::list_questions(&h.world.env.ctx, 100, 100).unwrap();
+    assert!(total >= 123, "{total}");
+    assert_eq!(
+        rows.iter().chain(rest.iter()).filter(|r| r.counted).count(),
+        120
+    );
 }

@@ -13,7 +13,7 @@ import type { CashRec } from '../helpers/cashbook-books';
 import { labelled, named, pageText, prepareCashbook, startsWith } from '../helpers/cashbook-screen';
 import type { FakeCashbook } from '../helpers/cashbook';
 import { fail, leaveAppWindow, press, renderApp } from '../helpers/app';
-import { PAGE_ROWS, pagerButton, rangeText } from '../helpers/pager';
+import { CASHBOOK_ROWS, pagerButton, pageText as pagerPage, rangeText } from '../helpers/pager';
 import { message, visible } from '../helpers/render';
 
 vi.mock('../../src/app/api');
@@ -122,7 +122,7 @@ describe.each(LANGUAGES)('the روکڑ بک (%s)', (language) => {
     expect(pageText()).not.toMatch(/count/i);
   });
 
-  it('asks for a range and pages: 25 rows first, the count from the backend, then the next 25', async () => {
+  it('asks for a range and pages: 50 rows first, newest first, the count from the backend, then the next 50', async () => {
     const many: CashRec[] = Array.from({ length: 150 }, (_, index) => ({
       date: '2026-10-10',
       type: 'receipt',
@@ -134,12 +134,13 @@ describe.each(LANGUAGES)('the روکڑ بک (%s)', (language) => {
     }));
     books.store.cashRows.push(...many);
     const { user } = await open();
+    // Page 1 of 50 rows, from offset 0 and with no sort: the backend lists the newest first (plan 113 B1).
     await waitFor(() => {
       expect(cashbookApi.cashbookGet).toHaveBeenCalledWith({
         from: '11-09-2026',
         to: '10-10-2026',
         offset: 0,
-        limit: PAGE_ROWS,
+        limit: CASHBOOK_ROWS,
         sort: null,
         group_by_month: true,
         show_reversed: false,
@@ -149,12 +150,24 @@ describe.each(LANGUAGES)('the روکڑ بک (%s)', (language) => {
       waitFor(() => {
         expect(visible(pageText())).toContain(rangeText(language, from, to, 154));
       });
-    await range(1, 25);
-    // The totals do not come from the 25 rows on screen: they are those of all 154.
+    await range(1, 50);
+    expect(visible(pageText())).toContain(pagerPage(language, 1, 4));
+    // The newest entry, receipt 150, is the top row of page 1.
+    const topRow = () =>
+      visible(
+        Array.from(document.querySelectorAll<HTMLElement>('.ag-row[row-id]'))
+          .filter((row) => !row.classList.contains('ag-row-pinned'))
+          .sort((a, b) => Number(a.getAttribute('row-index')) - Number(b.getAttribute('row-index')))
+          .at(0)?.textContent,
+      );
+    await waitFor(() => {
+      expect(topRow()).toContain(language === 'ur' ? 'وصولی 150' : 'Receipt 150');
+    });
+    // The totals do not come from the 50 rows on screen: they are those of all 154.
     await user.click(await pagerButton(language, 'next'));
-    await range(26, 50);
+    await range(51, 100);
     expect(cashbookApi.cashbookGet).toHaveBeenLastCalledWith(
-      expect.objectContaining({ offset: PAGE_ROWS, limit: PAGE_ROWS }),
+      expect.objectContaining({ offset: CASHBOOK_ROWS, limit: CASHBOOK_ROWS }),
     );
   });
 

@@ -13,6 +13,8 @@ use mandi_services::{auth, masters, partners, vouchers};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Saves a دکان خرچہ (PRD 16.2): the head بنام, روکڑ جمع, split between the partners by the shares
 /// of the date (E2E-20). One transaction. Errors: the date codes on `date`;
@@ -24,9 +26,11 @@ pub async fn vouchers_save_shop_expense<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ShopExpenseInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "vouchers_save_shop_expense", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::save_shop_expense(ctx, &actor, &input)
     })
     .await
@@ -41,6 +45,7 @@ pub async fn vouchers_save_personal_expense<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PersonalExpenseInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(
         app,
@@ -48,6 +53,7 @@ pub async fn vouchers_save_personal_expense<R: tauri::Runtime>(
         after_hours,
         move |ctx| {
             let actor = auth::require(ctx)?;
+            let _origin = origin::enter(ctx, origin)?;
             vouchers::save_personal_expense(ctx, &actor, &input)
         },
     )
@@ -62,6 +68,7 @@ pub async fn vouchers_save_personal_return<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: PersonalReturnInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(
         app,
@@ -69,6 +76,7 @@ pub async fn vouchers_save_personal_return<R: tauri::Runtime>(
         after_hours,
         move |ctx| {
             let actor = auth::require(ctx)?;
+            let _origin = origin::enter(ctx, origin)?;
             vouchers::save_personal_return(ctx, &actor, &input)
         },
     )

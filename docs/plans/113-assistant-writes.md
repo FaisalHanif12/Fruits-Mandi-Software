@@ -14,14 +14,14 @@ Status: **approved by Umar, 07-12-2026**, with his answers in Section 22. Phase 
 - The page lists rows oldest first, 25 to a page, and opens on page 1 of 2. The last 3 December entries, with بکری 7, are on page 2. The heading counts all 6, so the money looks missing, and the last balance on page 1 (922,960) looks like the closing. The true closing is 922,960 − 17,000 − 37,500 + 47,900 = 916,360.
 
 So no rupee is lost in the books, but the cash book misleads the Owner, which is as bad as a wrong figure. Fix:
-1. روکڑ opens on the page that holds the newest entry (today), with the latest rows and the closing in view. Rows stay oldest first inside the page, so the running balance reads down.
+1. روکڑ lists rows **newest first**, **50 rows a page** by default (Umar, 07-12-2026, after he confirmed the paging diagnosis). Page 1 holds the newest entries; each row keeps its balance after that row, so the top row's balance is the closing.
 2. The closing (آخر میں روکڑ) is always shown, from the backend, and equals the tile موجود روکڑ and R12 for the same date. A test proves it after a بکری with money paid on the spot, a seller's نقد ادائیگی and a lot پیشگی.
 3. A month heading split over two pages says so ("جاری، اگلے صفحے پر") and its count and totals stay the month's.
 4. The totals row says what it totals (this page, or the whole filter) in words; the whole-filter totals come from the backend (B31).
 5. Every row type of a بکری's cash (موقع پر جمع, نقد ادائیگی, پیشگی) is checked to show as its own row with its بکری number, on screen, in print and in the assistant's R12.
 6. The money-calculations agent reviews that roker rows, cards, tile and R12 agree on fixtures with every cash posting type.
 
-Worked numbers (the dev data, 07-12-2026): closing 916,360 = journal balance of 01010001 = tile موجود روکڑ. The page that opens shows بکری 7, موقع پر جمع +47,900 (or its two buyer rows 21,000 and 26,900) and the closing 916,360.
+Worked numbers (the dev data, 07-12-2026): closing 916,360 = journal balance of 01010001 = tile موجود روکڑ. Page 1 starts with بکری 7, موقع پر جمع +47,900, balance 916,360.
 
 ### B2. ادھاری تفصیل print: the buyer name breaks into letters
 
@@ -406,6 +406,10 @@ Exact Rust types are written here by `backend` in T1.
   - an edit requires `sign` and `reason` on any day (`ERR_SIGN_REQUIRED`, field `sign`); a سرمایہ edit also checks the partner unlock;
   - every cancel command refuses it (`ERR_ASSISTANT_CANNOT_CANCEL`); every بکری command refuses it (`ERR_ASSISTANT_NO_BIKRI`);
   - a draft id already saved is refused (`ERR_DRAFT_ALREADY_SAVED`).
+- **Origin, as built (lead decision, 07-12-2026, T1).** `origin` is an optional command argument beside `afterHours` (`invoke(cmd, { input, afterHours, origin })`), not a field inside each input, so every screen call and test stays unchanged. Wire shape: `{ kind: "screen" }` or `{ kind: "assistant", draft_id: "<1 to 64 of A-Z a-z 0-9 _ ->" }`; absent means screen. 48 save and edit commands take it; 22 cancel-family commands refuse it (`ERR_ASSISTANT_CANNOT_CANCEL`); 10 بکری commands and the چکتا add refuse it (`ERR_ASSISTANT_NO_BIKRI`). `day_fix_open` and `day_fix_close` accept it, because the card saves on a closed day through them (FR-21.4, X9); the plain `day_reopen` is refused.
+- **Robustness tests touched in T1 (lead decision, 07-12-2026).** No robustness teammate was running, so `backend` updated only the hard-coded daily limit 20 → 40 (FR-7.81) and the command table for the new commands in robustness-owned tests. The robustness gate (T9) rechecks them.
+- **Card order, as built (lead decision, 07-12-2026, T3).** ضروری first, then اثر, then اختیاری, with محفوظ کریں and the other buttons in the card header, so the save and the effect are seen with no scrolling at 1366 x 768 (FR-7.97). The three parts stay as the PRD names them.
+- **Warnings input (T2).** `assistant_checks::warnings` takes `exclude_voucher_id`, which an edit card must pass, so an edit never warns against itself. A buyer's پیشگی is read as type `payment` (FR-15.11).
 - **Draft table.** New migration: `assistant_drafts` (draft_id unique, conversation_id, action, mode new or edit, created_at, outcome: saved, left, expired, failed; entity, entity_id, saved_at). Append-only except the one outcome update, guarded like `journal_entries` draft to posted. No amount is stored.
 - **`assistant_ask`** gains the answer kind `draft`: `DraftCard { draft_id, action, mode, entity_id (edit), fields: [{key, text, source: question | card | button | app_default, required}], missing: [key], question: {key, choices[]} | null }`. Money travels as text, the way the screen sends it; the card then calls the screen's preview command with it.
 - **`assistant_draft_answer(conversation_id, draft_id, key, text | choice)`** answers a card question with no model call when the app can read it; else it continues the question (not counted again).

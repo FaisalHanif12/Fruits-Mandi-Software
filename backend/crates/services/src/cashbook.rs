@@ -8,9 +8,13 @@
 //! shows once; a cancelled one not at all); `show_reversed` adds the reversed ones and their الٹا
 //! اندراج. Totals, summary and cards are over the entries in force, so the switch never changes them.
 //!
-//! The running cash is the opening cash plus the sums of the rows up to it, over the whole range, so a
-//! page far down has the right figure. The sums are `SUM()` on INTEGER columns; the differences are
-//! worked out here with checked maths.
+//! **Newest first (PRD FR-16.14 v1.69, plan 113 B1).** With no sort the rows are newest first, 50 to a
+//! page, so page 1 holds the newest money and the first row of it has the closing cash as its running
+//! cash. An explicit sort is honoured as it is asked for (by day it can be oldest first).
+//!
+//! The running cash of a row is the opening cash plus the sums of the rows up to it in day order, over
+//! the whole range, so a page far down has the right figure in either order. The sums are `SUM()` on
+//! INTEGER columns; the differences are worked out here with checked maths.
 
 use std::collections::HashMap;
 
@@ -19,8 +23,8 @@ use mandi_db::cashbook as repo;
 use mandi_db::rusqlite::Connection;
 use mandi_domain::core::accounts::RecordRef;
 use mandi_domain::core::cashbook::{
-    CashGroup, CashGroupSummary, CashKind, CashRefs, CashRowStatus, Cashbook, CashbookInput,
-    CashbookRow, CashbookTotals,
+    CashGroup, CashGroupSummary, CashKind, CashMonthPage, CashRefs, CashRowStatus, Cashbook,
+    CashbookInput, CashbookRow, CashbookTotals,
 };
 use mandi_domain::core::codes::{CodeType, number_code};
 use mandi_domain::core::dates::BusinessDate;
@@ -34,6 +38,10 @@ use crate::context::Context;
 use crate::day;
 use crate::error::{ServiceError, money_error};
 use crate::page;
+
+/// How many rows a page of the cash book holds when the screen sends a limit of 0 (PRD FR-16.14 v1.69,
+/// plan 113 B1). The other lists keep the global default of `page::DEFAULT_PAGE`.
+pub const CASHBOOK_DEFAULT_PAGE: u32 = 50;
 
 /// The controls whose lines are the partners' side of linked money (PRD FR-16.6, FR-16.13): never
 /// the party of a cash row.
@@ -65,10 +73,10 @@ fn bound(
     errors.take(validate::date(field, text, today))
 }
 
-/// The order of the sort asked for.
+/// The order of the sort asked for. No sort is by day, newest first (plan 113 B1).
 fn order_of(input: &CashbookInput) -> Result<repo::Order, ServiceError> {
     let Some(sort) = &input.sort else {
-        return Ok(repo::Order::Date { desc: false });
+        return Ok(repo::Order::Date { desc: true });
     };
     // The sort is checked first: an unknown column is refused (plan 38 R4).
     let chosen = sort
@@ -86,9 +94,36 @@ fn order_of(input: &CashbookInput) -> Result<repo::Order, ServiceError> {
     })
 }
 
+/// The page size of the cash book: the limit asked for, or [`CASHBOOK_DEFAULT_PAGE`] when it is 0.
+fn limit_of(limit: u32) -> i64 {
+    i64::from(if limit == 0 {
+        CASHBOOK_DEFAULT_PAGE
+    } else {
+        limit
+    })
+}
+
+/// How many pages `total` rows make (at least 1). Example: 0 rows: 1; 25 rows: 1; 26 rows: 2.
+fn page_count_of(total: i64, limit: i64) -> i64 {
+    if total <= 0 || limit <= 0 {
+        return 1;
+    }
+    total
+        .saturating_sub(1)
+        .checked_div(limit)
+        .and_then(|pages_before| pages_before.checked_add(1))
+        .unwrap_or(1)
+}
+
 /// One page of the cash book with the cards, the totals and the summary over the whole range (PRD
-/// FR-16.14, FR-19.11). Without `from` the book starts at the first entry and the opening is 0. Read
-/// only.
+/// FR-16.14, FR-19.11, plan 113 B1). Without `from` the book starts at the first entry and the opening
+/// is 0.
+///
+/// With no sort the rows are newest first and a page holds 50 (`CASHBOOK_DEFAULT_PAGE`) when
+/// `input.limit` is 0, so page 1 (`input.offset` 0) holds the newest money. `input.offset` is used as
+/// given: the answer says where the page is (`offset`, `page_number`, `page_count`). Each row keeps
+/// its running cash (the cash after that row, in day order), so the first row of page 1 has
+/// `closing_paisa` as its running cash. Read only.
 ///
 /// # Errors
 /// The date codes on `from` and `to`; the sort codes; `ServiceError::Db`.
@@ -142,43 +177,49 @@ pub fn get(ctx: &Context, input: &CashbookInput) -> Result<Cashbook, ServiceErro
             };
             (set, totals)
         };
-        let keys = repo::page(
-            conn,
-            &filter,
-            set,
-            &order,
-            i64::from(input.offset),
-            page::limit_of(input.limit),
-        )?;
+        let limit = limit_of(input.limit);
+        let offset = i64::from(input.offset);
+        let keys = repo::page(conn, &filter, set, &order, offset, limit)?;
         let rows = rows_of(conn, cash, &keys, opening)?;
-        // Month headings with their subtotals, for the months this page touches (plan 38 B2).
-        let months = match (
-            input.group_by_month && in_date_order,
-            rows.first(),
-            rows.last(),
-        ) {
-            (true, Some(first), Some(last)) => {
-                let newest_first = matches!(order, repo::Order::Date { desc: true });
-                page::month_subtotals(
-                    repo::months_between(conn, &filter, (&first.entry_date, &last.entry_date))?,
-                    &[("in_paisa", true), ("out_paisa", true)],
-                    newest_first,
-                )
-            }
+        // Month headings with their subtotals, for the months this page touches (plan 38 B2), and
+        // for each whether it goes on in another page (plan 113 B1).
+        let grouped = input.group_by_month && in_date_order;
+        let newest_first = matches!(order, repo::Order::Date { desc: true });
+        let months = match (grouped, rows.first(), rows.last()) {
+            (true, Some(first), Some(last)) => page::month_subtotals(
+                repo::months_between(conn, &filter, (&first.entry_date, &last.entry_date))?,
+                &[("in_paisa", true), ("out_paisa", true)],
+                newest_first,
+            ),
             _ => Vec::new(),
         };
+        let month_pages = if grouped {
+            month_pages_of(conn, cash, (&filter, set, &order), offset, &rows)?
+        } else {
+            Vec::new()
+        };
+        let page_number = offset
+            .checked_div(limit)
+            .and_then(|before| before.checked_add(1))
+            .unwrap_or(1);
         let (capital_dr, capital_cr) = repo::capital_sums(conn, to)?;
+        let page_totals = page_totals_of(&rows)?;
         Ok(Cashbook {
             total_capital_paisa: net(capital_cr, capital_dr)?,
             opening_paisa: opening,
             closing_paisa: closing,
             first_entry_date: repo::first_entry_date(conn, cash)?,
             rows,
+            page_totals,
             total_count: set.rows,
             totals: CashbookTotals {
                 in_paisa: paisa(totals.in_paisa)?,
                 out_paisa: paisa(totals.out_paisa)?,
             },
+            offset,
+            limit,
+            page_number,
+            page_count: page_count_of(set.rows, limit),
             summary: summary_of(&repo::sums_by_kind(
                 conn,
                 &repo::Filter {
@@ -187,8 +228,113 @@ pub fn get(ctx: &Context, input: &CashbookInput) -> Result<Cashbook, ServiceErro
                 },
             )?)?,
             months,
+            month_pages,
         })
     })
+}
+
+/// What the rows of a page in force add up to, in checked `Paisa` maths (plan 113 B1). A reversed
+/// posting and its الٹا اندراج (shown only with `show_reversed`) are left out, as in the totals of the
+/// whole range, so the pages of a book add up to its totals.
+fn page_totals_of(rows: &[CashbookRow]) -> Result<CashbookTotals, ServiceError> {
+    let (mut cash_in, mut cash_out) = (Paisa::ZERO, Paisa::ZERO);
+    for row in rows.iter().filter(|r| r.status == CashRowStatus::Live) {
+        cash_in = cash_in.checked_add(row.in_paisa).map_err(money_error)?;
+        cash_out = cash_out.checked_add(row.out_paisa).map_err(money_error)?;
+    }
+    Ok(CashbookTotals {
+        in_paisa: cash_in,
+        out_paisa: cash_out,
+    })
+}
+
+/// The month (`YYYY-MM`) of the row at position `at` of the list (0 is the first row in the order
+/// shown), or `None` when the list has no such row. One row of the same query the page is read with,
+/// so it agrees with the page by construction.
+fn month_at(
+    conn: &Connection,
+    cash: i64,
+    list: (&repo::Filter<'_>, repo::RowSums, &repo::Order),
+    at: i64,
+) -> Result<Option<String>, ServiceError> {
+    let (filter, set, order) = list;
+    if at < 0 || at >= set.rows {
+        return Ok(None);
+    }
+    let keys = repo::page(conn, filter, set, order, at, 1)?;
+    let Some(key) = keys.first() else {
+        return Ok(None);
+    };
+    let facts = repo::rows(conn, cash, &[key.key])?;
+    Ok(facts.get(&key.key).map(|row| {
+        row.entry_date
+            .get(..7)
+            .unwrap_or(&row.entry_date)
+            .to_owned()
+    }))
+}
+
+/// The months of a page of rows in day order (newest first or oldest first), in the order of the
+/// page, each with how many of its rows are on the page and whether it goes on in another page (plan
+/// 113 B1).
+///
+/// A month in the middle of the page is whole. Only the first and the last month of the page may go
+/// on, and that is told by the rows beside the page: the month goes on BEFORE when the row just
+/// before the page is in the same month as the first row, and AFTER when the row just after the page
+/// is in the same month as the last row. That reads the list itself, not a count, so it cannot
+/// disagree with what the pages show. The whole count of a month that goes on is the rows the list
+/// has in it (`rows_in_days`). Example, newest first: 33 rows in pages of 25, October having 8 of
+/// them after December's 9 and November's 14: page 1 holds 2 of October and it goes on; page 2 holds
+/// the other 6 and it goes on from before.
+fn month_pages_of(
+    conn: &Connection,
+    cash: i64,
+    list: (&repo::Filter<'_>, repo::RowSums, &repo::Order),
+    offset: i64,
+    rows: &[CashbookRow],
+) -> Result<Vec<CashMonthPage>, ServiceError> {
+    // The months of the page and their rows on it, in the order of the page.
+    let mut months: Vec<(String, i64)> = Vec::new();
+    for row in rows {
+        let month = row.entry_date.get(..7).unwrap_or(&row.entry_date);
+        match months.last_mut() {
+            Some((last, count)) if last == month => {
+                *count = count
+                    .checked_add(1)
+                    .ok_or_else(|| data("the rows of the cash book do not fit"))?;
+            }
+            _ => months.push((month.to_owned(), 1)),
+        }
+    }
+    let after_page = offset
+        .checked_add(i64::try_from(rows.len()).unwrap_or(i64::MAX))
+        .ok_or_else(|| data("the rows of the cash book do not fit"))?;
+    let before_month = month_at(conn, cash, list, offset.saturating_sub(1))?.filter(|_| offset > 0);
+    let after_month = month_at(conn, cash, list, after_page)?;
+    let last_index = months.len().saturating_sub(1);
+    let (filter, _, _) = list;
+    months
+        .into_iter()
+        .enumerate()
+        .map(|(index, (month, rows_on_page))| {
+            let continues_before = index == 0 && before_month.as_deref() == Some(month.as_str());
+            let continues_after =
+                index == last_index && after_month.as_deref() == Some(month.as_str());
+            let rows_in_month = if continues_before || continues_after {
+                let (first_day, last_day) = (format!("{month}-01"), format!("{month}-31"));
+                repo::rows_in_days(conn, filter, Some(&first_day), Some(&last_day))?.rows
+            } else {
+                rows_on_page
+            };
+            Ok(CashMonthPage {
+                month,
+                rows_on_page,
+                rows_in_month,
+                continues_before,
+                continues_after,
+            })
+        })
+        .collect::<Result<_, ServiceError>>()
 }
 
 /// Cash in hand at the end of the day before the first day of the range: the whole book less what

@@ -806,6 +806,8 @@ export function checkBackendTemplates(root, defined) {
   /** Templates that are not message IDs (a file name, a window label, a job name). */
   const notMessages = new Set([
     'c-{}-{}',
+    // The id of an entry card's draft (plan 113), made like a conversation id.
+    'd-{}-{}',
     'pre-migration-{}-{}-{}.db',
     'snapshot-{}.db',
     'verify-{}.db',

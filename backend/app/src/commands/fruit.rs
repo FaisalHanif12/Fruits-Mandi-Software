@@ -16,6 +16,8 @@ use mandi_services::{auth, fruit};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Works out a fruit entry before it is saved: the value, each partner's part, who is credited and
 /// the lot's balance after. Read only. The mistakes come back inside the preview, each at its field.
@@ -45,9 +47,11 @@ pub async fn fruit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<FruitSaved, UiError> {
     run_save(app, "fruit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         let mut shown = fruit::save(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {
             shown.preview.hide_partners();
@@ -66,9 +70,11 @@ pub async fn fruit_edit<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitEditInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<FruitEdited, UiError> {
     run_save(app, "fruit_edit", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         let mut shown = fruit::edit(ctx, &actor, &input)?;
         if partner_code::is_locked(ctx)? {
             shown.preview.hide_partners();
@@ -89,9 +95,12 @@ pub async fn fruit_edit<R: tauri::Runtime>(
 pub async fn fruit_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: FruitCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<FruitCancelled, UiError> {
     run(app, "fruit_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::cancel_fruit(ctx, &actor, &input)
     })
     .await
@@ -151,9 +160,11 @@ pub async fn fruit_lots<R: tauri::Runtime>(
 pub async fn fruit_agent_shop_add<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: AgentShopInput,
+    origin: Option<Origin>,
 ) -> Result<AccountRow, UiError> {
     run(app, "fruit_agent_shop_add", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         fruit::agent_shop_add(ctx, &actor, &input)
     })
     .await

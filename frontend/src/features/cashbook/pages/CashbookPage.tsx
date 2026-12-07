@@ -17,7 +17,7 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import { useDayStatus } from '../../../app/use-day-status';
 import type { CashbookRow } from '../../../bindings/CashbookRow';
 import { uiErrorOf } from '../../../shared/api';
-import { PagedList, type ListContext } from '../../../shared/grid';
+import { PagedList, type ListContext, type MonthContinues } from '../../../shared/grid';
 import { useListWindow, useRememberedFlag } from '../../../shared/hooks';
 import { SHORTCUTS, formNavigationProps } from '../../../shared/keyboard';
 import {
@@ -38,6 +38,7 @@ import {
 } from '../../../shared/ui';
 import { useOpenRowSource } from '../../reports';
 import { CashCards } from '../components/CashCards';
+import { CashBookFoot } from '../components/CashBookFoot';
 import { CashSummary, CashSummaryToggle } from '../components/CashSummary';
 import { OpeningsToCashView } from '../components/OpeningsToCashView';
 import { useCashbook, useOpeningsToCashPreview } from '../hooks';
@@ -110,11 +111,23 @@ function CashbookScreen({ today }: { today: string }) {
         first === undefined
           ? {}
           : {
-              kind: context.text('glossary-meezan'),
+              // The label says it totals every page of the filter (plan 113 B1).
+              kind: context.text('cashbook-totals-all'),
               in: context.money(first.totals.in_paisa),
               out: context.money(first.totals.out_paisa),
             },
     }),
+    [first],
+  );
+  // Where the rest of a month's rows are, when they are on another page: the backend knows (plan 113 B1).
+  const monthContinues = useCallback(
+    (month: string): MonthContinues | null => {
+      const found = first?.month_pages.find((candidate) => candidate.month === month);
+      if (found === undefined) return null;
+      if (found.continues_before && found.continues_after) return 'other';
+      if (found.continues_before) return 'previous';
+      return found.continues_after ? 'next' : null;
+    },
     [first],
   );
   const newExpense = () => {
@@ -243,7 +256,12 @@ function CashbookScreen({ today }: { today: string }) {
         months={
           first === undefined
             ? undefined
-            : { months: first.months, monthOf: CASH_MONTH_OF, columnOf: CASH_MONTH_COLUMNS }
+            : {
+                months: first.months,
+                monthOf: CASH_MONTH_OF,
+                columnOf: CASH_MONTH_COLUMNS,
+                continues: monthContinues,
+              }
         }
         empty={
           filter === null ? (
@@ -276,6 +294,7 @@ function CashbookScreen({ today }: { today: string }) {
           )
         }
         totals={totals}
+        footer={first === undefined ? undefined : <CashBookFoot book={first} />}
       />
       <ListWindowBar window={listWindow} />
     </ListPage>

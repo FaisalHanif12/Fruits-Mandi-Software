@@ -28,6 +28,12 @@ use mandi_assistant::ask::{
     AssistantNewConversationInput, AssistantPickInput, AssistantQuickInput, AssistantRerunInput,
     ConversationStarted, FailureKind, FoundAs, StopReason,
 };
+use mandi_assistant::draft::keys::fields_of;
+use mandi_assistant::draft::{
+    AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftAction,
+    DraftCard, DraftChoice, DraftClosed, DraftField, DraftMode, DraftOutcome, DraftQuestion,
+    FieldSource,
+};
 use mandi_assistant::limits::DAILY_LIMIT;
 use mandi_assistant::log::{
     AssistantLogListInput, AssistantLogPage, AssistantLogRow, LogSource, LogTool,
@@ -206,7 +212,161 @@ fn reply(question_id: i64, outcome: AskOutcome) -> AskReply {
         asked_role: None,
         found_as: None,
         confirm: None,
+        draft: None,
     }
+}
+
+// ---- the entry card (plan 113 T1) -------------------------------------------------------------
+
+/// Every box of an action, from the key table (`draft::keys`), with the texts that are filled and
+/// the keys still missing. A box with a default gets it from the app (`today` is 2026-10-10 here).
+/// So a fixture can never name a box the table does not have.
+fn card_of(
+    draft_id: &str,
+    action: DraftAction,
+    filled: &[(&str, &str, FieldSource)],
+    question: Option<DraftQuestion>,
+) -> DraftCard {
+    let mut fields = Vec::new();
+    let mut missing = Vec::new();
+    for spec in fields_of(action) {
+        let given = filled.iter().find(|(key, _, _)| *key == spec.key);
+        let (text, source) = match (given, spec.default) {
+            (Some((_, text, source)), _) => ((*text).to_owned(), *source),
+            (None, Some("today")) => ("2026-10-10".to_owned(), FieldSource::AppDefault),
+            (None, Some(default)) => (default.to_owned(), FieldSource::AppDefault),
+            (None, None) => (String::new(), FieldSource::AppDefault),
+        };
+        if spec.required && text.is_empty() {
+            missing.push(spec.key.to_owned());
+        }
+        fields.push(DraftField {
+            key: spec.key.to_owned(),
+            text,
+            source,
+            required: spec.required,
+        });
+    }
+    DraftCard {
+        draft_id: draft_id.to_owned(),
+        action,
+        mode: DraftMode::New,
+        entity_id: None,
+        fields,
+        missing,
+        question,
+        warnings: None,
+        then: None,
+    }
+}
+
+/// E2E-71: "akram se 5000 wasooli" gives a card that is ready: party and amount from the question,
+/// the date filled by the app, nothing missing, no question. Money is text, as the screen sends it.
+fn draft_ready() -> AskReply {
+    let mut r = reply(31, AskOutcome::Draft);
+    r.draft = Some(card_of(
+        "d-7a1f",
+        DraftAction::Receipt,
+        &[
+            ("party", "a20", FieldSource::Question),
+            ("amount", "5000", FieldSource::Question),
+        ],
+        None,
+    ));
+    r
+}
+
+/// "wasooli add karo" with no party and no amount: the card asks for the party first, typed text
+/// (no buttons), and the amount waits in `missing`.
+fn draft_asks_party() -> AskReply {
+    let mut r = reply(32, AskOutcome::Draft);
+    r.draft = Some(card_of(
+        "d-7a20",
+        DraftAction::Receipt,
+        &[],
+        Some(DraftQuestion {
+            key: "party".to_owned(),
+            choices: Vec::new(),
+        }),
+    ));
+    r
+}
+
+/// "kharcha add karo": the card is the خرچہ card, whose first box is the kind (PRD FR-7.67). The
+/// choices are fixed words; the answer changes the card's action and keeps the draft id.
+fn draft_asks_kind() -> AskReply {
+    let mut r = reply(33, AskOutcome::Draft);
+    let kind = fields_of(DraftAction::ShopExpense)[0];
+    r.draft = Some(card_of(
+        "d-7a21",
+        DraftAction::ShopExpense,
+        &[],
+        Some(DraftQuestion {
+            key: "kind".to_owned(),
+            choices: kind
+                .choices
+                .iter()
+                .map(|value| DraftChoice {
+                    value: (*value).to_owned(),
+                    option: None,
+                })
+                .collect(),
+        }),
+    ));
+    r
+}
+
+/// The write chip "وصولی": an empty card, the date filled, the party and the amount missing, and no
+/// question (the first missing box is typed text). No model call, nothing counted.
+fn draft_start_receipt() -> AskReply {
+    let mut r = reply(35, AskOutcome::Draft);
+    r.draft = Some(card_of("d-7a23", DraftAction::Receipt, &[], None));
+    r
+}
+
+/// The write chip "نیا کھاتہ": the first missing box is the kind, a choice, so the card asks it.
+fn draft_start_account() -> AskReply {
+    let mut r = reply(36, AskOutcome::Draft);
+    let kind = fields_of(DraftAction::Account)[0];
+    r.draft = Some(card_of(
+        "d-7a24",
+        DraftAction::Account,
+        &[],
+        Some(DraftQuestion {
+            key: "kind".to_owned(),
+            choices: kind
+                .choices
+                .iter()
+                .map(|value| DraftChoice {
+                    value: (*value).to_owned(),
+                    option: None,
+                })
+                .collect(),
+        }),
+    ));
+    r
+}
+
+/// Two buyers fit the name: the choices carry the records.
+fn draft_asks_which() -> AskReply {
+    let mut r = reply(34, AskOutcome::Draft);
+    r.draft = Some(card_of(
+        "d-7a22",
+        DraftAction::Receipt,
+        &[("amount", "5000", FieldSource::Question)],
+        Some(DraftQuestion {
+            key: "party".to_owned(),
+            choices: which_one()
+                .options
+                .into_iter()
+                .map(|option| DraftChoice {
+                    value: option.key.clone(),
+                    option: Some(option),
+                })
+                .collect(),
+        }),
+    ));
+    r
 }
 
 fn answer(parts: Vec<AnswerPart>) -> Answer {
@@ -1750,6 +1910,84 @@ fn contract_fixtures_are_the_contract() {
             limit: DAILY_LIMIT,
         },
     );
+    // The entry card (plan 113 T1): four replies of `assistant_ask`, and the two card commands.
+    for (name, request, card) in [
+        (
+            "assistant_reply_draft_ready",
+            ask("akram se 5000 wasooli"),
+            draft_ready(),
+        ),
+        (
+            "assistant_reply_draft_asks_party",
+            ask("wasooli add karo"),
+            draft_asks_party(),
+        ),
+        (
+            "assistant_reply_draft_asks_kind",
+            ask("kharcha add karo"),
+            draft_asks_kind(),
+        ),
+        (
+            "assistant_reply_draft_asks_which",
+            ask("akram se 5000 wasooli"),
+            draft_asks_which(),
+        ),
+    ] {
+        ask_request(name, &request);
+        pair(name, &request, &card);
+    }
+    let answer_party = json!({
+        "conversation_id": "c-1", "draft_id": "d-7a20", "key": "party",
+        "text": "akram", "choice": null
+    });
+    let _: AssistantDraftAnswerInput = serde_json::from_value(answer_party.clone()).unwrap();
+    pair(
+        "assistant_draft_answer_text",
+        &answer_party,
+        &draft_asks_which(),
+    );
+    let answer_kind = json!({
+        "conversation_id": "c-1", "draft_id": "d-7a21", "key": "kind",
+        "text": null, "choice": "shop"
+    });
+    let _: AssistantDraftAnswerInput = serde_json::from_value(answer_kind.clone()).unwrap();
+    pair(
+        "assistant_draft_answer_choice",
+        &answer_kind,
+        &draft_ready(),
+    );
+    for (name, action, card) in [
+        (
+            "assistant_draft_start_receipt",
+            "receipt",
+            draft_start_receipt(),
+        ),
+        (
+            "assistant_draft_start_account",
+            "account",
+            draft_start_account(),
+        ),
+    ] {
+        let start = json!({ "action": action, "conversation_id": null });
+        let _: AssistantDraftStartInput = serde_json::from_value(start.clone()).unwrap();
+        pair(name, &start, &card);
+    }
+    let leave = json!({ "draft_id": "d-7a1f", "outcome": "left" });
+    let _: AssistantDraftCloseInput = serde_json::from_value(leave.clone()).unwrap();
+    pair(
+        "assistant_draft_close",
+        &leave,
+        &DraftClosed {
+            draft_id: "d-7a1f".to_owned(),
+            outcome: DraftOutcome::Left,
+        },
+    );
+    // The boxes of every card of Phase A: keys, compulsory or not, and the screen input field each
+    // one fills (plan 113 Section 13). The frontend builds its card forms from this table.
+    reply_only(
+        "assistant_draft_fields",
+        &mandi_assistant::draft::keys::PHASE_A,
+    );
     let list = json!({ "offset": 0, "limit": 100 });
     let _: AssistantLogListInput = serde_json::from_value(list.clone()).unwrap();
     pair("assistant_log_list_first_page", &list, &log_page());
@@ -1792,9 +2030,9 @@ fn contract_fixtures_are_the_contract() {
 /// The shape rules the screens rely on, checked on the fixtures' source values.
 #[test]
 fn the_replies_keep_the_contract_rules() {
-    // Every reply names today's count against the fixed limit of 20.
+    // Every reply names today's count against the fixed limit of 40.
     for r in [answered(), which_one(), locked(), offline(), error_404()] {
-        assert_eq!(r.limit, 20);
+        assert_eq!(r.limit, 40);
         assert!(r.count_today <= r.limit);
     }
     // At most 20 rows in a table, at most 5 options, at most 3 next questions.

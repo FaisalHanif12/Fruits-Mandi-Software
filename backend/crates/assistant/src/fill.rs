@@ -794,7 +794,7 @@ pub fn options_of(state: &State, find_id: &str) -> Vec<AnswerOption> {
     options
 }
 
-fn options_of_matches(matches: &[Node]) -> Vec<AnswerOption> {
+pub(crate) fn options_of_matches(matches: &[Node]) -> Vec<AnswerOption> {
     matches
         .iter()
         .filter_map(|m| {

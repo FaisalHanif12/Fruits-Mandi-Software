@@ -5,5 +5,5 @@
   "model": "openai/gpt-6-luna",
   "default_model": "openai/gpt-6-luna",
   "count_today": 9,
-  "limit": 20
+  "limit": 40
 }

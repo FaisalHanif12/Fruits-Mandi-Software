@@ -9,6 +9,9 @@ import { message, visible } from './render';
 /** How many rows a list asks for until the Owner chooses another number (plan 38 R1). */
 export const PAGE_ROWS = DEFAULT_PAGE_SIZE;
 
+/** How many rows the روکڑ بک asks for until the Owner chooses: 50, newest first (Umar, 07-12-2026, plan 113 B1). */
+export const CASHBOOK_ROWS = 50;
+
 /** How many rows a list of records (the trips and the gardens) asks for until the Owner chooses (PRD FR-19.11 v1.57). */
 export const RECORD_ROWS = RECORDS_PAGE_SIZE;
 

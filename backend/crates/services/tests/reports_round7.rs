@@ -261,13 +261,19 @@ fn r12_names_the_other_side_only_when_it_is_one_account() {
 #[test]
 fn r12_is_the_cash_book_of_the_screen_row_for_row() {
     let w = real_day();
+    // R12 is a book in day order, oldest first. The screen opens newest first (plan 113 B1), so the
+    // row for row comparison asks it for the oldest first order by an explicit sort.
     let screen = cashbook::get(
         &w.env.ctx,
         &CashbookInput {
             group_by_month: false,
             show_reversed: false,
             kinds: None,
-            sort: None,
+            sort: Some(mandi_services::core::paging::SortInput {
+                language: None,
+                column: "entry_date".into(),
+                direction: mandi_services::core::paging::SortDirection::Asc,
+            }),
             from: Some("10-10-2026".into()),
             to: Some("10-10-2026".into()),
             offset: 0,

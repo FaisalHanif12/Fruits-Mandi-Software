@@ -10,6 +10,7 @@ import type { AskReply } from '../../bindings/AskReply';
 import type { AssistantKeyRemoveInput } from '../../bindings/AssistantKeyRemoveInput';
 import type { AssistantKeySaveInput } from '../../bindings/AssistantKeySaveInput';
 import type { AssistantSettingsSetInput } from '../../bindings/AssistantSettingsSetInput';
+import type { DraftAction } from '../../bindings/DraftAction';
 import type { AssistantStatus } from '../../bindings/AssistantStatus';
 import type { PickChoice } from '../../bindings/PickChoice';
 import type { QuickChip } from '../../bindings/QuickChip';
@@ -17,6 +18,7 @@ import { uiErrorOf } from '../../shared/api';
 import { usePagedQuery } from '../../shared/hooks';
 import {
   assistantAsk,
+  assistantDraftStart,
   assistantKeyRemove,
   assistantKeySave,
   assistantLogList,
@@ -30,6 +32,8 @@ import {
   assistantWarm,
   listenSteps,
 } from './api';
+import { leaveOpenCard } from './draft/hooks';
+import { useCardStore } from './draft/card-store';
 import { useAssistantStore, type Asked } from './store';
 
 export const ASSISTANT_STATUS_KEY = ['assistant_status'] as const;
@@ -88,6 +92,11 @@ export function useStepLines() {
 export interface AssistantRunner {
   /** A typed question (counts in the 20 a day). */
   ask: (text: string) => void;
+  /**
+   * A write chip: opens an empty card of one action (no model, not counted, works offline). `saved` is the account that
+   * was just made when this is the voucher that waited for it: the chat says so first (plan 113 X1).
+   */
+  write: (action: DraftAction, saved?: AnswerName) => void;
   /** A quick question (no model, not counted). */
   quick: (chip: QuickChip, party: { id: number; name: AnswerName } | null) => void;
   /** A choice for a question that waits: a match, or the partner code. */
@@ -112,9 +121,20 @@ export function useAssistantRunner(): AssistantRunner {
         (reply) => {
           useAssistantStore.getState().setReply(id, reply);
           syncCount(reply);
+          // An entry the assistant prepared opens as a card above the question box (plan 113, PRD FR-7.94).
+          if (reply.outcome === 'draft' && reply.draft !== undefined) {
+            useCardStore.getState().openCard(id, reply.draft, Date.now());
+          }
         },
         (failure: unknown) => {
-          useAssistantStore.getState().setError(id, uiErrorOf(failure));
+          const error = uiErrorOf(failure);
+          // The question held the sign or the partner code: nothing was sent or logged, and it is shown nowhere
+          // (plan 113 W11, PRD FR-7.100). The panel only says why.
+          if (error.errors.some((item) => item.code === 'ERR_SECRET_IN_QUESTION')) {
+            useAssistantStore.getState().dropSecret(id);
+          } else {
+            useAssistantStore.getState().setError(id, error);
+          }
         },
       );
     };
@@ -122,6 +142,14 @@ export function useAssistantRunner(): AssistantRunner {
       ask: (text) => {
         run({ type: 'text', text }, () =>
           assistantAsk({ text, conversation_id: useAssistantStore.getState().conversationId }),
+        );
+      },
+      write: (action, saved) => {
+        run({ type: 'write', action, ...(saved === undefined ? {} : { saved }) }, () =>
+          assistantDraftStart({
+            action,
+            conversation_id: useAssistantStore.getState().conversationId,
+          }),
         );
       },
       quick: (chip, party) => {
@@ -163,6 +191,8 @@ export function useStartNewConversation(): () => void {
         // Not shown: see above.
       }
     })();
+    // A card ends with the conversation (plan 113 S14).
+    leaveOpenCard('expired');
     useAssistantStore.getState().newConversation();
   }, []);
 }

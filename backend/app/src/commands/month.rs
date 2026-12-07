@@ -17,6 +17,8 @@ use mandi_services::partner_code;
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// The months from the first entry to this month, each with where it stands. Read only.
 #[tauri::command]
@@ -51,9 +53,12 @@ pub async fn month_close_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MonthInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<MonthClosed, UiError> {
     run_save(app, "month_close_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         month::close(ctx, &actor, &input)
     })
     .await
@@ -65,9 +70,12 @@ pub async fn month_close_reverse<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MonthReverseInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<MonthReversed, UiError> {
     run_save(app, "month_close_reverse", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         month::reverse(ctx, &actor, &input)
     })
     .await

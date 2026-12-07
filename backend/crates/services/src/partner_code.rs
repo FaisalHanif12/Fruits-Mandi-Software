@@ -77,6 +77,11 @@ fn stored_tries(conn: &Connection) -> Result<(u32, Option<String>), ServiceError
     Ok((count, until))
 }
 
+/// The stored hash of the code, for the check of a question that may hold it (plan 113 W11).
+pub(crate) fn stored_hash_of(conn: &Connection) -> Result<Option<String>, ServiceError> {
+    stored_hash(conn)
+}
+
 pub(crate) fn is_set(ctx: &Context) -> Result<bool, ServiceError> {
     Ok(ctx.db.read(stored_hash)?.is_some())
 }

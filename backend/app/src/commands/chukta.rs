@@ -7,6 +7,8 @@ use mandi_services::{auth, chukta};
 
 use super::run;
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// The چکتا buyers whose names or phone hold the typed text, in either script, newest first (by
 /// the day of his last sale line), at most 10 (PRD FR-7.29). Empty text lists the newest ten.
@@ -33,9 +35,12 @@ pub async fn chukta_search<R: tauri::Runtime>(
 pub async fn chukta_add<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: ChuktaAddInput,
+    origin: Option<Origin>,
 ) -> Result<ChuktaBuyer, UiError> {
     run(app, "chukta_add", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         chukta::add(ctx, &actor, &input)
     })
     .await

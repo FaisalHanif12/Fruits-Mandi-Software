@@ -15,10 +15,36 @@
 
 import type { AskReply } from '../../src/bindings/AskReply';
 import { dashboardHandlers, inputOf, refusal, type Input } from './dev-bridge-dashboard';
-import { devValue } from './dev-bridge';
+import { bikriDevHandlers, devValue } from './dev-bridge';
+import draftReady from '../fixtures/assistant_reply_draft_ready.json';
+import draftClosed from '../fixtures/assistant_draft_close.json';
 import { bundles } from '../../src/i18n';
 import { useLanguageStore } from '../../src/shared/i18n';
 import * as real from './assistant-real';
+
+/**
+ * The backend's receipt card (plan 113), said about Akram's account of the dev books (id 21): `reply=draft` opens it,
+ * 5,000 typed, 12,880 owed, so the card shows 7,880 left.
+ */
+function receiptDraft(): AskReply {
+  const reply = draftReady as unknown as AskReply;
+  if (reply.draft === undefined) return reply;
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      fields: reply.draft.fields.map((field) =>
+        field.key === 'party' ? { ...field, text: 'a21' } : field,
+      ),
+    },
+  };
+}
+
+/** The amounts in words the dev card knows (the real words come from the backend's own functions). */
+const DEV_WORDS: Readonly<Record<string, readonly [string, string]>> = {
+  '5000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
+  '5,000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
+};
 
 /** The replies a page can ask for with `reply=<key>`. */
 export const REPLIES: Readonly<Record<string, AskReply>> = {
@@ -59,6 +85,8 @@ export const REPLIES: Readonly<Record<string, AskReply>> = {
   print_ledger: real.REPLY_PRINT_R13_LEDGER,
   // The question ran out of time after it read (plan 55): what was read, as plain tables.
   time_limit: real.REPLY_TIME_LIMIT,
+  // An entry card (plan 113): the receipt of the backend's fixture, with Akram's account of the dev books.
+  draft: receiptDraft(),
 };
 
 /**
@@ -124,6 +152,8 @@ function status() {
 }
 
 const handlers: Record<string, (input: Input) => unknown> = {
+  // The entry card calls the screens' own commands (a voucher's preview and save, the party card, the search).
+  ...bikriDevHandlers,
   ...dashboardHandlers,
   assistant_status: () => status(),
   assistant_ask: (input) => {
@@ -134,6 +164,12 @@ const handlers: Record<string, (input: Input) => unknown> = {
   assistant_pick: () => real.PICK_MATCH,
   assistant_rerun: () => real.RERUN,
   assistant_new_conversation: () => real.NEW_CONVERSATION,
+  assistant_draft_close: () => draftClosed,
+  assist_amount_words: (input) => {
+    const typed = input['text'];
+    const found = typeof typed === 'string' ? DEV_WORDS[typed.trim()] : undefined;
+    return { words: found === undefined ? null : found[input['language'] === 'en' ? 1 : 0] };
+  },
   // The warm-up of the model connection has no answer (plan 82).
   assistant_warm: () => null,
   assistant_settings_set: () => real.SETTINGS_SET,

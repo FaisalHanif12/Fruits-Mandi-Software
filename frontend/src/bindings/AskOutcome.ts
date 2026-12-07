@@ -14,6 +14,7 @@ export type AskOutcome =
   | 'not_found'
   | 'outside_books'
   | 'change_refused'
+  | 'draft'
   | 'not_understood'
   | 'checks_failed'
   | 'records_differ'

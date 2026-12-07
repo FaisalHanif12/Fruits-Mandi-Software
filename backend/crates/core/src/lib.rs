@@ -39,6 +39,7 @@ pub mod links;
 pub mod masters;
 pub mod money;
 pub mod months;
+pub mod origin;
 pub mod paging;
 pub mod partner_code;
 pub mod partners;

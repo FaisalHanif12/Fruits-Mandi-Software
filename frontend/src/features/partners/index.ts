@@ -24,3 +24,5 @@ export {
 export { ChangeCodeCard } from './components/ChangeCodeCard';
 // Plan 78: the hidden print window of a partner's month statement reads this (app/print-kinds).
 export { partnersStatementMonthPrintData } from './api';
+// The entry card of the question panel (plan 113) saves a partner's capital with the screen's own functions.
+export { saveCapitalIn, saveCapitalOut } from './api';

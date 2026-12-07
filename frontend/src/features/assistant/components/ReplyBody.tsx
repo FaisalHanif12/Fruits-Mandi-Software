@@ -7,6 +7,7 @@
 import { Localized, useLocalization } from '@fluent/react';
 import { useEffect, useRef } from 'react';
 import type { AskReply } from '../../../bindings/AskReply';
+import type { DraftAction } from '../../../bindings/DraftAction';
 import type { EntryRoute } from '../../../bindings/EntryRoute';
 import type { FailureKind } from '../../../bindings/FailureKind';
 import type { PickChoice } from '../../../bindings/PickChoice';
@@ -26,6 +27,7 @@ import { OptionsList } from './OptionsList';
 import { SourceButtons } from './SourceFooter';
 import { Figure } from './Figure';
 import { StepLines } from './StepLines';
+import { AccountMadeLine, DraftChatLine } from '../draft/DraftChatLine';
 import { useListContext } from '../../analytics';
 
 /** The reviewed words for a failed model call (D6 Section 2, `FailureKind`). */
@@ -39,6 +41,8 @@ interface ReplyBodyProps {
   onAsk: (text: string) => void;
   /** A choice for a question that waits. */
   onPick: (entryId: number, choice: PickChoice) => void;
+  /** A write chip: the "make a new account" button of a name that is in no account (plan 113 X1). */
+  onWrite?: (action: DraftAction) => void;
   /** Any question is being worked on. */
   busy: boolean;
 }
@@ -248,11 +252,13 @@ function StoppedView({ reply, reason }: { reply: AskReply; reason: StopReason | 
 function NotFoundView({
   reply,
   onPick,
+  onWrite,
   entryId,
   busy,
 }: {
   reply: AskReply;
   onPick: (entryId: number, choice: PickChoice) => void;
+  onWrite?: ((action: DraftAction) => void) | undefined;
   entryId: number;
   busy: boolean;
 }) {
@@ -318,11 +324,24 @@ function NotFoundView({
           />
         </>
       )}
+      {onWrite !== undefined && reply.entry_route?.screen === 'account' ? (
+        // A voucher asked for a name that is in no account: the new account card is one press away (plan 113 X1).
+        <div>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              onWrite('account');
+            }}
+          >
+            <Localized id="assistant-not-found-new-account" />
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
+export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProps) {
   const navigation = useAssistantNavigation();
   const reply = entry.reply;
 
@@ -404,7 +423,15 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
         </div>
       );
     case 'not_found':
-      return <NotFoundView reply={reply} onPick={onPick} entryId={entry.id} busy={busy} />;
+      return (
+        <NotFoundView
+          reply={reply}
+          onPick={onPick}
+          onWrite={onWrite}
+          entryId={entry.id}
+          busy={busy}
+        />
+      );
     case 'need_dates':
       return (
         <Notice tone="info">
@@ -514,6 +541,17 @@ export function ReplyBody({ entry, onAsk, onPick, busy }: ReplyBodyProps) {
             <span />
           </Localized>
         </Notice>
+      );
+    case 'draft':
+      // The card is pinned above the question box; the chat only says what was opened (plan 113 S4).
+      return reply.draft === undefined ? null : (
+        <div className="flex flex-col gap-2">
+          {entry.asked.type === 'write' && entry.asked.saved !== undefined ? (
+            // The voucher that waited for a new account comes back: the Owner is told the account was made first.
+            <AccountMadeLine name={entry.asked.saved} />
+          ) : null}
+          <DraftChatLine draft={reply.draft} entryId={entry.id} />
+        </div>
       );
     case 'offline':
     case 'error':

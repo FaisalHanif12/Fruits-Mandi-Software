@@ -195,6 +195,11 @@ pub const AGENT_SHOP_FRUIT_DEDUCTION_SQL: &str =
 pub const BUYER_PESHGI_SQL: &str =
     include_str!("../migrations/0031_buyer_peshgi_and_optional_reason.sql");
 
+/// Migration 32 (plan 113 T1, PRD FR-7.94, Architecture 15.3): the table `assistant_drafts`, one row
+/// for each entry card of the question panel, so a draft saves once (rule W13). It stores no amount
+/// and no secret. No existing row, amount, id or chain hash changes.
+pub const ASSISTANT_DRAFTS_SQL: &str = include_str!("../migrations/0032_assistant_drafts.sql");
+
 /// Pages copied in one step of the backup. The pause is zero: the copy is short.
 const BACKUP_PAGES_PER_STEP: i32 = 512;
 
@@ -238,6 +243,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(LOT_ADVANCE_SQL),
         M::up(AGENT_SHOP_FRUIT_DEDUCTION_SQL),
         M::up(BUYER_PESHGI_SQL),
+        M::up(ASSISTANT_DRAFTS_SQL),
     ])
 }
 

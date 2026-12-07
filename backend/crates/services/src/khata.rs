@@ -152,6 +152,8 @@ fn create_with(
         &input.confirmed_rules_words,
     )?;
     let (id, learned) = ctx.db.write(|tx| -> Result<_, ServiceError> {
+        // A save from the question panel uses up its draft in this transaction (plan 113 rule W13).
+        crate::origin::claim(ctx, tx)?;
         let now = ctx.now_text();
         let made = AccountToMake {
             control_code: "0305",

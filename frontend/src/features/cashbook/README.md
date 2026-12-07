@@ -111,3 +111,22 @@ one more route; the tab strip shows itself when there are two.
 - The four lists under the forms and the ذاتی خرچہ list have the Print button of the vouchers module
   (`ListPrintButton`, F9). The money partners took prints through `takes-print-source.ts`
   (`partner_takes_print_data`, `partner_takes_print`, window kind `partner-takes`).
+
+## Plan 113 B1: the newest money is always in view (Umar, 07-12-2026)
+
+- The book lists its rows NEWEST FIRST, 50 to a page, and opens on page 1 (PRD FR-16.14). It sends no sort, and with no
+  sort the backend answers newest first; each row keeps its own balance after it, so the balance of the top row is the
+  closing. 25, 50 and 100 rows are the choices of the page size, remembered for this screen (`defaultPageSize` of
+  `useCashbook`; 50 until the Owner chooses). A click on a column title is another order, asked with its sort, and the
+  running cash then goes (only the day order has it). A new type filter, the switch of old and cancelled postings, a new
+  30-day window and a new page size all start again at page 1.
+- The closing (آخر میں روکڑ) is in its card and again under the page buttons (`components/CashBookFoot.tsx`), always,
+  with the page's own totals beside it when the book has more than one page. It is the backend's `closing_paisa` and
+  equals the tile موجود روکڑ and R12. The totals row under the columns says "Total of all pages" (the backend's
+  `totals`, over the whole filter); the page's own figures are the backend's `page_totals`.
+- A month heading whose rows go on in another page says so (`month_pages` of the answer, `ListMonths.continues`): its
+  count and its totals stay the whole month's.
+- Every cash row of a بکری (money paid on the spot, cash paid to a seller, a lot's پیشگی) is its own row named with its
+  بکری number: "بکری 7، موقع پر جمع، انس" (`row-text.ts`).
+- Tests: `tests/unit/cashbook-newest-page.test.tsx` (page 1 is the newest with the closing as its balance; Umar's
+  بکری 7 case; 50 rows by default; page 2 older rows; the month notes; both languages) and `cashbook-book.test.tsx`.

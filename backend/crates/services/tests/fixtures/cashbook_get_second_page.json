@@ -5,52 +5,20 @@
   "first_entry_date": "2026-09-05",
   "rows": [
     {
-      "entry_id": 8,
+      "entry_id": 4,
       "entry_date": "2026-10-10",
-      "posting_type": "money_lent",
-      "kind": "money_lent",
-      "group": "lent",
+      "posting_type": "bikri_first",
+      "kind": "bikri_seller_cash",
+      "group": "bikri",
       "status": "live",
       "number": 1,
       "refs": {
         "parties": [
           {
-            "id": 37,
-            "code": "01030001",
-            "name_ur": "اسلم",
-            "name_en": "Aslam"
-          }
-        ],
-        "party_count": 1,
-        "partner": null,
-        "garden": null,
-        "trip": null,
-        "expense_head": null
-      },
-      "narration": "گھریلو ضرورت",
-      "in_paisa": 0,
-      "out_paisa": 500000,
-      "running_paisa": 3270000,
-      "source": {
-        "kind": "voucher",
-        "id": 5
-      }
-    },
-    {
-      "entry_id": 9,
-      "entry_date": "2026-10-11",
-      "posting_type": "money_lent_return",
-      "kind": "money_lent_return",
-      "group": "lent",
-      "status": "live",
-      "number": 1,
-      "refs": {
-        "parties": [
-          {
-            "id": 37,
-            "code": "01030001",
-            "name_ur": "اسلم",
-            "name_en": "Aslam"
+            "id": 19,
+            "code": "0010",
+            "name_ur": "رحیم",
+            "name_en": "Rahim"
           }
         ],
         "party_count": 1,
@@ -60,12 +28,37 @@
         "expense_head": null
       },
       "narration": "",
-      "in_paisa": 300000,
-      "out_paisa": 0,
-      "running_paisa": 3570000,
+      "in_paisa": 0,
+      "out_paisa": 500000,
+      "running_paisa": 4220000,
       "source": {
-        "kind": "voucher",
-        "id": 6
+        "kind": "bikri",
+        "id": 1
+      }
+    },
+    {
+      "entry_id": 1,
+      "entry_date": "2026-10-10",
+      "posting_type": "opening",
+      "kind": "opening_cash",
+      "group": "opening",
+      "status": "live",
+      "number": null,
+      "refs": {
+        "parties": [],
+        "party_count": 0,
+        "partner": null,
+        "garden": null,
+        "trip": null,
+        "expense_head": null
+      },
+      "narration": "",
+      "in_paisa": 5000000,
+      "out_paisa": 0,
+      "running_paisa": 4720000,
+      "source": {
+        "kind": "account",
+        "id": 1
       }
     }
   ],
@@ -74,6 +67,14 @@
     "in_paisa": 5350000,
     "out_paisa": 1500000
   },
+  "page_totals": {
+    "in_paisa": 5000000,
+    "out_paisa": 500000
+  },
+  "offset": 5,
+  "limit": 5,
+  "page_number": 2,
+  "page_count": 2,
   "summary": [
     {
       "group": "receipt",
@@ -202,5 +203,6 @@
       "out_paisa": 0
     }
   ],
-  "months": []
+  "months": [],
+  "month_pages": []
 }

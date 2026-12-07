@@ -25,6 +25,8 @@ use ts_rs::TS;
 use super::reports_engine::engine_error;
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Input of `bikri_find`: the filters and, since plan 76 point 8, the page. No page gives the
 /// newest 50, as before.
@@ -90,9 +92,12 @@ pub async fn bikri_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BikriSaveInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<BikriSaved, UiError> {
     run_save(app, "bikri_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         bikri::save(ctx, &actor, &input)
     })
     .await
@@ -219,9 +224,12 @@ pub async fn bikri_later_sale_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: LaterSaleSaveInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<LaterSaleSaved, UiError> {
     run_save(app, "bikri_later_sale_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         bikri::later_sale_save(ctx, &actor, &input)
     })
     .await
@@ -248,9 +256,12 @@ pub async fn bikri_mixed_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MixedSaleSaveInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<MixedSaleSaved, UiError> {
     run_save(app, "bikri_mixed_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         bikri::mixed_save(ctx, &actor, &input)
     })
     .await
@@ -265,9 +276,12 @@ pub async fn bikri_mixed_save<R: tauri::Runtime>(
 pub async fn bikri_mixed_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: MixedUndoInput,
+    origin: Option<Origin>,
 ) -> Result<MixedUndoResult, UiError> {
     run(app, "bikri_mixed_undo", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         cancel_guard::undo_mixed(ctx, &actor, &input)
     })
     .await
@@ -308,9 +322,12 @@ pub async fn bikri_edit_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: EditSaveInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<BikriEdited, UiError> {
     run_save(app, "bikri_edit_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         bikri::edit_save(ctx, &actor, &input)
     })
     .await
@@ -339,9 +356,12 @@ pub async fn bikri_cancel_preview<R: tauri::Runtime>(
 pub async fn bikri_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BikriCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<BikriCancelled, UiError> {
     run(app, "bikri_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         cancel_guard::cancel_bikri(ctx, &actor, &input)
     })
     .await
@@ -356,9 +376,12 @@ pub async fn bikri_cancel<R: tauri::Runtime>(
 pub async fn bikri_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: UndoInput,
+    origin: Option<Origin>,
 ) -> Result<UndoResult, UiError> {
     run(app, "bikri_undo", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         cancel_guard::undo_bikri(ctx, &actor, &input)
     })
     .await
@@ -370,9 +393,12 @@ pub async fn bikri_write_off<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: WriteOffInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<WriteOffDone, UiError> {
     run_save(app, "bikri_write_off", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         bikri::write_off(ctx, &actor, &input)
     })
     .await
@@ -387,9 +413,12 @@ pub async fn bikri_write_off<R: tauri::Runtime>(
 pub async fn bikri_write_off_undo<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: BikriWriteOffUndoRequest,
+    origin: Option<Origin>,
 ) -> Result<WriteOffUndone, UiError> {
     run(app, "bikri_write_off_undo", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_bikri()?;
         cancel_guard::undo_bikri_write_off(ctx, &actor, &input)
     })
     .await

@@ -127,6 +127,8 @@ pub fn new_conversation(
 ) -> ConversationStarted {
     if let Some(old) = &input.conversation_id {
         runtime.forget(old);
+        // The card of the old conversation ends with it (plan 113 state S14).
+        crate::draft::engine::expire_conversation(ctx, runtime, old);
     }
     ConversationStarted {
         conversation_id: runtime.new_conversation_id(ctx),

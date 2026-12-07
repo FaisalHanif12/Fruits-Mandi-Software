@@ -12,6 +12,8 @@ pub mod accounts;
 pub mod advances;
 pub mod arrivals;
 pub mod assistant;
+pub mod assistant_checks;
+pub mod assistant_drafts;
 pub mod audit;
 pub mod backup_marks;
 pub mod bikri;
@@ -53,7 +55,7 @@ pub mod statement;
 pub mod ventures;
 pub mod vouchers;
 
-pub use db::{BUSY_TIMEOUT, CHECK_WAIT, DataState, Db, DbOptions, URDU_COLLATION};
+pub use db::{BUSY_TIMEOUT, CHECK_WAIT, DataState, Db, DbOptions, URDU_COLLATION, before_commit};
 pub use error::DbError;
 /// SQLite types, re-exported so services use the same version (`Transaction`, `params!`).
 pub use rusqlite;

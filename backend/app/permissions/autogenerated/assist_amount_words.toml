@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assist-amount-words"
+description = "Enables the assist_amount_words command without any pre-configured scope."
+commands.allow = ["assist_amount_words"]
+
+[[permission]]
+identifier = "deny-assist-amount-words"
+description = "Denies the assist_amount_words command without any pre-configured scope."
+commands.deny = ["assist_amount_words"]

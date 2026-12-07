@@ -3,6 +3,7 @@
 
 use mandi_db::audit::AuditEntry;
 use mandi_domain::core::error::{ErrorCode, ErrorValue};
+use mandi_domain::core::origin::{AUDIT_DRAFT_KEY, AUDIT_ORIGIN_ASSISTANT, AUDIT_ORIGIN_KEY};
 use serde_json::{Map, Value};
 
 use crate::context::Context;
@@ -132,7 +133,46 @@ impl Event {
         self
     }
 
-    pub fn into_entry(self) -> AuditEntry {
+    /// The audit row. A save made from the question panel is marked in its new value:
+    /// `origin: "assistant"` and its `draft_id` (PRD FR-7.94, plan 113 rule W12). A screen save is
+    /// not marked, so every earlier row reads as before. The mark is added to every audit row the
+    /// command writes (a reopened day, a late save), so the whole save is traceable to its draft.
+    pub fn into_entry(mut self) -> AuditEntry {
+        let origin = crate::origin::current();
+        if let Some(draft_id) = origin.draft_id() {
+            let mark = |object: &mut Map<String, Value>| {
+                object.insert(
+                    AUDIT_ORIGIN_KEY.to_owned(),
+                    Value::String(AUDIT_ORIGIN_ASSISTANT.to_owned()),
+                );
+                object.insert(
+                    AUDIT_DRAFT_KEY.to_owned(),
+                    Value::String(draft_id.to_owned()),
+                );
+                // A proof of rule W5 was checked: say so, never the sign itself.
+                if crate::origin::proof_given() {
+                    object.insert("sign_given".to_owned(), Value::Bool(true));
+                }
+            };
+            match self.0.new_json.take() {
+                Some(Value::Object(mut object)) => {
+                    mark(&mut object);
+                    self.0.new_json = Some(Value::Object(object));
+                }
+                Some(other) => {
+                    // A value that is not an object keeps its place under `value`.
+                    let mut object = Map::new();
+                    object.insert("value".to_owned(), other);
+                    mark(&mut object);
+                    self.0.new_json = Some(Value::Object(object));
+                }
+                None => {
+                    let mut object = Map::new();
+                    mark(&mut object);
+                    self.0.new_json = Some(Value::Object(object));
+                }
+            }
+        }
         self.0
     }
 }

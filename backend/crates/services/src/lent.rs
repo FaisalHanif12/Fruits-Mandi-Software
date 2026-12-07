@@ -265,6 +265,8 @@ pub fn person_update(
     let (_, today) = day::window(ctx)?;
     let id = input.person_account_id;
     ctx.db.write(|tx| -> Result<(), ServiceError> {
+        // A save from the question panel uses up its draft in this transaction (plan 113 rule W13).
+        crate::origin::claim(ctx, tx)?;
         let person = open_lines::persons(tx, &[id])?.remove(&id).ok_or_else(|| {
             ServiceError::reject_field(ErrorCode::ErrNotFound, "person_account_id")
         })?;

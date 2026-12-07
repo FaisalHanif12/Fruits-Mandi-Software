@@ -2,7 +2,7 @@
 // Components never call invoke() (Code Standards F4). The only file that knows the wire shape.
 
 import type { SortInput } from '../../bindings/SortInput';
-import { callCommand } from '../api';
+import { callCommand, originArg, type Origin } from '../api';
 import { accountInputOf } from './account-input';
 import type {
   AccountHit,
@@ -114,6 +114,7 @@ export function accountsSave(
   draft: AccountDraft,
   confirmedRulesWords: readonly string[],
   confirmCashBelowZero = false,
+  origin?: Origin,
 ): Promise<AccountRow> {
   // Changing an opening that is in روکڑ takes cash out: when cash would end below 0 the backend answers
   // `ERR_CASH_BELOW_ZERO_NOT_CONFIRMED` (value `cash_after_paisa`) until `confirm_cash_below_zero` is true,
@@ -122,7 +123,8 @@ export function accountsSave(
     ...accountInputOf(draft, confirmedRulesWords),
     confirm_cash_below_zero: confirmCashBelowZero,
   };
-  return callCommand<AccountRow>('accounts_save', { input });
+  // `origin` is set only by an entry card of the question panel (plan 113); a screen leaves it out.
+  return callCommand<AccountRow>('accounts_save', { input, ...originArg(origin) });
 }
 
 /** Makes an account inactive or active again. An account is never deleted (PRD FR-10.6). */

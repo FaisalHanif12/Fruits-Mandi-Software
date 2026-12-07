@@ -1382,8 +1382,23 @@ fn the_cash_book_pages_in_day_order_with_the_true_running_cash_and_sorts_by_amou
     advance_on(&w, "10-10-2026", w.karim, "3,000", "");
     set_today(&w.env, 2026, 11, 5);
     advance_on(&w, "05-11-2026", w.rahim, "2,000", "");
-    let base = CashbookInput::default();
+    // The cash book opens newest first (plan 113 B1); this test walks it oldest first, by an
+    // explicit sort by the day, and checks the default is that list turned round.
+    let base = CashbookInput {
+        sort: sort("entry_date", SortDirection::Asc),
+        ..CashbookInput::default()
+    };
     let natural = cash_book(&w, base.clone());
+    let newest = cash_book(&w, CashbookInput::default());
+    assert_eq!(newest.limit, 50);
+    assert_eq!(
+        newest.rows.iter().rev().cloned().collect::<Vec<_>>(),
+        natural.rows
+    );
+    assert_eq!(
+        newest.rows.first().and_then(|r| r.running_paisa),
+        Some(newest.closing_paisa)
+    );
     assert_eq!(natural.rows.len() as i64, natural.total_count);
     assert!(natural.total_count >= 4);
     assert!(natural.rows.iter().all(|r| r.running_paisa.is_some()));
@@ -1557,7 +1572,8 @@ fn a_cash_book_page_over_a_gap_has_headings_only_for_months_with_entries() {
     advance_on(&w, "10-10-2026", w.rahim, "1,000", "");
     set_today(&w.env, 2027, 1, 5);
     advance_on(&w, "05-01-2027", w.rahim, "2,000", "");
-    // One page holds both rows: October and January, and no entry in the three months between.
+    // One page holds both rows: January and October (newest first), and no entry in the three months
+    // between.
     let list = cash_book(
         &w,
         CashbookInput {
@@ -1566,7 +1582,7 @@ fn a_cash_book_page_over_a_gap_has_headings_only_for_months_with_entries() {
         },
     );
     let months: Vec<&str> = list.months.iter().map(|m| m.month.as_str()).collect();
-    assert_eq!(months, ["2026-10", "2027-01"]);
+    assert_eq!(months, ["2027-01", "2026-10"]);
     assert_eq!(
         list.months.iter().map(|m| m.count).sum::<i64>(),
         list.total_count

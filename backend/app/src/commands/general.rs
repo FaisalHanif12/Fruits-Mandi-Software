@@ -8,6 +8,8 @@ use mandi_services::{auth, vouchers};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// Checks the lines as typed and gives the totals, the difference, whether the entry can be saved
 /// and the partner split of income and expense lines. Nothing is saved. The same function as the
@@ -33,9 +35,11 @@ pub async fn general_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: GeneralInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<VoucherSaved, UiError> {
     run_save(app, "general_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         vouchers::general_save(ctx, &actor, &input)
     })
     .await

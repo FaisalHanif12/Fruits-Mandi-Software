@@ -87,7 +87,11 @@ describe.each(LANGUAGES)("the روکڑ بک with Umar's real books (%s)", (langu
     // The window ends at 1,057,840, and the partners put in 1,400,000. There is no card for the cash at the start
     // (plan 100).
     const capital = await screen.findByText(named(message(language, 'cashbook-card-capital')));
-    const closing = await screen.findByText(named(message(language, 'cashbook-closing')));
+    // The closing stands twice: in its card and under the page buttons (plan 113 B1); the card is the one in a `dt`.
+    const closing = (await screen.findAllByText(named(message(language, 'cashbook-closing')))).find(
+      (label) => label.closest('dt') !== null,
+    );
+    if (closing === undefined) throw new Error('no card for the cash at the end');
     // One card holds its label and its own figure.
     const cardOf = (label: HTMLElement) => visible(label.closest('dt')?.parentElement?.textContent);
     await waitFor(() => {

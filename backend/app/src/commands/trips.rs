@@ -15,6 +15,8 @@ use mandi_services::{auth, trips};
 
 use super::{run, run_save};
 use crate::error::UiError;
+use mandi_services::core::origin::Origin;
+use mandi_services::origin;
 
 /// The form of a new trip: the partners with the % and the sources of the last trip, else the
 /// firm's shares and the source shop (PRD A56). Read only.
@@ -38,9 +40,11 @@ pub async fn trips_create<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<TripRow, UiError> {
     run_save(app, "trips_create", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         trips::create(ctx, &actor, &input)
     })
     .await
@@ -54,9 +58,11 @@ pub async fn trips_set_partners<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripSetPartnersInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<TripRow, UiError> {
     run_save(app, "trips_set_partners", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         trips::set_partners(ctx, &actor, &input)
     })
     .await
@@ -126,9 +132,11 @@ pub async fn trips_cost_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripCostInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<TripCostSaved, UiError> {
     run_save(app, "trips_cost_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         trips::cost_save(ctx, &actor, &input)
     })
     .await
@@ -146,9 +154,12 @@ pub async fn trips_cost_save<R: tauri::Runtime>(
 pub async fn trips_cost_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripEntryCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<TripEntryCancelled, UiError> {
     run(app, "trips_cost_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::cancel_trip_cost(ctx, &actor, &input)
     })
     .await
@@ -176,9 +187,11 @@ pub async fn trips_other_sale_save<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: OtherSaleInput,
     after_hours: Option<AfterHoursPass>,
+    origin: Option<Origin>,
 ) -> Result<OtherSaleSaved, UiError> {
     run_save(app, "trips_other_sale_save", after_hours, move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter(ctx, origin)?;
         trips::other_sale_save(ctx, &actor, &input)
     })
     .await
@@ -196,9 +209,12 @@ pub async fn trips_other_sale_save<R: tauri::Runtime>(
 pub async fn trips_other_sale_cancel<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     input: TripEntryCancelRequest,
+    origin: Option<Origin>,
 ) -> Result<TripEntryCancelled, UiError> {
     run(app, "trips_other_sale_cancel", move |ctx| {
         let actor = auth::require(ctx)?;
+        let _origin = origin::enter_marked(origin)?;
+        origin::refuse_cancel()?;
         cancel_guard::cancel_trip_other_sale(ctx, &actor, &input)
     })
     .await

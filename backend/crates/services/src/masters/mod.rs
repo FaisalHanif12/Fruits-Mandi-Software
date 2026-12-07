@@ -181,6 +181,8 @@ fn write(
     prepared: &Prepared,
     checked: Option<&SpellingCheck>,
 ) -> Result<(MasterRow, Option<crate::spelling::Learned>), ServiceError> {
+    // A save from the question panel uses up its draft in this transaction (plan 113 rule W13).
+    crate::origin::claim(ctx, tx)?;
     let kind = prepared.kind;
     let now = ctx.now_text();
     for reference in &prepared.references {

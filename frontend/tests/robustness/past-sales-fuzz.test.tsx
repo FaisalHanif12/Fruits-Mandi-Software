@@ -39,6 +39,7 @@ import { useLanguageStore } from '../../src/shared/i18n';
 import * as urduApi from '../../src/shared/urdu/api';
 import { fakeBikri } from '../helpers/bikri';
 import { fakePlan16 } from '../helpers/bikri-plan16';
+import { CANCEL_SECRETS, typeSignAndCode } from '../helpers/cancel-secrets';
 import { listRow, savedEvent1 } from '../helpers/bikri-saved';
 import { cellOf, named, salesGrid } from '../helpers/bikri-screen';
 import { money } from '../helpers/accounts';
@@ -789,14 +790,19 @@ async function perform(t: Trial, op: Op, random: Random): Promise<void> {
         counted('cancel-left');
         break;
       }
+      // Every cancel asks the reason, the Owner's sign and the partner code (PRD FR-7.93, plan 100); Enter on the
+      // last box does the cancel.
       await user.type(
         within(dialog).getByRole('combobox', { name: named(m(t, 'bikri-cancel-reason')) }),
-        'entered twice{Enter}',
+        'entered twice',
       );
+      await typeSignAndCode(user, t.state.lang);
+      await user.keyboard('{Enter}');
       await waitFor(() => {
         expect(t.plan.cancels, label(t)).toHaveLength(1);
       }, SLOW);
       expect(t.plan.cancels[0], label(t)).toMatchObject({ id: 41, reason: 'entered twice' });
+      expect(t.plan.secrets[0], label(t)).toMatchObject(CANCEL_SECRETS);
       counted('cancelled');
       break;
     }
@@ -928,10 +934,13 @@ describe.each(LANGUAGES)('پچھلی بکری when a key or a click arrives twic
       name: named(m(trial, 'bikri-cancel-reason')),
     });
     await trial.user.type(reason, 'entered twice');
-    // Both keys arrive before the screen has drawn again, as a double press does.
+    await typeSignAndCode(trial.user, language);
+    // Both keys arrive in the last box (the code) before the screen has drawn again, as a double press does.
+    const last = document.activeElement;
+    if (!(last instanceof HTMLInputElement)) throw new Error('no focus in a box');
     act(() => {
-      fireEvent.keyDown(reason, { key: 'Enter', code: 'Enter' });
-      fireEvent.keyDown(reason, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(last, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(last, { key: 'Enter', code: 'Enter' });
     });
     await waitFor(() => {
       expect(trial.plan.cancels.length).toBeGreaterThanOrEqual(1);

@@ -70,7 +70,13 @@ function columnClass(
   const base = cellClass(columns[position]?.kind ?? 'text');
   // The code column of the party day sheet (R35) and of its short tables in the day total sheet (R34)
   // holds a short code or an eight-digit code of a one-time person: it never wraps.
-  return (data.report === 'R35' || data.report === 'R34') && columns[position]?.key === 'code'
+  if ((data.report === 'R35' || data.report === 'R34') && columns[position]?.key === 'code') {
+    return `${base} print-nowrap`;
+  }
+  // The buyer of ادھاری تفصیل (R5) is his code and his name on ONE line, and the total's label too: the column
+  // takes the width it needs and the goods column gives way, never the name falling apart letter by letter
+  // (plan 113 B2). A very wide table is zoomed down to the sheet (`fitZoom`).
+  return data.report === 'R5' && columns[position]?.kind === 'party'
     ? `${base} print-nowrap`
     : base;
 }

@@ -50,7 +50,7 @@ fn e2e_47_two_balances_are_cited_checked_and_two_questions_are_counted() {
     let h = Harness::day();
     let (reply, requests) = h.ask("ikram ke total bakaya kitne hai", None, fixture!("e2e-47"));
     assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
-    assert_eq!((reply.count_today, reply.limit), (1, 20));
+    assert_eq!((reply.count_today, reply.limit), (1, 40));
     let answer = answer_of(&reply);
     let figs = figures(answer);
     assert_eq!(balance(figs[0].0), (2_880, BalanceSide::Dr));
@@ -513,15 +513,15 @@ fn e2e_53_a_change_request_an_answer_or_advice_may_carry_the_entry_route_an_esti
 // ---- E2E-55 ---------------------------------------------------------------------------------
 
 #[test]
-fn e2e_55_the_twenty_first_question_is_refused_and_offline_counts_nothing() {
+fn e2e_55_the_forty_first_question_is_refused_and_offline_counts_nothing() {
     let h = Harness::day();
-    for _ in 0..20 {
+    for _ in 0..40 {
         let (reply, _) = h.ask("aaj ka commission", None, fixture!("limit-question"));
         assert_eq!(reply.outcome, AskOutcome::Answered);
     }
     let (limit, requests) = h.ask("aaj ka commission", None, fixture!("limit-question"));
     assert_eq!(limit.outcome, AskOutcome::LimitReached);
-    assert_eq!((limit.count_today, limit.limit), (20, 20));
+    assert_eq!((limit.count_today, limit.limit), (40, 40));
     assert!(requests.is_empty(), "no request is sent over the limit");
     // The chip still works.
     let chip = h.chip(QuickChip::CashInHand);

@@ -335,7 +335,7 @@ describe.each(LANGUAGES)('the chat window (%s)', (language) => {
       expect(header).toHaveTextContent(message(language, 'assistant-state-ready'));
       await vi.waitFor(() => {
         expect(visible(header.textContent)).toContain(
-          message(language, 'assistant-button-count', { used: '9', limit: '20' }),
+          message(language, 'assistant-button-count', { used: '9', limit: '40' }),
         );
       });
     });
