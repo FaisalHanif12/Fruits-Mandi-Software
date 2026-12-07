@@ -14,7 +14,9 @@
         "default": null,
         "choices": [
           "seller",
-          "buyer"
+          "buyer",
+          "money_lent_person",
+          "khata"
         ]
       },
       {
@@ -405,7 +407,8 @@
         "choices": [
           "shop",
           "partner",
-          "partner_return"
+          "partner_return",
+          "payable_khata"
         ]
       },
       {
@@ -471,7 +474,8 @@
         "choices": [
           "shop",
           "partner",
-          "partner_return"
+          "partner_return",
+          "payable_khata"
         ]
       },
       {
@@ -555,7 +559,8 @@
         "choices": [
           "shop",
           "partner",
-          "partner_return"
+          "partner_return",
+          "payable_khata"
         ]
       },
       {

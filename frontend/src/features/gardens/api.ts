@@ -2,7 +2,7 @@
 // Components never call invoke() (Code Standards F4). The only file that knows the wire shape.
 // Every command takes one `{ input }` object, except the two that take nothing.
 
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { ArrivalCancelRequest } from '../../bindings/ArrivalCancelRequest';
 import type { ArrivalWriteOffUndoRequest } from '../../bindings/ArrivalWriteOffUndoRequest';
 import type { EditPreview } from '../../bindings/EditPreview';
@@ -64,8 +64,8 @@ export function gardensCreatePreview(input: GardenInput): Promise<GardenCreatePr
 }
 
 /** Makes a garden: the shares total 100% and each partner has a source (PRD FR-12.29). */
-export function gardensCreate(input: GardenInput): Promise<GardenCreated> {
-  return callCommand<GardenCreated>('gardens_create', { input });
+export function gardensCreate(input: GardenInput, origin?: Origin): Promise<GardenCreated> {
+  return callCommand<GardenCreated>('gardens_create', { input, ...originArg(origin) });
 }
 
 /** New shares for a garden that has no entry yet. */
@@ -93,8 +93,11 @@ export function gardensEntryPreview(input: GardenEntryInput): Promise<GardenEntr
   return callCommand<GardenEntryPreview>('gardens_entry_preview', { input });
 }
 
-export function gardensEntrySave(input: GardenEntryInput): Promise<GardenEntrySaved> {
-  return callCommand<GardenEntrySaved>('gardens_entry_save', { input });
+export function gardensEntrySave(
+  input: GardenEntryInput,
+  origin?: Origin,
+): Promise<GardenEntrySaved> {
+  return callCommand<GardenEntrySaved>('gardens_entry_save', { input, ...originArg(origin) });
 }
 
 export function gardensEntryCancel(input: GardenEntryCancelRequest): Promise<GardenEntryCancelled> {
@@ -114,9 +117,10 @@ export function gardensClosePreview(input: GardenCloseInput): Promise<GardenClos
 export function gardensClose(
   input: GardenCloseInput,
   confirmOwnerOwes = false,
+  origin?: Origin,
 ): Promise<GardenClosed> {
   const body: GardenCloseRequest = { ...input, confirm_owner_owes: confirmOwnerOwes };
-  return callCommand<GardenClosed>('gardens_close', { input: body });
+  return callCommand<GardenClosed>('gardens_close', { input: body, ...originArg(origin) });
 }
 
 /** Undoes the closing by reversal while its day is open (PRD FR-12.38). */
@@ -140,8 +144,14 @@ export function gardensArrivalEntryPreview(input: ArrivalEntryInput): Promise<Ar
 }
 
 /** Saves a goods arrived entry: every line is its own arrival, in one transaction. No money. */
-export function gardensArrivalEntrySave(input: ArrivalEntryInput): Promise<ArrivalEntrySaved> {
-  return callCommand<ArrivalEntrySaved>('gardens_arrival_entry_save', { input });
+export function gardensArrivalEntrySave(
+  input: ArrivalEntryInput,
+  origin?: Origin,
+): Promise<ArrivalEntrySaved> {
+  return callCommand<ArrivalEntrySaved>('gardens_arrival_entry_save', {
+    input,
+    ...originArg(origin),
+  });
 }
 
 /** Changes the split of an arrival with goods left: the نگ for another shop and its name. */

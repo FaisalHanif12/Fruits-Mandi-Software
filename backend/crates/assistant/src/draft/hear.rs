@@ -19,6 +19,8 @@ use std::sync::OnceLock;
 
 use mandi_services::core::text;
 
+use super::DraftAction;
+
 /// The type of a خرچہ, when the words say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpenseKind {
@@ -57,6 +59,9 @@ pub enum Intent {
     },
     /// A new seller or buyer.
     Account(Option<AccountKind>),
+    /// Any other action of Phase B (plan 113 T4), found by `more::hear_more`: the rest of روکڑ and
+    /// the انڈکس.
+    Direct(DraftAction),
 }
 
 /// A clear write request.
@@ -74,6 +79,22 @@ pub struct Request {
     pub phone: Option<String>,
     /// For a new account: the side of an opening balance the words say.
     pub opening_side: Option<OpeningSide>,
+    /// What the words of a Phase B request say about other boxes: the key of the box and its text
+    /// (a fixed word of a choice, or a number as the Owner typed it).
+    pub extras: Vec<(&'static str, String)>,
+    /// The lines of a جنرل the words give, in order.
+    pub lines: Vec<GeneralLine>,
+}
+
+/// One line of a جنرل as the words give it: any part may be missing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GeneralLine {
+    /// The words of the account.
+    pub account_words: String,
+    /// `dr` or `cr`.
+    pub side: Option<&'static str>,
+    /// The amount as typed.
+    pub amount: Option<String>,
 }
 
 /// The side of an opening balance.
@@ -100,11 +121,11 @@ pub enum Correction {
     },
 }
 
-fn key(word: &str) -> String {
+pub(super) fn key(word: &str) -> String {
     text::search_ur(&text::search_en(word))
 }
 
-fn set(words: &[&str]) -> HashSet<String> {
+pub(super) fn set(words: &[&str]) -> HashSet<String> {
     words.iter().map(|w| key(w)).collect()
 }
 
@@ -116,6 +137,16 @@ macro_rules! words {
         }
     };
 }
+
+mod more;
+mod ventures;
+
+pub(in crate::draft) use ventures::{
+    LineWords, PartnerWords, VentureWords, is_venture_noun, names_a_venture,
+    parse as parse_ventures, says_paid_by, share_of, shares_choice, source_choice, takes_sources,
+};
+
+pub(in crate::draft) use more::percent_text;
 
 words!(
     receipt_words,
@@ -245,8 +276,9 @@ words!(
         "se", "ka", "ki", "ke", "ko", "ne", "mein", "mai", "me", "per", "par", "pe", "ek", "aik",
         "hai", "hain", "the", "a", "an", "to", "for", "of", "from", "please", "plz", "zara", "jee",
         "ji", "aaj", "today", "naam", "name", "wala", "wali", "ya", "aur", "and", "ab", "bhi",
-        "ye", "yeh", "is", "us", "my", "mera", "meri", "hamari", "hamara", "کا", "کی", "کے", "کو",
-        "سے", "نے", "میں", "پر", "ایک", "ہے", "ہیں", "ذرا", "آج", "نام", "اور", "بھی", "یہ"
+        "liye", "liay", "lie", "لیے", "ye", "yeh", "is", "us", "my", "mera", "meri", "hamari",
+        "hamara", "کا", "کی", "کے", "کو", "سے", "نے", "میں", "پر", "ایک", "ہے", "ہیں", "ذرا", "آج",
+        "نام", "اور", "بھی", "یہ"
     ]
 );
 // A word that makes the text a question, a report or something other than a new entry.
@@ -383,10 +415,13 @@ words!(
         "کروڑ"
     ]
 );
+// "dena" is never بنام: "5000 dena" means we owe it (جمع), or it is only the end of a command.
 words!(
     debit_words,
-    ["banam", "bnam", "debit", "dr", "بنام", "dena", "lena"]
+    ["banam", "bnam", "debit", "dr", "بنام", "lena"]
 );
+// The side of a جنرل line is only the book word: "ko dena" and "se lena" are asked.
+words!(line_debit_words, ["banam", "bnam", "debit", "dr", "بنام"]);
 words!(credit_words, ["jama", "jmaa", "credit", "cr", "جمع"]);
 words!(shop_words, ["dukan", "dukaan", "shop", "دکان", "dukan ka"]);
 words!(
@@ -422,6 +457,41 @@ words!(
         "نکالو"
     ]
 );
+// The screen's two helper buttons of a وصولی and an ادائیگی, said in words (PRD FR-7.58, FR-7.59):
+// "pura bakaya" (the whole balance) and "purana bill" (the oldest bill).
+words!(
+    full_words,
+    [
+        "pura", "poora", "puri", "poori", "full", "saara", "sara", "پورا", "پوری"
+    ]
+);
+words!(
+    balance_words,
+    [
+        "bakaya",
+        "baqaya",
+        "bqaya",
+        "bakaye",
+        "balance",
+        "hisab",
+        "hisaab",
+        "بقایا",
+        "حساب"
+    ]
+);
+words!(
+    oldest_words,
+    [
+        "purana",
+        "purane",
+        "purani",
+        "oldest",
+        "پرانا",
+        "پرانے",
+        "پرانی"
+    ]
+);
+words!(bill_words, ["bill", "bil", "بل"]);
 words!(
     negation_words,
     [
@@ -459,13 +529,101 @@ words!(
 );
 
 /// A word of the text with its key.
-struct Token {
-    raw: String,
-    key: String,
+pub(super) struct Token {
+    pub(super) raw: String,
+    pub(super) key: String,
 }
 
-fn tokens(text: &str) -> Vec<Token> {
-    text.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':' | '،' | '؛'))
+fn is_any_digit(c: char) -> bool {
+    c.is_ascii_digit()
+        || ('\u{0660}'..='\u{0669}').contains(&c)
+        || ('\u{06F0}'..='\u{06F9}').contains(&c)
+}
+
+/// True when a comma between `before` and `after` is the thousands comma of one number: one to
+/// three digits before it, and three after it, or two with another comma next (3,00,000).
+/// "1200,40" and "12,15" are two numbers.
+fn is_thousands_comma(before: &str, after: &str) -> bool {
+    let first = before
+        .chars()
+        .rev()
+        .take_while(|c| is_any_digit(*c))
+        .count();
+    let group = after.chars().take_while(|c| is_any_digit(*c)).count();
+    (1..=3).contains(&first)
+        && (group == 3 || (group == 2 && after.chars().nth(group) == Some(',')))
+}
+
+/// The parts of a text between its commas, semicolons and new lines. The thousands comma of a
+/// number ("10,000") never ends a part.
+pub(super) fn parts_of(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0_usize;
+    for (at, c) in text.char_indices() {
+        let next = at.saturating_add(c.len_utf8());
+        let ends = match c {
+            ';' | '؛' | '\n' => true,
+            ',' | '،' => !is_thousands_comma(
+                text.get(..at).unwrap_or_default(),
+                text.get(next..).unwrap_or_default(),
+            ),
+            _ => false,
+        };
+        if ends {
+            parts.push(text.get(start..at).unwrap_or_default());
+            start = next;
+        }
+    }
+    parts.push(text.get(start..).unwrap_or_default());
+    parts
+}
+
+/// Where the number that starts at the word `at` ends, with the unit words after it ("5 hazar",
+/// "3 lakh 50 hazar"). `is_unit` and `is_number` say what stands at a place; past the end both are
+/// false.
+fn number_end(
+    is_unit: impl Fn(usize) -> bool,
+    is_number: impl Fn(usize) -> bool,
+    at: usize,
+) -> usize {
+    let mut end = at.saturating_add(1);
+    let mut after_unit = false;
+    loop {
+        if is_unit(end) {
+            after_unit = true;
+        } else if after_unit && is_number(end) && is_unit(end.saturating_add(1)) {
+            after_unit = false;
+        } else {
+            return end;
+        }
+        end = end.saturating_add(1);
+    }
+}
+
+/// "2nd", "3ری": the place of a thing, not a count of rupees.
+fn is_ordinal(raw: &str) -> bool {
+    let rest = raw.trim_start_matches(|c: char| c.is_ascii_digit());
+    rest.len() < raw.len()
+        && matches!(
+            rest,
+            "st" | "nd" | "rd" | "th" | "ri" | "ra" | "ری" | "را" | "تھی" | "واں" | "ویں"
+        )
+}
+
+/// "12-10", "12/10/2026": a date. "5000/-" is money.
+fn is_date_like(raw: &str) -> bool {
+    let parts: Vec<&str> = raw.split(['-', '/']).collect();
+    (2..=3).contains(&parts.len())
+        && parts.first().is_some_and(|p| p.len() <= 2)
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 4 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+pub(super) fn tokens(text: &str) -> Vec<Token> {
+    parts_of(text)
+        .into_iter()
+        .flat_map(|part| part.split(|c: char| c.is_whitespace() || c == ':'))
         .map(|w| w.trim_matches(|c: char| matches!(c, '.' | '!' | '"' | '\'' | '(' | ')')))
         .filter(|w| !w.is_empty())
         .map(|w| Token {
@@ -475,20 +633,35 @@ fn tokens(text: &str) -> Vec<Token> {
         .collect()
 }
 
-fn is_digits(word: &str) -> bool {
+pub(super) fn is_digits(word: &str) -> bool {
     !word.is_empty()
         && word.chars().all(|c| {
             c.is_ascii_digit() || ('\u{0660}'..='\u{0669}').contains(&c) || c == '\u{066C}'
         })
 }
 
-fn has_digit(word: &str) -> bool {
+pub(super) fn has_digit(word: &str) -> bool {
     word.chars()
         .any(|c| c.is_ascii_digit() || ('\u{0660}'..='\u{0669}').contains(&c))
 }
 
+/// Urdu ۰-۹ and Arabic ٠-٩ as 0-9, so a number typed on an Urdu keyboard is read as one.
+fn western_digits(text: &str) -> String {
+    const URDU: &str = "۰۱۲۳۴۵۶۷۸۹";
+    const ARABIC: &str = "٠١٢٣٤٥٦٧٨٩";
+    text.chars()
+        .map(|c| {
+            URDU.chars()
+                .position(|d| d == c)
+                .or_else(|| ARABIC.chars().position(|d| d == c))
+                .and_then(|i| "0123456789".chars().nth(i))
+                .unwrap_or(c)
+        })
+        .collect()
+}
+
 /// A phone as typed: digits and dashes, at least 10 digits, starting with 03 (PRD 4.2).
-fn is_phone(word: &str) -> bool {
+pub(super) fn is_phone(word: &str) -> bool {
     let digits: String = word.chars().filter(char::is_ascii_digit).collect();
     digits.len() >= 10
         && digits.starts_with("03")
@@ -496,11 +669,11 @@ fn is_phone(word: &str) -> bool {
 }
 
 /// A code typed whole: digits starting with a zero, three or more of them (0020).
-fn is_code(word: &str) -> bool {
+pub(super) fn is_code(word: &str) -> bool {
     word.len() >= 3 && word.starts_with('0') && word.chars().all(|c| c.is_ascii_digit())
 }
 
-fn any(words: &HashSet<String>, tokens: &[Token]) -> bool {
+pub(super) fn any(words: &HashSet<String>, tokens: &[Token]) -> bool {
     tokens.iter().any(|t| words.contains(&t.key))
 }
 
@@ -509,13 +682,26 @@ fn any(words: &HashSet<String>, tokens: &[Token]) -> bool {
 /// Example: `hear("akram se 5000 wasooli")` is a receipt whose words are `["akram"]`.
 #[must_use]
 pub fn hear(input: &str) -> Option<Request> {
-    let typed = input.trim();
+    let western = western_digits(input);
+    let typed = western.trim();
     if typed.is_empty() || typed.contains('?') || typed.contains('؟') {
         return None;
     }
     let toks = tokens(typed);
-    if toks.is_empty() || any(read_words(), &toks) || any(change_words(), &toks) {
+    // "wala" is a word of an edit ("akram ki wali wasooli"), but "ادھار رقم والا" is a new person.
+    if toks.is_empty()
+        || any(read_words(), &toks)
+        || (any(change_words(), &toks) && !more::is_new_lent_person(&toks))
+    {
         return None;
+    }
+    // باغات and مارکیٹ سفر (Phase C) name their garden or trip, so they are tried before all.
+    if let Some(found) = ventures::hear_ventures(typed, &toks) {
+        return Some(found);
+    }
+    // The requests of Phase B have words of their own and are tried first.
+    if let Some(found) = more::hear_more(typed, &toks) {
+        return Some(found);
     }
     // One kind of entry, or none: two ("wasooli, bijli kharcha") would be a list card.
     let kinds: Vec<usize> = [
@@ -560,7 +746,7 @@ pub fn hear(input: &str) -> Option<Request> {
                 {
                     return None;
                 }
-                if !(has_number || has_command) {
+                if !(has_number || has_command || button_of(typed).is_some()) {
                     return None;
                 }
                 match which {
@@ -605,6 +791,7 @@ pub fn hear(input: &str) -> Option<Request> {
     } else {
         return None;
     };
+    let button = button_of(typed).filter(|_| matches!(intent, Intent::Receipt | Intent::Payment));
     let mut phone: Option<String> = None;
     let mut opening_side: Option<OpeningSide> = None;
     let mut words: Vec<String> = Vec::new();
@@ -650,7 +837,12 @@ pub fn hear(input: &str) -> Option<Request> {
             || out_words().contains(k)
             || command_words().contains(k)
             || filler_words().contains(k)
-            || unit_words().contains(k);
+            || unit_words().contains(k)
+            || (button.is_some()
+                && (full_words().contains(k)
+                    || balance_words().contains(k)
+                    || oldest_words().contains(k)
+                    || bill_words().contains(k)));
         if is_kind_word {
             continue;
         }
@@ -667,7 +859,46 @@ pub fn hear(input: &str) -> Option<Request> {
         numbers_text,
         phone,
         opening_side,
+        extras: button
+            .map(|b| {
+                vec![(
+                    "amount_button",
+                    match b {
+                        AmountButton::Full => "full",
+                        AmountButton::Oldest => "oldest",
+                    }
+                    .to_owned(),
+                )]
+            })
+            .unwrap_or_default(),
+        lines: Vec::new(),
     })
+}
+
+/// Which helper button of the voucher screen the words ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AmountButton {
+    /// "پورا بقایا": the whole open balance (PRD FR-7.58).
+    Full,
+    /// "پرانا بل": the oldest open bill.
+    Oldest,
+}
+
+/// The helper button the words ask for, or `None`. The amount itself is never read from these
+/// words: the screen's own read gives it, and the card marks it as a button (rule W7).
+///
+/// Example: `button_of("pura bakaya")` is `Some(Full)`; `button_of("purana bill")` is
+/// `Some(Oldest)`.
+#[must_use]
+pub fn button_of(input: &str) -> Option<AmountButton> {
+    let toks = tokens(input);
+    if any(oldest_words(), &toks) && any(bill_words(), &toks) {
+        Some(AmountButton::Oldest)
+    } else if any(full_words(), &toks) && any(balance_words(), &toks) {
+        Some(AmountButton::Full)
+    } else {
+        None
+    }
 }
 
 /// A correction of the open card, or `None` (rule W17). Questions and requests are not corrections.
@@ -676,7 +907,8 @@ pub fn hear(input: &str) -> Option<Request> {
 /// `hear_correction("raqam 6000 karo")` is `Labeled { key: "amount", text: "6000" }`.
 #[must_use]
 pub fn hear_correction(input: &str) -> Option<Correction> {
-    let typed = input.trim();
+    let western = western_digits(input);
+    let typed = western.trim();
     if typed.is_empty() || typed.contains('?') || typed.contains('؟') {
         return None;
     }
@@ -764,7 +996,14 @@ pub fn choice_of(question_key: &str, input: &str) -> Option<&'static str> {
     }
     match question_key {
         "kind" => {
-            if any(buyer_words(), &toks) {
+            // "alag", "udhar" and a payable khata word say the kind of a new khata, a new person of
+            // ادھار رقم and a payment of a payable khata.
+            if let Some(word) = more::choice_of_more("kind", &toks)
+                && !any(buyer_words(), &toks)
+                && !any(seller_words(), &toks)
+            {
+                Some(word)
+            } else if any(buyer_words(), &toks) {
                 Some("buyer")
             } else if any(seller_words(), &toks) {
                 Some("seller")
@@ -793,7 +1032,7 @@ pub fn choice_of(question_key: &str, input: &str) -> Option<&'static str> {
                 None
             }
         }
-        _ => None,
+        other => more::choice_of_more(other, &toks),
     }
 }
 
@@ -930,6 +1169,43 @@ mod tests {
         assert_eq!(hear_correction("akram ka bakaya kitna hai"), None);
         assert_eq!(hear_correction("nahi"), None);
         assert_eq!(hear_correction("shukriya"), None);
+    }
+
+    #[test]
+    fn choices_of_phase_b_by_words() {
+        assert_eq!(choice_of("person_type", "staff hai"), Some("staff"));
+        assert_eq!(
+            choice_of("person_type", "bagh ka malik"),
+            Some("garden_owner")
+        );
+        assert_eq!(choice_of("link", "dukan ki taraf se"), Some("shop"));
+        assert_eq!(choice_of("item_group", "sabzi"), Some("vegetable"));
+        assert_eq!(choice_of("job", "mazdoor"), Some("labour"));
+        assert_eq!(choice_of("mode", "tankhwah se"), Some("salary"));
+        assert_eq!(choice_of("source", "dusri dukan"), Some("other_shop"));
+        assert_eq!(choice_of("side", "gahak ki"), Some("buyer"));
+        assert_eq!(choice_of("charge", "mazdoori"), Some("labour"));
+        assert_eq!(choice_of("method", "5 %"), Some("percent"));
+        assert_eq!(choice_of("l3_side", "jama"), Some("cr"));
+        // The kind of a new account or an expense, by the words of Phase B.
+        assert_eq!(choice_of("kind", "alag khata"), Some("khata"));
+        assert_eq!(choice_of("kind", "udhar wala"), Some("money_lent_person"));
+        assert_eq!(choice_of("kind", "adaigi"), Some("payable_khata"));
+        // The words that were already there still work.
+        assert_eq!(choice_of("kind", "gahak"), Some("buyer"));
+        assert_eq!(choice_of("kind", "dukan ka"), Some("shop"));
+        assert_eq!(choice_of("job", "kuch aur"), None);
+    }
+
+    #[test]
+    fn the_helper_buttons_are_asked_for_in_words() {
+        assert_eq!(button_of("pura bakaya"), Some(AmountButton::Full));
+        assert_eq!(button_of("purana bill"), Some(AmountButton::Oldest));
+        assert_eq!(button_of("akram ka bakaya"), None);
+        let r = hear("akram se pura bakaya wasooli").unwrap();
+        assert_eq!(r.intent, Intent::Receipt);
+        assert_eq!(r.words, ["akram"]);
+        assert_eq!(r.extras, [("amount_button", "full".to_owned())]);
     }
 
     #[test]

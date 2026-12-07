@@ -8,6 +8,7 @@ import { Localized, useLocalization } from '@fluent/react';
 import { useEffect, useRef } from 'react';
 import type { AskReply } from '../../../bindings/AskReply';
 import type { DraftAction } from '../../../bindings/DraftAction';
+import type { EntryScreen } from '../../../bindings/EntryScreen';
 import type { EntryRoute } from '../../../bindings/EntryRoute';
 import type { FailureKind } from '../../../bindings/FailureKind';
 import type { PickChoice } from '../../../bindings/PickChoice';
@@ -249,6 +250,15 @@ function StoppedView({ reply, reason }: { reply: AskReply; reason: StopReason | 
  * choice (the backend holds it, as for "which one?"), so the button goes on with it as a pick: it is not
  * counted again (FR-7.81). The nearest names stay, without the person already named in the line above.
  */
+/** The card that makes the record a name was not found in, by the screen the reply sends the Owner to (plan 113 X1). */
+const NEW_RECORD: Readonly<Partial<Record<EntryScreen, { action: DraftAction; labelId: string }>>> =
+  {
+    account: { action: 'account', labelId: 'assistant-not-found-new-account' },
+    udhar_raqam: { action: 'money_lent_person', labelId: 'assistant-not-found-new-person' },
+    alag_khata: { action: 'khata', labelId: 'assistant-not-found-new-khata' },
+    phal: { action: 'agent_shop', labelId: 'assistant-not-found-new-agent-shop' },
+  };
+
 function NotFoundView({
   reply,
   onPick,
@@ -308,6 +318,8 @@ function NotFoundView({
       </Localized>
     );
   }
+  const newRecord =
+    reply.entry_route === null ? null : (NEW_RECORD[reply.entry_route.screen] ?? null);
   return (
     <div className="flex flex-col gap-2">
       {lead}
@@ -324,16 +336,16 @@ function NotFoundView({
           />
         </>
       )}
-      {onWrite !== undefined && reply.entry_route?.screen === 'account' ? (
-        // A voucher asked for a name that is in no account: the new account card is one press away (plan 113 X1).
+      {onWrite !== undefined && newRecord !== null ? (
+        // A voucher asked for a name that is in no account: the new record's card is one press away (plan 113 X1).
         <div>
           <Button
             disabled={busy}
             onClick={() => {
-              onWrite('account');
+              onWrite(newRecord.action);
             }}
           >
-            <Localized id="assistant-not-found-new-account" />
+            <Localized id={newRecord.labelId} />
           </Button>
         </div>
       ) : null}

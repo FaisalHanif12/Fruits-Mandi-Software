@@ -40,3 +40,31 @@ assistant-draft-form-new-code = Code: <code>{ $code }</code>
 assistant-draft-form-opening-note = The { -ibtidai-baqaya } is entered through { -rokar }.
 # review: pending
 assistant-draft-form-opening-cash = { -rokar } will go below zero with this { -ibtidai-baqaya }. Press the button below to save it anyway.
+
+# PRD FR-16.15, plan 113 Section 13.2: the card of the payment of a payable khata (کرایہ, مزدوری, منشیانہ, کرایہ سٹور).
+# review: pending
+assistant-draft-title-payable-khata = Payment of a payable khata
+# review: pending
+assistant-draft-form-payable-khata = Khata to pay
+# review: pending
+assistant-draft-form-khata-owes-now = It owes now
+# review: pending
+assistant-draft-form-khata-owes-after = It will owe
+
+# PRD 16.4, plan 113 Section 13.2: the card of a جنرل entry. A جنرل always asks the reason and the Owner's sign.
+# review: pending
+assistant-draft-title-general = { -general } entry
+# review: pending
+assistant-draft-form-line-side = Side
+# review: pending
+assistant-draft-form-reason = Reason
+# review: pending
+assistant-draft-form-sign = Your { -dastakhat }
+# review: pending
+assistant-draft-form-sign-hint = Typed here only. It is never sent to the assistant and never shown.
+
+# review: pending
+assistant-draft-form-master-note = It is added to its list when you save.
+
+# review: pending
+assistant-draft-form-general-balanced = Both sides are equal

@@ -146,7 +146,7 @@ export function CapitalCardForm({
   ];
 
   return (
-    <div ref={root} {...formNavigationProps} className="flex min-h-0 flex-1 flex-col gap-2">
+    <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
       <Boxes
         card={card}
         boxes={boxes}

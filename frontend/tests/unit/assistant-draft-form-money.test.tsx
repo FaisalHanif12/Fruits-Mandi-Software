@@ -54,7 +54,7 @@ describe.each(LANGUAGES)('the expense card form (%s)', (language) => {
         Form={ExpenseCardForm}
         probe={probe}
         card={cardOf('shop_expense', {
-          head: { text: 'eh1', required: true },
+          head: { text: 'h1', required: true },
           amount: { text: '3000', required: true },
           date: { text: '2026-10-10', required: true },
           paid_to: '',
@@ -95,7 +95,7 @@ describe.each(LANGUAGES)('the expense card form (%s)', (language) => {
         Form={ExpenseCardForm}
         probe={probe}
         card={cardOf('shop_expense', {
-          head: { text: 'eh1', required: true },
+          head: { text: 'h1', required: true },
           amount: { text: '3000', required: true },
           date: { text: '2026-10-10', required: true },
           narration: 'bill',
@@ -156,7 +156,7 @@ describe.each(LANGUAGES)('the expense card form (%s)', (language) => {
         Form={ExpenseCardForm}
         probe={probe}
         card={cardOf('shop_expense', {
-          head: { text: 'eh1', required: true },
+          head: { text: 'h1', required: true },
           amount: { text: '3000', required: true },
           date: { text: '2026-10-10', required: true },
         })}

@@ -63,8 +63,15 @@ type OpeningSide = 'none' | 'debit' | 'credit';
 const SIDES: readonly OpeningSide[] = ['none', 'debit', 'credit'];
 const KINDS: readonly AccountKind[] = ['buyer', 'seller'];
 
+/** What the card holds for each side of the opening (the backend's own words), and the words the box shows for it. */
+const CARD_SIDES: Readonly<Record<OpeningSide, string>> = {
+  none: 'none',
+  debit: 'dr',
+  credit: 'cr',
+};
+
 function sideOf(text: string | undefined): OpeningSide | null {
-  return SIDES.find((side) => side === text) ?? null;
+  return SIDES.find((side) => CARD_SIDES[side] === text) ?? null;
 }
 
 export function AccountCardForm({
@@ -78,7 +85,7 @@ export function AccountCardForm({
   const root = useStartAt(autoFocusKey);
   const saveAccount = useSaveAccount();
   const spelling = useSpellingFlow();
-  const type: AccountKind = v['party_type'] === 'seller' ? 'seller' : 'buyer';
+  const type: AccountKind = v['kind'] === 'seller' ? 'seller' : 'buyer';
   const side = sideOf(v['opening_side']);
   const hasOpening = side === 'debit' || side === 'credit';
   // The marks of the spelling check live here beside the text of the names, so they are not lost by a redraw.
@@ -127,9 +134,9 @@ export function AccountCardForm({
     address: '',
     linked_account: null,
     opening_date: hasOpening
-      ? isEmpty(v['date'])
+      ? isEmpty(v['opening_date'])
         ? todayText(new Date())
-        : dateShown(v['date'] ?? '')
+        : dateShown(v['opening_date'] ?? '')
       : '',
     opening_dr: side === 'debit' ? (v['opening_amount'] ?? '') : '',
     opening_cr: side === 'credit' ? (v['opening_amount'] ?? '') : '',
@@ -190,17 +197,17 @@ export function AccountCardForm({
 
   const boxes: BoxSpec[] = [
     {
-      key: 'party_type',
+      key: 'kind',
       required: true,
       node: (
-        <div data-box="party_type">
+        <div data-box="kind">
           <Field label={<Localized id="accounts-field-type" />} error={shown('account_type')}>
             {(props) => (
               <Select
                 {...props}
                 value={type}
                 onChange={(kind: AccountKind) => {
-                  onChange('party_type', kind);
+                  onChange('kind', kind);
                 }}
                 options={KINDS.map((kind) => ({
                   value: kind,
@@ -215,8 +222,10 @@ export function AccountCardForm({
     {
       key: 'names',
       required: true,
+      wide: true,
       node: (
-        <div data-box="name_ur" className="col-span-full">
+        // The two names stand side by side, so the compulsory part fits at 1024 x 600 (FR-7.97).
+        <div data-box="name_ur" className="grid grid-cols-2 items-start gap-x-4">
           <NamePair
             value={names}
             onChange={setNames}
@@ -239,7 +248,7 @@ export function AccountCardForm({
                 {...props}
                 value={side ?? undefined}
                 onChange={(chosen: OpeningSide) => {
-                  onChange('opening_side', chosen);
+                  onChange('opening_side', CARD_SIDES[chosen]);
                 }}
                 options={SIDES.map((option) => ({
                   value: option,
@@ -341,8 +350,9 @@ export function AccountCardForm({
     {
       key: 'father_or_firm',
       required: false,
+      wide: true,
       node: (
-        <div data-box="father_or_firm_ur" className="col-span-full">
+        <div data-box="father_or_firm_ur">
           <NamePair
             value={father}
             checkSpelling={false}
@@ -384,13 +394,13 @@ export function AccountCardForm({
       ),
     },
     {
-      key: 'date',
+      key: 'opening_date',
       required: false,
       node: hasOpening ? (
         <DateBox
-          name="date"
+          name="opening_date"
           labelId="accounts-field-opening-date"
-          value={isEmpty(v['date']) ? todayText(new Date()) : (v['date'] ?? '')}
+          value={isEmpty(v['opening_date']) ? todayText(new Date()) : (v['opening_date'] ?? '')}
           onChange={onChange}
           error={shown('opening_date')}
         />
@@ -412,7 +422,7 @@ export function AccountCardForm({
   ];
 
   return (
-    <div ref={root} {...formNavigationProps} className="flex min-h-0 flex-1 flex-col gap-2">
+    <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
       <Boxes
         card={card}
         boxes={boxes}

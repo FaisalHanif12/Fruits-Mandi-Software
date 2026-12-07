@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UiError } from '../../../../bindings/UiError';
 import { uiErrorOf } from '../../../../shared/api';
 import { useLatest } from '../../../../shared/hooks';
-import type { DraftFormState, DraftSaved, DraftSaveFn } from './types';
+import { DraftNotSaved, type DraftFormState, type DraftSaved, type DraftSaveFn } from './types';
 
 interface CardFormOptions {
   onState: (state: DraftFormState) => void;
@@ -58,7 +58,8 @@ export function useCardForm(options: CardFormOptions) {
       setSaving(true);
       const started = latestSave()(confirmed)
         .catch((failure: unknown) => {
-          setError(uiErrorOf(failure));
+          // The Owner's own "go back" is no refusal: nothing is shown (types.ts).
+          if (!(failure instanceof DraftNotSaved)) setError(uiErrorOf(failure));
           throw failure;
         })
         .finally(() => {

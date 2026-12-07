@@ -823,3 +823,8 @@ err-date-not-today = The date is not today: { $date }
 # PRD FR-7.99 (X12), FR-7.63. $code is the code of the account that looks like this one. A warning, not an error.
 # review: pending
 err-similar-name = An account with a similar name already exists ({ $code }). Make sure this one is really new.
+
+# PRD FR-11.5 (X15). $count is how many active rules for the same side, charge, party, item and group meet the dates of
+# this one, $from_date the first day of the newest of them. A warning, not an error: the newer rule wins.
+# review: pending
+err-rule-overlap = Another rule for the same charge already covers these dates ({ $count }, the newest from { $from_date }). The newer rule wins.

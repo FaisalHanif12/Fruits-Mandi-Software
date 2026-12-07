@@ -165,7 +165,9 @@ pub fn enter(ctx: &Context, origin: Option<Origin>) -> Result<OriginScope, Servi
     {
         let actor = crate::auth::require(ctx)?;
         let draft = ctx.db.read(|conn| open_draft(conn, draft_id))?;
-        if draft.mode == "edit" {
+        // An edit, and a new جنرل, are proved by the reason and the Owner's sign (rules W5 and A103,
+        // PRD FR-7.94): a جنرل is the one entry that can change any account.
+        if draft.mode == "edit" || PROVEN_ACTIONS.contains(&draft.action.as_str()) {
             pass = Some(prove_edit(
                 ctx,
                 &actor,
@@ -187,6 +189,9 @@ pub fn enter(ctx: &Context, origin: Option<Origin>) -> Result<OriginScope, Servi
         pass,
     ))
 }
+
+/// The actions that always need the reason and the sign, also as a new entry (plan 113 A103).
+const PROVEN_ACTIONS: [&str; 1] = ["general"];
 
 /// The draft, which must exist and be open.
 fn open_draft(conn: &Connection, draft_id: &str) -> Result<DraftRow, ServiceError> {

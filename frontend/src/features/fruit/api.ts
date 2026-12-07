@@ -2,7 +2,7 @@
 // never call invoke() (Code Standards F4). The only file that knows the wire shape. Every command
 // takes one `{ input }` object. No cash moves on this screen, so there is no cash flag.
 
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { FruitCancelRequest } from '../../bindings/FruitCancelRequest';
 import type { EditPreview } from '../../bindings/EditPreview';
 import type {
@@ -26,8 +26,9 @@ export function fruitPreview(input: FruitInput): Promise<FruitPreview> {
 }
 
 /** Saves the fruit taken: one transaction, the same function as the preview (PRD FR-16.10). */
-export function fruitSave(input: FruitInput): Promise<FruitSaved> {
-  return callCommand<FruitSaved>('fruit_save', { input });
+export function fruitSave(input: FruitInput, origin?: Origin): Promise<FruitSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<FruitSaved>('fruit_save', { input, ...originArg(origin) });
 }
 
 /** Changes an entry while its day is open: the old posting is reversed, the new one posted. */

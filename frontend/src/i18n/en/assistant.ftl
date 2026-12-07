@@ -1008,9 +1008,51 @@ assistant-draft-waiting-yes = Leave it
 # review: pending
 assistant-draft-waiting-no = Back
 # review: pending
-assistant-draft-saved = { $kind } <num>{ $number }</num> saved.
-# review: pending
-assistant-draft-saved-code = New account <num>{ $code }</num> saved.
+# The line after a save (plan 113 S9). One whole sentence for each kind, as in the Urdu file. A list record shows its
+# code (a narration and a commission rule have none). A purchase and an arrival show their number as their screens write it.
+assistant-draft-saved = { $action ->
+    [account] { accounts-new-title } <num>{ $code }</num> saved.
+    [money_lent_person] { cashbook-add-person-title } <num>{ $code }</num> saved.
+    [khata] { cashbook-add-khata-title } <num>{ $code }</num> saved.
+    [item] { masters-item-new } <num>{ $code }</num> saved.
+    [packing] { masters-packing-new } <num>{ $code }</num> saved.
+    [city] { masters-city-new } <num>{ $code }</num> saved.
+    [store] { masters-store-new } <num>{ $code }</num> saved.
+    [expense_head] { masters-expense-head-new } <num>{ $code }</num> saved.
+    [adda] { masters-adda-new } <num>{ $code }</num> saved.
+    [marka] { masters-marka-new } <num>{ $code }</num> saved.
+    [narration] { masters-narration-new } saved.
+    [staff] { masters-staff-new } <num>{ $code }</num> saved.
+    [commission_rule] { -commission } rule saved.
+    [agent_shop] { agent-shop-add-title } <num>{ $code }</num> saved.
+    [receipt] { -wasooli } <num>{ $number }</num> saved.
+    [payment] { -adaigi } <num>{ $number }</num> saved.
+    [advance] { -peshgi-khata } <num>{ $number }</num> saved.
+    [shop_expense] { -dukan-kharcha } <num>{ $number }</num> saved.
+    [personal_expense] { -zati-kharcha } <num>{ $number }</num> saved.
+    [personal_return] { -zati-kharcha } { -wapsi } <num>{ $number }</num> saved.
+    [payable_khata_payment] { assistant-draft-title-payable-khata } <num>{ $number }</num> saved.
+    [money_lent] { -adhar-raqam } <num>{ $number }</num> saved.
+    [money_lent_return] { -adhar-raqam } { -wapsi } <num>{ $number }</num> saved.
+    [khata_out] { -alag-khata }: { cashbook-type-khata-out } <num>{ $number }</num> saved.
+    [khata_in] { -alag-khata }: { cashbook-type-khata-in } <num>{ $number }</num> saved.
+    [general] { assistant-draft-title-general } <num>{ $number }</num> saved.
+    [fruit] { -phal } <num>{ $number }</num> saved.
+    [capital_in] { cashbook-type-capital-in } <num>{ $number }</num> saved.
+    [capital_out] { cashbook-type-capital-out } <num>{ $number }</num> saved.
+    [garden_new] { -bagh } <num>{ $number }</num> saved.
+    [garden_installment] { -qist } <num>{ $number }</num> saved.
+    [garden_cost] { gardens-type-cost } <num>{ $number }</num> saved.
+    [garden_other_sale] { gardens-type-other-sale } <num>{ $number }</num> saved.
+    [garden_arrival] { -maal-aaya } { gardens-arrival-number } saved.
+    [garden_close] { -bagh } <num>{ $number }</num> closed.
+    [trip_new] { -market-safar } <num>{ $number }</num> saved.
+    [trip_purchase] { -khareedari } { purchases-number } saved.
+    [trip_cost] { trips-type-cost } <num>{ $number }</num> saved.
+    [trip_other_sale] { trips-type-other-sale } <num>{ $number }</num> saved.
+    [trip_write_off] Write-off from { -khareedari } { purchases-number } saved.
+   *[other] Entry saved.
+}
 # review: pending
 assistant-draft-saved-balance = New balance
 # review: pending
@@ -1074,4 +1116,81 @@ assistant-draft-chat-updated = I changed the card. Check it and press Save.
 
 # PRD FR-7.94 (X1): said in the chat before the voucher that waited for a new account comes back.
 # review: pending
-assistant-account-made = A new account was made:
+assistant-account-made = Added:
+
+# PRD FR-7.98, plan 113 Section 8.2: what the entry card asks for the boxes of the later phases.
+# review: pending
+assistant-draft-ask-khata = Which { -alag-khata }?
+# review: pending
+assistant-draft-ask-person = Which person?
+# review: pending
+assistant-draft-ask-agent = Which shop?
+# review: pending
+assistant-draft-ask-lot = Which { -lot }?
+# review: pending
+assistant-draft-ask-item = Which { -qism-maal }?
+# review: pending
+assistant-draft-ask-packing = Which packing?
+# review: pending
+assistant-draft-ask-name = What is the name?
+# review: pending
+assistant-draft-ask-person-type = What kind of person?
+# review: pending
+assistant-draft-ask-link = Linked to whom?
+# review: pending
+assistant-draft-ask-item-group = Fruit or vegetable?
+# review: pending
+assistant-draft-ask-sold-by = Sold by what?
+# review: pending
+assistant-draft-ask-job = What is his job?
+# review: pending
+assistant-draft-ask-mode = How is it returned?
+# review: pending
+assistant-draft-ask-for = For whom?
+# review: pending
+assistant-draft-ask-source = From where?
+# review: pending
+assistant-draft-ask-side = Which side?
+# review: pending
+assistant-draft-ask-charge = Which charge?
+# review: pending
+assistant-draft-ask-method = Which method?
+# review: pending
+assistant-draft-ask-value = What value?
+# review: pending
+assistant-draft-ask-from-date = From which date?
+# review: pending
+assistant-draft-ask-reason = What is the reason?
+# review: pending
+assistant-draft-ask-opening-side = Is there an opening balance?
+# review: pending
+assistant-draft-ask-qty = How many?
+# review: pending
+assistant-draft-ask-rate = What rate?
+# review: pending
+assistant-draft-choice-line-side-dr = { -banaam }
+# review: pending
+assistant-draft-choice-line-side-cr = { -jama }
+
+# PRD FR-7.94, plan 113 Section 8: a name that is in no list can be made from the card.
+# review: pending
+assistant-not-found-new-person = Make a new person
+# review: pending
+assistant-not-found-new-khata = Make a new { -alag-khata }
+# review: pending
+assistant-not-found-new-agent-shop = Make a new { -arhti-dukan }
+
+# review: pending
+assistant-write-chip-money-lent = { -adhar-raqam }
+
+# review: pending
+assistant-write-chip-khata = { -alag-khata }
+
+# review: pending
+assistant-write-chip-general = { -general }
+
+# review: pending
+assistant-write-chip-fruit = { -phal }
+
+# review: pending
+assistant-write-chip-more = More

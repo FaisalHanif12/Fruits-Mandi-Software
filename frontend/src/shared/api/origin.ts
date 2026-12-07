@@ -7,9 +7,15 @@ import type { Origin } from '../../bindings/Origin';
 
 export type { Origin };
 
-/** The origin of an entry saved from a card of the question panel. */
-export function assistantOrigin(draftId: string): Origin {
-  return { kind: 'assistant', draft_id: draftId };
+/**
+ * The origin of an entry saved from a card of the question panel. An edit, a جنرل, a closed day or a late save also
+ * carries the reason and the Owner's sign, typed in the card's own boxes (plan 113 W5, W11): they go only to the
+ * backend, never to the model, a log or a store.
+ */
+export function assistantOrigin(draftId: string, proof?: { reason: string; sign: string }): Origin {
+  return proof === undefined
+    ? { kind: 'assistant', draft_id: draftId }
+    : { kind: 'assistant', draft_id: draftId, reason: proof.reason, sign: proof.sign };
 }
 
 /**

@@ -25,7 +25,7 @@ export function lotGoodsName(item: string, counter: number, packing: string): st
   return `${item}-${String(counter)} ${packing}`;
 }
 
-function hitOf(row: FruitLotRow): LotHit {
+export function lotHitOf(row: FruitLotRow): LotHit {
   const seller = row.seller;
   return {
     id: row.lot_id,
@@ -43,10 +43,10 @@ function hitOf(row: FruitLotRow): LotHit {
 export const LOT_SOURCE: PickerSource<LotHit> = {
   key: ['fruit', 'lots'],
   search: (text, limit) =>
-    fruitLots({ search: text, offset: 0, limit }).then((answer) => answer.rows.map(hitOf)),
+    fruitLots({ search: text, offset: 0, limit }).then((answer) => answer.rows.map(lotHitOf)),
   recent: () =>
     fruitLots({ search: null, offset: 0, limit: PICKER_RESULT_LIMIT }).then((answer) =>
-      answer.rows.map(hitOf),
+      answer.rows.map(lotHitOf),
     ),
   touch: () => Promise.resolve(null),
 };

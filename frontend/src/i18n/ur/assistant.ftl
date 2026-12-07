@@ -939,7 +939,8 @@ assistant-draft-heading = نیا اندراج: { $kind }
 # review: pending
 assistant-draft-title-other = نیا اندراج
 # review: pending
-assistant-draft-chat-line = میں نے { $kind } کا کارڈ کھول دیا ہے۔ دیکھ لیں اور محفوظ کریں دبائیں۔
+# The kind stands after the sentence, so a name such as "نیا کھاتہ" never needs its oblique form (NFR-URD-6).
+assistant-draft-chat-line = میں نے کارڈ کھول دیا ہے: { $kind }۔ دیکھ لیں اور محفوظ کریں دبائیں۔
 # review: pending
 assistant-draft-unsupported = یہ اندراج ابھی یہاں تیار نہیں ہو سکتا۔ اسے اس کی اسکرین پر درج کریں۔
 # review: pending
@@ -967,9 +968,52 @@ assistant-draft-waiting-yes = چھوڑیں
 # review: pending
 assistant-draft-waiting-no = واپس
 # review: pending
-assistant-draft-saved = { $kind } <num>{ $number }</num> محفوظ ہو گئی۔
-# review: pending
-assistant-draft-saved-code = نیا کھاتہ <num>{ $code }</num> محفوظ ہو گیا۔
+# The line after a save (plan 113 S9). One whole sentence for each kind, so "محفوظ ہو گیا" or "محفوظ ہو گئی" agrees
+# with the noun (NFR-URD-6). A list record shows its code (a narration and a commission rule have none). A purchase and
+# an arrival show their number as their screens write it (خ-5, مآ-3).
+assistant-draft-saved = { $action ->
+    [account] { accounts-new-title } <num>{ $code }</num> محفوظ ہو گیا۔
+    [money_lent_person] { cashbook-add-person-title } <num>{ $code }</num> محفوظ ہو گیا۔
+    [khata] { cashbook-add-khata-title } <num>{ $code }</num> محفوظ ہو گیا۔
+    [item] { masters-item-new } <num>{ $code }</num> محفوظ ہو گئی۔
+    [packing] { masters-packing-new } <num>{ $code }</num> محفوظ ہو گئی۔
+    [city] { masters-city-new } <num>{ $code }</num> محفوظ ہو گیا۔
+    [store] { masters-store-new } <num>{ $code }</num> محفوظ ہو گیا۔
+    [expense_head] { masters-expense-head-new } <num>{ $code }</num> محفوظ ہو گئی۔
+    [adda] { masters-adda-new } <num>{ $code }</num> محفوظ ہو گیا۔
+    [marka] { masters-marka-new } <num>{ $code }</num> محفوظ ہو گیا۔
+    [narration] { masters-narration-new } محفوظ ہو گئی۔
+    [staff] { masters-staff-new } <num>{ $code }</num> محفوظ ہو گیا۔
+    [commission_rule] { -commission } اصول محفوظ ہو گیا۔
+    [agent_shop] { agent-shop-add-title } <num>{ $code }</num> محفوظ ہو گئی۔
+    [receipt] { -wasooli } <num>{ $number }</num> محفوظ ہو گئی۔
+    [payment] { -adaigi } <num>{ $number }</num> محفوظ ہو گئی۔
+    [advance] { -peshgi-khata } <num>{ $number }</num> محفوظ ہو گیا۔
+    [shop_expense] { -dukan-kharcha } <num>{ $number }</num> محفوظ ہو گیا۔
+    [personal_expense] { -zati-kharcha } <num>{ $number }</num> محفوظ ہو گیا۔
+    [personal_return] { -zati-kharcha } { -wapsi } <num>{ $number }</num> محفوظ ہو گئی۔
+    [payable_khata_payment] { assistant-draft-title-payable-khata } <num>{ $number }</num> محفوظ ہو گئی۔
+    [money_lent] { -adhar-raqam } <num>{ $number }</num> محفوظ ہو گئی۔
+    [money_lent_return] { -adhar-raqam } { -wapsi } <num>{ $number }</num> محفوظ ہو گئی۔
+    [khata_out] { -alag-khata }: { cashbook-type-khata-out } <num>{ $number }</num> محفوظ ہو گئی۔
+    [khata_in] { -alag-khata }: { cashbook-type-khata-in } <num>{ $number }</num> محفوظ ہو گئی۔
+    [general] { assistant-draft-title-general } <num>{ $number }</num> محفوظ ہو گیا۔
+    [fruit] { -phal } <num>{ $number }</num> محفوظ ہو گیا۔
+    [capital_in] { cashbook-type-capital-in } <num>{ $number }</num> محفوظ ہو گیا۔
+    [capital_out] { cashbook-type-capital-out } <num>{ $number }</num> محفوظ ہو گئی۔
+    [garden_new] { -bagh } <num>{ $number }</num> محفوظ ہو گیا۔
+    [garden_installment] { -qist } <num>{ $number }</num> محفوظ ہو گئی۔
+    [garden_cost] { gardens-type-cost } <num>{ $number }</num> محفوظ ہو گیا۔
+    [garden_other_sale] { gardens-type-other-sale } <num>{ $number }</num> محفوظ ہو گئی۔
+    [garden_arrival] { -maal-aaya } { gardens-arrival-number } محفوظ ہو گیا۔
+    [garden_close] { -bagh } <num>{ $number }</num> بند ہو گیا۔
+    [trip_new] { -market-safar } <num>{ $number }</num> محفوظ ہو گیا۔
+    [trip_purchase] { -khareedari } { purchases-number } محفوظ ہو گئی۔
+    [trip_cost] { trips-type-cost } <num>{ $number }</num> محفوظ ہو گیا۔
+    [trip_other_sale] { trips-type-other-sale } <num>{ $number }</num> محفوظ ہو گئی۔
+    [trip_write_off] { -khareedari } { purchases-number } سے ضائع مال محفوظ ہو گیا۔
+   *[other] اندراج محفوظ ہو گیا۔
+}
 # review: pending
 assistant-draft-saved-balance = نیا بقایا
 # review: pending
@@ -1033,4 +1077,81 @@ assistant-draft-chat-updated = میں نے کارڈ میں تبدیلی کر د�
 
 # PRD FR-7.94 (X1): جس وصولی نے نئے کھاتے کا انتظار کیا وہ واپس آنے سے پہلے چیٹ میں یہ بتایا جاتا ہے۔
 # review: pending
-assistant-account-made = نیا کھاتہ بن گیا:
+assistant-account-made = شامل ہو گیا:
+
+# PRD FR-7.98، plan 113 Section 8.2: بعد کے مرحلوں کے خانوں کے لیے کارڈ کیا پوچھتا ہے۔
+# review: pending
+assistant-draft-ask-khata = کون سا { -alag-khata }؟
+# review: pending
+assistant-draft-ask-person = کون سا شخص؟
+# review: pending
+assistant-draft-ask-agent = کون سی دکان؟
+# review: pending
+assistant-draft-ask-lot = کون سی { -lot }؟
+# review: pending
+assistant-draft-ask-item = کون سی { -qism-maal }؟
+# review: pending
+assistant-draft-ask-packing = کون سی پیکنگ؟
+# review: pending
+assistant-draft-ask-name = نام کیا ہے؟
+# review: pending
+assistant-draft-ask-person-type = کس قسم کا شخص ہے؟
+# review: pending
+assistant-draft-ask-link = کس سے جڑا ہے؟
+# review: pending
+assistant-draft-ask-item-group = پھل یا سبزی؟
+# review: pending
+assistant-draft-ask-sold-by = کس حساب سے بکتا ہے؟
+# review: pending
+assistant-draft-ask-job = اس کا کام کیا ہے؟
+# review: pending
+assistant-draft-ask-mode = کیسے واپس ہوا؟
+# review: pending
+assistant-draft-ask-for = کس کے لیے؟
+# review: pending
+assistant-draft-ask-source = کہاں سے؟
+# review: pending
+assistant-draft-ask-side = کون سی جانب؟
+# review: pending
+assistant-draft-ask-charge = کون سا چارج؟
+# review: pending
+assistant-draft-ask-method = کون سا طریقہ؟
+# review: pending
+assistant-draft-ask-value = کتنی شرح؟
+# review: pending
+assistant-draft-ask-from-date = کس تاریخ سے؟
+# review: pending
+assistant-draft-ask-reason = وجہ کیا ہے؟
+# review: pending
+assistant-draft-ask-opening-side = ابتدائی بقایا ہے؟
+# review: pending
+assistant-draft-ask-qty = کتنے نگ؟
+# review: pending
+assistant-draft-ask-rate = ریٹ کیا ہے؟
+# review: pending
+assistant-draft-choice-line-side-dr = { -banaam }
+# review: pending
+assistant-draft-choice-line-side-cr = { -jama }
+
+# PRD FR-7.94، plan 113 Section 8: جو نام کسی فہرست میں نہیں اسے کارڈ سے بنایا جا سکتا ہے۔
+# review: pending
+assistant-not-found-new-person = نیا شخص بنائیں
+# review: pending
+assistant-not-found-new-khata = نیا { -alag-khata } بنائیں
+# review: pending
+assistant-not-found-new-agent-shop = نئی { -arhti-dukan } بنائیں
+
+# review: pending
+assistant-write-chip-money-lent = { -adhar-raqam }
+
+# review: pending
+assistant-write-chip-khata = { -alag-khata }
+
+# review: pending
+assistant-write-chip-general = { -general }
+
+# review: pending
+assistant-write-chip-fruit = { -phal }
+
+# review: pending
+assistant-write-chip-more = مزید

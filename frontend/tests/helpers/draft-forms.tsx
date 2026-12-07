@@ -82,7 +82,7 @@ interface CardShellProps {
   card: DraftCard;
   probe: ShellProbe;
   /** The box the cursor starts in: a box key (a fixed set, so a test writes no word). */
-  autoFocusKey?: 'party' | 'amount' | 'head' | 'names' | null;
+  autoFocusKey?: 'party' | 'amount' | 'head' | 'names' | 'garden' | null;
   client?: QueryClient;
 }
 

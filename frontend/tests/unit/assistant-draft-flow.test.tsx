@@ -125,10 +125,9 @@ describe.each(LANGUAGES)('the entry card with its real form (%s)', (language) =>
     expect(origin).toEqual({ kind: 'assistant', draft_id: 'd-7a1f' });
 
     // The saved line: the voucher's number, from the save.
-    const kind = message(language, 'vouchers-type-receipt');
     await waitFor(() => {
       expect(visible(card.textContent)).toContain(
-        visible(message(language, 'assistant-draft-saved', { kind, number: '1' })),
+        visible(message(language, 'assistant-draft-saved', { action: 'receipt', number: '1' })),
       );
     });
     expect(

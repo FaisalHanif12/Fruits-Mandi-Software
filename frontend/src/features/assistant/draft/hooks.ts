@@ -146,6 +146,17 @@ export function useCardRunner(): CardRunner {
 const SYNCED: Readonly<Record<string, 'text' | 'choice'>> = {
   party: 'choice',
   partner: 'choice',
+  person: 'choice',
+  khata: 'choice',
+  head: 'choice',
+  item: 'choice',
+  // A commission rule is checked against the rules that cover the same dates (X15, PRD FR-11.5).
+  side: 'choice',
+  charge: 'choice',
+  method: 'choice',
+  value: 'text',
+  from_date: 'text',
+  to_date: 'text',
   amount: 'text',
   date: 'text',
 };

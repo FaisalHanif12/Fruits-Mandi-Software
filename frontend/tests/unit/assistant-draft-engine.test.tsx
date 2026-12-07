@@ -111,7 +111,7 @@ describe.each(LANGUAGES)('the write chips (%s)', (language) => {
     setLanguage(language);
   });
 
-  it('are a second row of the six entries, open an empty card with no model, and wait while a card is open', async () => {
+  it('are a second row of the main entries, with the rest behind a More chip, open an empty card with no model, and wait while a card is open', async () => {
     await renderShellRouted();
     vi.mocked(assistantApi.assistantDraftStart).mockResolvedValue(
       reply('draft', receiptCard({ missing: ['party', 'amount'] }, '')),
@@ -125,7 +125,9 @@ describe.each(LANGUAGES)('the write chips (%s)', (language) => {
       'assistant-write-chip-payment',
       'assistant-write-chip-advance',
       'assistant-write-chip-shop-expense',
+      'assistant-write-chip-money-lent',
       'assistant-write-chip-capital',
+      'assistant-write-chip-more',
     ];
     const row = panel.getByLabelText(message(language, 'assistant-write-chips-label'));
     expect(
@@ -153,7 +155,31 @@ describe.each(LANGUAGES)('the write chips (%s)', (language) => {
       panel.getByLabelText(message(language, 'assistant-write-chips-label')),
     ).getAllByRole('button');
     expect(waiting).toHaveLength(ids.length);
-    for (const button of waiting) expect(button).toBeDisabled();
+    for (const button of waiting.slice(0, -1)) expect(button).toBeDisabled();
+  });
+
+  it('keep the less used entries behind the More chip, each opening its own card', async () => {
+    await renderShellRouted();
+    vi.mocked(assistantApi.assistantDraftStart).mockResolvedValue(
+      reply('draft', receiptCard({ missing: ['party', 'amount'] }, '')),
+    );
+    const user = userEvent.setup();
+    press('F1');
+    const panel = within(panelOf(language));
+    expect(
+      panel.queryByRole('button', { name: named(language, 'masters-item-new') }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      panel.getByRole('button', { name: named(language, 'assistant-write-chip-more') }),
+    );
+    // The commission rule and the lists are in the second row.
+    expect(panel.getByRole('button', { name: named(language, 'rules-title') })).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: named(language, 'masters-item-new') }));
+    await cardOf(language);
+    expect(assistantApi.assistantDraftStart).toHaveBeenCalledWith({
+      action: 'item',
+      conversation_id: null,
+    });
   });
 });
 

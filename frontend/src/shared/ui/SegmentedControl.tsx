@@ -23,7 +23,8 @@ export interface SegmentedOption<T extends string> {
 
 interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
-  value: T;
+  /** The pressed choice, or null while nothing is chosen yet. */
+  value: T | null;
   onChange: (value: T) => void;
   /** What the group is for, read by screen readers. Comes from Fluent. */
   groupLabel: string;

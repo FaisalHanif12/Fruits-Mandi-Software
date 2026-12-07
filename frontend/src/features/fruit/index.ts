@@ -5,3 +5,6 @@
 export { FRUIT_KEY, readAgainAfterFruit } from './hooks';
 export { fruitNumberText } from './list-columns';
 export type { FruitRow } from './types';
+export { fruitLots, fruitPreview, fruitSave } from './api';
+export { LOT_SOURCE, lotHitOf, type LotHit } from './lot-source';
+export type { FruitInput, FruitPreview as FruitPreviewAnswer } from './types';

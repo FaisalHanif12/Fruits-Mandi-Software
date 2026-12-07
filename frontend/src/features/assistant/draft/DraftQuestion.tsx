@@ -7,66 +7,62 @@
 import { Localized } from '@fluent/react';
 import { useState } from 'react';
 import type { DraftQuestion as DraftQuestionData } from '../../../bindings/DraftQuestion';
+import { displayName, useLanguage } from '../../../shared/i18n';
 import { Button, Field, TextInput } from '../../../shared/ui';
+import { usePartnerList } from '../../partners';
 import { OptionsList } from '../components/OptionsList';
+import { askId, choiceId, shareRowOf } from './choice-words';
 
 interface DraftQuestionProps {
   question: DraftQuestionData;
+  /** For a custom share: the record key of the partner whose row is asked (`s4`), as the card holds it. */
+  partnerKey?: string | undefined;
   /** Sends the answer: a typed text or the value of a button. */
   onAnswer: (key: string, answer: { text: string } | { choice: string }) => void;
 }
 
-/** The boxes the card asks about with words of their own; any other box is asked in general words ("one more thing"). */
-const ASKED = ['party', 'amount', 'kind', 'partner', 'head'] as const;
-type Asked = (typeof ASKED)[number];
+/** The id of the words of the question, which the box of the question is named by. */
+const TITLE_ID = 'assistant-draft-question-title';
 
-function askedOf(key: string): Asked | 'other' {
-  return ASKED.find((known) => known === key) ?? 'other';
+function Prompt({ id, vars }: { id: string; vars?: Record<string, string> }) {
+  return (
+    <Localized id={id} {...(vars === undefined ? {} : { vars })}>
+      <p id={TITLE_ID} className="type-lead text-ink" />
+    </Localized>
+  );
 }
 
-/** The choices the card offers in words, by the kind it asks for (plan 113 Section 8.1). */
-const KIND_CHOICES = [
-  'shop',
-  'partner',
-  'partner_return',
-  'payable_khata',
-  'buyer',
-  'seller',
-  'money_lent_person',
-  'khata',
-] as const;
-type KindChoice = (typeof KIND_CHOICES)[number];
-
-function kindChoiceOf(value: string): KindChoice | null {
-  return KIND_CHOICES.find((known) => known === value) ?? null;
+/** "What percent is the share of الف?": a typed answer goes to one partner's row, so the question names him. */
+function SharePrompt({ partnerKey, fallback }: { partnerKey: string; fallback: string }) {
+  const language = useLanguage();
+  const partners = usePartnerList();
+  const partner = partners.data?.find((row) => `s${String(row.id)}` === partnerKey);
+  if (partner === undefined) return <Prompt id={fallback} />;
+  return (
+    <Prompt
+      id="assistant-draft-ventures-ask-share"
+      vars={{ name: displayName(partner, language) }}
+    />
+  );
 }
 
-/** The words that ask, by the key the backend is missing. */
-function promptId(key: string): string {
-  return `assistant-draft-ask-${askedOf(key)}`;
-}
-
-/** The words of one button. A choice the app has no words for is not drawn: a raw value is never shown. */
-function choiceId(value: string): string | null {
-  const kind = kindChoiceOf(value);
-  return kind === null ? null : `assistant-draft-choice-kind-${kind.replaceAll('_', '-')}`;
-}
-
-export function DraftQuestion({ question, onAnswer }: DraftQuestionProps) {
+export function DraftQuestion({ question, partnerKey, onAnswer }: DraftQuestionProps) {
   const [typed, setTyped] = useState('');
-  const prompt = promptId(question.key);
+  const prompt = askId(question.key);
   const records = question.choices.flatMap((choice) =>
     choice.option === undefined ? [] : [choice.option],
   );
   const words = question.choices.filter((choice) => choice.option === undefined);
   return (
     <section
-      aria-labelledby="assistant-draft-question-title"
+      aria-labelledby={TITLE_ID}
       className="flex flex-col gap-2 rounded-3 border border-border bg-surface-sunken p-3"
     >
-      <Localized id={prompt}>
-        <p id="assistant-draft-question-title" className="type-lead text-ink" />
-      </Localized>
+      {shareRowOf(question.key) === null || partnerKey === undefined || partnerKey === '' ? (
+        <Prompt id={prompt} />
+      ) : (
+        <SharePrompt partnerKey={partnerKey} fallback={prompt} />
+      )}
       {records.length === 0 ? null : (
         <OptionsList
           options={records}
@@ -78,8 +74,8 @@ export function DraftQuestion({ question, onAnswer }: DraftQuestionProps) {
       {words.length === 0 ? null : (
         <div className="flex flex-wrap gap-2">
           {words.map((choice) => {
-            // Only the "kind" question has buttons with words of their own (PRD FR-7.98).
-            const id = question.key === 'kind' ? choiceId(choice.value) : null;
+            // A button with no words of its own is not drawn: a raw value is never shown (PRD FR-7.98).
+            const id = choiceId(question.key, choice.value);
             return id === null ? null : (
               <Button
                 key={choice.value}

@@ -25,7 +25,7 @@ export function isRequired(card: DraftCard, key: string, fallback: boolean): boo
   return fieldOf(card, key)?.required ?? fallback;
 }
 
-/** The id inside a record key: `a20` (an account), `s3` (a partner), `eh12` (an expense head) give 20, 3, 12. Null for none. */
+/** The id inside a record key: `a20` (an account), `s3` (a partner), `h12` (an expense head) give 20, 3, 12. Null for none. */
 export function recordIdOf(text: string): number | null {
   const found = /^[a-z]*(\d+)$/.exec(text.trim());
   if (found?.[1] === undefined) return null;

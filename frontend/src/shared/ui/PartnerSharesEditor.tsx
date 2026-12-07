@@ -35,6 +35,8 @@ interface PartnerSharesEditorProps {
   error: UiError | null;
   /** The shares are shown and cannot be typed in (the default shares of a new trip or garden, plan 78 D1). */
   sharesLocked?: boolean;
+  /** One compact line a partner, both his names side by side: the entry card of the question panel has little height (PRD FR-7.97). */
+  dense?: boolean;
 }
 
 /** True when the typed share says "not in it": empty, or only zeros. A reading of text, no sum. */
@@ -48,6 +50,7 @@ export function PartnerSharesEditor({
   onSourceChange,
   error,
   sharesLocked = false,
+  dense = false,
 }: PartnerSharesEditorProps) {
   const { l10n } = useLocalization();
   const language = useLanguage();
@@ -61,9 +64,9 @@ export function PartnerSharesEditor({
         return (
           <li
             key={row.partner.id}
-            className={`grid grid-cols-3 items-start gap-3 border-t border-border py-3 ${out ? 'text-ink-muted' : 'text-ink'}`}
+            className={`grid grid-cols-3 gap-3 border-t border-border ${dense ? 'items-center py-0.5' : 'items-start py-3'} ${out ? 'text-ink-muted' : 'text-ink'}`}
           >
-            <div className="flex min-w-0 flex-col">
+            <div className={dense ? 'flex min-w-0 items-baseline gap-3' : 'flex min-w-0 flex-col'}>
               <span className="type-label truncate" lang={language}>
                 {name}
               </span>

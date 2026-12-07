@@ -164,7 +164,7 @@ Only one card (single or list) is open at a time. A new write request while a ca
 
 - A write card opens the panel in a new **form size**: the whole height under the top bar and about 60% of the window wide (the large size at 1024 wide). The panel returns to its earlier size after S9, S10 or S13.
 - The card is pinned above the question box; the conversation scrolls above it. The question box still never moves (FR-7.73).
-- Target: every card fits without scrolling at 1366 x 768 and above, in both languages. At 1024 x 600 the compulsory section always fits; only the optional section may scroll, inside itself.
+- Target: every card fits without scrolling at 1366 x 768 and above, in both languages. At 1024 x 600 the compulsory section always fits. As built (07-12-2026, PRD v1.71): the card header with the buttons stays fixed and only the card body scrolls; the optional section never scrolls inside itself. A card with partner share rows or goods lines may scroll its body at 1366 x 768.
 
 ### 7.2 Layout
 
@@ -461,7 +461,7 @@ Built in four phases, each ending green before the next (smaller risk, earlier u
 - [ ] Sign and code never in a request body, the question log or a log file.
 - [ ] One draft saves once (double press, repeat, crash test).
 - [ ] Warnings X1 to X16 each have a test.
-- [ ] Card fits without scrolling at 1366 x 768 and 1920 x 1080 in both languages; compulsory part fits at 1024 x 600.
+- [ ] Card fits without scrolling at 1366 x 768 and 1920 x 1080 in both languages, except cards with share rows or goods lines, whose body may scroll under a fixed header (PRD v1.71); compulsory part fits at 1024 x 600 for every card.
 - [ ] E2E-71 to E2E-81 pass; all golden tests pass with no number changed.
 - [ ] NFR-AI-2 with the write questions passes; speed targets of R5 met.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm i18n:check` green.
@@ -500,3 +500,59 @@ Built in four phases, each ending green before the next (smaller risk, earlier u
 | Q8 | Closing a garden | (a) Allowed with the normal confirm. (b) Screen only | (a) |
 | Q9 | Commission rules | (a) Allowed (shows "test a rule"). (b) Screen only | (a) |
 | Q10 | The "extra zero" warning (X5) | 10 times the largest of at least 3 earlier entries of the same type in 12 months | As stated, changeable later |
+
+## 23. Status for the next lead session (07-12-2026, 18:45)
+
+Branch `feature/assistant-writes`, pushed. Committed: Phase 0 (fa6d48e9), T1 + T2 service side + T3 (d3f98c00), Phase A (f96aedb0), docs moved to `docs/` (0a1e613d). Docs: PRD v1.70, NFR v1.29, Code Standards v1.32, Architecture v1.33, Tech Stack v1.15.
+
+**Uncommitted in the working tree (do not lose; never `git stash`, `checkout` or `reset`):**
+- **Phase B (T4), built.** Backend (`backend-3`): engine for payable khata, ادھار رقم دی / واپسی, الگ کھاتہ رقم دی / آئی, جنرل (sign and reason), پھل, commission rule (X15 overlap), the انڈکس lists; "pura bakaya" / "purana bill" fill through the screen's helper. Its checks passed: fmt, clippy, draft_engine 16, draft_engine_b 10, assistant lib 231, assistant_checks 13, origin_audit, assistant_secret, golden_day 188. NOT confirmed: the whole `mandi-assistant` crate run (it was running when the network dropped). Frontend (`frontend-3`, shut down): every Phase B form (`draft/forms/{General,Rule,Fruit,Master,Lent,Khata}CardForm.tsx`), choice words, write chips with مزید; 1587 tests passed; then the record-letter fix (expense head h, staff t, city c, item i, packing p …) with `tests/unit/assistant-draft-record-keys.test.tsx`, 195 draft tests passed.
+- **Phase C (T5), part-checked.** Backend (`backend-4`): engine for gardens and trips in `draft/phase_c.rs`, `draft/hear/ventures.rs` and PHASE_C in `keys.rs`; one test showed FAILED in its whole-crate run, not yet identified; its money review result not read. Frontend (`frontend-4`): 11 forms (`Garden*`, `Arrival*`, `Trip*`, `Purchase*`, `GoodsCardLines`, `venture-parts`), `assistant_draft_ventures.ftl`; 187 draft tests passed with a mocked backend; not run against the real engine.
+
+**Next steps, in order:**
+1. One backend builder: `cargo clippy --workspace --all-targets -- -D warnings`; the whole `cargo test -p mandi-assistant --no-fail-fast` (find and fix the failing test); `cargo test -p mandi-services --test assistant_checks --test golden_day`; the money-calculations review of any Phase C maths; `pnpm gen:types` if types changed.
+2. One frontend builder: the Urdu gender of the saved line (Fluent selector by kind: باغ محفوظ ہو گیا، وصولی محفوظ ہو گئی, NFR-URD-6); check `choice-words.ts` covers the garden and trip keys; typecheck, eslint, i18n:check, `tests/unit/assistant*`; screenshots of a garden and a trip card in English and at 1024x600.
+3. Lead: commit Phase B + C together with the evidence; push.
+4. Then Phase D (T6, edits: `find_entry`, edit cards with reason and sign, `exclude_voucher_id` to the warnings), then T7 (D6 prompt files with `prepare_entry` and `find_entry`, Umar approves the prompt change; the list card FR-7.101), then the full frontend suite once, then stop for Umar's "continue" before the reviewer and robustness gate (T9).
+
+**Decisions (Umar, 07-12-2026, next session):** (a) commission rule card stays as built: rule in words plus the X15 overlap warning. (b) the write-off card shows the trip result before the write-off and must say so in its label ("before this write-off"); no new preview command. (c) the trip purchase card has no supplier box, same as the screen.
+
+**Card fit (Umar, 07-12-2026, PRD v1.71, FR-7.97).** After option A and the full-height panel, the new garden card was 611 to 814 px too tall and a 2-line trip purchase 854 to 1047 px at 1366 x 768. Umar chose: such cards may scroll their body; the header (محفوظ کریں F10, رہنے دیں) and the question box stay fixed; at 1024 x 600 the compulsory part must still fit. The garden compulsory part was still 107 px (ur) and 46 px (en) over at 1024 x 600, so frontend tightens the share rows. Lead decision: the form panel runs down to the status bar beside the round close button, not over it (FR-7.73).
+
+**Former open decisions:** (a) "test a rule" example line on the commission rule card (plan Q9 a): options kept rule in words + overlap warning (built), five optional test boxes, or a button that opens the rule test screen. (b) The write-off card shows the trip result before, not after (no preview command). (c) The trip purchase card has no supplier box (the screen sends null since plan 111).
+
+## 24. Phase D (T6, edits): parallel build (Umar, 07-12-2026)
+
+Umar asked for more builder copies so Phase D runs in parallel with the end of Phase B and C. Four builders, split by action family. Requirements: Sections 4.2, 10, 11; FR-7.70, FR-7.71, FR-7.95; warnings with `exclude_voucher_id` (Section 17).
+
+| # | Task | Owner | Blocked by |
+|---|---|---|---|
+| D1 | Edit contract: `find_entry` (input: type, number, party ref, date, amount ref; output: 0, 1 or up to 5 entry refs with type, id, number, date, party, amount as text), the edit draft (`mode: edit`, `entity_id`, each field's old text beside the new), reason and sign fields, refusal codes for a changed date, a locked entry and a used rule. Rust types, stubs, `pnpm gen:types`. Written into this section by the lead | backend-d | backend's B+C handoff for shared files |
+| D2 | Edit engine for vouchers (وصولی, ادائیگی, پیشگی), خرچہ, ادھار رقم, الگ کھاتہ, جنرل, سرمایہ (code too), accounts and opening, list records, commission rule; app-only edit understanding ("wasooli 14 ki raqam 9000"); warnings with `exclude_voucher_id`; tests `draft_engine_d.rs` | backend-d | D1 |
+| D3 | Edit engine for gardens and trips: headers, entries while goods have not moved on, purchase, arrival, our-shop / other-shop split, date to sell, garden rent relief (FR-12.51); tests `draft_engine_d_ventures.rs` | backend | its B+C handoff, D1 |
+| D4 | Edit card shell: old and new value per changed field, reason and masked sign boxes (compulsory), partner code for سرمایہ, the screen's edit preview and edit save with origin, refusal words with "open the entry"; forms for the D2 families | frontend-d | D1 (builds on stubs) |
+| D5 | Edit forms for gardens and trips | frontend | its fit handoff, D1, D4 shell |
+
+**File rule.** backend-d starts in new files only (`draft/find.rs`, `draft/edit.rs`, tests). It edits shared draft files (`mod.rs`, `state.rs`, `engine.rs`, `keys.rs`, `hear.rs`) only after the lead commits Phase B+C (so no Phase D code is mixed into that commit), and then the two agree who edits which shared file at a time. The same rule holds for frontend-d and `frontend` (shared: `DraftCardView.tsx`, `forms/index.ts`, `model.ts`, `hooks.ts`, the assistant Fluent files). D3 lives in its own file (`draft/edit_ventures.rs`); D5 in `draft/edit/ventures/`.
+
+**D1 edit contract, as proposed by backend-d (07-12-2026; exact Rust types land with the bindings after the B+C commit).**
+- `DraftField.old` (the saved text beside the new one); `FieldSource` gains `saved`.
+- `DraftCard.edit: { entry | null, version, needs_reopen }`; `DraftChoice.entry`; `DraftEntryRef { key, action, id, number, date, name, amount }`, amount as whole-rupee text.
+- `AskReply.edit_refusal { error, entry }` with outcome `change_refused` or `not_found`. No new error codes.
+- "Which one" is a card with `missing: ["entry"]`; picking an entry returns a card with a new `draft_id`, and the draft row names its entry when it opens.
+- Reason and sign are not draft fields. They travel only in `origin` (and the `vouchers_edit` input), so no engine path and no model call can see them (FR-7.83, FR-7.100).
+
+**Lead decisions on D1 (07-12-2026).** (1) پھل edits are in D2 (plan 4.2: every entry of 4.1 its screen lets you edit). (2) A سرمایہ edit always asks the partner code, even when the section is already unlocked, like the reason and sign on any day (W6, FR-7.95: "a سرمایہ edit also the partner code"). A new سرمایہ card keeps the unlock rule of FR-7.82.
+(3) Accounts, list records and commission rules have no edit preview on their screens, so their edit cards show old and new per box and no effect section. No new preview command (FR-7.95 takes the effect "from the screen's own edit preview"; same as Umar's write-off decision). (4) The سرمایہ edit code travels as `origin.code`, checked by the backend on every capital edit (wrong tries count, FR-17.11); `DraftEdit.needs_partner_code` tells the panel; with no partner code ever set there is nothing to ask.
+
+## 25. Phase B and C built (07-12-2026, evening session)
+
+**Evidence.** backend: `cargo fmt --check` clean; `cargo clippy --workspace --all-targets -D warnings` clean; `cargo test -p mandi-assistant --no-fail-fast` 97 suites, 1320 passed, 0 failed, 16 ignored; `assistant_checks` 13 and `golden_day` 188 passed, no golden number changed; `mandi-core` 492 passed; `pnpm gen:types` no change. The earlier unnamed failing test did not reproduce in two whole-crate runs. Lead, on the staged tree: `pnpm typecheck` clean; `pnpm i18n:check` passed; vitest assistant, garden, trip, partner, cashbook 77 files, 2130 passed (one test failed once while the Rust suite loaded the machine and passed on the rerun: note it as possibly flaky for the gate). frontend's last run: eslint, prettier, stylelint clean.
+
+**Money review.** 16 findings (4 high: the word reader could put a wrong number in a box, for example "5 hazar" read as 5, a price per peti read as the count). 1 to 14 fixed, 15 not needed, 16 (X6 warns an edited garden or trip entry against itself) moves to D3. Its re-check found 3 more, fixed with tests, NOT re-reviewed by it: the gate must look at them. Two more found by backend, also in Phase A: "10,000" split so "000" read as a code; "dena" read as بنام.
+
+**backend's reading choices (the card asks instead of guessing).** Two different counts or rates leave the box empty; a bare number up to 100 is never a garden's rent; "purana bill" on ادائیگی fills nothing (the screen has no such button); "akram ne qist 5000 di" opens no garden card. Open: "الف 60 ب 40 جیب سے" marks only ب as جیب (visible on the card).
+
+**Card fit, still open (to finish in Phase D, before the gate).** Two columns at 1366 and above for the new buyer or seller card (640 px ur / 449 en over), commission rule (96 ur), جنرل (54 ur); the garden and new buyer or seller cards at 1024 x 600 with a question showing; cards never measured: پھل, list records, ادھار رقم, الگ کھاتہ, خرچہ, سرمایہ, garden entry, garden close, trip cost, trip sale, vouchers. `frontend` went silent after its v1.71 handoff; its tree state matched that handoff.
+
+**Phase D started in parallel** (Section 24). Phase D files were kept out of this commit.

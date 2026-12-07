@@ -2,7 +2,7 @@
 // Components never call invoke() (Code Standards F4). The only file that knows the wire shape.
 // Every command takes one `{ input }` object, except the two that take nothing.
 
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { TripEntryCancelRequest } from '../../bindings/TripEntryCancelRequest';
 import type { EditPreview } from '../../bindings/EditPreview';
 import type { EntryEdited } from '../../bindings/EntryEdited';
@@ -34,8 +34,8 @@ export function tripsDefaults(): Promise<TripDefaults> {
 }
 
 /** Makes a trip: the shares total 100% and each partner has a source (PRD FR-12.29). */
-export function tripsCreate(input: TripInput): Promise<TripRow> {
-  return callCommand<TripRow>('trips_create', { input });
+export function tripsCreate(input: TripInput, origin?: Origin): Promise<TripRow> {
+  return callCommand<TripRow>('trips_create', { input, ...originArg(origin) });
 }
 
 /** New shares for a trip that has no entry yet. */
@@ -63,8 +63,8 @@ export function tripsCostPreview(input: TripCostInput): Promise<TripCostPreview>
   return callCommand<TripCostPreview>('trips_cost_preview', { input });
 }
 
-export function tripsCostSave(input: TripCostInput): Promise<TripCostSaved> {
-  return callCommand<TripCostSaved>('trips_cost_save', { input });
+export function tripsCostSave(input: TripCostInput, origin?: Origin): Promise<TripCostSaved> {
+  return callCommand<TripCostSaved>('trips_cost_save', { input, ...originArg(origin) });
 }
 
 export function tripsCostCancel(input: TripEntryCancelRequest): Promise<TripEntryCancelled> {
@@ -76,8 +76,11 @@ export function tripsOtherSalePreview(input: OtherSaleInput): Promise<OtherSaleP
   return callCommand<OtherSalePreview>('trips_other_sale_preview', { input });
 }
 
-export function tripsOtherSaleSave(input: OtherSaleInput): Promise<OtherSaleSaved> {
-  return callCommand<OtherSaleSaved>('trips_other_sale_save', { input });
+export function tripsOtherSaleSave(
+  input: OtherSaleInput,
+  origin?: Origin,
+): Promise<OtherSaleSaved> {
+  return callCommand<OtherSaleSaved>('trips_other_sale_save', { input, ...originArg(origin) });
 }
 
 export function tripsOtherSaleCancel(input: TripEntryCancelRequest): Promise<TripEntryCancelled> {

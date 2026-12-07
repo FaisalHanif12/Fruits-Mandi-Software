@@ -40,3 +40,31 @@ assistant-draft-form-new-code = کوڈ: <code>{ $code }</code>
 assistant-draft-form-opening-note = { -ibtidai-baqaya } { -rokar } کے ذریعے درج ہوتا ہے۔
 # review: pending
 assistant-draft-form-opening-cash = اس { -ibtidai-baqaya } سے { -rokar } صفر سے کم ہو جائے گی۔ پھر بھی محفوظ کرنے کے لیے نیچے کا بٹن دبائیں۔
+
+# PRD FR-16.15، plan 113 Section 13.2: واجب الادا کھاتے (کرایہ، مزدوری، منشیانہ، کرایہ سٹور) کی ادائیگی کا کارڈ۔
+# review: pending
+assistant-draft-title-payable-khata = واجب الادا کھاتے کی ادائیگی
+# review: pending
+assistant-draft-form-payable-khata = ادا کرنے کا کھاتہ
+# review: pending
+assistant-draft-form-khata-owes-now = اس کا بقایا اب
+# review: pending
+assistant-draft-form-khata-owes-after = اس کا بقایا بعد میں
+
+# PRD 16.4، plan 113 Section 13.2: جنرل اندراج کا کارڈ۔ جنرل میں ہمیشہ وجہ اور مالک کا دستخط پوچھا جاتا ہے۔
+# review: pending
+assistant-draft-title-general = { -general } اندراج
+# review: pending
+assistant-draft-form-line-side = جانب
+# review: pending
+assistant-draft-form-reason = وجہ
+# review: pending
+assistant-draft-form-sign = آپ کا { -dastakhat }
+# review: pending
+assistant-draft-form-sign-hint = صرف یہیں لکھا جاتا ہے۔ یہ اسسٹنٹ کو نہیں جاتا اور نہ کہیں دکھایا جاتا ہے۔
+
+# review: pending
+assistant-draft-form-master-note = محفوظ کرنے پر یہ اپنی فہرست میں شامل ہو جائے گا۔
+
+# review: pending
+assistant-draft-form-general-balanced = دونوں طرف برابر ہیں

@@ -4,7 +4,7 @@
 import type { RulesList } from '../../bindings/RulesList';
 import type { SortInput } from '../../bindings/SortInput';
 import type { RuleTestInput } from '../../bindings/RuleTestInput';
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { RuleDraft, RuleFilter, RuleRow, RuleSaved, RuleTest } from './types';
 
 /**
@@ -32,7 +32,7 @@ export function rulesGet(id: number): Promise<RuleRow> {
  * dates go as typed; the backend checks every field and the combination of PRD 11.2 again. The
  * answer lists the rules that overlap this one at the same level (PRD FR-11.5).
  */
-export function rulesSave(draft: RuleDraft): Promise<RuleSaved> {
+export function rulesSave(draft: RuleDraft, origin?: Origin): Promise<RuleSaved> {
   return callCommand<RuleSaved>('rules_save', {
     input: {
       id: draft.id,
@@ -49,6 +49,7 @@ export function rulesSave(draft: RuleDraft): Promise<RuleSaved> {
       is_active: draft.is_active,
       note: draft.note,
     },
+    ...originArg(origin),
   });
 }
 

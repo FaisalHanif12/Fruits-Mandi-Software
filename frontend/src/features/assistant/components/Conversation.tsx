@@ -11,7 +11,7 @@ import type { PickChoice } from '../../../bindings/PickChoice';
 import type { Asked, DockEntry } from '../store';
 import { NameWithCode } from './AnswerText';
 import { QUICK_CHIPS } from './QuickChips';
-import { WRITE_CHIPS } from './WriteChips';
+import { ALL_WRITE_CHIPS } from './WriteChips';
 import { ReplyBody } from './ReplyBody';
 
 interface ConversationProps {
@@ -29,7 +29,7 @@ interface ConversationProps {
 /** The question line: his own words as typed, or the name of the quick question he pressed. */
 function QuestionLine({ asked }: { asked: Asked }) {
   if (asked.type === 'write') {
-    const chip = WRITE_CHIPS.find((found) => found.action === asked.action);
+    const chip = ALL_WRITE_CHIPS.find((found) => found.action === asked.action);
     return chip === undefined ? null : <Localized id={chip.messageId} />;
   }
   if (asked.type === 'chip') {

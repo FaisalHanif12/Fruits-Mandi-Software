@@ -5,6 +5,8 @@
 // a card ends after 30 minutes, on "new question", and when another write request comes; a language switch
 // loses nothing. The small forms are replaced by a stand-in, so this tests the shell only.
 
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -88,6 +90,35 @@ async function askFor(language: (typeof LANGUAGES)[number], reply: AskReply) {
 describe.each(LANGUAGES)('the entry card (%s)', (language) => {
   beforeEach(() => {
     setLanguage(language);
+  });
+
+  // PRD FR-7.97 (v1.71): a tall card scrolls its body only. jsdom has no layout, so the structure is pinned: the
+  // buttons, the leave question and the question box are outside the one part that scrolls.
+  it('keeps Save, Never mind and the question box out of the only part that scrolls', async () => {
+    const { user, card } = await askFor(language, READY);
+    const body = card.querySelector<HTMLElement>('[data-slot="assistant-draft-body"]');
+    expect(body).toHaveClass('overflow-y-auto', 'min-h-0', 'flex-1');
+    expect(card.querySelectorAll('[class*="overflow-"]')).toHaveLength(1);
+    const save = within(card).getByRole('button', {
+      name: namedWithKey(language, 'assistant-draft-save'),
+    });
+    const leave = within(card).getByRole('button', {
+      name: named(language, 'assistant-draft-leave'),
+    });
+    for (const fixed of [save, leave, boxOf(language)]) {
+      expect(body).not.toContainElement(fixed);
+    }
+    expect(save.closest('header')).toHaveClass('shrink-0');
+    expect(card).not.toContainElement(boxOf(language));
+    // Asking whether to leave stays in view too, however far the body is scrolled.
+    const amount = within(card).getByRole('textbox', {
+      name: named(language, 'vouchers-field-amount'),
+    });
+    await user.type(amount, '6');
+    await user.keyboard('{Escape}');
+    expect(body).not.toContainElement(
+      within(card).getByRole('button', { name: named(language, 'assistant-draft-leave-yes') }),
+    );
   });
 
   it('opens above the question box in the form size, with a line in the chat and the form of the action', async () => {
@@ -187,10 +218,9 @@ describe.each(LANGUAGES)('the entry card (%s)', (language) => {
       expect(fakeForm.saves).toEqual([false]);
     });
     // The saved line: the number, the new balance and the cash after, all from the save.
-    const kind = message(language, 'vouchers-type-receipt');
     await waitFor(() => {
       expect(visible(card.textContent)).toContain(
-        visible(message(language, 'assistant-draft-saved', { kind, number: '14' })),
+        visible(message(language, 'assistant-draft-saved', { action: 'receipt', number: '14' })),
       );
     });
     expect(visible(card.textContent)).toContain(
@@ -357,5 +387,17 @@ describe.each(LANGUAGES)('the entry card (%s)', (language) => {
       outcome: 'left',
     });
     expect(useCardStore.getState().open?.card.draft_id).toBe('d-7a21');
+  });
+});
+
+// No form of any action scrolls by itself or squeezes its own height: only the card's body scrolls (PRD FR-7.97).
+describe('the forms of the entry card', () => {
+  const folder = path.resolve(__dirname, '../../src/features/assistant/draft/forms');
+  const files = readdirSync(folder).filter((name) => name.endsWith('.tsx'));
+
+  it.each(files)('%s makes no scroll area of its own', (name) => {
+    const source = readFileSync(path.join(folder, name), 'utf8');
+    expect(source).not.toMatch(/overflow-(y-)?(auto|scroll)/);
+    expect(source).not.toContain('flex min-h-0');
   });
 });

@@ -2,7 +2,7 @@
 // Components never call invoke() (Code Standards F4). The only file that knows the wire shape.
 // Every command takes one `{ input }` object.
 
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { EditPreview } from '../../bindings/EditPreview';
 import type { EntryEdited } from '../../bindings/EntryEdited';
 import type { PurchaseEditInput } from '../../bindings/PurchaseEditInput';
@@ -52,8 +52,11 @@ export function purchasesEntryPreview(input: PurchaseEntryInput): Promise<Purcha
 }
 
 /** Saves a purchase entry: every line is its own purchase, in one transaction (PRD FR-12.41). */
-export function purchasesEntrySave(input: PurchaseEntryInput): Promise<PurchaseEntrySaved> {
-  return callCommand<PurchaseEntrySaved>('purchases_entry_save', { input });
+export function purchasesEntrySave(
+  input: PurchaseEntryInput,
+  origin?: Origin,
+): Promise<PurchaseEntrySaved> {
+  return callCommand<PurchaseEntrySaved>('purchases_entry_save', { input, ...originArg(origin) });
 }
 
 /**
@@ -93,9 +96,10 @@ export function purchasesWriteOff(
   purchaseId: number,
   qty: string,
   reason: string,
+  origin?: Origin,
 ): Promise<PurchaseWriteOffDone> {
   const input: PurchaseWriteOffInput = { purchase_id: purchaseId, qty, reason };
-  return callCommand<PurchaseWriteOffDone>('purchases_write_off', { input });
+  return callCommand<PurchaseWriteOffDone>('purchases_write_off', { input, ...originArg(origin) });
 }
 
 /** Undoes one write-off of trip goods (PRD FR-12.28): the reason, the sign and the partner code (FR-7.93). */

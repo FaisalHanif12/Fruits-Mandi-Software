@@ -96,6 +96,51 @@ pub fn same_saved_today(
     .optional()
 }
 
+/// The count and the largest amount of the saved entries of one kind (`installment`, `cost`,
+/// `other_sale`) of a garden or a market trip in a window of days.
+///
+/// # Errors
+/// Any database error.
+pub fn earlier_venture_amounts(
+    conn: &Connection,
+    venture_id: i64,
+    kind: &str,
+    window: (&str, &str),
+) -> rusqlite::Result<(i64, i64)> {
+    let (from, to) = window;
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(amount_paisa), 0) FROM venture_entries
+         WHERE venture_id = ?1 AND kind = ?2 AND status = 'saved'
+           AND entry_date >= ?3 AND entry_date <= ?4",
+        params![venture_id, kind, from, to],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+}
+
+/// The number and the time of an entry of the same kind and amount of a garden or a trip that was
+/// saved today (Pakistan time).
+///
+/// # Errors
+/// Any database error.
+pub fn same_venture_entry_today(
+    conn: &Connection,
+    venture_id: i64,
+    kind: &str,
+    amount_paisa: i64,
+    today: &str,
+) -> rusqlite::Result<Option<(i64, String)>> {
+    let shift = format!("+{PAKISTAN_OFFSET_HOURS} hours");
+    conn.query_row(
+        "SELECT number, strftime('%H:%M', created_at, ?5) FROM venture_entries
+         WHERE venture_id = ?1 AND kind = ?2 AND status = 'saved' AND amount_paisa = ?3
+           AND date(created_at, ?5) = ?4
+         ORDER BY id DESC LIMIT 1",
+        params![venture_id, kind, amount_paisa, today, shift],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+}
+
 /// The date `months` months before `date` (`YYYY-MM-DD`), by the calendar of SQLite.
 ///
 /// # Errors
