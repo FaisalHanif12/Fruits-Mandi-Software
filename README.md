@@ -10,7 +10,7 @@ Stack: Rust + Tauri 2, React + TypeScript, SQLite.
 | Path | What it holds |
 |---|---|
 | `.claude/CLAUDE.md` | How to work on this project. Start here. |
-| `.claude/rules/` | Requirements: PRD, NFR, Tech Stack, Code Standards, Architecture, Release Pipeline |
+| `docs/` | Requirements (read the sections for the task; not loaded into every request): PRD, NFR, Tech Stack, Code Standards, Architecture, Release Pipeline |
 | `.claude/agents/`, `.claude/skills/` | The Claude Code agent team and its skills |
 | `.github/workflows/` | CI, Windows tests and Release |
 | `backend/` | Rust workspace: Tauri app and business crates |
@@ -24,7 +24,7 @@ Stack: Rust + Tauri 2, React + TypeScript, SQLite.
 4. **Release** tests the merged commit again, then builds, signs and publishes `vX.Y.N`.
 5. The app on the shop computer offers the update. It installs only when the Owner agrees.
 
-Full details: `.claude/rules/Release_Pipeline.md`.
+Full details: `docs/Release_Pipeline.md`.
 
 ## Secrets
 
