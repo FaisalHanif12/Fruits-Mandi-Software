@@ -8,32 +8,25 @@ import type { DraftSaved } from './forms/types';
 
 interface DraftSavedLineProps {
   saved: DraftSaved;
-  /** The name of the kind of entry, already in the app language ("وصولی"). */
-  kind: string;
   onAnother: () => void;
 }
 
-export function DraftSavedLine({ saved, kind, onAnother }: DraftSavedLineProps) {
+export function DraftSavedLine({ saved, onAnother }: DraftSavedLineProps) {
   return (
     <div className="flex flex-col gap-3">
       <Notice tone="info">
-        {saved.number !== null ? (
-          <Localized
-            id="assistant-draft-saved"
-            vars={{ kind, number: String(saved.number) }}
-            elems={RUNNING_NUMBER}
-          >
-            <span />
-          </Localized>
-        ) : (
-          <Localized
-            id="assistant-draft-saved-code"
-            vars={{ code: saved.code ?? '' }}
-            elems={RUNNING_NUMBER}
-          >
-            <span />
-          </Localized>
-        )}
+        {/* One sentence for each kind of entry, with the right Urdu gender, is in the Fluent file (NFR-URD-6). */}
+        <Localized
+          id="assistant-draft-saved"
+          vars={{
+            action: saved.action,
+            number: saved.number === null ? '' : String(saved.number),
+            code: saved.code ?? '',
+          }}
+          elems={RUNNING_NUMBER}
+        >
+          <span />
+        </Localized>
       </Notice>
       {saved.balanceAfter === null && saved.cashAfter === null ? null : (
         <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1 type-body">

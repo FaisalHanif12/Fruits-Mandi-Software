@@ -2,6 +2,7 @@
 // refreshes the lists, the chart and every picker, so a new account is found at once everywhere.
 
 import type { SortInput } from '../../bindings/SortInput';
+import type { AgentShopInput } from '../../bindings/AgentShopInput';
 import {
   keepPreviousData,
   useMutation,
@@ -214,7 +215,7 @@ export function useChuktaAdd() {
 export function useAgentShopAdd() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: agentShopAdd,
+    mutationFn: (input: AgentShopInput) => agentShopAdd(input),
     onSuccess: () => client.invalidateQueries({ queryKey: ['search'] }),
   });
 }

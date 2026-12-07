@@ -70,6 +70,9 @@
         },
         {
           "value": "partner_return"
+        },
+        {
+          "value": "payable_khata"
         }
       ]
     }

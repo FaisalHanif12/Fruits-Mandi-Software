@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Localized } from '@fluent/react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import type { Balance as BalanceData } from '../../../../bindings/Balance';
 import type { DraftCard } from '../../../../bindings/DraftCard';
 import type { FieldError } from '../../../../bindings/FieldError';
 import type { CashCheck } from '../../../../bindings/CashCheck';
@@ -12,7 +13,7 @@ import type { UiError } from '../../../../bindings/UiError';
 import { formatPaisa, useGrouping } from '../../../../shared/format';
 import { useDebouncedValue } from '../../../../shared/hooks';
 import { useLanguage } from '../../../../shared/i18n';
-import { ErrorMessage, ErrorNotice, Notice, Num } from '../../../../shared/ui';
+import { Balance, CashNote, ErrorMessage, ErrorNotice, Notice, Num } from '../../../../shared/ui';
 import { amountWords } from './api';
 import { isRequired } from './fields';
 
@@ -22,22 +23,17 @@ const WORDS_DELAY_MS = 50;
 interface CardPartProps {
   /** The Fluent id of the heading: `assistant-draft-form-part-required`, `-optional` or `-effect`. */
   titleId: string;
-  /** The part that gives way when the card is too tall: it scrolls inside itself, the others stay in view (plan 113 Section 7.1). */
-  scrolls?: boolean;
   children: ReactNode;
 }
 
 /** One part of the card, with its heading. */
-export function CardPart({ titleId, scrolls = false, children }: CardPartProps) {
+export function CardPart({ titleId, children }: CardPartProps) {
   return (
-    <section
-      className={
-        scrolls ? 'flex min-h-0 flex-col gap-1 overflow-y-auto' : 'flex shrink-0 flex-col gap-1'
-      }
-      data-part={titleId}
-    >
+    // A part never scrolls by itself: only the card's body does, so no part is ever squeezed out of sight.
+    <section className="flex shrink-0 flex-col gap-1" data-part={titleId}>
       <Localized id={titleId}>
-        <h3 className="type-label text-ink-muted" />
+        {/* In the shortest window (1024 x 600) the headings are read out but not drawn, so the compulsory boxes fit (FR-7.97). */}
+        <h3 className="type-label text-ink-muted shortest:sr-only" />
       </Localized>
       {children}
     </section>
@@ -73,9 +69,11 @@ export function useStartAt(key: string | null | undefined) {
   useEffect(() => {
     const wanted = first.current;
     if (wanted === null || wanted === undefined) return;
-    root.current
-      ?.querySelector<HTMLElement>(`[data-box="${wanted}"] input, [data-box="${wanted}"] textarea`)
-      ?.focus();
+    // A choice box (a garden, a trip, a kind) is a button with the combobox role, not an input.
+    const inBox = ['input', 'textarea', '[role="combobox"]'].map(
+      (what) => `[data-box="${wanted}"] ${what}`,
+    );
+    root.current?.querySelector<HTMLElement>(inBox.join(', '))?.focus();
   }, []);
   return root;
 }
@@ -130,11 +128,13 @@ export interface BoxSpec {
   key: string;
   required: boolean;
   node: ReactNode;
+  /** The box takes the whole row of the part (a pair of names, the lines of a جنرل). */
+  wide?: boolean;
 }
 
 /**
  * The compulsory boxes first, then what the entry does, then the optional ones (plan 113 Section 7.2: the plan lists the
- * effect last, but only the optional part may scroll, so the effect stands before it and is never out of view). The card says which boxes are
+ * effect last, but the effect stands before the optional boxes, so it is seen first). The card says which boxes are
  * compulsory; a box the card does not list is what the form's own `required` says.
  */
 export function Boxes({
@@ -144,7 +144,7 @@ export function Boxes({
 }: {
   card: DraftCard;
   boxes: readonly BoxSpec[];
-  /** What stands between the compulsory and the optional boxes: the effect, so it is always in view (the optional part scrolls). */
+  /** What stands between the compulsory and the optional boxes: the effect, so it is seen before them. */
   between?: ReactNode;
 }) {
   const shown = boxes.filter((box) => box.node !== null);
@@ -158,7 +158,7 @@ export function Boxes({
       <CardPart titleId="assistant-draft-form-part-required">
         <div className={grid}>
           {compulsory.map((box) => (
-            <div key={box.key} className="min-w-0">
+            <div key={box.key} className={box.wide === true ? 'col-span-full min-w-0' : 'min-w-0'}>
               {box.node}
             </div>
           ))}
@@ -166,10 +166,13 @@ export function Boxes({
       </CardPart>
       {between}
       {optional.length === 0 ? null : (
-        <CardPart titleId="assistant-draft-form-part-optional" scrolls>
+        <CardPart titleId="assistant-draft-form-part-optional">
           <div className={grid}>
             {optional.map((box) => (
-              <div key={box.key} className="min-w-0">
+              <div
+                key={box.key}
+                className={box.wide === true ? 'col-span-full min-w-0' : 'min-w-0'}
+              >
                 {box.node}
               </div>
             ))}
@@ -198,5 +201,43 @@ export function CashLine({ cash }: { cash: CashCheck }) {
     >
       <p className="type-body" />
     </Localized>
+  );
+}
+
+/** The words of the two balances: a party's own balance, or what a payable khata owes (plan 113 Section 13.2). */
+export type BalanceWords = 'balance' | 'khata';
+
+/** A party's balance before and after the entry, then the cash line: what most entries do (plan 113 Section 7.2, B5). */
+export function BalanceEffect({
+  now,
+  after,
+  words = 'balance',
+  cash,
+}: {
+  now: BalanceData;
+  after: BalanceData;
+  words?: BalanceWords;
+  cash: CashCheck;
+}) {
+  const khata = words === 'khata';
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1 type-body">
+        <span className="flex items-baseline gap-2">
+          <Localized
+            id={khata ? 'assistant-draft-form-khata-owes-now' : 'vouchers-current-balance'}
+          />
+          <Balance balance={now} />
+        </span>
+        <span className="flex items-baseline gap-2">
+          <Localized
+            id={khata ? 'assistant-draft-form-khata-owes-after' : 'vouchers-new-balance'}
+          />
+          <Balance balance={after} />
+        </span>
+      </p>
+      <CashLine cash={cash} />
+      <CashNote cash={cash} />
+    </div>
   );
 }

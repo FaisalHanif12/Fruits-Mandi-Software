@@ -60,7 +60,14 @@ export type {
   SplitSet,
   TripRef,
 } from './types';
-export { purchasesEditPreview, purchasesEntryPreview, purchasesGet } from './api';
+export {
+  purchasesEditPreview,
+  purchasesEntryPreview,
+  purchasesEntrySave,
+  purchasesGet,
+  purchasesList,
+  purchasesWriteOff,
+} from './api';
 export { GoodsLinesGrid, addGoodsLine } from './components/GoodsLinesGrid';
 export {
   LINE,

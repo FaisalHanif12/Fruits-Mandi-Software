@@ -165,6 +165,12 @@
         },
         {
           "value": "buyer"
+        },
+        {
+          "value": "money_lent_person"
+        },
+        {
+          "value": "khata"
         }
       ]
     }

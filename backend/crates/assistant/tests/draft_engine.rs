@@ -253,7 +253,11 @@ fn e2e_72_a_shop_expense_is_asked_one_box_at_a_time_and_splits_by_the_shares() {
     let question = card.question.as_ref().unwrap();
     assert_eq!(question.key, "kind");
     let words: Vec<&str> = question.choices.iter().map(|c| c.value.as_str()).collect();
-    assert_eq!(words, vec!["shop", "partner", "partner_return"]);
+    // Phase B adds the payment of a payable khata as the fourth type (PRD FR-16.15).
+    assert_eq!(
+        words,
+        vec!["shop", "partner", "partner_return", "payable_khata"]
+    );
     // دکان کا خرچہ: the head and the amount are next.
     let second = answer(&h, &first, "kind", None, Some("shop")).unwrap();
     let card = card_of(&second);
@@ -356,16 +360,6 @@ fn a_chip_opens_an_empty_card_with_no_model_and_no_count() {
     let card = card_of(&reply);
     assert_eq!(card.missing, vec!["party", "amount"]);
     assert_eq!(text(card, "date"), "2026-10-10");
-    // An action of a later phase is not built yet.
-    let later = engine::start(
-        &deps,
-        &AssistantDraftStartInput {
-            action: DraftAction::GardenNew,
-            conversation_id: None,
-        },
-    )
-    .unwrap_err();
-    assert_eq!(rejection_code(&later), ErrorCode::ErrNotImplemented);
     // "رہنے دیں": the draft ends as left, and only once.
     let closed = engine::close(
         &h.world.env.ctx,

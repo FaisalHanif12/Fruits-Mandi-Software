@@ -19,6 +19,9 @@ pub mod action;
 pub mod engine;
 pub mod hear;
 pub mod keys;
+pub mod phase_b;
+pub mod phase_c;
+pub mod resolve;
 pub mod state;
 
 use mandi_services::core::error::FieldError;

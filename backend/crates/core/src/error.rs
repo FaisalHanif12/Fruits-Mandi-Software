@@ -552,6 +552,11 @@ pub enum ErrorCode {
     /// and the same amount was already saved today. Field `amount`. Values `number` (its voucher
     /// number) and `time` (the shop time, `HH:MM`).
     ErrSameEntryToday,
+    /// A WARNING on a card (PRD FR-11.5, plan 113 X15): an active commission rule with the same side,
+    /// charge, party, item and group has dates that meet this rule's dates. The newer rule wins, so
+    /// it only warns. Field `from_date`. Values `rule_id` (the newest of them), `from_date` (its first
+    /// day, `YYYY-MM-DD`) and `count` (how many).
+    ErrRuleOverlap,
     /// A WARNING on a card (PRD FR-7.99, plan 113 X8): the date typed is not today. Field `date`.
     /// Value `date` (`DD-MM-YYYY`).
     ErrDateNotToday,
@@ -563,7 +568,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 189] = [
+    pub const ALL: [ErrorCode; 190] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -753,6 +758,7 @@ impl ErrorCode {
         ErrorCode::ErrSameEntryToday,
         ErrorCode::ErrDateNotToday,
         ErrorCode::ErrSimilarName,
+        ErrorCode::ErrRuleOverlap,
     ];
 }
 

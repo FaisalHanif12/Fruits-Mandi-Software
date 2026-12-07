@@ -103,13 +103,27 @@ export function saveShopExpense(input: ShopExpenseInput, origin?: Origin): Promi
 }
 
 /** Saves a ذاتی خرچہ: charged to that partner only, never split (PRD 16.3). */
-export function savePersonalExpense(input: PersonalExpenseInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_personal_expense', { input });
+export function savePersonalExpense(
+  input: PersonalExpenseInput,
+  origin?: Origin,
+): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_personal_expense', {
+    input,
+    ...originArg(origin),
+  });
 }
 
 /** Saves a ذاتی خرچہ واپسی: a partner gives money back (PRD FR-16.2). */
-export function savePersonalReturn(input: PersonalReturnInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_personal_return', { input });
+export function savePersonalReturn(
+  input: PersonalReturnInput,
+  origin?: Origin,
+): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_personal_return', {
+    input,
+    ...originArg(origin),
+  });
 }
 
 /** One partner's money taken, oldest first, page by page, with the totals (PRD FR-16.2). */
@@ -136,21 +150,33 @@ export function repeatLastMonth(input: RepeatLastMonthInput): Promise<RepeatLast
  * Lends money to a person (PRD 16.5): cash goes out. `link` is what his loans are linked to (plan 76 point
  * 10); null keeps his link as it is. While he owes, a different link is refused (`ERR_LINK_FIXED_WHILE_OWED`).
  */
-export function saveMoneyLent(input: MoneyLentRequest): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_money_lent', { input });
+export function saveMoneyLent(input: MoneyLentRequest, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_money_lent', { input, ...originArg(origin) });
 }
 
 /** A person returns money, in cash or from his salary (PRD FR-16.4). */
-export function saveMoneyLentReturn(input: MoneyLentReturnInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_money_lent_return', { input });
+export function saveMoneyLentReturn(
+  input: MoneyLentReturnInput,
+  origin?: Origin,
+): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_money_lent_return', {
+    input,
+    ...originArg(origin),
+  });
 }
 
 /**
  * Makes the account of a new person who can borrow (the `F4` of the screen, PRD 16.5), with his type and the
  * link of his loans (plan 76 point 10, PRD FR-16.13).
  */
-export function lentPersonCreate(input: LentPersonCreateRequest): Promise<LentPerson> {
-  return callCommand<LentPerson>('lent_person_create', { input });
+export function lentPersonCreate(
+  input: LentPersonCreateRequest,
+  origin?: Origin,
+): Promise<LentPerson> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<LentPerson>('lent_person_create', { input, ...originArg(origin) });
 }
 
 /** Changes the type and the link of a person; the link changes only while he owes nothing. */
@@ -173,8 +199,9 @@ export function lentList(input: LentListInput): Promise<LentList> {
 }
 
 /** Makes a new الگ کھاتہ with its link: none, the shop or one partner (the `F4` of the screen, PRD 16.6). */
-export function khataCreate(input: KhataCreateRequest): Promise<KhataAccount> {
-  return callCommand<KhataAccount>('khata_create', { input });
+export function khataCreate(input: KhataCreateRequest, origin?: Origin): Promise<KhataAccount> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<KhataAccount>('khata_create', { input, ...originArg(origin) });
 }
 
 /** Changes the link of a khata. Only while its balance is 0 (`ERR_LINK_LOCKED`). */
@@ -183,13 +210,15 @@ export function khataSetLink(input: KhataSetLinkInput): Promise<KhataAccount> {
 }
 
 /** Money paid out of a khata's side: the khata goes minus, cash goes out (PRD FR-16.6). */
-export function saveKhataOut(input: KhataOutInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_khata_out', { input });
+export function saveKhataOut(input: KhataOutInput, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_khata_out', { input, ...originArg(origin) });
 }
 
 /** Money received for a khata: it goes plus, cash comes in (PRD FR-16.6). */
-export function saveKhataIn(input: KhataInInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('vouchers_save_khata_in', { input });
+export function saveKhataIn(input: KhataInInput, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('vouchers_save_khata_in', { input, ...originArg(origin) });
 }
 
 /** A khata's entries in date order with the running signed balance, page by page (FR-16.6). */
@@ -207,6 +236,7 @@ export function generalPreview(input: GeneralPreviewInput): Promise<GeneralPrevi
 }
 
 /** Saves a جنرل entry: only when the two sides are equal, nothing is written otherwise (PRD 16.4). */
-export function generalSave(input: GeneralInput): Promise<VoucherSaved> {
-  return callCommand<VoucherSaved>('general_save', { input });
+export function generalSave(input: GeneralInput, origin?: Origin): Promise<VoucherSaved> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<VoucherSaved>('general_save', { input, ...originArg(origin) });
 }

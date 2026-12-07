@@ -423,16 +423,24 @@ body {
     block-size: var(--chat-room);
   }
 
-  /* An entry card is open (plan 113 Section 7.1): the whole height under the top bar and about 60% of the
-     window wide; the large size at 1100 points and below. */
+  /* An entry card is open (plan 113 Section 7.1, PRD FR-7.97): the full height under the top bar, down to the status
+     bar, and about 60% of the window wide; the large size at 1100 points and below. It stands beside the round button,
+     not above it, so the button keeps its corner and still closes the window (FR-7.73). */
   &[data-size='form'] {
-    inline-size: min(max(var(--chat-min-w), 60%), 100% - 2 * var(--chat-edge));
-    block-size: calc(var(--chat-room) - var(--topbar-h));
+    --chat-beside: calc(var(--chat-edge) + var(--chat-launcher) + var(--chat-gap));
+
+    inset-block-end: var(--chat-edge);
+    inset-inline-end: var(--chat-beside);
+    inline-size: min(max(var(--chat-min-w), 60%), 100% - var(--chat-beside) - var(--chat-edge));
+    block-size: calc(100vh - var(--statusbar-h) - var(--topbar-h) - 2 * var(--chat-edge));
   }
 
   @variant narrow {
     &[data-size='form'] {
-      inline-size: calc(100% - 2 * var(--chat-edge));
+      inline-size: calc(100% - var(--chat-beside) - var(--chat-edge));
+
+      /* The large size: over the top bar too, so the compulsory part of a card has room at 1024 x 600 (FR-7.97). */
+      block-size: calc(100vh - var(--statusbar-h) - 2 * var(--chat-edge));
     }
   }
 

@@ -10,7 +10,7 @@ import type { DeadUndone } from '../../bindings/DeadUndone';
 import type { DeadUndoInput } from '../../bindings/DeadUndoInput';
 import type { MasterRow } from '../../bindings/MasterRow';
 import type { MastersList } from '../../bindings/MastersList';
-import { callCommand } from '../../shared/api';
+import { callCommand, originArg, type Origin } from '../../shared/api';
 import type { MasterDraft, MasterKind, MasterPage, MasterRecord } from './types';
 import { draftToInput, rowToRecord } from './wire';
 
@@ -51,9 +51,12 @@ export async function mastersSave(
   kind: MasterKind,
   draft: MasterDraft,
   confirmedRulesWords: readonly string[],
+  origin?: Origin,
 ): Promise<MasterRecord> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
   const row = await callCommand<MasterRow>('masters_save', {
     input: draftToInput(kind, draft, confirmedRulesWords),
+    ...originArg(origin),
   });
   return rowToRecord(row);
 }

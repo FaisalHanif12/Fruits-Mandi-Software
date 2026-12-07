@@ -12,13 +12,21 @@ import { SegmentedControl } from './SegmentedControl';
 export type ShareMode = 'default' | 'custom';
 
 interface ShareModeChoiceProps {
-  mode: ShareMode;
+  /** Null while the Owner has not chosen yet (the assistant's card asks it, plan 113 Section 13.4). */
+  mode: ShareMode | null;
   onChange: (mode: ShareMode) => void;
   /** What the default shares are ("the firm's", "the last trip's"), shown while the default is chosen: a Fluent message. */
   defaultHelp: ReactNode;
+  /** In a short window the line under the choice is for a screen reader only (the entry card, PRD FR-7.97). */
+  quietHelp?: boolean;
 }
 
-export function ShareModeChoice({ mode, onChange, defaultHelp }: ShareModeChoiceProps) {
+export function ShareModeChoice({
+  mode,
+  onChange,
+  defaultHelp,
+  quietHelp = false,
+}: ShareModeChoiceProps) {
   const { l10n } = useLocalization();
   return (
     <div className="flex flex-col gap-2">
@@ -31,12 +39,16 @@ export function ShareModeChoice({ mode, onChange, defaultHelp }: ShareModeChoice
           { value: 'custom', label: <Localized id="ventures-share-mode-custom" /> },
         ]}
       />
-      {mode === 'default' ? (
-        defaultHelp
-      ) : (
-        <Localized id="ventures-share-mode-custom-help">
-          <p className="type-body text-ink-muted" />
-        </Localized>
+      {mode === null ? null : (
+        <div className={quietHelp ? 'short:sr-only' : undefined}>
+          {mode === 'default' ? (
+            defaultHelp
+          ) : (
+            <Localized id="ventures-share-mode-custom-help">
+              <p className="type-body text-ink-muted" />
+            </Localized>
+          )}
+        </div>
       )}
     </div>
   );

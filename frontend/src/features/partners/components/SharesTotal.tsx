@@ -14,6 +14,8 @@ interface SharesTotalProps {
   state: TotalState;
   /** One row: the words, the number and the verdict side by side (the strip under the title). */
   compact?: boolean;
+  /** No taller than a button: beside the share choice of the entry card, which has little height (PRD FR-7.97). */
+  slim?: boolean;
   /** The total as percent text, for example "90", or null before the first answer. */
   total: string | null;
 }
@@ -39,19 +41,19 @@ const MESSAGE: Record<TotalState, string> = {
   failed: 'partners-total-failed',
 };
 
-export function SharesTotal({ state, total, compact = false }: SharesTotalProps) {
+export function SharesTotal({ state, total, compact = false, slim = false }: SharesTotalProps) {
   const Icon = ICON[state];
   const messageId = MESSAGE[state];
   return (
     <div
       role="status"
-      className={`flex min-w-0 gap-1 rounded-2 px-4 py-2 ${compact ? 'flex-row flex-wrap items-center gap-x-4' : 'flex-col'} ${BOX[state]}`}
+      className={`flex min-w-0 gap-1 rounded-2 px-4 ${slim ? 'py-0' : 'py-2'} ${compact ? 'flex-row flex-wrap items-center gap-x-4' : 'flex-col'} ${BOX[state]}`}
     >
       <div className="flex items-center justify-between gap-3">
         <Localized id="partners-total-label">
           <span className="type-label" />
         </Localized>
-        <span className="type-title">
+        <span className={slim ? 'type-label' : 'type-title'}>
           <Num>{total === null ? '—' : `${total}%`}</Num>
         </span>
       </div>

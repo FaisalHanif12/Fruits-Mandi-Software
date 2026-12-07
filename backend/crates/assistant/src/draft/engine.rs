@@ -36,6 +36,9 @@ use serde_json::json;
 
 use super::hear::{self, AccountKind, Correction, ExpenseKind, Intent, OpeningSide, Request};
 use super::keys::FieldKind;
+use super::phase_b;
+use super::phase_c;
+use super::resolve;
 use super::state::{CardState, PendingVoucher};
 use super::{
     AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftAction,
@@ -57,7 +60,7 @@ const MAX_ANSWER_WORDS: usize = 6;
 const MAX_BUTTONS: usize = 5;
 
 /// What a name or a typed answer found.
-enum Found {
+pub(super) enum Found {
     /// One record: its key (`a20`).
     One(String),
     /// Two to five records: the Owner is asked.
@@ -67,7 +70,7 @@ enum Found {
 }
 
 /// What reading an answer into a box did.
-enum Read {
+pub(super) enum Read {
     /// The box has its text now.
     Filled,
     /// Several records fit: the card asks which.
@@ -86,7 +89,7 @@ fn reject_field(code: ErrorCode, field: &str) -> ServiceError {
 
 /// The amount in the Owner's words: exactly one plain or lakh-hazar-crore number, as whole rupees
 /// in text (rule W7). Two numbers are no amount: the app does not guess which.
-fn amount_of(input: &str) -> Option<String> {
+pub(super) fn amount_of(input: &str) -> Option<String> {
     let mut found = figures::question_numbers(input)
         .into_iter()
         .filter(|n| matches!(n.unit, NumberUnit::Plain | NumberUnit::Amount));
@@ -94,7 +97,7 @@ fn amount_of(input: &str) -> Option<String> {
     found.next().is_none().then(|| first.number.to_string())
 }
 
-fn title_case(input: &str) -> String {
+pub(super) fn title_case(input: &str) -> String {
     input
         .split_whitespace()
         .map(|word| {
@@ -110,11 +113,11 @@ fn title_case(input: &str) -> String {
         .join(" ")
 }
 
-fn has_urdu(input: &str) -> bool {
+pub(super) fn has_urdu(input: &str) -> bool {
     input.chars().any(text::is_urdu_letter)
 }
 
-fn top_translit(run: &Run<'_>, input: &str, direction: Direction) -> Option<String> {
+pub(super) fn top_translit(run: &Run<'_>, input: &str, direction: Direction) -> Option<String> {
     translit::suggest_for(&run.snap, input, direction, Some(Kind::Name), None)
         .ok()?
         .into_iter()
@@ -124,17 +127,23 @@ fn top_translit(run: &Run<'_>, input: &str, direction: Direction) -> Option<Stri
 
 /// The two names of a new account from one typed name: the script typed decides which box it is,
 /// and the other script is filled by the app (PRD FR-7.24), unless the Owner typed it himself.
-fn set_name(run: &Run<'_>, card: &mut CardState, typed: &str) {
+pub(super) fn set_name(run: &Run<'_>, card: &mut CardState, typed: &str) {
     let typed = typed.trim();
     if typed.is_empty() {
         return;
     }
-    let (own, other, direction) = if has_urdu(typed) {
-        ("name_ur", "name_en", Direction::ToEnglish)
+    // A narration has `text_ur` and `text_en`; every other card has `name_ur` and `name_en`.
+    let (key_ur, key_en) = if card.has("text_ur") {
+        ("text_ur", "text_en")
     } else {
-        ("name_en", "name_ur", Direction::ToUrdu)
+        ("name_ur", "name_en")
     };
-    let value = if own == "name_en" {
+    let (own, other, direction) = if has_urdu(typed) {
+        (key_ur, key_en, Direction::ToEnglish)
+    } else {
+        (key_en, key_ur, Direction::ToUrdu)
+    };
+    let value = if own == key_en {
         title_case(typed)
     } else {
         typed.to_owned()
@@ -146,7 +155,7 @@ fn set_name(run: &Run<'_>, card: &mut CardState, typed: &str) {
         .find(|f| f.key == other)
         .is_none_or(|f| f.text.trim().is_empty() || f.source == FieldSource::AppDefault);
     if other_is_app_made && let Some(made) = top_translit(run, typed, direction) {
-        let made = if other == "name_en" {
+        let made = if other == key_en {
             title_case(&made)
         } else {
             made
@@ -157,7 +166,7 @@ fn set_name(run: &Run<'_>, card: &mut CardState, typed: &str) {
 
 // ---- finding the records --------------------------------------------------------------------
 
-fn answer_name(ur: &str, en: &str, code: Option<&str>) -> AnswerName {
+pub(super) fn answer_name(ur: &str, en: &str, code: Option<&str>) -> AnswerName {
     AnswerName {
         name_ur: ur.to_owned(),
         name_en: en.to_owned(),
@@ -166,7 +175,7 @@ fn answer_name(ur: &str, en: &str, code: Option<&str>) -> AnswerName {
     }
 }
 
-fn plain_option(key: String, name: AnswerName) -> AnswerOption {
+pub(super) fn plain_option(key: String, name: AnswerName) -> AnswerOption {
     AnswerOption {
         key,
         name,
@@ -179,7 +188,7 @@ fn plain_option(key: String, name: AnswerName) -> AnswerOption {
     }
 }
 
-fn found_of(mut options: Vec<AnswerOption>) -> Found {
+pub(super) fn found_of(mut options: Vec<AnswerOption>) -> Found {
     options.truncate(MAX_BUTTONS);
     match options.len() {
         0 => Found::Nothing,
@@ -193,7 +202,7 @@ fn found_of(mut options: Vec<AnswerOption>) -> Found {
 /// An account of a seller or a buyer, by the same smart search as the pickers and the model's
 /// `find` (PRD FR-7.40). A partner or a walk-in buyer that the search also returns is not an
 /// account of a voucher and is left out.
-fn find_account(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
+pub(super) fn find_account(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
     let numbers = figures::question_numbers("");
     let env = run.env(&numbers, words);
     let drafted = tools::find::run(
@@ -215,7 +224,7 @@ fn find_account(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
 }
 
 /// The words of a name in one spelling.
-fn name_words(input: &str) -> Vec<String> {
+pub(super) fn name_words(input: &str) -> Vec<String> {
     text::search_ur(&text::search_en(input))
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -224,7 +233,7 @@ fn name_words(input: &str) -> Vec<String> {
 }
 
 /// The active partners as buttons.
-fn partner_options(run: &Run<'_>) -> Vec<AnswerOption> {
+pub(super) fn partner_options(run: &Run<'_>) -> Vec<AnswerOption> {
     partners::list(&run.snap)
         .unwrap_or_default()
         .into_iter()
@@ -240,7 +249,7 @@ fn partner_options(run: &Run<'_>) -> Vec<AnswerOption> {
 
 /// A partner by his name, in either script: a name that is a word of his name, or that starts one.
 /// The names of the partners are open without the code (PRD FR-17.11).
-fn find_partner(run: &Run<'_>, words: &str) -> Found {
+pub(super) fn find_partner(run: &Run<'_>, words: &str) -> Found {
     let typed = name_words(words);
     if typed.is_empty() {
         return Found::Nothing;
@@ -266,59 +275,10 @@ fn find_partner(run: &Run<'_>, words: &str) -> Found {
     found_of(all.into_iter().filter(|o| hit(o, false)).collect())
 }
 
-/// An expense head by its name. Raw hits first; a word in English letters that finds nothing is
-/// tried as its Urdu spelling, by the same word list as the typing help.
+/// An expense head by its name (PRD FR-7.69): raw hits first, then the Urdu spelling of a word typed
+/// in English letters.
 fn find_head(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
-    let query = words.trim();
-    if query.is_empty() {
-        return Ok(Found::Nothing);
-    }
-    let mut hits = search::search(&run.snap, run.d.actor, SearchScope::ExpenseHead, query, 20)?;
-    if hits.is_empty() && query.chars().any(|c| c.is_ascii_alphabetic()) && !has_urdu(query) {
-        let suggestions =
-            translit::suggest(&run.snap, query, Direction::ToUrdu).unwrap_or_default();
-        for suggestion in suggestions {
-            let wanted = text::search_ur(&suggestion.text);
-            let again = search::search(
-                &run.snap,
-                run.d.actor,
-                SearchScope::ExpenseHead,
-                &suggestion.text,
-                20,
-            )?;
-            let again: Vec<_> = again
-                .into_iter()
-                .filter(|h| text::search_ur(&h.name_ur).contains(&wanted))
-                .collect();
-            if !again.is_empty() {
-                hits = again;
-                break;
-            }
-        }
-    }
-    // The name typed IS one head's name: the heads that only look like it stay out.
-    let typed_en = text::search_en(query);
-    let typed_ur = text::search_ur(query);
-    let same: Vec<_> = hits
-        .iter()
-        .filter(|h| {
-            text::search_en(&h.name_en) == typed_en || text::search_ur(&h.name_ur) == typed_ur
-        })
-        .cloned()
-        .collect();
-    if hits.len() > 1 && same.len() == 1 {
-        hits = same;
-    }
-    let options = hits
-        .into_iter()
-        .map(|h| {
-            plain_option(
-                format!("h{}", h.id),
-                answer_name(&h.name_ur, &h.name_en, Some(&h.code)),
-            )
-        })
-        .collect();
-    Ok(found_of(options))
+    resolve::find_in_scope(run, SearchScope::ExpenseHead, 'h', words)
 }
 
 /// A staff member who collects, by name.
@@ -344,7 +304,12 @@ fn find_collector(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
 
 // ---- reading into the boxes ------------------------------------------------------------------
 
-fn put_found(card: &mut CardState, key: &str, found: Found, source: FieldSource) -> Read {
+pub(super) fn put_found(
+    card: &mut CardState,
+    key: &str,
+    found: Found,
+    source: FieldSource,
+) -> Read {
     match found {
         Found::One(record) => {
             card.set(key, &record, source);
@@ -366,19 +331,41 @@ fn expense_action(word: &str) -> Option<DraftAction> {
         "shop" => Some(DraftAction::ShopExpense),
         "partner" => Some(DraftAction::PersonalExpense),
         "partner_return" => Some(DraftAction::PersonalReturn),
+        "payable_khata" => Some(DraftAction::PayableKhataPayment),
         _ => None,
     }
+}
+
+/// The action a `kind` answer makes of a new-account card (PRD FR-7.67): a seller or a buyer is the
+/// account card, the other two are the cards of a person of ادھار رقم and of a الگ کھاتہ.
+fn account_action(word: &str) -> Option<DraftAction> {
+    match word {
+        "seller" | "buyer" => Some(DraftAction::Account),
+        "money_lent_person" => Some(DraftAction::MoneyLentPerson),
+        "khata" => Some(DraftAction::Khata),
+        _ => None,
+    }
+}
+
+fn is_account_card(action: DraftAction) -> bool {
+    matches!(
+        action,
+        DraftAction::Account | DraftAction::MoneyLentPerson | DraftAction::Khata
+    )
 }
 
 fn is_expense(action: DraftAction) -> bool {
     matches!(
         action,
-        DraftAction::ShopExpense | DraftAction::PersonalExpense | DraftAction::PersonalReturn
+        DraftAction::ShopExpense
+            | DraftAction::PersonalExpense
+            | DraftAction::PersonalReturn
+            | DraftAction::PayableKhataPayment
     )
 }
 
 /// The Owner chose a fixed word of a choice box (a button, or words that say it).
-fn apply_choice(run: &Run<'_>, card: &mut CardState, key: &str, value: &str) -> bool {
+pub(super) fn apply_choice(run: &Run<'_>, card: &mut CardState, key: &str, value: &str) -> bool {
     let allowed = card
         .spec(key)
         .is_some_and(|spec| spec.choices.contains(&value));
@@ -393,7 +380,37 @@ fn apply_choice(run: &Run<'_>, card: &mut CardState, key: &str, value: &str) -> 
             card.switch_action(action, &run.today_iso);
         }
     }
+    if key == "kind" && is_account_card(card.action) {
+        let Some(action) = account_action(value) else {
+            return false;
+        };
+        if action != card.action {
+            card.switch_action(action, &run.today_iso);
+        }
+    }
+    // A rule's side, charge and method must be allowed together (PRD 11.2): a word that is not is
+    // refused, so the card asks again.
+    if matches!(key, "side" | "charge" | "method") && card.action == DraftAction::CommissionRule {
+        let before = card.text(key).to_owned();
+        card.set(key, value, FieldSource::Card);
+        if !phase_b::rule_combo_ok(card) {
+            card.set(key, &before, FieldSource::Card);
+            return false;
+        }
+        return true;
+    }
     card.set(key, value, FieldSource::Card);
+    if phase_c::is_venture(card.action) {
+        phase_c::after_choice(run, card, key, value);
+    }
+    // Returned by salary: the salary head starts as the head named salary (PRD 16.5), shown.
+    if key == "mode"
+        && value == "salary"
+        && card.text("salary_head").is_empty()
+        && let Ok(Found::One(head)) = find_head(run, "salary")
+    {
+        card.set("salary_head", &head, FieldSource::AppDefault);
+    }
     if key == "kind" && card.action == DraftAction::Account {
         let account_type = if value == "buyer" {
             AccountType::Buyer
@@ -407,6 +424,19 @@ fn apply_choice(run: &Run<'_>, card: &mut CardState, key: &str, value: &str) -> 
     true
 }
 
+/// The kinds of box that hold an account (`a<id>`).
+fn is_account_kind(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Account
+            | FieldKind::LentPerson
+            | FieldKind::Khata
+            | FieldKind::PayableKhata
+            | FieldKind::Agent
+            | FieldKind::AnyAccount
+    )
+}
+
 /// A key typed or chosen for a record box: its prefix and a number.
 fn record_key_ok(kind: FieldKind, key: &str) -> bool {
     let prefix = match kind {
@@ -417,6 +447,14 @@ fn record_key_ok(kind: FieldKind, key: &str) -> bool {
         FieldKind::City => 'c',
         FieldKind::Adda => 'd',
         FieldKind::Marka => 'm',
+        FieldKind::Item => 'i',
+        FieldKind::Packing => 'p',
+        FieldKind::Lot => 'l',
+        FieldKind::Garden => 'g',
+        FieldKind::Trip => 'r',
+        FieldKind::GardenGoods => 'v',
+        FieldKind::TripGoods => 'u',
+        k if is_account_kind(k) => 'a',
         _ => return false,
     };
     let mut chars = key.chars();
@@ -425,7 +463,7 @@ fn record_key_ok(kind: FieldKind, key: &str) -> bool {
 
 /// Reads typed words into a box (rule W7, W8). The number in the same words ("bijli 3000") fills
 /// the amount when the box is a record and the amount is still empty.
-fn read_into(
+pub(super) fn read_into(
     run: &Run<'_>,
     card: &mut CardState,
     key: &str,
@@ -435,6 +473,9 @@ fn read_into(
         return Ok(Read::Unreadable);
     };
     let typed = typed.trim();
+    if let Some(read) = phase_c::read_into(run, card, spec, typed)? {
+        return Ok(read);
+    }
     match spec.kind {
         FieldKind::Choice => {
             let Some(word) = hear::choice_of(key, typed) else {
@@ -446,6 +487,16 @@ fn read_into(
                 Read::Unreadable
             })
         }
+        FieldKind::Money if key == "amount" && hear::button_of(typed).is_some() => {
+            // "pura bakaya" / "purana bill": the screen's own helper gives the figure (PRD FR-7.58).
+            let oldest = hear::button_of(typed) == Some(hear::AmountButton::Oldest);
+            phase_b::fill_button_amount(run, card, oldest)?;
+            Ok(if card.text("amount").is_empty() {
+                Read::Unreadable
+            } else {
+                Read::Filled
+            })
+        }
         FieldKind::Money => Ok(match amount_of(typed) {
             Some(amount) => {
                 card.set(key, &amount, FieldSource::Question);
@@ -453,24 +504,59 @@ fn read_into(
             }
             None => Read::Unreadable,
         }),
-        FieldKind::Account | FieldKind::Partner | FieldKind::ExpenseHead | FieldKind::Staff => {
-            let words = hear::strip_numbers(typed);
+        FieldKind::Number => Ok(match number_text(card, key, typed) {
+            Some(number) => {
+                card.set(key, &number, FieldSource::Question);
+                Read::Filled
+            }
+            None => Read::Unreadable,
+        }),
+        FieldKind::Account
+        | FieldKind::Partner
+        | FieldKind::ExpenseHead
+        | FieldKind::Staff
+        | FieldKind::LentPerson
+        | FieldKind::Khata
+        | FieldKind::PayableKhata
+        | FieldKind::Agent
+        | FieldKind::AnyAccount
+        | FieldKind::Item
+        | FieldKind::Packing
+        | FieldKind::Lot
+        | FieldKind::City
+        | FieldKind::Adda
+        | FieldKind::Marka
+        | FieldKind::Garden
+        | FieldKind::Trip
+        | FieldKind::GardenGoods
+        | FieldKind::TripGoods => {
+            // A lot's name has its counter in it ("aam-2"): its digits are part of the name.
+            let words = if spec.kind == FieldKind::Lot {
+                typed.to_owned()
+            } else {
+                hear::strip_numbers(typed)
+            };
             if words.is_empty() {
                 return Ok(Read::Unreadable);
             }
-            if card.has("amount")
-                && card.text("amount").is_empty()
-                && let Some(amount) = amount_of(typed)
-            {
-                card.set("amount", &amount, FieldSource::Question);
-            }
+            let before = card.text(key).to_owned();
             let found = match spec.kind {
                 FieldKind::Account => find_account(run, &words)?,
                 FieldKind::Partner => find_partner(run, &words),
                 FieldKind::ExpenseHead => find_head(run, &words)?,
-                _ => find_collector(run, &words)?,
+                FieldKind::Staff => find_collector(run, &words)?,
+                other => resolve::find_for(run, other, &words)?.unwrap_or(Found::Nothing),
             };
-            Ok(put_found(card, key, found, FieldSource::Question))
+            let read = put_found(card, key, found, FieldSource::Question);
+            phase_b::after_record(run, card, key)?;
+            drop_button_amount(card, key, &before);
+            if card.has("amount")
+                && card.text("amount").is_empty()
+                && let Some(amount) = amount_beside(typed)
+            {
+                card.set("amount", &amount, FieldSource::Question);
+            }
+            Ok(read)
         }
         FieldKind::Text => {
             if typed.is_empty() {
@@ -502,8 +588,49 @@ fn read_into(
             }
             _ => Read::Unreadable,
         }),
-        FieldKind::City | FieldKind::Adda | FieldKind::Marka => Ok(Read::Unreadable),
     }
+}
+
+/// A helper button's figure belongs to the party it was read for: another party takes it away, and
+/// the card asks (rule W7).
+fn drop_button_amount(card: &mut CardState, key: &str, before: &str) {
+    if key == "party"
+        && card.text(key) != before
+        && card
+            .fields
+            .iter()
+            .any(|f| f.key == "amount" && f.source == FieldSource::Button)
+    {
+        card.set("amount", "", FieldSource::Card);
+    }
+}
+
+/// The amount said beside a name ("arshad 5000"). A code ("0020") or a phone is no amount.
+fn amount_beside(typed: &str) -> Option<String> {
+    let rest: Vec<&str> = typed
+        .split_whitespace()
+        .filter(|w| !hear::is_code(w) && !hear::is_phone(w))
+        .collect();
+    amount_of(&rest.join(" "))
+}
+
+/// The number a typed answer holds, as text: exactly one number (rule W7). A rule's value may be a
+/// percent ("6%", "2.5 percent"): it is then the percent method too, when none is chosen.
+fn number_text(card: &mut CardState, key: &str, typed: &str) -> Option<String> {
+    let mut found = figures::question_numbers(typed).into_iter();
+    let first = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    if key == "value"
+        && let (NumberUnit::Percent, Some(bps)) = (first.unit, first.bps)
+    {
+        if card.has("method") && card.text("method").is_empty() {
+            card.set("method", "percent", FieldSource::Question);
+        }
+        return Some(hear::percent_text(bps));
+    }
+    matches!(first.unit, NumberUnit::Plain | NumberUnit::Amount).then(|| first.number.to_string())
 }
 
 /// A button: a fixed word of a choice box, or a record of the buttons offered, or a record key of
@@ -528,7 +655,7 @@ fn apply_pick(
         spec.kind == FieldKind::Partner && partner_options(run).iter().any(|o| o.key == value);
     let by_picker = record_key_ok(spec.kind, value)
         && match spec.kind {
-            FieldKind::Account => value
+            kind if is_account_kind(kind) => value
                 .get(1..)
                 .and_then(|id| id.parse::<i64>().ok())
                 .is_some_and(|id| accounts::get(&run.snap, id).is_ok()),
@@ -538,8 +665,11 @@ fn apply_pick(
     if !(offered || partner_button || by_picker) {
         return Ok(false);
     }
+    let before = card.text(key).to_owned();
     card.set(key, value, FieldSource::Card);
     card.offered = None;
+    phase_b::after_record(run, card, key)?;
+    drop_button_amount(card, key, &before);
     Ok(true)
 }
 
@@ -570,7 +700,9 @@ fn warnings_of(run: &Run<'_>, card: &CardState) -> Vec<FieldError> {
     let input = WarningsInput {
         action: card.action.word().to_owned(),
         date: date_for_checks(card, &run.today_iso),
-        account_id: id_of(card, "party"),
+        account_id: id_of(card, "party")
+            .or_else(|| id_of(card, "person"))
+            .or_else(|| id_of(card, "khata")),
         expense_head_id: id_of(card, "head"),
         partner_id: id_of(card, "partner"),
         exclude_voucher_id: None,
@@ -579,28 +711,60 @@ fn warnings_of(run: &Run<'_>, card: &CardState) -> Vec<FieldError> {
         name_en: optional(card.text("name_en")),
         phone: optional(card.text("phone1")),
         tag: optional(card.text("tag")),
+        side: optional(card.text("side")),
+        charge: optional(card.text("charge")),
+        item_id: id_of(card, "item"),
+        venture_id: phase_c::venture_id(card),
+        item_group: optional(card.text("group")),
+        from_date: optional(card.text("from_date")),
+        to_date: optional(card.text("to_date")),
     };
-    assistant_checks::warnings(&run.snap, &input).unwrap_or_default()
+    let mut warnings = assistant_checks::warnings(&run.snap, &input).unwrap_or_default();
+    if phase_c::is_venture(card.action) {
+        warnings.extend(phase_c::warnings(run, card));
+    }
+    warnings
+}
+
+/// The records offered as buttons for the card that asks for one: the payable khatas, or the open
+/// gardens, trips and lines of goods.
+fn khata_options(run: &Run<'_>, card: &CardState) -> Vec<AnswerOption> {
+    if phase_c::is_venture(card.action) {
+        phase_c::options_of(run, card)
+    } else if card.action == DraftAction::PayableKhataPayment {
+        resolve::payable_khata_options(run)
+    } else {
+        Vec::new()
+    }
 }
 
 /// The reply that shows the card.
 fn show(run: &Run<'_>, card: &CardState) -> Finished {
     let partners = partner_options(run);
     let mut finished = Finished::plain(AskOutcome::Draft);
-    finished.draft = Some(card.to_card(warnings_of(run, card), &partners));
+    finished.draft =
+        Some(card.to_card(warnings_of(run, card), &partners, &khata_options(run, card)));
     finished.finish_reason = Some("local".to_owned());
     finished
 }
 
 /// "یہ نام کھاتوں میں نہیں" with no card: nothing is drafted on a name that is not there (W9, E104).
-fn not_found(card: Option<&CardState>, run: &Run<'_>) -> Finished {
+/// The route says which screen makes the missing record: an account, a person of ادھار رقم, a
+/// الگ کھاتہ or an آڑھتی دکان.
+fn not_found(action: DraftAction, card: Option<&CardState>, run: &Run<'_>) -> Finished {
     let mut finished = Finished::plain(AskOutcome::NotFound);
     finished.asked_role = Some(crate::ask::AskedRole::Any);
     finished.entry_route = Some(crate::answer::EntryRoute {
-        screen: crate::answer::EntryScreen::Account,
+        screen: phase_b::route_of(action),
         party: None,
     });
-    finished.draft = card.map(|c| c.to_card(warnings_of(run, c), &partner_options(run)));
+    finished.draft = card.map(|c| {
+        c.to_card(
+            warnings_of(run, c),
+            &partner_options(run),
+            &khata_options(run, c),
+        )
+    });
     finished.finish_reason = Some("local".to_owned());
     finished
 }
@@ -673,6 +837,7 @@ fn action_of(intent: Intent) -> DraftAction {
         Intent::Capital { out: false } => DraftAction::CapitalIn,
         Intent::Capital { out: true } => DraftAction::CapitalOut,
         Intent::Account(_) => DraftAction::Account,
+        Intent::Direct(action) => action,
     }
 }
 
@@ -699,6 +864,10 @@ fn fill_request(
                     Read::NotFound => unknown = Some(words.clone()),
                     Read::Filled | Read::Asked | Read::Unreadable => {}
                 }
+            }
+            // "pura bakaya" / "purana bill": the helper button of the screen, asked for in words.
+            if let Some((_, which)) = request.extras.iter().find(|(k, _)| *k == "amount_button") {
+                phase_b::fill_button_amount(run, card, which == "oldest")?;
             }
         }
         Intent::Expense(kind) => {
@@ -734,6 +903,12 @@ fn fill_request(
                     FieldSource::Question,
                 );
             }
+        }
+        Intent::Direct(action) if phase_c::is_venture(action) => {
+            phase_c::fill(run, card, request)?;
+        }
+        Intent::Direct(_) => {
+            unknown = phase_b::fill_direct(run, card, request)?;
         }
         Intent::Account(kind) => {
             if let Some(kind) = kind {
@@ -773,10 +948,10 @@ fn fill_request(
 }
 
 /// What the Owner said in his own words, except the party: kept while his new account is made.
-fn kept_fields(card: &CardState) -> Vec<(String, String, FieldSource)> {
+fn kept_fields(card: &CardState, party_key: &str) -> Vec<(String, String, FieldSource)> {
     card.fields
         .iter()
-        .filter(|f| f.source == FieldSource::Question && !f.text.is_empty() && f.key != "party")
+        .filter(|f| f.source == FieldSource::Question && !f.text.is_empty() && f.key != party_key)
         .map(|f| (f.key.clone(), f.text.clone(), f.source))
         .collect()
 }
@@ -800,13 +975,25 @@ fn open_card(
         finished.finish_reason = Some("local".to_owned());
         return Ok(finished);
     }
+    let code = phase_b::next_code_for(run, action);
     let mut card = CardState::new(
         &fresh_id(run),
         conversation_id,
         action,
         &run.today_iso,
-        None,
+        code.as_deref(),
     );
+    // A card of a person of ادھار رقم or of a الگ کھاتہ is already that kind (the box stays, so the
+    // Owner can still change it, PRD FR-7.67).
+    match action {
+        DraftAction::MoneyLentPerson => {
+            card.set("kind", "money_lent_person", FieldSource::AppDefault);
+        }
+        DraftAction::Khata => {
+            card.set("kind", "khata", FieldSource::AppDefault);
+        }
+        _ => {}
+    }
     let unknown = match request {
         Some(request) => fill_request(run, &mut card, request)?,
         None => None,
@@ -818,21 +1005,29 @@ fn open_card(
             conversation_id,
             PendingVoucher {
                 action,
-                fields: kept_fields(&card),
+                fields: kept_fields(&card, phase_b::party_key(action)),
+                party_key: phase_b::party_key(action).to_owned(),
                 party_text,
                 account_draft: None,
                 touched: Instant::now(),
             },
         );
-        return Ok(not_found(None, run));
+        return Ok(not_found(action, None, run));
     }
     // A new account opened with no name of its own after such a voucher starts from that name and
     // remembers which voucher comes back. Any other new card ends the wait.
-    let waiting = if action == DraftAction::Account && request.is_none_or(|r| r.words.is_empty()) {
+    let waiting = if matches!(
+        action,
+        DraftAction::Account
+            | DraftAction::MoneyLentPerson
+            | DraftAction::Khata
+            | DraftAction::AgentShop
+    ) && request.is_none_or(|r| r.words.is_empty())
+    {
         run.d
             .runtime
             .pending_of(conversation_id)
-            .filter(|p| p.account_draft.is_none())
+            .filter(|p| p.account_draft.is_none() && phase_b::creator_of(p.action) == Some(action))
     } else {
         run.d.runtime.take_pending(conversation_id);
         None
@@ -843,6 +1038,7 @@ fn open_card(
         }
         card.then = Some(p.action);
     }
+    phase_c::prepare(run, &mut card)?;
     let card = register(run, card)?;
     if let Some(mut p) = waiting {
         p.account_draft = Some(card.draft_id.clone());
@@ -870,7 +1066,11 @@ fn resume_voucher(
     for (key, text, source) in &pending.fields {
         card.set(key, text, *source);
     }
-    card.set("party", &format!("a{account_id}"), FieldSource::Card);
+    card.set(
+        &pending.party_key,
+        &format!("a{account_id}"),
+        FieldSource::Card,
+    );
     run.d.runtime.take_pending(conversation_id);
     let card = register(run, card)?;
     Ok(show(run, &card))
@@ -917,6 +1117,13 @@ pub(crate) fn try_ask(
 ) -> Result<Option<Finished>, ServiceError> {
     let live = live_card(run, &conv.id);
     if let Some(request) = hear::hear(text) {
+        // "akram ne qist 5000 di" names no garden: it is no garden card, and the open card stays.
+        if !phase_c::fits_the_books(run, &request)? {
+            if let Some(card) = live {
+                run.d.runtime.put_card(card);
+            }
+            return Ok(None);
+        }
         // A new request replaces the card that is open: it is left, nothing is saved (Phase A).
         if let Some(old) = &live {
             end(run, &old.draft_id, DraftOutcome::Left);
@@ -936,7 +1143,7 @@ pub(crate) fn try_ask(
     sync_action(run, &card, before);
     run.d.runtime.put_card(card.clone());
     Ok(Some(match read {
-        Read::NotFound => not_found(Some(&card), run),
+        Read::NotFound => not_found(card.action, Some(&card), run),
         _ => show(run, &card),
     }))
 }
@@ -950,6 +1157,10 @@ fn answer_in_chat(
 ) -> Result<Option<Read>, ServiceError> {
     if let Some(correction) = hear::hear_correction(text) {
         return correct(run, card, correction);
+    }
+    // The shares of a new garden or trip are said in one line, longer than a short answer.
+    if let Some(read) = phase_c::chat(run, card, text) {
+        return Ok(Some(read));
     }
     if hear::reads_like_a_question(text) || text.split_whitespace().count() > MAX_ANSWER_WORDS {
         return Ok(None);
@@ -966,10 +1177,12 @@ fn answer_in_chat(
 /// The box a correction without a label changes: the record the card already holds (the party, the
 /// partner or the head), or its first record box.
 fn record_box(card: &CardState) -> Option<String> {
-    let records: Vec<&str> = ["party", "partner", "head"]
-        .into_iter()
-        .filter(|k| card.has(k))
-        .collect();
+    let records: Vec<&str> = [
+        "party", "person", "khata", "partner", "head", "agent", "garden", "trip",
+    ]
+    .into_iter()
+    .filter(|k| card.has(k))
+    .collect();
     records
         .iter()
         .find(|k| !card.text(k).is_empty())
@@ -993,7 +1206,7 @@ fn correct(
             let joined = words.join(" ");
             // Only a number: the amount.
             if hear::strip_numbers(&joined).is_empty() {
-                return Ok(match amount_of(&joined) {
+                return Ok(match amount_beside(&joined) {
                     Some(amount) if card.has("amount") => {
                         card.set("amount", &amount, FieldSource::Question);
                         Some(Read::Filled)
@@ -1147,7 +1360,7 @@ pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskRepl
     sync_action(&run, &card, before);
     d.runtime.put_card(card.clone());
     let finished = match read {
-        Read::NotFound => not_found(Some(&card), &run),
+        Read::NotFound => not_found(card.action, Some(&card), &run),
         _ => show(&run, &card),
     };
     let (conv_id, conv) = conversation_of(d, Some(&input.conversation_id))?;

@@ -21,6 +21,10 @@ use crate::answer::AnswerOption;
 /// How long an untouched draft lives (plan 113 state S14).
 pub const DRAFT_LIFETIME: Duration = Duration::from_secs(30 * 60);
 
+/// The boxes that keep their text when a shared card changes its action (PRD FR-7.67): the خرچہ
+/// types share the date, the amount and the narration; the new-account kinds share the names.
+const SHARED_KEYS: [&str; 6] = ["date", "amount", "narration", "name_ur", "name_en", "note"];
+
 /// The default word of a `date` box.
 const TODAY: &str = "today";
 /// The default word of the code box of a new account.
@@ -41,12 +45,18 @@ pub struct CardState {
     pub entity_id: Option<i64>,
     /// Every box, in the order of the screen.
     pub fields: Vec<DraftField>,
+    /// Boxes the books make compulsory now (an item sold by weight, a garden with goods): the
+    /// condition `books` of `keys`.
+    pub needs: Vec<String>,
     /// The records offered for the box the card asks about now: the key of the box and the buttons
     /// ("کون سا؟", rule W8).
     pub offered: Option<(String, Vec<AnswerOption>)>,
     /// For a new-account card opened because a voucher named someone with no account: the voucher
     /// that comes back once the account is saved.
     pub then: Option<DraftAction>,
+    /// The sources the Owner said for partners (`s4`, `pocket`), kept until the garden or trip is
+    /// chosen, so its partners' rows take them.
+    pub sources: Vec<(String, &'static str)>,
     /// When the Owner last touched the card.
     pub touched: Instant,
 }
@@ -58,6 +68,8 @@ pub struct CardState {
 pub struct PendingVoucher {
     /// The voucher the Owner asked for.
     pub action: DraftAction,
+    /// The box of the voucher that holds the missing record (`party`, `person`, `khata`, `agent`).
+    pub party_key: String,
     /// The boxes he filled with his own words (never the party): the amount as he typed it.
     pub fields: Vec<(String, String, FieldSource)>,
     /// The name he gave, as he wrote it, to start the new account's name.
@@ -122,8 +134,10 @@ impl CardState {
             mode: DraftMode::New,
             entity_id: None,
             fields: blank_fields(action, today, next_code),
+            needs: Vec::new(),
             offered: None,
             then: None,
+            sources: Vec::new(),
             touched: Instant::now(),
         }
     }
@@ -169,16 +183,52 @@ impl CardState {
         keys::fields_of(self.action).iter().find(|s| s.key == key)
     }
 
-    /// The keys of the compulsory boxes that are still empty, in the order of the screen. The
-    /// opening amount of a new account counts only when an opening side is chosen.
+    /// True when a box is compulsory now: a plain compulsory box, or one whose condition holds (see
+    /// `keys` for the two forms of a condition).
+    #[must_use]
+    pub fn required_now(&self, spec: &FieldSpec) -> bool {
+        if self.needs.iter().any(|key| key == spec.key) {
+            return true;
+        }
+        match spec.required_when {
+            None => spec.required,
+            Some(condition) => self.condition_holds(spec.key, condition),
+        }
+    }
+
+    /// `line filled`: a box of the same جنرل line has text. `key is a or b`: the box `key` holds
+    /// one of the words.
+    fn condition_holds(&self, key: &str, condition: &str) -> bool {
+        if condition == "line filled" {
+            let Some((line, _)) = key.split_once('_') else {
+                return false;
+            };
+            return self.fields.iter().any(|f| {
+                f.key.split_once('_').map(|(l, _)| l) == Some(line) && !f.text.trim().is_empty()
+            });
+        }
+        let mut parts = condition.splitn(3, ' ');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(other), Some("is"), Some(words)) => {
+                let value = self.text(other);
+                words.split(" or ").any(|w| w == value)
+            }
+            _ => false,
+        }
+    }
+
+    /// The keys of the compulsory boxes that are still empty, in the order of the screen. A box
+    /// with a condition counts only while the condition holds: the opening amount of a new account
+    /// once a side is chosen, the salary head of a return by salary.
     #[must_use]
     pub fn missing(&self) -> Vec<String> {
         self.fields
             .iter()
-            .filter(|f| f.required && f.text.trim().is_empty())
             .filter(|f| {
-                f.key != "opening_amount" || matches!(self.text("opening_side"), "dr" | "cr")
+                self.spec(&f.key)
+                    .map_or(f.required, |spec| self.required_now(spec))
             })
+            .filter(|f| f.text.trim().is_empty())
             .map(|f| f.key.clone())
             .collect()
     }
@@ -186,10 +236,15 @@ impl CardState {
     /// The card as the panel draws it. `warnings` are those of the books checks, `partners` the
     /// buttons of a partner question (one for each active partner).
     #[must_use]
-    pub fn to_card(&self, warnings: Vec<FieldError>, partners: &[AnswerOption]) -> DraftCard {
+    pub fn to_card(
+        &self,
+        warnings: Vec<FieldError>,
+        partners: &[AnswerOption],
+        khatas: &[AnswerOption],
+    ) -> DraftCard {
         let missing = self.missing();
         let question = missing.first().map(|key| {
-            let choices = self.choices_for(key, partners);
+            let choices = self.choices_for(key, partners, khatas);
             DraftQuestion {
                 key: key.clone(),
                 choices,
@@ -208,16 +263,14 @@ impl CardState {
         }
     }
 
-    /// The boxes as the card shows them: the opening amount of a new account is compulsory only
-    /// when a side is chosen.
+    /// The boxes as the card shows them: a box with a condition is compulsory only while it holds.
     fn fields_shown(&self) -> Vec<DraftField> {
-        let opening = matches!(self.text("opening_side"), "dr" | "cr");
         self.fields
             .iter()
             .map(|f| {
                 let mut f = f.clone();
-                if f.key == "opening_amount" {
-                    f.required = opening;
+                if let Some(spec) = self.spec(&f.key) {
+                    f.required = self.required_now(spec);
                 }
                 f
             })
@@ -226,7 +279,12 @@ impl CardState {
 
     /// The buttons of the question about a box: the fixed words of a choice box, the records that
     /// matched a name ("کون سا؟"), or a button for each partner.
-    fn choices_for(&self, key: &str, partners: &[AnswerOption]) -> Vec<DraftChoice> {
+    fn choices_for(
+        &self,
+        key: &str,
+        partners: &[AnswerOption],
+        khatas: &[AnswerOption],
+    ) -> Vec<DraftChoice> {
         if let Some((offered_key, options)) = &self.offered
             && offered_key == key
         {
@@ -254,6 +312,26 @@ impl CardState {
                     option: Some(o.clone()),
                 })
                 .collect(),
+            // The payable khatas are four: each is a button (PRD FR-16.15). The open gardens, trips
+            // and lines of goods of Phase C come in the same list.
+            Some(spec)
+                if matches!(
+                    spec.kind,
+                    keys::FieldKind::PayableKhata
+                        | keys::FieldKind::Garden
+                        | keys::FieldKind::Trip
+                        | keys::FieldKind::GardenGoods
+                        | keys::FieldKind::TripGoods
+                ) =>
+            {
+                khatas
+                    .iter()
+                    .map(|o| DraftChoice {
+                        value: o.key.clone(),
+                        option: Some(o.clone()),
+                    })
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -264,7 +342,7 @@ impl CardState {
     pub fn switch_action(&mut self, action: DraftAction, today: &str) {
         let mut fresh = blank_fields(action, today, None);
         for field in &mut fresh {
-            if matches!(field.key.as_str(), "date" | "amount" | "narration")
+            if SHARED_KEYS.contains(&field.key.as_str())
                 && let Some(old) = self.fields.iter().find(|f| f.key == field.key)
             {
                 field.text.clone_from(&old.text);
@@ -287,7 +365,7 @@ mod tests {
         let card = CardState::new("d-1", "c-1", DraftAction::Receipt, "2026-10-10", None);
         assert_eq!(card.missing(), vec!["party", "amount"]);
         assert_eq!(card.text("date"), "2026-10-10");
-        let shown = card.to_card(Vec::new(), &[]);
+        let shown = card.to_card(Vec::new(), &[], &[]);
         assert_eq!(
             shown.question.as_ref().map(|q| q.key.as_str()),
             Some("party")
@@ -302,7 +380,7 @@ mod tests {
         assert!(card.set("amount", "5000", FieldSource::Question));
         assert!(!card.set("no_such_box", "x", FieldSource::Card));
         assert!(card.missing().is_empty());
-        assert!(card.to_card(Vec::new(), &[]).question.is_none());
+        assert!(card.to_card(Vec::new(), &[], &[]).question.is_none());
     }
 
     #[test]
@@ -323,6 +401,60 @@ mod tests {
         card.set("opening_side", "dr", FieldSource::Card);
         assert_eq!(card.missing(), vec!["opening_amount"]);
         assert_eq!(card.text("code"), "0022");
+    }
+
+    #[test]
+    fn a_box_with_a_condition_is_compulsory_only_while_it_holds() {
+        // A person of ادھار رقم: the partner is asked only when the link is a partner.
+        let mut card = CardState::new(
+            "d-1",
+            "c-1",
+            DraftAction::MoneyLentPerson,
+            "2026-10-10",
+            None,
+        );
+        card.set("kind", "money_lent_person", FieldSource::Card);
+        card.set("name_ur", "اسلم", FieldSource::Card);
+        card.set("name_en", "Aslam", FieldSource::Card);
+        card.set("person_type", "staff", FieldSource::Card);
+        assert!(card.missing().is_empty());
+        card.set("link", "partner", FieldSource::Card);
+        assert_eq!(card.missing(), vec!["link_partner"]);
+        // A return by salary asks for the salary head.
+        let mut back = CardState::new(
+            "d-2",
+            "c-1",
+            DraftAction::MoneyLentReturn,
+            "2026-10-10",
+            None,
+        );
+        back.set("person", "a5", FieldSource::Card);
+        back.set("amount", "100", FieldSource::Card);
+        assert_eq!(back.text("mode"), "cash");
+        assert!(back.missing().is_empty());
+        back.set("mode", "salary", FieldSource::Card);
+        assert_eq!(back.missing(), vec!["salary_head"]);
+        // A پھل from the shop asks for the lot, from another shop for the agent.
+        let mut fruit = CardState::new("d-3", "c-1", DraftAction::Fruit, "2026-10-10", None);
+        fruit.set("source", "shop", FieldSource::Card);
+        assert!(fruit.missing().contains(&"lot".to_owned()));
+        assert!(!fruit.missing().contains(&"agent".to_owned()));
+        fruit.set("source", "other_shop", FieldSource::Card);
+        assert!(fruit.missing().contains(&"agent".to_owned()));
+        assert!(!fruit.missing().contains(&"lot".to_owned()));
+    }
+
+    #[test]
+    fn the_lines_of_a_general_are_compulsory_once_a_box_of_the_line_is_filled() {
+        let mut card = CardState::new("d-1", "c-1", DraftAction::General, "2026-10-10", None);
+        // The first two lines are always compulsory: 3 boxes each.
+        assert_eq!(card.missing().len(), 6);
+        card.set("l10_narration", "x", FieldSource::Card);
+        // A box of line 10 makes line 10 compulsory; line 1 is not mixed up with it.
+        let missing = card.missing();
+        assert!(missing.contains(&"l10_account".to_owned()), "{missing:?}");
+        assert!(!missing.contains(&"l1_narration".to_owned()));
+        assert!(!missing.contains(&"l3_account".to_owned()));
     }
 
     #[test]

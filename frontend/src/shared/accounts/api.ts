@@ -307,8 +307,9 @@ export function chuktaAdd(input: ChuktaAddInput): Promise<ChuktaBuyer> {
  * Adds another commission agent's shop on the spot, from the آڑھتی box of the پھل screen (PRD FR-7.69, FR-16.11, v1.59). It
  * is a seller account marked آڑھتی دکان, with a code given by itself. Both names are required; the phone is optional.
  */
-export function agentShopAdd(input: AgentShopInput): Promise<AccountRow> {
-  return callCommand<AccountRow>('fruit_agent_shop_add', { input });
+export function agentShopAdd(input: AgentShopInput, origin?: Origin): Promise<AccountRow> {
+  // `origin` is set only by an entry card of the question panel (plan 113).
+  return callCommand<AccountRow>('fruit_agent_shop_add', { input, ...originArg(origin) });
 }
 
 /** The most results of the global search the box shows. */

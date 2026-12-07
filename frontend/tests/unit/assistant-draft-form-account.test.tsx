@@ -50,7 +50,7 @@ function showing(expected: string) {
 /** The new buyer as the card holds him: both names given, no opening yet chosen unless a test says so. */
 function newBuyer(extra: Record<string, string | { text: string; required?: boolean }> = {}) {
   return cardOf('account', {
-    party_type: { text: 'buyer', required: true },
+    kind: { text: 'buyer', required: true },
     name_ur: { text: 'طارق محمود', required: true },
     name_en: { text: 'Tariq Mehmood', required: true },
     opening_side: { text: 'none', required: true },
@@ -117,7 +117,7 @@ describe.each(LANGUAGES)('the new account card form (%s)', (language) => {
         Form={AccountCardForm}
         probe={probe}
         card={cardOf('account', {
-          party_type: { text: 'seller', required: true },
+          kind: { text: 'seller', required: true },
           name_ur: { text: 'کریم', required: true },
           name_en: { text: 'Karim', required: true },
           opening_side: { text: '', required: true },
@@ -182,9 +182,9 @@ describe.each(LANGUAGES)('the new account card form (%s)', (language) => {
         Form={AccountCardForm}
         probe={probe}
         card={newBuyer({
-          opening_side: 'debit',
+          opening_side: 'dr',
           opening_amount: { text: '5000', required: true },
-          date: '2026-10-10',
+          opening_date: '2026-10-10',
         })}
       />,
     );
@@ -265,7 +265,7 @@ describe.each(LANGUAGES)('the new account card form (%s)', (language) => {
         Form={AccountCardForm}
         probe={probe}
         card={newBuyer({
-          opening_side: 'debit',
+          opening_side: 'dr',
           opening_amount: { text: '5000000', required: true },
         })}
       />,

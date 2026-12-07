@@ -1,5 +1,6 @@
-//! Plan 113 T2 (PRD FR-7.99, plan Section 9 X3, X5, X6, X8, X10, X12, A102, E2E-79, E2E-80): the
-//! warnings of an entry card that need the books. They only warn: nothing is saved here.
+//! Plan 113 T2 and T4 (PRD FR-7.99, plan Section 9 X3, X5, X6, X8, X10, X12, X15, A102, E2E-79,
+//! E2E-80): the warnings of an entry card that need the books. They only warn: nothing is saved
+//! here.
 #![cfg(test)]
 
 mod common;
@@ -13,10 +14,11 @@ use mandi_services::assistant_checks::{WarningsInput, warnings};
 use mandi_services::core::accounts::AccountType;
 use mandi_services::core::error::{ErrorCode, ErrorValue, FieldError};
 use mandi_services::core::expenses::ShopExpenseInput;
+use mandi_services::core::lent::{LentPersonCreateInput, MoneyLentInput};
 use mandi_services::core::masters::{ExpenseHeadInput, MasterInput};
 use mandi_services::core::partners::{PartnersSetSharesInput, ShareInput};
 use mandi_services::core::vouchers::AdvanceInput;
-use mandi_services::{ServiceError, masters, partners, vouchers};
+use mandi_services::{ServiceError, lent, masters, partners, vouchers};
 use reports_world::*;
 
 fn number(error: &FieldError, key: &str) -> i64 {
@@ -517,4 +519,121 @@ fn a_buyers_advance_is_found_as_the_payment_it_is_saved_as() {
     save_advance(&w, w.rahim, "2,000");
     assert!(again("advance", w.rahim, "2,000"));
     assert!(!again("payment", w.rahim, "2,000"));
+}
+
+/// Money lent three times today, then a card far above it (X5) and one the same as a saved one (X6):
+/// the new types of the cash book read their own history by their own voucher type.
+#[test]
+fn x5_and_x6_also_read_the_types_of_the_rest_of_the_cash_book() {
+    let w = full_day();
+    let person = lent::person_create(
+        &w.env.ctx,
+        &w.owner,
+        &LentPersonCreateInput {
+            name_ur: "اسلم".into(),
+            name_en: "Aslam".into(),
+            phone: None,
+            staff_id: None,
+            confirmed_rules_words: vec!["اسلم".into(), "Aslam".into()],
+        },
+    )
+    .unwrap()
+    .account
+    .id;
+    for amount in ["1000", "1100", "1200"] {
+        vouchers::save_money_lent(
+            &w.env.ctx,
+            &w.owner,
+            &MoneyLentInput {
+                date: "10-10-2026".into(),
+                person_account_id: Some(person),
+                amount: amount.into(),
+                reason: "gharelu zarurat".into(),
+                return_by: None,
+                narration: None,
+                confirm_cash_below_zero: false,
+            },
+        )
+        .unwrap();
+    }
+    let lent_card = |amount: &str| WarningsInput {
+        action: "money_lent".into(),
+        account_id: Some(person),
+        amount: Some(amount.into()),
+        ..WarningsInput::default()
+    };
+    // 12,000 is ten times the largest of the three (1,200).
+    let found = warnings(&w.env.ctx, &lent_card("12,000")).unwrap();
+    assert_eq!(
+        codes(&found),
+        vec![ErrorCode::ErrAmountFarAboveUsual],
+        "{found:?}"
+    );
+    assert_eq!(number(&found[0], "usual_paisa"), 120_000);
+    assert_eq!(number(&found[0], "count"), 3);
+    // 1,100 was saved today: the same loan again is a warning of the saved one.
+    let found = warnings(&w.env.ctx, &lent_card("1,100")).unwrap();
+    assert_eq!(
+        codes(&found),
+        vec![ErrorCode::ErrSameEntryToday],
+        "{found:?}"
+    );
+    // The returns are another type: they do not see the loans.
+    let back = WarningsInput {
+        action: "money_lent_return".into(),
+        account_id: Some(person),
+        amount: Some("12,000".into()),
+        ..WarningsInput::default()
+    };
+    assert!(warnings(&w.env.ctx, &back).unwrap().is_empty());
+    // The other new types are known (no refusal) and have no history here.
+    for action in [
+        "payable_khata_payment",
+        "khata_out",
+        "khata_in",
+        "commission_rule",
+    ] {
+        assert!(warnings(&w.env.ctx, &card(action)).is_ok(), "{action}");
+    }
+}
+
+/// X15 (PRD FR-11.5): a commission rule card warns when an active rule with the same scope meets its
+/// dates. It never blocks, and a card that is not a whole rule yet gets nothing.
+#[test]
+fn x15_a_rule_card_warns_of_the_active_rules_that_meet_its_dates() {
+    let w = full_day();
+    let rule = |side: &str, charge: &str, party: Option<i64>, from: &str| WarningsInput {
+        action: "commission_rule".into(),
+        side: Some(side.into()),
+        charge: Some(charge.into()),
+        account_id: party,
+        from_date: Some(from.into()),
+        ..WarningsInput::default()
+    };
+    // The global default of the buyer's commission covers every date: the new rule meets it.
+    let found = warnings(&w.env.ctx, &rule("buyer", "commission", None, "2026-10-10")).unwrap();
+    assert_eq!(codes(&found), vec![ErrorCode::ErrRuleOverlap], "{found:?}");
+    assert_eq!(found[0].field, "from_date");
+    assert!(number(&found[0], "count") >= 1);
+    assert!(number(&found[0], "rule_id") > 0);
+    assert_eq!(text(&found[0], "from_date").len(), 10);
+    // A rule for one buyer has no rule of its own to meet.
+    let found = warnings(
+        &w.env.ctx,
+        &rule("buyer", "commission", Some(w.akram), "2026-10-10"),
+    )
+    .unwrap();
+    assert!(found.is_empty(), "{found:?}");
+    // Not a whole rule yet (no side, a word that is no side, a date that does not read): nothing.
+    for incomplete in [
+        WarningsInput {
+            action: "commission_rule".into(),
+            ..WarningsInput::default()
+        },
+        rule("", "commission", None, "2026-10-10"),
+        rule("neither", "commission", None, "2026-10-10"),
+        rule("buyer", "commission", None, "not a date"),
+    ] {
+        assert!(warnings(&w.env.ctx, &incomplete).unwrap().is_empty());
+    }
 }

@@ -22,4 +22,18 @@ export { kindId } from './list-columns';
 // The hidden print window reads the sheet of the money taken (app/print-kinds, plan 112).
 export { partnerTakesPrintData } from './api';
 // The entry card of the question panel (plan 113) checks and saves a shop expense with the screen's own functions.
-export { expensePreview, saveShopExpense } from './api';
+export {
+  expensePreview,
+  generalPreview,
+  generalSave,
+  khataCreate,
+  lentPersonCreate,
+  saveKhataIn,
+  saveKhataOut,
+  saveMoneyLent,
+  saveMoneyLentReturn,
+  savePersonalExpense,
+  savePersonalReturn,
+  saveShopExpense,
+  vouchersPayableKhatas,
+} from './api';

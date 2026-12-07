@@ -78,9 +78,12 @@ describe('the canned data of the cash book tests has the real shape', () => {
     };
     expect(same(real.CASHBOOK_DAY, books.cashbook(input))).toBeNull();
     expect(same(real.CASHBOOK_SECOND_PAGE, books.cashbook({ ...input, offset: 5 }))).toBeNull();
-    // Each row says what it is (PRD FR-16.14): the first is the opening cash, with no party of its own.
-    expect(real.CASHBOOK_DAY.rows[0]?.kind).toBe('opening_cash');
-    expect(real.CASHBOOK_DAY.rows[0]?.refs.parties).toEqual([]);
+    // Each row says what it is (PRD FR-16.14). The book lists the newest rows first (plan 113 B1), so the opening
+    // cash, the oldest row, is the last row of the last page, with no party of its own.
+    expect(real.CASHBOOK_DAY.rows[0]?.kind).toBe('money_lent');
+    const oldest = real.CASHBOOK_SECOND_PAGE.rows.at(-1);
+    expect(oldest?.kind).toBe('opening_cash');
+    expect(oldest?.refs.parties).toEqual([]);
   });
 
   it('the heads, the previews, the saves and the refusals of the خرچہ screen', () => {

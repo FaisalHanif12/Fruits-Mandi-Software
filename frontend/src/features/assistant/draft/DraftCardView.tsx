@@ -5,9 +5,9 @@
 //
 // - The card is pinned above the question box, which never moves (FR-7.73): in a short window the conversation gives
 //   its room to the card (the dock hides it), and the card grows to fill it, so the box stays at the bottom.
-// - The buttons (Never mind, Save) are in the card's header row, so Save is always in view. The body scrolls only when
-//   the card is too tall for the window, and then it is the optional boxes that scroll (plan 113 Section 7.1). The panel takes its form size
-//   while a card is open (`data-size='form'`, see AssistantDock).
+// - The buttons (Never mind, Save) are in the card's header row, which never scrolls. Only the body under it does, when
+//   a card with share rows or goods lines is taller than the window (PRD FR-7.97). The panel takes its form size while
+//   a card is open (`data-size='form'`, see AssistantDock).
 // - Keys: `Enter` moves between boxes (the form), `F10` saves, `Esc` leaves (asks first if something was typed).
 //   Backspace and Delete only delete (FR-7.91). The window never calls its own key handlers on the screen under it.
 // - The focus starts on the first missing compulsory box, or on the Save button when nothing is missing; when
@@ -25,11 +25,12 @@ import { ReplyBody } from '../components/ReplyBody';
 import { useCardStore, type OpenCard } from './card-store';
 import { ActionForm } from './ActionForm';
 import { DraftQuestion } from './DraftQuestion';
+import { shareRowOf } from './choice-words';
 import { DraftSavedLine } from './DraftSavedLine';
 import type { DraftSaveFn } from './forms/types';
 import type { AskReply } from '../../../bindings/AskReply';
 import { closeOnBackend, useCardExpiry, useCardRunner, useCardSync } from './hooks';
-import { hasForm, openQuestionOf, titleIdOf } from './model';
+import { hasForm, openQuestionOf, textOf, titleIdOf } from './model';
 
 /** The first compulsory box that is still empty, for the form to put the cursor in. */
 function firstMissingKey(open: OpenCard): string | null {
@@ -127,6 +128,7 @@ function CardBody({ open }: { open: OpenCard }) {
       onKeyDown={onKeyDown}
       className="flex min-h-0 shrink flex-col gap-2 border-t border-border bg-surface px-4 py-2 short:grow"
     >
+      {/* Fixed: only the body under it scrolls, so Save and Never mind are always in view (PRD FR-7.97). */}
       <header className="flex shrink-0 items-center justify-between gap-3">
         <h2 className="type-lead text-ink">
           {l10n.getString('assistant-draft-heading', { kind })}
@@ -173,9 +175,39 @@ function CardBody({ open }: { open: OpenCard }) {
           </Button>
         )}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+      {/* Between the header and the body, so it is in view however far the body is scrolled. */}
+      {asking && open.stage === 'open' ? (
+        <Notice
+          tone="warn"
+          action={
+            <span className="flex gap-2">
+              <Button onClick={runner.leave}>
+                <Localized id="assistant-draft-leave-yes" />
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setAsking(false);
+                  // The focus goes back into the card, so Esc still answers here (FR-7.18).
+                  root.current?.querySelector<HTMLElement>('input')?.focus();
+                }}
+              >
+                <Localized id="assistant-draft-leave-no" />
+              </Button>
+            </span>
+          }
+        >
+          <Localized id="assistant-draft-leave-ask">
+            <span />
+          </Localized>
+        </Notice>
+      ) : null}
+      <div
+        data-slot="assistant-draft-body"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+      >
         {open.stage === 'saved' && open.saved !== null ? (
-          <DraftSavedLine saved={open.saved} kind={kind} onAnother={runner.leave} />
+          <DraftSavedLine saved={open.saved} onAnother={runner.leave} />
         ) : open.stage === 'ended' ? (
           <Notice tone="info">
             <Localized
@@ -195,6 +227,7 @@ function CardBody({ open }: { open: OpenCard }) {
             {question === null ? null : (
               <DraftQuestion
                 question={question}
+                partnerKey={textOf(open.card, `p${shareRowOf(question.key) ?? ''}_partner`)}
                 onAnswer={(key, answer) => {
                   void runner.answer(key, answer).then(setOther);
                 }}
@@ -233,32 +266,6 @@ function CardBody({ open }: { open: OpenCard }) {
               }}
               autoFocusKey={firstMissingKey(open)}
             />
-            {asking ? (
-              <Notice
-                tone="warn"
-                action={
-                  <span className="flex gap-2">
-                    <Button onClick={runner.leave}>
-                      <Localized id="assistant-draft-leave-yes" />
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setAsking(false);
-                        // The focus goes back into the card, so Esc still answers here (FR-7.18).
-                        root.current?.querySelector<HTMLElement>('input')?.focus();
-                      }}
-                    >
-                      <Localized id="assistant-draft-leave-no" />
-                    </Button>
-                  </span>
-                }
-              >
-                <Localized id="assistant-draft-leave-ask">
-                  <span />
-                </Localized>
-              </Notice>
-            ) : null}
           </>
         )}
       </div>

@@ -14,10 +14,16 @@
 //   lang=en|ur      the language the `instant` reply writes its sentences in (default: the page's)
 
 import type { AskReply } from '../../src/bindings/AskReply';
+import type { DraftAction } from '../../src/bindings/DraftAction';
+import { DEV_CARDS } from './dev-assistant-cards';
 import { dashboardHandlers, inputOf, refusal, type Input } from './dev-bridge-dashboard';
 import { bikriDevHandlers, devValue } from './dev-bridge';
+import { IDS } from './bikri-data';
+import { TRIP_REF } from './trips-data';
+import { gardensHandlers } from './dev-bridge-gardens';
 import draftReady from '../fixtures/assistant_reply_draft_ready.json';
 import draftClosed from '../fixtures/assistant_draft_close.json';
+import generalBalanced from '../fixtures/general_preview_balanced.json';
 import { bundles } from '../../src/i18n';
 import { useLanguageStore } from '../../src/shared/i18n';
 import * as real from './assistant-real';
@@ -40,10 +46,72 @@ function receiptDraft(): AskReply {
   };
 }
 
+/** A card of another action, with the boxes given as `key: [text, required]` (plan 113 T4: the جنرل and the commission rule). */
+function cardReply(action: string, boxes: Record<string, [string, boolean]>): AskReply {
+  const reply = draftReady as unknown as AskReply;
+  if (reply.draft === undefined) return reply;
+  const fields = Object.entries(boxes).map(([key, [text, required]]) => ({
+    key,
+    text,
+    source: 'question' as const,
+    required,
+  }));
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      action: action as NonNullable<AskReply['draft']>['action'],
+      fields,
+      missing: [],
+      question: null,
+    },
+  };
+}
+
+/** A new garden card (plan 113 T5): the rent 50,000, the first installment 30,000, the bananas of the dev books. */
+function gardenDraft(): AskReply {
+  return cardReply('garden_new', {
+    name_ur: ['شاہ پور باغ', true],
+    name_en: ['Shahpur Garden', true],
+    rent: ['50000', true],
+    date: ['2026-10-11', true],
+    // The shares of the dev preview (18,000 and 12,000 of the 30,000).
+    shares: ['custom', true],
+    p1_share: ['60', true],
+    p2_share: ['40', true],
+    p3_share: ['0', true],
+    paid_now: ['30000', false],
+    item1: [`i${String(IDS.banana)}`, false],
+    season_end: ['', false],
+    note: ['', false],
+  });
+}
+
+/** A purchase of two lines for the open trip of the dev books (plan 113 T5): 20 bananas at 500 and 10 apples at 800. */
+function tripDraft(): AskReply {
+  return cardReply('trip_purchase', {
+    trip: [`r${String(TRIP_REF.id)}`, true],
+    l1_item: [`i${String(IDS.banana)}`, true],
+    l1_packing: [`p${String(IDS.box)}`, true],
+    l1_qty: ['20', true],
+    l1_rate: ['500', true],
+    l2_item: [`i${String(IDS.apple)}`, true],
+    l2_packing: [`p${String(IDS.box)}`, true],
+    l2_qty: ['10', true],
+    l2_rate: ['800', true],
+    date: ['2026-10-10', true],
+    sell_date: ['2026-10-10', false],
+  });
+}
+
 /** The amounts in words the dev card knows (the real words come from the backend's own functions). */
 const DEV_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   '5000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
   '5,000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
+  '1000': ['ایک ہزار روپے', 'One thousand rupees only'],
+  // The new garden card: its rent and its first installment.
+  '50000': ['پچاس ہزار روپے', 'Fifty thousand rupees only'],
+  '30000': ['تیس ہزار روپے', 'Thirty thousand rupees only'],
 };
 
 /** The replies a page can ask for with `reply=<key>`. */
@@ -87,6 +155,64 @@ export const REPLIES: Readonly<Record<string, AskReply>> = {
   time_limit: real.REPLY_TIME_LIMIT,
   // An entry card (plan 113): the receipt of the backend's fixture, with Akram's account of the dev books.
   draft: receiptDraft(),
+  // A new garden, a purchase of a market trip and a new trip with no shares chosen yet (plan 113 T5).
+  garden: gardenDraft(),
+  trip: tripDraft(),
+  // Goods of a trip's purchase written off: the card shows the trip's result before it.
+  write_off: cardReply('trip_write_off', {
+    purchase: ['u7', true],
+    qty: ['5', true],
+    reason: ['spoiled', true],
+  }),
+  // A new seller or buyer, and goods that arrived for a garden: the two other tall cards.
+  account: cardReply('account', {
+    kind: ['buyer', true],
+    name_ur: ['طارق محمود', true],
+    name_en: ['Tariq Mehmood', true],
+    opening_side: ['dr', true],
+    opening_amount: ['5000', true],
+  }),
+  arrival: cardReply('garden_arrival', {
+    garden: ['g1', true],
+    l1_item: [`i${String(IDS.banana)}`, true],
+    l1_packing: [`p${String(IDS.box)}`, true],
+    l1_qty: ['20', true],
+    date: ['2026-10-10', true],
+    sell_date: ['2026-10-10', false],
+  }),
+  trip_new: cardReply('trip_new', {
+    shares: ['', true],
+    market: ['', false],
+    date: ['2026-10-10', true],
+    note: ['', false],
+  }),
+  // A جنرل of two lines that balance, and a seller commission rule that overlaps an older one (plan 113 T4).
+  entry_general: cardReply('general', {
+    l1_account: ['a21', true],
+    l1_side: ['dr', true],
+    l1_amount: ['1000', true],
+    l1_narration: ['', false],
+    l2_account: ['a19', true],
+    l2_side: ['cr', true],
+    l2_amount: ['1000', true],
+    l2_narration: ['', false],
+    date: ['2026-10-11', true],
+    narration: ['', false],
+  }),
+  rule: {
+    ...cardReply('commission_rule', {
+      side: ['seller', true],
+      charge: ['commission', true],
+      method: ['percent', true],
+      value: ['5', true],
+      from_date: ['2026-10-11', true],
+      party: ['', false],
+      item: ['', false],
+      group: ['', false],
+      to_date: ['', false],
+      note: ['', false],
+    }),
+  },
 };
 
 /**
@@ -123,10 +249,34 @@ function instantTwoLines(): AskReply {
   return { ...base, answer: { ...base.answer, parts, tables: [] } };
 }
 
+/**
+ * A card of any action (`reply=card_<action>`). With `asking`, it also holds a question about the first box that has
+ * choices, or else about a typed box, so a card with a question open can be measured.
+ */
+function anyCard(action: DraftAction): AskReply {
+  const reply = cardReply(action, DEV_CARDS[action]);
+  if (reply.draft === undefined || devValue('asking') === null) return reply;
+  const key = Object.keys(DEV_CARDS[action])[0] ?? 'amount';
+  const words = key === 'kind' ? ['seller', 'buyer', 'money_lent_person', 'khata'] : [];
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      // The box asked about is empty, as it is while the app asks for it.
+      fields: reply.draft.fields.map((field) =>
+        field.key === key ? { ...field, text: '' } : field,
+      ),
+      missing: [key],
+      question: { key, choices: words.map((value) => ({ value })) },
+    },
+  };
+}
+
 /** The reply for a question: the one the flag names, else by a word of the question. */
 function replyFor(text: string): AskReply {
   const named = devValue('reply');
   if (named === 'instant') return instantTwoLines();
+  if (named?.startsWith('card_') === true) return anyCard(named.slice(5) as DraftAction);
   const found = named === null ? undefined : REPLIES[named];
   if (found !== undefined) return found;
   const lower = text.toLowerCase();
@@ -155,6 +305,10 @@ const handlers: Record<string, (input: Input) => unknown> = {
   // The entry card calls the screens' own commands (a voucher's preview and save, the party card, the search).
   ...bikriDevHandlers,
   ...dashboardHandlers,
+  // What the new garden card asks: the default shares and the preview of the first installment.
+  gardens_defaults: (input) => gardensHandlers['gardens_defaults']?.(input),
+  gardens_create_preview: (input) => gardensHandlers['gardens_create_preview']?.(input),
+  gardens_create: (input) => gardensHandlers['gardens_create']?.(input),
   assistant_status: () => status(),
   assistant_ask: (input) => {
     const text = input['text'];
@@ -165,9 +319,11 @@ const handlers: Record<string, (input: Input) => unknown> = {
   assistant_rerun: () => real.RERUN,
   assistant_new_conversation: () => real.NEW_CONVERSATION,
   assistant_draft_close: () => draftClosed,
+  general_preview: () => generalBalanced,
   assist_amount_words: (input) => {
     const typed = input['text'];
-    const found = typeof typed === 'string' ? DEV_WORDS[typed.trim()] : undefined;
+    const text = typeof typed === 'string' ? typed.trim() : '';
+    const found = DEV_WORDS[text] ?? (/^[0-9,]+$/.test(text) ? DEV_WORDS['50000'] : undefined);
     return { words: found === undefined ? null : found[input['language'] === 'en' ? 1 : 0] };
   },
   // The warm-up of the model connection has no answer (plan 82).
@@ -182,8 +338,12 @@ const handlers: Record<string, (input: Input) => unknown> = {
   app_data_status: () => ({ state: 'ok', reference: null }),
 };
 
+/** The commands a page asked that have no answer here (development only). */
+const missing: string[] = [];
+
 /** Puts the stand-in where Tauri's `invoke` looks for the bridge. */
 export function installAssistantDevBridge(): void {
+  Object.defineProperty(window, '__assistantMissing', { configurable: true, value: missing });
   const slow = devValue('slow');
   const seconds = Number(slow);
   const delay =
@@ -197,6 +357,7 @@ export function installAssistantDevBridge(): void {
           window.setTimeout(
             () => {
               const handler = handlers[command];
+              if (handler === undefined) missing.push(command);
               if (handler === undefined || devValue('down') !== null) {
                 reject(refusal(handler === undefined ? 'ERR_NOT_IMPLEMENTED' : 'ERR_INTERNAL'));
                 return;
