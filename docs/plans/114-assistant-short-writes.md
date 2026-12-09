@@ -128,3 +128,80 @@ New accounts from a voucher line (U4). Saving without the press (U1). Lists over
 ## 10. Open questions for Umar
 
 1. Umar said "we can add even hundreds of wasooli at a time". One message now takes up to 30 lines [A]. More than 30 asks to send the rest in another message. Raise it to 100? The model's reply grows with each line, so a 100-line message is slower (about 20 to 30 seconds) and costs more.
+
+## 11. Every state and edge case (Umar, 10-12-2026: "do not miss any state or any edge case, because now we rely more on the AI")
+
+Each row has a test: a unit or engine test by its owner (backend or frontend-d) and a row in the write bank (T3). The test name goes into the HANDOFF next to the row number. "Line" means the short line of Section 5.
+
+### 11.1 Reading one entry
+
+| # | State | What the Owner sees |
+|---|---|---|
+| S1 | Everything clear | Ready line, no question. 1 press saves. |
+| S2 | Amount missing | "ہارون کی وصولی کتنی؟" with one box on the line. |
+| S3 | Amount forms: 10k, 10K, 1.5k, 10 hazar, das hazar, 1.5 lakh, dedh lakh, 10,000, 10000/-, Urdu digits ۱۰۰۰۰ | Read as whole rupees. |
+| S4 | Amount not whole rupees (1.2345k), zero, negative, above the money limit | Not read; the line asks the amount or shows the screen's own error. |
+| S5 | Two numbers, unclear which is the amount ("akram 0021 5000") | A number that matches the party's code is the code; otherwise the line asks which is the amount. Never guessed. |
+| S6 | Party missing | "کس کا؟" on the line. |
+| S7 | Party matches 2 to 5 records | "کون سا؟" with buttons: name, code, city, balance. |
+| S8 | Party matches more than 5 | "نام تھوڑا اور لکھیں" with the box. |
+| S9 | Party not found | "یہ نام کھاتوں میں نہیں" + close names as buttons; the other entries go ahead. |
+| S10 | Party found in another role or inactive | As its own screen allows: the line says the role, or shows the screen's own warning or error. |
+| S11 | Type missing ("akram 5000") | "وصولی یا ادائیگی؟" buttons (and the other types that fit). |
+| S12 | Type words conflict ("akram ko 5000 wasooli") | Asks the type with buttons. Never guessed. |
+| S13 | Date: none / words (kal, parson, 15 december, 15 دسمبر) / future / month or range only | Today / read / the screen's error / "کس تاریخ کی؟". |
+| S14 | Date on a closed day, or outside shop hours | Reason and masked sign boxes on the line (FR-21.4, FR-21.5). |
+| S15 | Expense head named / head fits several kinds | Used / buttons for the kind. |
+| S16 | Optional words given (tafseel, collector, cheque) | Filled, and shown on line 1 so the Owner sees exactly what saves. |
+| S17 | Misspelt, Roman, Urdu and English mixed | Read by the app, or by the model; same line. |
+| S18 | Words the app cannot place, model unsure | One clarifying question: "کیا آپ کا مطلب … ہے؟" with buttons. Never "no such name" for a name that exists. |
+| S19 | A read question and a write in one message ("akram ka bakaya batao aur 5000 wasooli likh do") | The answer and the line, both. |
+
+### 11.2 Many entries
+
+| # | State | What the Owner sees |
+|---|---|---|
+| L1 | All lines clear | All ready, 1 press saves all. |
+| L2 | Types mixed (وصولی, ادائیگی, خرچہ) | Each line its own type. |
+| L3 | Some lines with a problem | Only those lines ask; the ready lines save with 1 press; the asking lines stay after the save. |
+| L4 | Same party twice | Both lines kept; the second shows the "already today" warning. |
+| L5 | More than 30 lines | The first 30, and "باقی اگلے پیغام میں بھیجیں" (until open question 1 is answered). |
+| L6 | Part of the message too unclear to split | Asks about that part only. |
+| L7 | A line refused during save all | Stops there, says why on that line; saved lines stay saved. |
+| L8 | An answer typed in chat for one line ("anas lahore wala") | Goes to the right line; if two lines could take it, asks which. |
+| L9 | "faraz wali hata do" | That line is removed. |
+
+### 11.3 Corrections and edits
+
+| # | State | What the Owner sees |
+|---|---|---|
+| E1 | Correction before the save ("nahi 12k", "teesri wali 3500", "naam arshad") | The line changes in place and is checked again. |
+| E2 | Correction after the save | An edit line (old → new) with reason and sign. |
+| E3 | Edit: one entry found | Edit line, reason and masked sign; سرمایہ adds the partner code. |
+| E4 | Edit: several match | "کون سا؟" with date and amount on each button. |
+| E5 | Edit: none found | "ایسا اندراج نہیں ملا". Never a new entry line. |
+| E6 | Edit words with no entry word ("akram ki wasooli ko 3000 kar do") | Treated as an edit, never a new entry. |
+| E7 | Edit not allowed (locks of FR-7.70, a date change) | Fixed words and a button to the screen. |
+| E8 | Wrong sign | Nothing saved; "دستخط درست نہیں"; in the audit log. |
+
+### 11.4 Checks, refusals and the system
+
+| # | State | What the Owner sees |
+|---|---|---|
+| C1 | Warnings of FR-7.99 (above dues, 10 times, same today, credit limit, similar name, cash below zero) | A short warning line with "ہاں، پھر بھی" on that line. |
+| C2 | Cancel, delete, بکری, settings, partner setup | Fixed words and a button to the screen (FR-7.96). |
+| C3 | Sign or partner code typed in the chat | Not sent, not logged; "کارڈ کے خانے میں لکھیں". |
+| C4 | Double press, or the same message sent again | Saved once; the second shows "already today". |
+| C5 | A new write while lines wait | The new one waits; واپس or چھوڑیں as finding 12. |
+| C6 | Language switch with unsaved lines | Lines kept, redrawn in the other language. |
+| C7 | Panel closed, app locked | Unsaved lines closed, nothing saved. |
+| C8 | No internet, model down or slow | What the app reads alone still becomes lines; the rest says the model is not reachable, try again. Write chips work. |
+| C9 | Daily limit reached | App-read writes still work (not counted); the rest gets the limit words. |
+| C10 | The backend refuses on save | The line shows the screen's own error on the named input. |
+| C11 | Books changed between the line and the press | The save checks again; the effect line is refreshed before saving. |
+| C12 | واپس لیں within 10 seconds after a save | That entry is reversed, per line. |
+| C13 | English mode | The same lines, left to right, English names. |
+
+### 11.5 Every section
+
+For each of انڈکس, every روکڑ tab, سرمایہ, باغات and مارکیٹ سفر: one clear message (S1), one with a missing input (S2 or S6), one with a name not found (S9), and one edit (E3). Umar's two messages of 10-12-2026 are bank rows as they were typed.
