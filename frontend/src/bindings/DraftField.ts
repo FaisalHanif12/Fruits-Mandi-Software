@@ -23,4 +23,9 @@ export type DraftField = {
    * True for a compulsory box (plan 113 Section 13), false for an optional one.
    */
   required: boolean;
+  /**
+   * Only on an edit card: the saved text of the box. The box changed when `text` differs from
+   * it ("رقم 10,000 تھی، اب 9,000", PRD FR-7.95).
+   */
+  old?: string;
 };

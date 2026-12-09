@@ -4,9 +4,9 @@
 // nothing here works out money (CLAUDE.md rule 1): an amount of the row is only written out with
 // the display formatter.
 
-import { formatPaisa, isoToDisplayDate, type Grouping } from '../../shared/format';
+import { formatBps, formatPaisa, isoToDisplayDate, type Grouping } from '../../shared/format';
 import { newEntryDraft } from './draft';
-import type { EntryDraft, MoneySource, TripEntryRow } from './types';
+import type { EntryDraft, MoneySource, TripEntryRow, TripInput, TripRow } from './types';
 
 /** The source each partner had on this entry, by partner id. */
 function sourcesOf(entry: TripEntryRow): Record<number, MoneySource> {
@@ -40,4 +40,21 @@ export function draftOfEntry(entry: TripEntryRow, grouping: Grouping): EntryDraf
     };
   }
   return base;
+}
+
+/** A trip's header as the backend takes it: the typed fields, and its own day and shares unchanged. */
+export function tripHeaderInput(trip: TripRow, draft: { market: string; note: string }): TripInput {
+  const text = (value: string): string | null => (value.trim() === '' ? null : value.trim());
+  return {
+    date: isoToDisplayDate(trip.entry_date),
+    market: text(draft.market),
+    // Sent back as it was saved, so an old trip never loses it and the review shows no change.
+    sent_person: trip.sent_person,
+    note: text(draft.note),
+    partners: trip.partners.map((row) => ({
+      partner_id: row.partner.id,
+      share: formatBps(row.share_bps),
+      source: row.source,
+    })),
+  };
 }

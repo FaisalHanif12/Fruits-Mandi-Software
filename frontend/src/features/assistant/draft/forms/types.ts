@@ -37,6 +37,8 @@ export interface DraftSaved {
   balanceAfter: Balance | null;
   /** Cash in hand after the entry, when the save says it. */
   cashAfter: Paisa | null;
+  /** A change of a saved entry, not a new one (plan 113 D4). */
+  edited?: boolean;
 }
 
 /**

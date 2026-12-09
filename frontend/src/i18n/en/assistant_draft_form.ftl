@@ -68,3 +68,7 @@ assistant-draft-form-master-note = It is added to its list when you save.
 
 # review: pending
 assistant-draft-form-general-balanced = Both sides are equal
+
+# The empty optional boxes of a long card wait behind this button (PRD FR-7.97).
+# review: pending
+assistant-draft-form-more-boxes = More boxes

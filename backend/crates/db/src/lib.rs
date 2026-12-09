@@ -14,6 +14,7 @@ pub mod arrivals;
 pub mod assistant;
 pub mod assistant_checks;
 pub mod assistant_drafts;
+pub mod assistant_entries;
 pub mod audit;
 pub mod backup_marks;
 pub mod bikri;

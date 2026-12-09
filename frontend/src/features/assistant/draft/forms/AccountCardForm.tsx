@@ -6,7 +6,8 @@
 // Nothing here works out money (CLAUDE.md rule 1).
 
 import { Localized } from '@fluent/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import {
   kindMessageId,
   useAccountNextCode,
@@ -38,7 +39,7 @@ import { DraftNotSaved, type DraftFormProps } from './types';
 import { useCardForm } from './useCardForm';
 import type { Paisa } from '../../../../shared/format/money';
 
-const FIELD_PATHS = [
+export const ACCOUNT_PATHS = [
   'account_type',
   'code',
   'name_ur',
@@ -72,6 +73,252 @@ const CARD_SIDES: Readonly<Record<OpeningSide, string>> = {
 
 function sideOf(text: string | undefined): OpeningSide | null {
   return SIDES.find((side) => CARD_SIDES[side] === text) ?? null;
+}
+
+/**
+ * The boxes of an account, for the new card and the edit card. `names` is the name pair with the marks of its spelling
+ * check, which the form keeps.
+ */
+export function accountBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+  names: { value: NamePairValue; onChange: (next: NamePairValue) => void },
+): BoxSpec[] {
+  const v = valuesOf(card);
+  const type: AccountKind = v['kind'] === 'seller' ? 'seller' : 'buyer';
+  const side = sideOf(v['opening_side']);
+  const hasOpening = side === 'debit' || side === 'credit';
+  const father: NamePairValue = {
+    urdu: v['father_or_firm_ur'] ?? '',
+    english: v['father_or_firm_en'] ?? '',
+  };
+  return [
+    {
+      key: 'kind',
+      required: true,
+      node: (
+        <div data-box="kind">
+          <Field label={<Localized id="accounts-field-type" />} error={shown('account_type')}>
+            {(props) => (
+              <Select
+                {...props}
+                value={type}
+                onChange={(kind: AccountKind) => {
+                  onChange('kind', kind);
+                }}
+                options={KINDS.map((kind) => ({
+                  value: kind,
+                  label: <Localized id={kindMessageId(kind)} />,
+                }))}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'names',
+      required: true,
+      pair: true,
+      node: (
+        // The two names stand side by side, so the compulsory part fits at 1024 x 600 (FR-7.97).
+        <div data-box="name_ur" className="grid grid-cols-2 items-start gap-x-4">
+          <NamePair
+            value={names.value}
+            onChange={names.onChange}
+            urduLabel={<Localized id="accounts-field-name-ur" />}
+            englishLabel={<Localized id="accounts-field-name-en" />}
+            urduError={shown('name_ur')}
+            englishError={shown('name_en')}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'opening_side',
+      required: true,
+      node: (
+        <div data-box="opening_side">
+          <Field label={<Localized id="assistant-draft-form-opening-side" />}>
+            {(props) => (
+              <Select
+                {...props}
+                value={side ?? undefined}
+                onChange={(chosen: OpeningSide) => {
+                  onChange('opening_side', CARD_SIDES[chosen]);
+                }}
+                options={SIDES.map((option) => ({
+                  value: option,
+                  label: <Localized id={`assistant-draft-form-opening-${option}`} />,
+                }))}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'opening_amount',
+      required: hasOpening,
+      node: hasOpening ? (
+        <MoneyBox
+          name="opening_amount"
+          labelId={side === 'debit' ? 'accounts-field-opening-dr' : 'accounts-field-opening-cr'}
+          value={v['opening_amount'] ?? ''}
+          onChange={onChange}
+          error={shown(side === 'debit' ? 'opening_dr' : 'opening_cr')}
+          words={<AmountWords text={v['opening_amount'] ?? ''} />}
+        />
+      ) : null,
+    },
+    {
+      key: 'tag',
+      required: false,
+      node: (
+        <div data-box="tag">
+          <Field label={<Localized id="accounts-field-tag" />} error={shown('tag')}>
+            {(props) => (
+              <TagInput
+                {...props}
+                value={v['tag'] ?? ''}
+                onChange={(text) => {
+                  onChange('tag', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'city',
+      required: false,
+      node: (
+        <MasterBox
+          name="city"
+          labelId="accounts-field-city"
+          scope="city"
+          value={v['city'] ?? ''}
+          onChange={onChange}
+          error={shown('city_id')}
+        />
+      ),
+    },
+    {
+      key: 'phone1',
+      required: false,
+      node: (
+        <div data-box="phone1">
+          <Field label={<Localized id="accounts-field-phone1" />} error={shown('phone1')}>
+            {(props) => (
+              <TextInput
+                {...props}
+                value={v['phone1'] ?? ''}
+                lang="en"
+                onChange={(text) => {
+                  onChange('phone1', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    {
+      key: 'phone2',
+      required: false,
+      node: (
+        <div data-box="phone2">
+          <Field label={<Localized id="accounts-field-phone2" />} error={shown('phone2')}>
+            {(props) => (
+              <TextInput
+                {...props}
+                value={v['phone2'] ?? ''}
+                lang="en"
+                onChange={(text) => {
+                  onChange('phone2', text);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      ),
+    },
+    // The opening date stands here so the optional boxes fill two rows of five at 1366 x 768 (FR-7.97).
+    {
+      key: 'opening_date',
+      required: false,
+      node: hasOpening ? (
+        <DateBox
+          name="opening_date"
+          labelId="accounts-field-opening-date"
+          value={isEmpty(v['opening_date']) ? todayText(new Date()) : (v['opening_date'] ?? '')}
+          onChange={onChange}
+          error={shown('opening_date')}
+        />
+      ) : null,
+    },
+    {
+      key: 'father_or_firm',
+      required: false,
+      pair: true,
+      node: (
+        <div data-box="father_or_firm_ur" className="grid grid-cols-2 items-start gap-x-4">
+          <NamePair
+            value={father}
+            checkSpelling={false}
+            onChange={(next) => {
+              if (next.urdu !== father.urdu) onChange('father_or_firm_ur', next.urdu);
+              if (next.english !== father.english) onChange('father_or_firm_en', next.english);
+            }}
+            urduLabel={<Localized id="accounts-field-father-ur" />}
+            englishLabel={<Localized id="accounts-field-father-en" />}
+            urduError={shown('father_or_firm_ur')}
+            englishError={shown('father_or_firm_en')}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'credit_allowed',
+      required: false,
+      node: (
+        <TickBox
+          name="credit_allowed"
+          labelId="accounts-field-credit-allowed"
+          checked={v['credit_allowed'] !== 'false'}
+          onChange={onChange}
+        />
+      ),
+    },
+    {
+      key: 'credit_limit',
+      required: false,
+      node: (
+        <MoneyBox
+          name="credit_limit"
+          labelId="accounts-field-credit-limit"
+          value={v['credit_limit'] ?? ''}
+          onChange={onChange}
+          error={shown('credit_limit')}
+        />
+      ),
+    },
+    {
+      key: 'note',
+      required: false,
+      node: (
+        <TextBox
+          name="note"
+          labelId="accounts-field-note"
+          value={v['note'] ?? ''}
+          onChange={onChange}
+          error={shown('note')}
+        />
+      ),
+    },
+  ];
 }
 
 export function AccountCardForm({
@@ -195,231 +442,7 @@ export function AccountCardForm({
   });
   const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
 
-  const boxes: BoxSpec[] = [
-    {
-      key: 'kind',
-      required: true,
-      node: (
-        <div data-box="kind">
-          <Field label={<Localized id="accounts-field-type" />} error={shown('account_type')}>
-            {(props) => (
-              <Select
-                {...props}
-                value={type}
-                onChange={(kind: AccountKind) => {
-                  onChange('kind', kind);
-                }}
-                options={KINDS.map((kind) => ({
-                  value: kind,
-                  label: <Localized id={kindMessageId(kind)} />,
-                }))}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'names',
-      required: true,
-      wide: true,
-      node: (
-        // The two names stand side by side, so the compulsory part fits at 1024 x 600 (FR-7.97).
-        <div data-box="name_ur" className="grid grid-cols-2 items-start gap-x-4">
-          <NamePair
-            value={names}
-            onChange={setNames}
-            urduLabel={<Localized id="accounts-field-name-ur" />}
-            englishLabel={<Localized id="accounts-field-name-en" />}
-            urduError={shown('name_ur')}
-            englishError={shown('name_en')}
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'opening_side',
-      required: true,
-      node: (
-        <div data-box="opening_side">
-          <Field label={<Localized id="assistant-draft-form-opening-side" />}>
-            {(props) => (
-              <Select
-                {...props}
-                value={side ?? undefined}
-                onChange={(chosen: OpeningSide) => {
-                  onChange('opening_side', CARD_SIDES[chosen]);
-                }}
-                options={SIDES.map((option) => ({
-                  value: option,
-                  label: <Localized id={`assistant-draft-form-opening-${option}`} />,
-                }))}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'opening_amount',
-      required: hasOpening,
-      node: hasOpening ? (
-        <MoneyBox
-          name="opening_amount"
-          labelId={side === 'debit' ? 'accounts-field-opening-dr' : 'accounts-field-opening-cr'}
-          value={v['opening_amount'] ?? ''}
-          onChange={onChange}
-          error={shown(side === 'debit' ? 'opening_dr' : 'opening_cr')}
-          words={<AmountWords text={v['opening_amount'] ?? ''} />}
-        />
-      ) : null,
-    },
-    {
-      key: 'tag',
-      required: false,
-      node: (
-        <div data-box="tag">
-          <Field label={<Localized id="accounts-field-tag" />} error={shown('tag')}>
-            {(props) => (
-              <TagInput
-                {...props}
-                value={v['tag'] ?? ''}
-                onChange={(text) => {
-                  onChange('tag', text);
-                }}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'city',
-      required: false,
-      node: (
-        <MasterBox
-          name="city"
-          labelId="accounts-field-city"
-          scope="city"
-          value={v['city'] ?? ''}
-          onChange={onChange}
-          error={shown('city_id')}
-        />
-      ),
-    },
-    {
-      key: 'phone1',
-      required: false,
-      node: (
-        <div data-box="phone1">
-          <Field label={<Localized id="accounts-field-phone1" />} error={shown('phone1')}>
-            {(props) => (
-              <TextInput
-                {...props}
-                value={v['phone1'] ?? ''}
-                lang="en"
-                onChange={(text) => {
-                  onChange('phone1', text);
-                }}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'phone2',
-      required: false,
-      node: (
-        <div data-box="phone2">
-          <Field label={<Localized id="accounts-field-phone2" />} error={shown('phone2')}>
-            {(props) => (
-              <TextInput
-                {...props}
-                value={v['phone2'] ?? ''}
-                lang="en"
-                onChange={(text) => {
-                  onChange('phone2', text);
-                }}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'father_or_firm',
-      required: false,
-      wide: true,
-      node: (
-        <div data-box="father_or_firm_ur">
-          <NamePair
-            value={father}
-            checkSpelling={false}
-            onChange={(next) => {
-              if (next.urdu !== father.urdu) onChange('father_or_firm_ur', next.urdu);
-              if (next.english !== father.english) onChange('father_or_firm_en', next.english);
-            }}
-            urduLabel={<Localized id="accounts-field-father-ur" />}
-            englishLabel={<Localized id="accounts-field-father-en" />}
-            urduError={shown('father_or_firm_ur')}
-            englishError={shown('father_or_firm_en')}
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'credit_allowed',
-      required: false,
-      node: (
-        <TickBox
-          name="credit_allowed"
-          labelId="accounts-field-credit-allowed"
-          checked={v['credit_allowed'] !== 'false'}
-          onChange={onChange}
-        />
-      ),
-    },
-    {
-      key: 'credit_limit',
-      required: false,
-      node: (
-        <MoneyBox
-          name="credit_limit"
-          labelId="accounts-field-credit-limit"
-          value={v['credit_limit'] ?? ''}
-          onChange={onChange}
-          error={shown('credit_limit')}
-        />
-      ),
-    },
-    {
-      key: 'opening_date',
-      required: false,
-      node: hasOpening ? (
-        <DateBox
-          name="opening_date"
-          labelId="accounts-field-opening-date"
-          value={isEmpty(v['opening_date']) ? todayText(new Date()) : (v['opening_date'] ?? '')}
-          onChange={onChange}
-          error={shown('opening_date')}
-        />
-      ) : null,
-    },
-    {
-      key: 'note',
-      required: false,
-      node: (
-        <TextBox
-          name="note"
-          labelId="accounts-field-note"
-          value={v['note'] ?? ''}
-          onChange={onChange}
-          error={shown('note')}
-        />
-      ),
-    },
-  ];
+  const boxes = accountBoxes(card, onChange, shown, { value: names, onChange: setNames });
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -428,27 +451,30 @@ export function AccountCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {nextCode.data === undefined ? null : (
-              <Localized
-                id="assistant-draft-form-new-code"
-                vars={{ code: nextCode.data }}
-                elems={{ code: <Code /> }}
-              >
-                <p className="type-body" />
-              </Localized>
-            )}
-            {hasOpening ? (
-              <Localized id="assistant-draft-form-opening-note">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : null}
+            {/* The code and the note share a line when there is room. */}
+            <div className="flex flex-wrap items-baseline gap-x-4">
+              {nextCode.data === undefined ? null : (
+                <Localized
+                  id="assistant-draft-form-new-code"
+                  vars={{ code: nextCode.data }}
+                  elems={{ code: <Code /> }}
+                >
+                  <p className="type-body" />
+                </Localized>
+              )}
+              {hasOpening ? (
+                <Localized id="assistant-draft-form-opening-note">
+                  <p className="type-body text-ink-muted" />
+                </Localized>
+              ) : null}
+            </div>
             <SimilarAccounts matches={similar.data ?? []} />
             {cashRefused === null ? null : (
               <Notice tone="warn">
                 <Localized id="assistant-draft-form-opening-cash" />
               </Notice>
             )}
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={ACCOUNT_PATHS} />
           </CardPart>
         }
       />

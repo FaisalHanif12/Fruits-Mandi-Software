@@ -106,6 +106,9 @@ pub struct WarningsInput {
     /// The garden or the market trip of an entry of Phase C.
     #[serde(default)]
     pub venture_id: Option<i64>,
+    /// The garden or trip entry an edit changes, so it never warns against itself.
+    #[serde(default)]
+    pub exclude_venture_entry_id: Option<i64>,
     /// The item group of a commission rule (`fruit` or `vegetable`).
     #[serde(default)]
     pub item_group: Option<String>,
@@ -322,15 +325,11 @@ fn books_checks(
     let Some(row) = account_repo::get(conn, party_id)? else {
         return Ok(());
     };
-    let balance = ledger::balance_in(conn, party_id, None, None)?;
+    let owed = owed_without(conn, party_id, input.exclude_voucher_id)?;
     match kind {
         // X3: the extra of a وصولی stays as the buyer's credit.
         Kind::Receipt => {
-            let dues = if balance.side == BalanceSide::Dr {
-                balance.amount_paisa
-            } else {
-                Paisa::ZERO
-            };
+            let dues = owed.max(Paisa::ZERO);
             if let Some(extra) = amount_over(amount, dues).map_err(money_error)? {
                 out.push(
                     FieldError::new(ErrorCode::ErrReceiptAboveDues, "amount")
@@ -342,11 +341,6 @@ fn books_checks(
         // X10: cash lent to a buyer takes him above his credit limit (PRD FR-12.4 words).
         Kind::Payment | Kind::Advance => {
             if let Some(limit) = row.credit_limit_paisa {
-                let owed = match balance.side {
-                    BalanceSide::Dr => balance.amount_paisa,
-                    BalanceSide::Cr => balance.amount_paisa.checked_neg().map_err(money_error)?,
-                    BalanceSide::Zero => Paisa::ZERO,
-                };
                 let would_owe = owed.checked_add(amount).map_err(money_error)?;
                 if would_owe > limit {
                     out.push(
@@ -362,6 +356,30 @@ fn books_checks(
     Ok(())
 }
 
+/// What the buyer owes now, below zero when we owe him. On an edit the saved voucher's own effect
+/// is taken out first, because the new amount replaces it (PRD FR-7.99).
+///
+/// Example: اکرم owes 2,880 after وصولی 1 of 10,000; editing that وصولی, he owes 12,880.
+fn owed_without(
+    conn: &Connection,
+    account_id: i64,
+    voucher_id: Option<i64>,
+) -> Result<Paisa, ServiceError> {
+    let balance = ledger::balance_in(conn, account_id, None, None)?;
+    let owed = match balance.side {
+        BalanceSide::Dr => balance.amount_paisa,
+        BalanceSide::Cr => balance.amount_paisa.checked_neg().map_err(money_error)?,
+        BalanceSide::Zero => Paisa::ZERO,
+    };
+    let Some(voucher_id) = voucher_id else {
+        return Ok(owed);
+    };
+    let (dr, cr) = mandi_db::assistant_entries::voucher_effect(conn, voucher_id, account_id)?;
+    owed.checked_sub(money(dr)?)
+        .and_then(|left| left.checked_add(Paisa::try_from_paisa(cr)?))
+        .map_err(money_error)
+}
+
 /// X6 and X5 for an entry of a garden or a trip: against the entries of the same kind of that one.
 fn venture_checks(
     conn: &Connection,
@@ -375,8 +393,9 @@ fn venture_checks(
         return Ok(());
     };
     let today_iso = today.to_iso();
+    let own = input.exclude_venture_entry_id;
     if let Some((number, time)) =
-        repo::same_venture_entry_today(conn, venture_id, entry, amount.as_paisa(), &today_iso)?
+        repo::same_venture_entry_today(conn, venture_id, entry, amount.as_paisa(), &today_iso, own)?
     {
         out.push(
             FieldError::new(ErrorCode::ErrSameEntryToday, "amount")
@@ -386,7 +405,7 @@ fn venture_checks(
     }
     if let Some(from) = repo::months_before(conn, &today_iso, FAR_ABOVE_MONTHS)? {
         let (count, largest) =
-            repo::earlier_venture_amounts(conn, venture_id, entry, (&from, &today_iso))?;
+            repo::earlier_venture_amounts(conn, venture_id, entry, (&from, &today_iso), own)?;
         let largest = money(largest)?;
         if is_far_above_usual(amount, largest, count) {
             out.push(

@@ -64,7 +64,7 @@ export function PartnerSharesEditor({
         return (
           <li
             key={row.partner.id}
-            className={`grid grid-cols-3 gap-3 border-t border-border ${dense ? 'items-center py-0.5' : 'items-start py-3'} ${out ? 'text-ink-muted' : 'text-ink'}`}
+            className={`grid grid-cols-3 gap-3 border-t border-border ${dense ? 'items-center py-0' : 'items-start py-3'} ${out ? 'text-ink-muted' : 'text-ink'}`}
           >
             <div className={dense ? 'flex min-w-0 items-baseline gap-3' : 'flex min-w-0 flex-col'}>
               <span className="type-label truncate" lang={language}>

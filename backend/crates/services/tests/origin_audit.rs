@@ -35,6 +35,7 @@ fn panel(draft: &str) -> Option<Origin> {
         draft_id: draft.into(),
         reason: None,
         sign: None,
+        code: None,
     })
 }
 
@@ -44,6 +45,7 @@ fn edit_panel(draft: &str, reason: Option<&str>, sign: Option<&str>) -> Option<O
         draft_id: draft.into(),
         reason: reason.map(Into::into),
         sign: sign.map(Into::into),
+        code: None,
     })
 }
 

@@ -452,12 +452,51 @@ body {
   }
 }
 
-/* The boxes of the entry card (plan 113 Section 7.2): as many columns as the card is wide enough for, so a
-   receipt's party, amount and date stand in one row at 1366 x 768 and the card stays short. */
+/* The boxes of the entry card (plan 113 Section 7.2): as many columns as the card is wide enough for, four at
+   1366 x 768, so the card stays short and fits without scrolling (FR-7.97). */
 @utility card-boxes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-box-min-w)), 1fr));
   gap: var(--space-2) var(--space-4);
+}
+
+/* "What you changed" beside "Its effect" on an edit card, one under the other when it is too narrow. */
+@utility edit-beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+
+  /* The effect has more to say than the changes, so it takes more of the row. */
+  & > :first-child {
+    flex: 2 1 var(--card-box-min-w);
+  }
+
+  & > :last-child {
+    flex: 3 1 var(--card-box-min-w);
+  }
+}
+
+/* A card with many small boxes (an account, a commission rule) takes one column more. */
+.card-boxes.card-boxes-dense {
+  --card-box-min-w: var(--card-box-min-w-dense);
+}
+
+/* A card is open in a short window: the panel's name and state share one line, so the card has the room (FR-7.97). */
+.chat-window[data-size='form'] {
+  @variant short {
+    & [data-slot='chat-title'] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: var(--space-3);
+    }
+  }
+
+  @variant shortest {
+    & header:has(> [data-slot='chat-title']) {
+      padding-block: var(--space-1);
+    }
+  }
 }
 
 /* The bell's panel (plan 100 J). Radix says how much room is under the bell; the panel takes no more. */

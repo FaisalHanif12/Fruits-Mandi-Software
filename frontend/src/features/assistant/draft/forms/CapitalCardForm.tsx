@@ -4,6 +4,8 @@
 // screen's own `saveCapitalIn` or `saveCapitalOut` with the origin `assistant`. Nothing here works out money.
 
 import { Localized } from '@fluent/react';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
 import { usePreviewQuery } from '../../../../shared/hooks';
@@ -28,7 +30,71 @@ import type { DraftFormProps } from './types';
 import { useCardForm, useStable } from './useCardForm';
 import type { CapitalInput } from './wire';
 
-const FIELD_PATHS = ['date', 'partner_id', 'amount', 'narration'];
+export const CAPITAL_PATHS = ['date', 'partner_id', 'amount', 'narration'];
+
+/** The boxes of سرمایہ, for the new card and the edit card. */
+export function capitalBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
+  const v = valuesOf(card);
+  return [
+    {
+      key: 'partner',
+      required: true,
+      node: (
+        <PartnerBox
+          name="partner"
+          labelId="cashbook-field-partner"
+          value={v['partner'] ?? ''}
+          onChange={onChange}
+          error={shown('partner_id')}
+        />
+      ),
+    },
+    {
+      key: 'amount',
+      required: true,
+      node: (
+        <MoneyBox
+          name="amount"
+          labelId="cashbook-field-amount"
+          value={v['amount'] ?? ''}
+          onChange={onChange}
+          error={shown('amount')}
+          words={<AmountWords text={v['amount'] ?? ''} />}
+        />
+      ),
+    },
+    {
+      key: 'date',
+      required: true,
+      node: (
+        <DateBox
+          name="date"
+          labelId="cashbook-field-date"
+          value={v['date'] ?? ''}
+          onChange={onChange}
+          error={shown('date')}
+        />
+      ),
+    },
+    {
+      key: 'narration',
+      required: false,
+      node: (
+        <TextBox
+          name="narration"
+          labelId="cashbook-field-narration"
+          value={v['narration'] ?? ''}
+          onChange={onChange}
+          error={shown('narration')}
+        />
+      ),
+    },
+  ];
+}
 
 export function CapitalCardForm({
   card,
@@ -89,61 +155,7 @@ export function CapitalCardForm({
   const problems = previewRefusal(preview?.errors, tried) ?? error;
   const shown = (path: string) => fieldError(problems, path);
 
-  const boxes: BoxSpec[] = [
-    {
-      key: 'partner',
-      required: true,
-      node: (
-        <PartnerBox
-          name="partner"
-          labelId="cashbook-field-partner"
-          value={v['partner'] ?? ''}
-          onChange={onChange}
-          error={shown('partner_id')}
-        />
-      ),
-    },
-    {
-      key: 'amount',
-      required: true,
-      node: (
-        <MoneyBox
-          name="amount"
-          labelId="cashbook-field-amount"
-          value={v['amount'] ?? ''}
-          onChange={onChange}
-          error={shown('amount')}
-          words={<AmountWords text={v['amount'] ?? ''} />}
-        />
-      ),
-    },
-    {
-      key: 'date',
-      required: true,
-      node: (
-        <DateBox
-          name="date"
-          labelId="cashbook-field-date"
-          value={v['date'] ?? ''}
-          onChange={onChange}
-          error={shown('date')}
-        />
-      ),
-    },
-    {
-      key: 'narration',
-      required: false,
-      node: (
-        <TextBox
-          name="narration"
-          labelId="cashbook-field-narration"
-          value={v['narration'] ?? ''}
-          onChange={onChange}
-          error={shown('narration')}
-        />
-      ),
-    },
-  ];
+  const boxes = capitalBoxes(card, onChange, shown);
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -173,7 +185,7 @@ export function CapitalCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={CAPITAL_PATHS} />
           </CardPart>
         }
       />

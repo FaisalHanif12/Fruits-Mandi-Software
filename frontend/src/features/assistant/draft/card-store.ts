@@ -9,6 +9,7 @@
 // text the backend sent. Nothing is added up or rounded here (CLAUDE.md rule 1).
 
 import { create } from 'zustand';
+import { isPicking } from './edit/model';
 import type { DraftCard } from '../../../bindings/DraftCard';
 import type { DraftField } from '../../../bindings/DraftField';
 import type { DraftFormState, DraftSaved } from './forms/types';
@@ -61,6 +62,8 @@ interface CardStore {
    * typing always stays, because he may have typed on while the reply was on its way.
    */
   updateCard: (card: DraftCard, now: number, mode: 'reply' | 'sync') => void;
+  /** The entry of a "which one?" card was picked: the backend's new card takes its place. */
+  replaceCard: (card: DraftCard, now: number) => void;
   /** The Owner typed or picked in a box. */
   setField: (key: string, text: string, now: number) => void;
   /** The form reported its state. */
@@ -96,21 +99,26 @@ function textIn(card: DraftCard, key: string): string | null {
  */
 function merged(open: OpenCard, reply: DraftCard, mode: 'reply' | 'sync'): DraftCard {
   const typed = open.card.fields.filter((field) => field.source === 'card');
+  const changed = (key: string) => textIn(open.backend, key) !== textIn(reply, key);
   const keep = typed.filter(
-    (field) => mode === 'sync' || textIn(open.backend, field.key) === textIn(reply, field.key),
+    // A rule's value written with "%" also sets its method, so the method follows the backend when it changed it.
+    (field) => !changed(field.key) || (mode === 'sync' && field.key !== 'method'),
   );
   return keep.reduce((next, field) => withField(next, field.key, field.text), reply);
 }
 
 /** The card with one field's text changed and marked as typed on the card. A field the card lacks is added. */
 function withField(card: DraftCard, key: string, text: string): DraftCard {
+  const before = card.fields.find((field) => field.key === key);
+  // What else the field carries (the saved text of an edit card) stays with it.
   const typed: DraftField = {
+    ...before,
     key,
     text,
     source: 'card',
-    required: card.fields.find((field) => field.key === key)?.required ?? false,
+    required: before?.required ?? false,
   };
-  const known = card.fields.some((field) => field.key === key);
+  const known = before !== undefined;
   return {
     ...card,
     fields: known
@@ -124,6 +132,11 @@ export const useCardStore = create<CardStore>((set, get) => ({
   waiting: null,
   openCard: (entryId, card, now) => {
     const { open } = get();
+    // A "which one?" card holds nothing of the Owner's, so the card it was about takes its place without a question.
+    if (open?.stage === 'open' && isPicking(open.card)) {
+      set({ open: fresh(entryId, card, now), waiting: null });
+      return;
+    }
     if (open?.stage === 'open' && open.card.draft_id !== card.draft_id) {
       set({ waiting: { entryId, card } });
       return;
@@ -159,6 +172,11 @@ export const useCardStore = create<CardStore>((set, get) => ({
         touchedAt: mode === 'reply' ? now : open.touchedAt,
       },
     });
+  },
+  replaceCard: (card, now) => {
+    const { open } = get();
+    if (open === null) return;
+    set({ open: fresh(open.entryId, card, now), waiting: null });
   },
   setField: (key, text, now) => {
     const { open } = get();

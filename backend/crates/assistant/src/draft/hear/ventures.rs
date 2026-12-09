@@ -112,6 +112,74 @@ venture_words!(
     ["theka", "thaika", "thekka", "rent", "ٹھیکہ", "ٹھیکا"]
 );
 venture_words!(rate_words, ["rate", "ret", "bhao", "ریٹ", "بھاؤ", "@"]);
+// "usi rate", "pichle rate": the rate said before.
+venture_words!(
+    same_words,
+    [
+        "usi",
+        "usee",
+        "wahi",
+        "wohi",
+        "vohi",
+        "pichle",
+        "pichla",
+        "pichli",
+        "purane",
+        "purana",
+        "same",
+        "اسی",
+        "وہی",
+        "پچھلے",
+        "پچھلا",
+        "پرانے",
+        "پرانا"
+    ]
+);
+venture_words!(wala_words, ["wala", "wale", "wali", "والا", "والے", "والی"]);
+// "kiraya alag", "mazdoori samet": the cost is apart or in the price, not a number beside it.
+venture_words!(
+    apart_words,
+    [
+        "alag", "alg", "samet", "shamil", "sath", "saath", "extra", "included", "الگ", "سمیت",
+        "شامل", "ساتھ"
+    ]
+);
+// Money that came to the firm.
+venture_words!(
+    came_words,
+    [
+        "mili", "mila", "milay", "aayi", "aai", "ayi", "aaya", "aya", "aaye", "wasool", "ملی",
+        "ملا", "ملے", "آئی", "آیا", "آئے", "وصول"
+    ]
+);
+// Words that stand between a man's name and his "ne" or "se".
+venture_words!(
+    title_words,
+    [
+        "ji",
+        "jee",
+        "sahab",
+        "sahib",
+        "saab",
+        "saheb",
+        "bhai",
+        "chaudhry",
+        "chaudhary",
+        "chacha",
+        "haji",
+        "malik",
+        "wala",
+        "wale",
+        "صاحب",
+        "بھائی",
+        "جی",
+        "چوہدری",
+        "حاجی",
+        "ملک",
+        "والا",
+        "والے"
+    ]
+);
 venture_words!(
     freight_words,
     ["kiraya", "kiraye", "freight", "کرایہ", "کرائے"]
@@ -505,9 +573,25 @@ pub(in crate::draft) fn names_a_venture(input: &str) -> bool {
 #[must_use]
 pub(in crate::draft) fn says_paid_by(input: &str, name: &str) -> bool {
     let words = words_of(input);
-    words.iter().zip(words.iter().skip(1)).any(|(word, next)| {
-        word.raw == name && matches!(next.key.as_str(), "ne" | "se" | "نے" | "سے")
+    let by = |w: &Word| matches!(w.key.as_str(), "ne" | "se" | "نے" | "سے");
+    words.iter().enumerate().any(|(at, word)| {
+        word.raw == name
+            && words
+                .iter()
+                .skip(at.saturating_add(1))
+                .find(|next| {
+                    by(next)
+                        || !(title_words().contains(&next.key)
+                            || filler_words().contains(&next.key))
+                })
+                .is_some_and(by)
     })
+}
+
+/// True when the words say money came in ("qist mili").
+#[must_use]
+pub(in crate::draft) fn says_money_came(input: &str) -> bool {
+    tokens(input).iter().any(|t| came_words().contains(&t.key))
 }
 
 /// `default`, `custom` or nothing, for the question "عام حصے یا اپنے حصے؟".
@@ -675,7 +759,39 @@ fn words_of(typed: &str) -> Vec<Word> {
             });
         }
     }
+    drop_old_rate(&mut out);
     out
+}
+
+/// "usi rate 80 peti", "same rate": the rate is the one said before, so no rate follows. The two
+/// words are taken out, and 80 is read as what it is.
+fn drop_old_rate(words: &mut Vec<Word>) {
+    let mut at = 0_usize;
+    while at < words.len() {
+        // "usi rate", and "... wale rate" unless it is the new one ("naye wale rate 1200").
+        let same = words.get(at).is_some_and(|w| {
+            !w.ends
+                && (same_words().contains(&w.key)
+                    || (wala_words().contains(&w.key)
+                        && !at
+                            .checked_sub(1)
+                            .and_then(|i| words.get(i))
+                            .is_some_and(|b| new_words().contains(&b.key))))
+        });
+        let rate = words
+            .get(at.saturating_add(1))
+            .filter(|w| rate_words().contains(&w.key))
+            .map(|w| w.ends);
+        if same && let Some(ends) = rate {
+            words.drain(at..at.saturating_add(2));
+            // A comma after "rate" still ends the part.
+            if ends && let Some(before) = at.checked_sub(1).and_then(|i| words.get_mut(i)) {
+                before.ends = true;
+            }
+        } else {
+            at = at.saturating_add(1);
+        }
+    }
 }
 
 fn is_label(set: &HashSet<String>, words: &[Word], at: Option<usize>) -> bool {
@@ -775,11 +891,29 @@ fn label_after(set: &HashSet<String>, words: &[Word], end: usize) -> bool {
     if !is_label(set, words, Some(next)) {
         return false;
     }
+    if (is_label(freight_words(), words, Some(next)) || is_label(labour_words(), words, Some(next)))
+        && is_label(
+            apart_words(),
+            words,
+            next_word(words, next.saturating_add(1)),
+        )
+    {
+        return false;
+    }
     let Some(other) = after(words, next.saturating_add(1)) else {
         return true;
     };
     match number_at(words, other) {
-        Some((_, _, _, other_end)) => is_label(pack_words(), words, next_word(words, other_end)),
+        // The other number has a word of its own after it, so this word is ours. A rate word in
+        // front of a number stays that number's unless it is a count ("80 rate 1200 kiraya").
+        Some((_, _, _, other_end)) => {
+            let own = next_word(words, other_end);
+            is_label(pack_words(), words, own)
+                || (!is_label(rate_words(), words, Some(next))
+                    && [freight_words(), labour_words(), weight_words()]
+                        .into_iter()
+                        .any(|set| is_label(set, words, own)))
+        }
         None => true,
     }
 }
@@ -946,6 +1080,16 @@ fn label_of(action: DraftAction, words: &[Word], at: usize, end: usize, unit: Nu
         .skip(at)
         .any(|w| currency_words().contains(&w.key));
     if (claimed || rupees) && label_after(weight_words(), words, end) {
+        return Label::Ignore;
+    }
+    // "rate 1200 kiraya 300 mazdoori": the rate word in front is this number's.
+    if claimed {
+        return Label::Rate;
+    }
+    // "80 rate 1200 kiraya": a rate word in front and a cost word behind. The card asks.
+    if is_label(rate_words(), words, at.checked_sub(1))
+        && (label_after(freight_words(), words, end) || label_after(labour_words(), words, end))
+    {
         return Label::Ignore;
     }
     let labels: [(&HashSet<String>, Label); 4] = [
@@ -1273,9 +1417,19 @@ pub(in crate::draft) fn parse(
                     ) {
                         // "80 malta": a number right before a name of a line is its quantity.
                         // "1200 ke malta" is a price, so no word may stand between them.
-                        let names_next = next
-                            .and_then(|i| words.get(i))
-                            .is_some_and(|n| !is_keyword(n) && !is_digit_word(n));
+                        // Only a bare number is a count: "1200 rupay", "rs 1200", "Rs.1200" and
+                        // "1200/-" are money. A cost word is no item.
+                        let bare = end == at.saturating_add(1)
+                            && w.raw.chars().all(|c| c.is_ascii_digit() || c == ',')
+                            && !is_label(currency_words(), &words, at.checked_sub(1));
+                        let names_next = bare
+                            && next.and_then(|i| words.get(i)).is_some_and(|n| {
+                                !is_keyword(n)
+                                    && !is_digit_word(n)
+                                    && ![freight_words(), labour_words(), currency_words()]
+                                        .into_iter()
+                                        .any(|set| set.contains(&n.key))
+                            });
                         if names_next && line.qty.is_none() {
                             line.qty = Some(text);
                             line.guessed_qty = true;
@@ -1552,6 +1706,86 @@ mod tests {
         );
         assert_eq!(said.qty.as_deref(), Some("20"));
         assert!(said.money.is_empty(), "{:?}", said.money);
+    }
+
+    #[test]
+    fn an_old_rate_rupees_and_cost_words_are_never_a_count() {
+        for text in [
+            "safar mein usi rate 80 peti malta khareedi",
+            "safar mein wahi rate 80 peti malta khareedi",
+            "safar mein pichle rate 80 peti malta",
+            "safar mein same rate 80 peti malta",
+            "سفر میں اسی ریٹ 80 پیٹی مالٹا خریدی",
+            "safar mein wahi wala rate 80 peti malta",
+            "safar mein pichle safar wale rate 80 peti malta",
+        ] {
+            let lines = parse(text, DraftAction::TripPurchase, &no_partner).lines;
+            assert_eq!(lines[0].qty.as_deref(), Some("80"), "{text}: {lines:?}");
+            assert_eq!(lines[0].rate, None, "{text}");
+        }
+        for text in [
+            "safar mein 1200 rupay malta khareeda",
+            "safar mein rs 1200 malta khareeda",
+            "سفر میں 1200 روپے مالٹا خریدا",
+            "safar mein Rs.1200 malta khareeda",
+            "safar mein 1200/- malta khareeda",
+        ] {
+            let lines = parse(text, DraftAction::TripPurchase, &no_partner).lines;
+            assert!(lines.iter().all(|l| l.qty.is_none()), "{text}: {lines:?}");
+        }
+        let lines = parse(
+            "safar mein khareedari malta 1200 kiraya 300 mazdoori",
+            DraftAction::TripPurchase,
+            &no_partner,
+        )
+        .lines;
+        assert!(lines.iter().all(|l| l.qty.is_none()), "{lines:?}");
+        let lines = parse(
+            "safar 80 peti malta, 1200 kiraya 300 mazdoori",
+            DraftAction::TripPurchase,
+            &no_partner,
+        )
+        .lines;
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].qty.as_deref(), Some("80"));
+        assert_eq!(
+            (lines[0].freight.as_deref(), lines[0].labour.as_deref()),
+            (Some("1200"), Some("300"))
+        );
+        for (text, name) in [
+            ("shah ji ne qist 5000 di", "shah"),
+            ("shah sahab ne qist 5000 di", "shah"),
+            ("شاہ صاحب نے قسط 5000 دی", "شاہ"),
+        ] {
+            assert!(says_paid_by(text, name), "{text}");
+        }
+        assert!(!says_paid_by("shah pur ki qist 5000", "shah"));
+        for text in [
+            "safar mein malta 80 rate 1200 kiraya alag",
+            "safar mein malta 80 rate 1200 mazdoori alag",
+            "safar mein malta 80 rate 1200 kiraya samet",
+        ] {
+            let lines = parse(text, DraftAction::TripPurchase, &no_partner).lines;
+            assert_eq!(lines[0].rate.as_deref(), Some("1200"), "{text}: {lines:?}");
+            assert_eq!(
+                (lines[0].freight.as_deref(), lines[0].labour.as_deref()),
+                (None, None),
+                "{text}"
+            );
+        }
+        for text in [
+            "safar mein malta 80 rate 1200 kiraya",
+            "safar mein malta 80 rate 1200 kiraya ke sath",
+        ] {
+            let lines = parse(text, DraftAction::TripPurchase, &no_partner).lines;
+            assert!(
+                lines
+                    .iter()
+                    .all(|l| l.freight.is_none() && l.rate.as_deref() != Some("80")),
+                "{text}: {lines:?}"
+            );
+        }
+        assert!(says_money_came("shah ji ki qist 5000 mili"));
     }
 
     #[test]

@@ -67,19 +67,23 @@ export function vouchersSave(built: BuiltVoucher, origin?: Origin): Promise<Vouc
  * Edits a saved voucher while its day is open (PRD FR-15.3): the old posting is reversed and the
  * new one posted in one transaction. `version` is the one read with the voucher.
  */
-export function vouchersEdit(input: {
-  id: number;
-  version: number;
-  entry: VoucherEntry;
-  /** Why it is changed. A وصولی, ادائیگی or پیشگی always needs it (PRD FR-15.3, plan 92); the others when not of today. */
-  reason: string;
-  /**
-   * The Owner's sign, as typed. A وصولی, ادائیگی or پیشگی needs it (PRD FR-15.3, FR-21.4, plan 92); it may be empty only
-   * when the day was reopened to fix this entry, which took the sign already. The other kinds of voucher leave it out.
-   */
-  sign?: string;
-  confirm: boolean;
-}): Promise<VoucherSaved> {
+export function vouchersEdit(
+  input: {
+    id: number;
+    version: number;
+    entry: VoucherEntry;
+    /** Why it is changed. A وصولی, ادائیگی or پیشگی always needs it (PRD FR-15.3, plan 92); the others when not of today. */
+    reason: string;
+    /**
+     * The Owner's sign, as typed. A وصولی, ادائیگی or پیشگی needs it (PRD FR-15.3, FR-21.4, plan 92); it may be empty only
+     * when the day was reopened to fix this entry, which took the sign already. The other kinds of voucher leave it out.
+     */
+    sign?: string;
+    confirm: boolean;
+  },
+  /** Set only by an entry card of the question panel (plan 113 Section 17). */
+  origin?: Origin,
+): Promise<VoucherSaved> {
   return callCommand<VoucherSaved>('vouchers_edit', {
     input: {
       id: input.id,
@@ -89,6 +93,7 @@ export function vouchersEdit(input: {
       ...(input.sign === undefined ? {} : { sign: input.sign }),
       confirm_cash_below_zero: input.confirm,
     },
+    ...originArg(origin),
   });
 }
 

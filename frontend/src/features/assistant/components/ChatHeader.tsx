@@ -67,7 +67,10 @@ export function ChatHeader({ state, onNew, onClose }: ChatHeaderProps) {
         />
       </span>
       {/* In the shortest window (1024 x 600) the name and the state share one line, so an entry card has the room (FR-7.97). */}
-      <div className="min-w-0 flex-1 shortest:flex shortest:flex-wrap shortest:items-baseline shortest:gap-x-3">
+      <div
+        className="min-w-0 flex-1 shortest:flex shortest:flex-wrap shortest:items-baseline shortest:gap-x-3"
+        data-slot="chat-title"
+      >
         <h2 className="type-label truncate text-ink">
           <Localized id="assistant-dock-title" />
         </h2>

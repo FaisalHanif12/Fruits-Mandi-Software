@@ -6,7 +6,8 @@
 // and go only to the backend in the origin (plan 113 W5, W11). Nothing here works out money (CLAUDE.md rule 1).
 
 import { Localized, useLocalization } from '@fluent/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import type { GeneralLineInput } from '../../../../bindings/GeneralLineInput';
 import { usePreviewQuery } from '../../../../shared/hooks';
 import { assistantOrigin } from '../../../../shared/api';
@@ -67,22 +68,13 @@ function keysOf(n: number) {
   };
 }
 
-export function GeneralCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
+/**
+ * The ten lines of a جنرل, for the new card and the edit card: which of them show, what the preview is asked about, the
+ * boxes of the lines and the button that adds one. `error` gives what was refused at a path.
+ */
+export function useGeneralLines(card: DraftCard, onChange: DraftFormProps['onChange']) {
   const { l10n } = useLocalization();
-  const language = useLanguage();
   const v = valuesOf(card);
-  const readAgain = useReadAgain();
-  const root = useStartAt(autoFocusKey);
-  // The reason and the sign stay in this form only: never in the card's store, a log or a message (plan 113 W11).
-  const [reason, setReason] = useState('');
-  const [sign, setSign] = useState('');
-
   // Which lines show: 1 and 2, every line up to the last one with something typed, and one blank line after it.
   const filled = (n: number) => {
     const k = keysOf(n);
@@ -113,6 +105,99 @@ export function GeneralCardForm({
       },
     });
   }
+  const lineError = (error: (path: string) => ReactNode, n: number, field: string) => {
+    const at = sent.findIndex((entry) => entry.n === n);
+    return at < 0 ? undefined : error(`lines[${String(at)}].${field}`);
+  };
+  const linesNode = (error: (path: string) => ReactNode) => (
+    <div
+      role="group"
+      aria-label={l10n.getString('cashbook-general-lines-title')}
+      className="flex flex-col gap-2"
+    >
+      {numbers.map((n) => {
+        const k = keysOf(n);
+        const first = n === 1;
+        return (
+          <div key={n} className="grid grid-cols-6 items-start gap-2">
+            <div className="col-span-2 min-w-0">
+              <PartyBox
+                name={k.account}
+                labelId="cashbook-general-col-account"
+                scope="any"
+                value={v[k.account] ?? ''}
+                onChange={onChange}
+                error={lineError(error, n, 'account_id')}
+                hideLabel={!first}
+              />
+            </div>
+            <div className="min-w-0">
+              <ChoiceBox
+                name={k.side}
+                labelId="assistant-draft-form-line-side"
+                options={SIDES}
+                value={v[k.side] ?? ''}
+                onChange={onChange}
+                hideLabel={!first}
+              />
+            </div>
+            <div className="min-w-0">
+              <MoneyBox
+                name={k.amount}
+                labelId="cashbook-field-amount"
+                value={v[k.amount] ?? ''}
+                onChange={onChange}
+                error={lineError(error, n, v[k.side] === 'cr' ? 'cr' : 'dr')}
+                hideLabel={!first}
+              />
+            </div>
+            <div className="col-span-2 min-w-0">
+              <TextBox
+                name={k.narration}
+                labelId="cashbook-field-narration"
+                value={v[k.narration] ?? ''}
+                onChange={onChange}
+                error={lineError(error, n, 'narration')}
+                hideLabel={!first}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+  const addButton =
+    shown >= MAX_LINES ? null : (
+      <Button
+        variant="ghost"
+        onClick={() => {
+          setAdded(shown + 1);
+        }}
+      >
+        <Localized id="cashbook-general-add-line" />
+      </Button>
+    );
+  return { sent, linesNode, addButton };
+}
+
+export function GeneralCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const { l10n } = useLocalization();
+  const language = useLanguage();
+  const v = valuesOf(card);
+  const readAgain = useReadAgain();
+  const root = useStartAt(autoFocusKey);
+  // The reason and the sign stay in this form only: never in the card's store, a log or a message (plan 113 W11).
+  const [reason, setReason] = useState('');
+  const [sign, setSign] = useState('');
+
+  const general = useGeneralLines(card, onChange);
+  const { sent } = general;
   const date = dateShown(v['date'] ?? '');
   const lines = sent.map((entry) => entry.line);
   const asked = useStable(sent.length === 0 ? null : { date: date === '' ? null : date, lines });
@@ -157,71 +242,9 @@ export function GeneralCardForm({
   });
   const problems = previewRefusal(preview?.errors, tried) ?? error;
   const shownError = (path: string) => fieldError(problems, path);
-  const lineError = (n: number, field: string) => {
-    const at = sent.findIndex((entry) => entry.n === n);
-    return at < 0 ? undefined : shownError(`lines[${String(at)}].${field}`);
-  };
-
-  const linesNode = (
-    <div
-      role="group"
-      aria-label={l10n.getString('cashbook-general-lines-title')}
-      className="flex flex-col gap-2"
-    >
-      {numbers.map((n) => {
-        const k = keysOf(n);
-        const first = n === 1;
-        return (
-          <div key={n} className="grid grid-cols-6 items-start gap-2">
-            <div className="col-span-2 min-w-0">
-              <PartyBox
-                name={k.account}
-                labelId="cashbook-general-col-account"
-                scope="any"
-                value={v[k.account] ?? ''}
-                onChange={onChange}
-                error={lineError(n, 'account_id')}
-                hideLabel={!first}
-              />
-            </div>
-            <div className="min-w-0">
-              <ChoiceBox
-                name={k.side}
-                labelId="assistant-draft-form-line-side"
-                options={SIDES}
-                value={v[k.side] ?? ''}
-                onChange={onChange}
-                hideLabel={!first}
-              />
-            </div>
-            <div className="min-w-0">
-              <MoneyBox
-                name={k.amount}
-                labelId="cashbook-field-amount"
-                value={v[k.amount] ?? ''}
-                onChange={onChange}
-                error={lineError(n, v[k.side] === 'cr' ? 'cr' : 'dr')}
-                hideLabel={!first}
-              />
-            </div>
-            <div className="col-span-2 min-w-0">
-              <TextBox
-                name={k.narration}
-                labelId="cashbook-field-narration"
-                value={v[k.narration] ?? ''}
-                onChange={onChange}
-                error={lineError(n, 'narration')}
-                hideLabel={!first}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
 
   const boxes: BoxSpec[] = [
-    { key: 'lines', required: true, wide: true, node: linesNode },
+    { key: 'lines', required: true, wide: true, node: general.linesNode(shownError) },
     {
       key: 'proof',
       required: true,
@@ -264,18 +287,7 @@ export function GeneralCardForm({
               )}
             </Field>
           </div>
-          <div>
-            {shown >= MAX_LINES ? null : (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setAdded(shown + 1);
-                }}
-              >
-                <Localized id="cashbook-general-add-line" />
-              </Button>
-            )}
-          </div>
+          <div>{general.addButton}</div>
         </div>
       ),
     },

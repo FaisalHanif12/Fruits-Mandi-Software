@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::answer::{Answer, AnswerName, AnswerOption, ConfirmOption, EntryRoute};
-use crate::draft::DraftCard;
+use crate::draft::{DraftCard, EditRefusal};
 
 /// How a question ended (PRD FR-7.84). The log stores the same word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -258,6 +258,11 @@ pub struct AskReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub draft: Option<DraftCard>,
+    /// An edit that gets no card (PRD FR-7.96): the screen's own error and the entry to open. With
+    /// the outcome `change_refused`, or `not_found` for "ایسا کوئی اندراج نہیں ملا".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub edit_refusal: Option<EditRefusal>,
 }
 
 /// A typed question.

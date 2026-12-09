@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use mandi_services::core::error::FieldError;
 
+use super::edit::EditState;
 use super::keys::{self, FieldSpec};
 use super::{
     DraftAction, DraftCard, DraftChoice, DraftField, DraftMode, DraftQuestion, FieldSource,
@@ -57,6 +58,8 @@ pub struct CardState {
     /// The sources the Owner said for partners (`s4`, `pocket`), kept until the garden or trip is
     /// chosen, so its partners' rows take them.
     pub sources: Vec<(String, &'static str)>,
+    /// Only on an edit card: the saved entry, or the entries he is asked to choose between.
+    pub edit: Option<Box<EditState>>,
     /// When the Owner last touched the card.
     pub touched: Instant,
 }
@@ -112,6 +115,7 @@ pub fn blank_fields(action: DraftAction, today: &str, next_code: Option<&str>) -
                 text,
                 source,
                 required: spec.required,
+                old: None,
             }
         })
         .collect()
@@ -138,6 +142,7 @@ impl CardState {
             offered: None,
             then: None,
             sources: Vec::new(),
+            edit: None,
             touched: Instant::now(),
         }
     }
@@ -242,9 +247,30 @@ impl CardState {
         partners: &[AnswerOption],
         khatas: &[AnswerOption],
     ) -> DraftCard {
-        let missing = self.missing();
+        // "کون سا؟": no entry is chosen yet, so the only question is which.
+        let offered = self
+            .edit
+            .as_ref()
+            .map(|e| e.choices.as_slice())
+            .unwrap_or_default();
+        let missing = if offered.is_empty() {
+            self.missing()
+        } else {
+            vec!["entry".to_owned()]
+        };
         let question = missing.first().map(|key| {
-            let choices = self.choices_for(key, partners, khatas);
+            let choices = if offered.is_empty() {
+                self.choices_for(key, partners, khatas)
+            } else {
+                offered
+                    .iter()
+                    .map(|entry| DraftChoice {
+                        value: entry.key.clone(),
+                        option: None,
+                        entry: Some(entry.clone()),
+                    })
+                    .collect()
+            };
             DraftQuestion {
                 key: key.clone(),
                 choices,
@@ -260,6 +286,7 @@ impl CardState {
             question,
             warnings: (!warnings.is_empty()).then_some(warnings),
             then: self.then,
+            edit: self.edit.as_ref().map(|e| e.shown.clone()),
         }
     }
 
@@ -293,6 +320,7 @@ impl CardState {
                 .map(|o| DraftChoice {
                     value: o.key.clone(),
                     option: Some(o.clone()),
+                    entry: None,
                 })
                 .collect();
         }
@@ -303,6 +331,7 @@ impl CardState {
                 .map(|word| DraftChoice {
                     value: (*word).to_owned(),
                     option: None,
+                    entry: None,
                 })
                 .collect(),
             Some(spec) if spec.kind == keys::FieldKind::Partner => partners
@@ -310,6 +339,7 @@ impl CardState {
                 .map(|o| DraftChoice {
                     value: o.key.clone(),
                     option: Some(o.clone()),
+                    entry: None,
                 })
                 .collect(),
             // The payable khatas are four: each is a button (PRD FR-16.15). The open gardens, trips
@@ -329,6 +359,7 @@ impl CardState {
                     .map(|o| DraftChoice {
                         value: o.key.clone(),
                         option: Some(o.clone()),
+                        entry: None,
                     })
                     .collect()
             }

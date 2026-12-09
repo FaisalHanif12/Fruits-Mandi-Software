@@ -21,6 +21,19 @@ import { bikriDevHandlers, devValue } from './dev-bridge';
 import { IDS } from './bikri-data';
 import { TRIP_REF } from './trips-data';
 import { gardensHandlers } from './dev-bridge-gardens';
+import { rokarHandlers } from './dev-bridge-rokar';
+import { FRUIT_EDIT_PREVIEW_HOME_3, VOUCHERS_EDIT_PREVIEW_RECEIPT_4000 } from './edit-real';
+import { listsHandlers } from './dev-bridge-lists';
+import {
+  VENTURE_EDIT_CARDS,
+  VENTURE_EDIT_IDS,
+  ventureEditReads,
+} from './dev-assistant-venture-edits';
+import { seededRules } from './rules';
+import fruitSaved from '../fixtures/fruit_get_home.json';
+import type { VoucherType } from '../../src/bindings/VoucherType';
+import { paisaForTest } from './paisa';
+import { voucherRow } from './voucher-books';
 import draftReady from '../fixtures/assistant_reply_draft_ready.json';
 import draftClosed from '../fixtures/assistant_draft_close.json';
 import generalBalanced from '../fixtures/general_preview_balanced.json';
@@ -42,6 +55,75 @@ function receiptDraft(): AskReply {
       fields: reply.draft.fields.map((field) =>
         field.key === 'party' ? { ...field, text: 'a21' } : field,
       ),
+    },
+  };
+}
+
+/**
+ * An edit card (plan 113 D4): `reply=edit` opens Akram's saved receipt of 10,000 changed to 4,000, the story of the
+ * backend's own `vouchers_edit_preview` file. `&closedday` makes it of a closed day.
+ */
+function receiptEditDraft(): AskReply {
+  const reply = draftReady as unknown as AskReply;
+  if (reply.draft === undefined) return reply;
+  const saved = (key: string, text: string, required: boolean) => ({
+    key,
+    text,
+    old: text,
+    source: 'saved' as const,
+    required,
+  });
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      action: 'receipt',
+      mode: 'edit',
+      entity_id: 501,
+      fields: [
+        saved('party', 'a21', true),
+        { key: 'amount', text: '4000', old: '10000', source: 'question', required: true },
+        saved('date', '2026-10-10', true),
+        saved('collector', '', false),
+        saved('narration', '', false),
+      ],
+      missing: [],
+      question: null,
+      edit: {
+        entry: {
+          key: 'vo501',
+          action: 'receipt',
+          id: 501,
+          number: 3,
+          date: '2026-10-10',
+          name: { name_ur: 'اکرم ٹول ٹیکس', name_en: 'Akram Toll Tax', tag: null, code: '0020' },
+          amount: '10000',
+        },
+        version: 1,
+        needs_reopen: devValue('closedday') !== null,
+        needs_partner_code: false,
+      },
+    },
+  };
+}
+
+/** The saved receipt the edit card changes. */
+function savedReceipt() {
+  return {
+    row: voucherRow({
+      id: 501,
+      number: 3,
+      amount_paisa: paisaForTest(1_000_000),
+      ...(devValue('closedday') === null ? {} : { needs_reopen: true }),
+    }),
+    entry: {
+      type: 'receipt',
+      date: '10-10-2026',
+      account_id: 21,
+      amount: '10000',
+      collector_staff_id: null,
+      narration: null,
+      confirm_cash_below_zero: false,
     },
   };
 }
@@ -109,6 +191,8 @@ const DEV_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   '5000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
   '5,000': ['پانچ ہزار روپے', 'Five thousand rupees only'],
   '1000': ['ایک ہزار روپے', 'One thousand rupees only'],
+  // The edit card of the receipt.
+  '4000': ['چار ہزار روپے', 'Four thousand rupees only'],
   // The new garden card: its rent and its first installment.
   '50000': ['پچاس ہزار روپے', 'Fifty thousand rupees only'],
   '30000': ['تیس ہزار روپے', 'Thirty thousand rupees only'],
@@ -155,6 +239,8 @@ export const REPLIES: Readonly<Record<string, AskReply>> = {
   time_limit: real.REPLY_TIME_LIMIT,
   // An entry card (plan 113): the receipt of the backend's fixture, with Akram's account of the dev books.
   draft: receiptDraft(),
+  // A change of a saved receipt (plan 113 D4).
+  edit: receiptEditDraft(),
   // A new garden, a purchase of a market trip and a new trip with no shares chosen yet (plan 113 T5).
   garden: gardenDraft(),
   trip: tripDraft(),
@@ -272,11 +358,129 @@ function anyCard(action: DraftAction): AskReply {
   };
 }
 
+/** The action of the edit card on show, for the stand-ins that read the saved record. */
+let editing: DraftAction = 'receipt';
+
+/** What an edit card of an account holds besides the new card's boxes (the longest edit card). */
+const MORE_ACCOUNT_BOXES: Record<string, [string, boolean]> = {
+  tag: ['', false],
+  city: ['', false],
+  adda: ['', false],
+  phone1: ['0300-1234567', false],
+  phone2: ['', false],
+  address: ['', false],
+  linked_account: ['', false],
+  opening_is_advance: ['false', false],
+  credit_allowed: ['true', false],
+  credit_limit: ['', false],
+  default_marka: ['', false],
+  collector: ['', false],
+  father_or_firm_ur: ['', false],
+  father_or_firm_en: ['', false],
+  note: ['', false],
+};
+
+/** `&filled`: the worst case of the account edit card, every box with something in it. */
+function filledAccountBoxes(): Record<string, [string, boolean]> {
+  return Object.fromEntries(
+    Object.entries(MORE_ACCOUNT_BOXES).map(([key, [text, required]]) => [
+      key,
+      [text === '' || text === 'false' ? 'true' : text, required],
+    ]),
+  );
+}
+
+const NOT_ON_AN_EDIT = new Set(['kind', 'code', 'opening_date']);
+const CHANGED_FIRST = [
+  'amount',
+  'value',
+  'qty',
+  'l1_amount',
+  'name_en',
+  'text_en',
+  'mark_text',
+  'l1_qty',
+  'market',
+];
+
+const RECORD_ACTIONS: ReadonlySet<DraftAction> = new Set([
+  'account',
+  'money_lent_person',
+  'khata',
+  'agent_shop',
+  'item',
+  'packing',
+  'city',
+  'store',
+  'expense_head',
+  'adda',
+  'marka',
+  'narration',
+  'staff',
+  'commission_rule',
+]);
+
+/** `reply=edit_<action>`: the card that changes a saved record of the action, one box changed (plan 113 D4). */
+function anyEditCard(action: DraftAction): AskReply {
+  editing = action;
+  const more = devValue('filled') === null ? MORE_ACCOUNT_BOXES : filledAccountBoxes();
+  const boxes = VENTURE_EDIT_CARDS[action] ?? {
+    ...DEV_CARDS[action],
+    ...(action === 'account' ? more : {}),
+  };
+  const reply = cardReply(action, boxes);
+  if (reply.draft === undefined) return reply;
+  const changed = CHANGED_FIRST.find((key) => key in boxes);
+  const record = RECORD_ACTIONS.has(action);
+  const accounts = ['account', 'money_lent_person', 'khata', 'agent_shop'];
+  const id = accounts.includes(action) ? IDS.akram : (VENTURE_EDIT_IDS[action] ?? 1);
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      mode: 'edit',
+      entity_id: id,
+      fields: reply.draft.fields
+        .filter((field) => !NOT_ON_AN_EDIT.has(field.key))
+        .map((field) => ({
+          ...field,
+          source: field.key === changed ? ('question' as const) : ('saved' as const),
+          old: field.key === changed ? '40' : field.text,
+        })),
+      edit: {
+        entry: {
+          key: `e${String(id)}`,
+          action,
+          id,
+          number: record ? null : 3,
+          date: record ? null : '2026-10-10',
+          name: { name_ur: 'طارق محمود', name_en: 'Tariq Mehmood', tag: null, code: '0020' },
+          amount: null,
+        },
+        version: 1,
+        needs_reopen: false,
+        needs_partner_code: action === 'capital_in' || action === 'capital_out',
+      },
+    },
+  };
+}
+
+/** The saved voucher behind the edit card on show. */
+function savedVoucher() {
+  if (editing === 'receipt') return savedReceipt();
+  const type = editing === 'payable_khata_payment' ? 'payment' : (editing as VoucherType);
+  return {
+    row: voucherRow({ id: 1, number: 3, voucher_type: type }),
+    entry: { type, date: '10-10-2026', amount: '40', lines: [] },
+  };
+}
+
 /** The reply for a question: the one the flag names, else by a word of the question. */
 function replyFor(text: string): AskReply {
   const named = devValue('reply');
   if (named === 'instant') return instantTwoLines();
   if (named?.startsWith('card_') === true) return anyCard(named.slice(5) as DraftAction);
+  if (named?.startsWith('edit_') === true) return anyEditCard(named.slice(5) as DraftAction);
   const found = named === null ? undefined : REPLIES[named];
   if (found !== undefined) return found;
   const lower = text.toLowerCase();
@@ -305,6 +509,34 @@ const handlers: Record<string, (input: Input) => unknown> = {
   // The entry card calls the screens' own commands (a voucher's preview and save, the party card, the search).
   ...bikriDevHandlers,
   ...dashboardHandlers,
+  // What the edit card of a voucher asks: the saved voucher and the effect of the change.
+  vouchers_open_for_edit: () => savedVoucher(),
+  fruit_get: () => fruitSaved,
+  fruit_edit_preview: () => FRUIT_EDIT_PREVIEW_HOME_3,
+  rules_get: () => seededRules()[0],
+  masters_list: (input) => listsHandlers['masters_list']?.({ ...input, id: undefined }),
+  vouchers_edit_preview: () => VOUCHERS_EDIT_PREVIEW_RECEIPT_4000,
+  // What the other cards ask of their screens, answered by those screens' own stand-ins.
+  ...Object.fromEntries(
+    [
+      'partners_list',
+      'vouchers_payable_khatas',
+      'vouchers_preview_expense',
+      'fruit_preview',
+      'fruit_lots',
+    ].map((command) => [command, (input: Input) => rokarHandlers[command]?.(input)]),
+  ),
+  ...Object.fromEntries(
+    [
+      'gardens_list',
+      'gardens_arrivals_list',
+      'gardens_arrival_entry_preview',
+      'gardens_entry_preview',
+      'gardens_close_preview',
+    ].map((command) => [command, (input: Input) => gardensHandlers[command]?.(input)]),
+  ),
+  // What a garden or trip edit card reads (plan 113 D5).
+  ...ventureEditReads,
   // What the new garden card asks: the default shares and the preview of the first installment.
   gardens_defaults: (input) => gardensHandlers['gardens_defaults']?.(input),
   gardens_create_preview: (input) => gardensHandlers['gardens_create_preview']?.(input),
@@ -333,7 +565,12 @@ const handlers: Record<string, (input: Input) => unknown> = {
   assistant_key_remove: () => real.KEY_REMOVE,
   assistant_test: () => (devValue('test') === 'bad' ? real.TEST_NO_ENDPOINT : real.TEST_WORKED),
   assistant_log_list: () => real.LOG_LIST_FIRST_PAGE,
-  partners_code_status: () => ({ is_set: true, unlocked: false, wait_seconds: 0 }),
+  partners_code_status: () => ({
+    is_set: true,
+    // A سرمایہ edit card is drawn behind an open section; its own code box asks again (plan 113 W6).
+    unlocked: devValue('reply')?.startsWith('edit_capital') === true,
+    wait_seconds: 0,
+  }),
   // So the real routes (for example /partners with its code card) can be opened from this page.
   app_data_status: () => ({ state: 'ok', reference: null }),
 };

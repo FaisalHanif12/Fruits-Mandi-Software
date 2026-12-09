@@ -125,6 +125,7 @@ fn assistant_origin(draft_id: &str) -> Option<Origin> {
         draft_id: draft_id.to_owned(),
         reason: None,
         sign: None,
+        code: None,
     })
 }
 
@@ -553,6 +554,7 @@ fn general_is_a_card_of_lines_that_must_balance_and_always_needs_the_reason_and_
         draft_id: card.draft_id.clone(),
         reason: Some("theek karna".into()),
         sign: Some("adnan".into()),
+        code: None,
     });
     {
         let _scope = origin::enter(&w.env.ctx, proven).unwrap();

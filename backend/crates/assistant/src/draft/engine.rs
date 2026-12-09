@@ -34,6 +34,9 @@ use mandi_services::{
 };
 use serde_json::json;
 
+use super::edit;
+use super::edit_ventures;
+use super::find;
 use super::hear::{self, AccountKind, Correction, ExpenseKind, Intent, OpeningSide, Request};
 use super::keys::FieldKind;
 use super::phase_b;
@@ -42,7 +45,7 @@ use super::resolve;
 use super::state::{CardState, PendingVoucher};
 use super::{
     AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftAction,
-    DraftClosed, DraftOutcome, FieldSource,
+    DraftClosed, DraftMode, DraftOutcome, FieldSource,
 };
 use crate::answer::{AnswerName, AnswerOption};
 use crate::ask::{AskOutcome, AskReply};
@@ -277,7 +280,7 @@ pub(super) fn find_partner(run: &Run<'_>, words: &str) -> Found {
 
 /// An expense head by its name (PRD FR-7.69): raw hits first, then the Urdu spelling of a word typed
 /// in English letters.
-fn find_head(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
+pub(super) fn find_head(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
     resolve::find_in_scope(run, SearchScope::ExpenseHead, 'h', words)
 }
 
@@ -487,7 +490,12 @@ pub(super) fn read_into(
                 Read::Unreadable
             })
         }
-        FieldKind::Money if key == "amount" && hear::button_of(typed).is_some() => {
+        // The helper figure counts the saved entry itself, so an edit takes a typed amount only.
+        FieldKind::Money
+            if key == "amount"
+                && card.mode == DraftMode::New
+                && hear::button_of(typed).is_some() =>
+        {
             // "pura bakaya" / "purana bill": the screen's own helper gives the figure (PRD FR-7.58).
             let oldest = hear::button_of(typed) == Some(hear::AmountButton::Oldest);
             phase_b::fill_button_amount(run, card, oldest)?;
@@ -625,7 +633,8 @@ fn number_text(card: &mut CardState, key: &str, typed: &str) -> Option<String> {
     if key == "value"
         && let (NumberUnit::Percent, Some(bps)) = (first.unit, first.bps)
     {
-        if card.has("method") && card.text("method").is_empty() {
+        // Also over a method already chosen: "6%" is never saved as 6 rupees on each نگ.
+        if card.has("method") {
             card.set("method", "percent", FieldSource::Question);
         }
         return Some(hear::percent_text(bps));
@@ -697,15 +706,28 @@ fn optional(text: &str) -> Option<String> {
 /// The warnings of the books for the card, as the checks give them; a failed read gives none
 /// (the preview still shows the errors).
 fn warnings_of(run: &Run<'_>, card: &CardState) -> Vec<FieldError> {
+    let edit = card.mode == DraftMode::Edit;
+    // An edit of a record of the انڈکس is checked by its own screen: the checks here would find
+    // the record itself. An edit that has no entry yet has nothing to check.
+    let venture = phase_c::is_venture(card.action);
+    if edit
+        && (card.entity_id.is_none() || (find::voucher_type_of(card.action).is_none() && !venture))
+    {
+        return Vec::new();
+    }
     let input = WarningsInput {
         action: card.action.word().to_owned(),
-        date: date_for_checks(card, &run.today_iso),
+        // The date of a saved entry cannot change, so it is no warning.
+        date: (!edit)
+            .then(|| date_for_checks(card, &run.today_iso))
+            .flatten(),
         account_id: id_of(card, "party")
             .or_else(|| id_of(card, "person"))
             .or_else(|| id_of(card, "khata")),
         expense_head_id: id_of(card, "head"),
         partner_id: id_of(card, "partner"),
-        exclude_voucher_id: None,
+        exclude_voucher_id: card.entity_id.filter(|_| edit && !venture),
+        exclude_venture_entry_id: card.entity_id.filter(|_| edit && venture),
         amount: optional(card.text("amount")),
         name_ur: optional(card.text("name_ur")),
         name_en: optional(card.text("name_en")),
@@ -739,7 +761,7 @@ fn khata_options(run: &Run<'_>, card: &CardState) -> Vec<AnswerOption> {
 }
 
 /// The reply that shows the card.
-fn show(run: &Run<'_>, card: &CardState) -> Finished {
+pub(super) fn show(run: &Run<'_>, card: &CardState) -> Finished {
     let partners = partner_options(run);
     let mut finished = Finished::plain(AskOutcome::Draft);
     finished.draft =
@@ -769,21 +791,21 @@ fn not_found(action: DraftAction, card: Option<&CardState>, run: &Run<'_>) -> Fi
     finished
 }
 
-fn fresh_id(run: &Run<'_>) -> String {
+pub(super) fn fresh_id(run: &Run<'_>) -> String {
     run.d.runtime.new_draft_id(run.d.ctx)
 }
 
 /// Opens the draft row and keeps the card. A card that cannot get its row is not kept.
-fn register(run: &Run<'_>, card: CardState) -> Result<CardState, ServiceError> {
+pub(super) fn register(run: &Run<'_>, card: CardState) -> Result<CardState, ServiceError> {
     assistant_drafts::open(
         run.d.ctx,
         &assistant_drafts::OpenDraft {
             draft_id: &card.draft_id,
             conversation_id: &card.conversation_id,
             action: card.action.word(),
-            mode: "new",
-            entity: None,
-            entity_id: None,
+            mode: card.mode.word(),
+            entity: card.edit.as_ref().and_then(|e| e.entity),
+            entity_id: card.entity_id,
         },
     )?;
     run.d.runtime.put_card(card.clone());
@@ -791,7 +813,7 @@ fn register(run: &Run<'_>, card: CardState) -> Result<CardState, ServiceError> {
 }
 
 /// Ends a draft that was left or timed out.
-fn end(run: &Run<'_>, draft_id: &str, outcome: DraftOutcome) {
+pub(super) fn end(run: &Run<'_>, draft_id: &str, outcome: DraftOutcome) {
     run.d.runtime.take_card(draft_id);
     // A draft that already ended (saved, or closed by the panel) stays as it is.
     let _ = assistant_drafts::close(run.d.ctx, draft_id, outcome.word());
@@ -1116,6 +1138,41 @@ pub(crate) fn try_ask(
     text: &str,
 ) -> Result<Option<Finished>, ServiceError> {
     let live = live_card(run, &conv.id);
+    // A saved entry is named: its edit card, before the words are read as a new one.
+    if live.as_ref().is_some_and(|c| c.mode == DraftMode::Edit)
+        && hear::says_date_change(text)
+        && hear::hear_edit(text).is_none()
+        && !edit_ventures::changes_another_date(text)
+    {
+        let entry = live
+            .as_ref()
+            .and_then(|c| c.edit.as_ref())
+            .and_then(|e| e.shown.entry.clone());
+        if let Some(card) = live {
+            run.d.runtime.put_card(card);
+        }
+        let error = FieldError::new(ErrorCode::ErrEditDateFixed, "date");
+        return Ok(Some(edit::refused(error, entry)));
+    }
+    let edited = match edit_ventures::try_open(run, &conv.id, text)? {
+        Some(finished) => Some(finished),
+        None => match hear::hear_edit(text) {
+            Some(request) => Some(edit::open(run, &conv.id, &request, text)?),
+            None => None,
+        },
+    };
+    if let Some(finished) = edited {
+        // A new card replaces the open one; a refusal leaves it as it was.
+        if let Some(old) = live {
+            match &finished.draft {
+                Some(card) if card.draft_id != old.draft_id => {
+                    end(run, &old.draft_id, DraftOutcome::Left);
+                }
+                _ => run.d.runtime.put_card(old),
+            }
+        }
+        return Ok(Some(finished));
+    }
     if let Some(request) = hear::hear(text) {
         // "akram ne qist 5000 di" names no garden: it is no garden card, and the open card stays.
         if !phase_c::fits_the_books(run, &request)? {
@@ -1288,11 +1345,16 @@ pub(crate) fn continue_after_code(
     if run.partner_locked {
         return Err(ServiceError::reject(ErrorCode::ErrPartnerLocked));
     }
-    let request = typed.and_then(hear::hear);
     if let Some(old) = live_card(run, &conv.id) {
         end(run, &old.draft_id, DraftOutcome::Left);
     }
-    let finished = open_card(run, &conv.id, action, request.as_ref(), typed)?;
+    let finished = match typed.and_then(|t| hear::hear_edit(t).map(|r| (r, t))) {
+        Some((request, text)) => edit::open(run, &conv.id, &request, text)?,
+        None => {
+            let request = typed.and_then(hear::hear);
+            open_card(run, &conv.id, action, request.as_ref(), typed)?
+        }
+    };
     run.conclude(conv, turn, finished, Source::Continue, Some(parent))
 }
 
@@ -1333,6 +1395,28 @@ pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskRepl
         .ok_or_else(|| ServiceError::reject(ErrorCode::ErrAssistantBusy))?;
     let run = Run::new(d)?;
     let mut card = take_open_card(&run, &input.conversation_id, &input.draft_id)?;
+    // PRD FR-7.96: the date of a saved entry never changes.
+    if card.mode == DraftMode::Edit && input.key == "date" {
+        d.runtime.put_card(card);
+        return Err(reject_field(ErrorCode::ErrEditDateFixed, "date"));
+    }
+    // "کون سا؟" about saved entries: the button opens that entry's card.
+    if card.edit.as_ref().is_some_and(|e| !e.choices.is_empty()) {
+        let picked = match chosen.filter(|_| input.key == "entry") {
+            Some(value) => edit::pick(&run, &card, value)?,
+            None => None,
+        };
+        let Some(finished) = picked else {
+            d.runtime.put_card(card);
+            return Err(reject_field(ErrorCode::ErrOutOfRange, "choice"));
+        };
+        let (_, conv) = conversation_of(d, Some(&input.conversation_id))?;
+        let turn = Turn {
+            question: format!("card:{}", input.key),
+            ..Turn::default()
+        };
+        return run.conclude(conv, turn, finished, Source::Continue, None);
+    }
     let before = card.action;
     let result = match (typed, chosen) {
         (_, Some(value)) => apply_pick(&run, &mut card, &input.key, value)

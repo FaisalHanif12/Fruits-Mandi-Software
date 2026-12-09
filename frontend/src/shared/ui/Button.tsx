@@ -47,6 +47,8 @@ interface ButtonProps {
   expanded?: boolean;
   /** The id of the part of the page that an `expanded` button opens and shuts. */
   controls?: string;
+  /** A button among the boxes of a form: Enter and the arrow keys stop on it, as on a box (PRD 7.2). */
+  navStop?: boolean;
   /** The tip that shows when the button is pointed at; it is the same words as its accessible name. */
   title?: string;
   /**
@@ -82,6 +84,7 @@ export function Button({
   expanded,
   controls,
   title,
+  navStop = false,
   tightInCompactRow = false,
   ref,
 }: ButtonProps) {
@@ -104,6 +107,7 @@ export function Button({
       aria-describedby={describedBy}
       aria-expanded={expanded}
       aria-controls={controls}
+      data-nav-field={navStop ? '' : undefined}
       title={title}
       className={`inline-flex ${detail === undefined ? (small ? 'h-target' : 'h-control') : 'min-h-control py-2'} shrink-0 items-center gap-2 ${round ? 'rounded-full' : 'rounded-2'} border type-control transition-calm disabled:cursor-not-allowed disabled:opacity-60 ${iconOnly ? `${small ? 'w-target' : 'w-control'} justify-center px-0` : `px-4 ${tightInCompactRow ? 'group-data-[compact]/toolbar:px-2' : ''}`} ${VARIANT_CLASSES[variant]}`}
     >

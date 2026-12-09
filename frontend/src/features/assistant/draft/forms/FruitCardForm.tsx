@@ -6,6 +6,8 @@
 // total now and after, and the lot's balance. The save is the screen's own `fruit_save` with the origin `assistant`.
 // Nothing here works out money (CLAUDE.md rule 1).
 
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { Localized } from '@fluent/react';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
@@ -39,7 +41,7 @@ import {
 import type { DraftFormProps } from './types';
 import { useCardForm, useStable } from './useCardForm';
 
-const FIELD_PATHS = [
+export const FRUIT_PATHS = [
   'partner_id',
   'date',
   'lot_id',
@@ -61,83 +63,19 @@ const SOURCES = [
   { value: 'other_shop', labelId: 'fruit-source-other' },
 ] as const;
 
-export function FruitCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
-  const language = useLanguage();
+/** The boxes of پھل taken, for the new card and the edit card. */
+export function fruitBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
   const v = valuesOf(card);
-  const root = useStartAt(autoFocusKey);
   const guests = v['for'] === 'guests';
   const shop = v['source'] !== 'other_shop';
   // The words the two choice boxes show as chosen, as plain text (the boxes take text).
   const forText: string = guests ? FOR[1].value : FOR[0].value;
   const sourceText: string = shop ? SOURCES[0].value : SOURCES[1].value;
-
-  const input: FruitInput = {
-    for_guests: guests,
-    partner_id: guests ? null : recordIdOf(v['partner'] ?? ''),
-    date: dateShown(v['date'] ?? ''),
-    source: shop ? 'shop' : 'other_shop',
-    lot_id: shop ? recordIdOf(v['lot'] ?? '') : null,
-    agent_account_id: shop ? null : recordIdOf(v['agent'] ?? ''),
-    item_id: shop ? null : recordIdOf(v['item'] ?? ''),
-    packing_id: shop ? null : recordIdOf(v['packing'] ?? ''),
-    qty: (v['qty'] ?? '').trim(),
-    weight: textOrNull(v['weight']),
-    rate: (v['rate'] ?? '').trim(),
-    deduction: shop ? null : textOrNull(v['deduction']),
-    note: textOrNull(v['note']),
-    editing_id: null,
-  };
-  // The backend is asked only when the boxes that decide the figures are filled.
-  const enough =
-    (guests || input.partner_id !== null) &&
-    input.qty !== '' &&
-    input.rate !== '' &&
-    (shop ? input.lot_id !== null : input.agent_account_id !== null);
-  const asked = useStable(enough ? input : null);
-  const { query, current } = usePreviewQuery<FruitInput, FruitPreviewAnswer>(
-    ['assistant-draft', 'fruit-preview'],
-    asked,
-    (value) => fruitPreview(value),
-  );
-  const preview = query.data;
-  const noted = noteWarnings(preview?.warnings, card);
-  const complete = card.fields
-    .filter((field) => field.required)
-    .every((field) => !isEmpty(field.text));
-  const { error, tried } = useCardForm({
-    onState,
-    registerSave,
-    complete,
-    blocked: !current || (preview?.errors.length ?? 0) > 0,
-    warnings: noted.map((warning) => warning.code),
-    cashNeedsConfirm: false,
-    save: async () => {
-      const saved = await fruitSave(input, assistantOrigin(card.draft_id));
-      return {
-        entityId: saved.id,
-        number: saved.number,
-        code: null,
-        action: card.action,
-        balanceAfter: null,
-        cashAfter: null,
-      };
-    },
-  });
-  const shown = (path: string) => {
-    const mine = preview?.errors.find((item) => item.field === path);
-    return fieldError(
-      error ?? (tried && mine !== undefined ? { ok: false, errors: [mine], ref: '' } : null),
-      path,
-    );
-  };
-
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'for',
       required: true,
@@ -313,6 +251,82 @@ export function FruitCardForm({
       ),
     },
   ];
+}
+
+export function FruitCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const language = useLanguage();
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const guests = v['for'] === 'guests';
+  const shop = v['source'] !== 'other_shop';
+
+  const input: FruitInput = {
+    for_guests: guests,
+    partner_id: guests ? null : recordIdOf(v['partner'] ?? ''),
+    date: dateShown(v['date'] ?? ''),
+    source: shop ? 'shop' : 'other_shop',
+    lot_id: shop ? recordIdOf(v['lot'] ?? '') : null,
+    agent_account_id: shop ? null : recordIdOf(v['agent'] ?? ''),
+    item_id: shop ? null : recordIdOf(v['item'] ?? ''),
+    packing_id: shop ? null : recordIdOf(v['packing'] ?? ''),
+    qty: (v['qty'] ?? '').trim(),
+    weight: textOrNull(v['weight']),
+    rate: (v['rate'] ?? '').trim(),
+    deduction: shop ? null : textOrNull(v['deduction']),
+    note: textOrNull(v['note']),
+    editing_id: null,
+  };
+  // The backend is asked only when the boxes that decide the figures are filled.
+  const enough =
+    (guests || input.partner_id !== null) &&
+    input.qty !== '' &&
+    input.rate !== '' &&
+    (shop ? input.lot_id !== null : input.agent_account_id !== null);
+  const asked = useStable(enough ? input : null);
+  const { query, current } = usePreviewQuery<FruitInput, FruitPreviewAnswer>(
+    ['assistant-draft', 'fruit-preview'],
+    asked,
+    (value) => fruitPreview(value),
+  );
+  const preview = query.data;
+  const noted = noteWarnings(preview?.warnings, card);
+  const complete = card.fields
+    .filter((field) => field.required)
+    .every((field) => !isEmpty(field.text));
+  const { error, tried } = useCardForm({
+    onState,
+    registerSave,
+    complete,
+    blocked: !current || (preview?.errors.length ?? 0) > 0,
+    warnings: noted.map((warning) => warning.code),
+    cashNeedsConfirm: false,
+    save: async () => {
+      const saved = await fruitSave(input, assistantOrigin(card.draft_id));
+      return {
+        entityId: saved.id,
+        number: saved.number,
+        code: null,
+        action: card.action,
+        balanceAfter: null,
+        cashAfter: null,
+      };
+    },
+  });
+  const shown = (path: string) => {
+    const mine = preview?.errors.find((item) => item.field === path);
+    return fieldError(
+      error ?? (tried && mine !== undefined ? { ok: false, errors: [mine], ref: '' } : null),
+      path,
+    );
+  };
+
+  const boxes = fruitBoxes(card, onChange, shown);
 
   const numbers = preview?.numbers ?? null;
   return (
@@ -377,7 +391,7 @@ export function FruitCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={FRUIT_PATHS} />
           </CardPart>
         }
       />

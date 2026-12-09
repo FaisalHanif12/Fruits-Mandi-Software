@@ -23,14 +23,18 @@ import { Button, Notice } from '../../../shared/ui';
 import { useAssistantRunner } from '../hooks';
 import { ReplyBody } from '../components/ReplyBody';
 import { useCardStore, type OpenCard } from './card-store';
+import { useLanguage } from '../../../shared/i18n';
 import { ActionForm } from './ActionForm';
+import { headingOf } from './edit/heading';
+import { isPicking } from './edit/model';
+import { hasForm } from './form-of';
 import { DraftQuestion } from './DraftQuestion';
 import { shareRowOf } from './choice-words';
 import { DraftSavedLine } from './DraftSavedLine';
 import type { DraftSaveFn } from './forms/types';
 import type { AskReply } from '../../../bindings/AskReply';
 import { closeOnBackend, useCardExpiry, useCardRunner, useCardSync } from './hooks';
-import { hasForm, openQuestionOf, textOf, titleIdOf } from './model';
+import { openQuestionOf, textOf } from './model';
 
 /** The first compulsory box that is still empty, for the form to put the cursor in. */
 function firstMissingKey(open: OpenCard): string | null {
@@ -48,6 +52,7 @@ function hasTyping(open: OpenCard): boolean {
 /** The card as it is now, with its own small state (the leave question, the reply to a question). One per draft. */
 function CardBody({ open }: { open: OpenCard }) {
   const { l10n } = useLocalization();
+  const language = useLanguage();
   const runner = useCardRunner();
   const chat = useAssistantRunner();
   // The voucher that waited for this new account comes back once the account is saved (plan 113 X1, PRD FR-7.94): the
@@ -106,7 +111,9 @@ function CardBody({ open }: { open: OpenCard }) {
     // The focus moves when the state changes, not on every typed letter.
   }, [needsConfirm, ready, nothingMissing, stage]);
 
-  const kind = l10n.getString(titleIdOf(open.card.action));
+  // "which one?" is only its question: there is nothing to save until the entry is picked.
+  const picking = isPicking(open.card);
+  const canSave = !picking && hasForm(open.card);
   const question = open.stage === 'open' ? openQuestionOf(open.card) : null;
   const doSave = (confirmed: boolean) => {
     void runner.save(saveFn.current, confirmed);
@@ -126,12 +133,16 @@ function CardBody({ open }: { open: OpenCard }) {
       aria-label={l10n.getString('assistant-draft-label')}
       data-slot="assistant-draft"
       onKeyDown={onKeyDown}
-      className="flex min-h-0 shrink flex-col gap-2 border-t border-border bg-surface px-4 py-2 short:grow"
+      className="flex min-h-0 shrink flex-col gap-2 border-t border-border bg-surface px-4 py-2 short:grow short:py-1 shortest:gap-1"
     >
       {/* Fixed: only the body under it scrolls, so Save and Never mind are always in view (PRD FR-7.97). */}
       <header className="flex shrink-0 items-center justify-between gap-3">
-        <h2 className="type-lead text-ink">
-          {l10n.getString('assistant-draft-heading', { kind })}
+        {/* A change reads in amber, as the band of an edit screen does. */}
+        <h2
+          className={open.card.mode === 'edit' ? 'type-lead text-warn' : 'type-lead text-ink'}
+          data-slot="assistant-draft-title"
+        >
+          {headingOf(open.card, l10n, language)}
         </h2>
         {open.stage === 'open' ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -140,7 +151,7 @@ function CardBody({ open }: { open: OpenCard }) {
                 <Localized id="assistant-draft-leave" />
               </Button>
             </span>
-            {!hasForm(open.card.action) ? null : needsConfirm ? (
+            {!canSave ? null : needsConfirm ? (
               <span data-draft-back="">
                 <Button
                   variant="secondary"
@@ -152,7 +163,7 @@ function CardBody({ open }: { open: OpenCard }) {
                 </Button>
               </span>
             ) : null}
-            {!hasForm(open.card.action) ? null : (
+            {!canSave ? null : (
               <span data-draft-save="">
                 <Button
                   shortcut={SHORTCUTS.save}
@@ -204,7 +215,7 @@ function CardBody({ open }: { open: OpenCard }) {
       ) : null}
       <div
         data-slot="assistant-draft-body"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto shortest:gap-1"
       >
         {open.stage === 'saved' && open.saved !== null ? (
           <DraftSavedLine saved={open.saved} onAnother={runner.leave} />
@@ -216,7 +227,7 @@ function CardBody({ open }: { open: OpenCard }) {
               <span />
             </Localized>
           </Notice>
-        ) : !hasForm(open.card.action) ? (
+        ) : !picking && !hasForm(open.card) ? (
           <Notice tone="info">
             <Localized id="assistant-draft-unsupported">
               <span />
@@ -255,17 +266,19 @@ function CardBody({ open }: { open: OpenCard }) {
                 busy={false}
               />
             )}
-            <ActionForm
-              card={open.card}
-              onChange={(key, text) => {
-                useCardStore.getState().setField(key, text, Date.now());
-              }}
-              onState={useCardStore.getState().setForm}
-              registerSave={(save) => {
-                saveFn.current = save;
-              }}
-              autoFocusKey={firstMissingKey(open)}
-            />
+            {picking ? null : (
+              <ActionForm
+                card={open.card}
+                onChange={(key, text) => {
+                  useCardStore.getState().setField(key, text, Date.now());
+                }}
+                onState={useCardStore.getState().setForm}
+                registerSave={(save) => {
+                  saveFn.current = save;
+                }}
+                autoFocusKey={firstMissingKey(open)}
+              />
+            )}
           </>
         )}
       </div>

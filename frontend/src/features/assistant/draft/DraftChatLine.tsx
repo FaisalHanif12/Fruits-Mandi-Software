@@ -8,7 +8,7 @@ import type { DraftCard } from '../../../bindings/DraftCard';
 import { displayName, useLanguage } from '../../../shared/i18n';
 import { Code, ScriptText } from '../../../shared/ui';
 import { useCardStore } from './card-store';
-import { titleIdOf } from './model';
+import { savedTitleIdOf, titleIdOf } from './model';
 
 export function DraftChatLine({ draft, entryId }: { draft: DraftCard; entryId: number }) {
   const { l10n } = useLocalization();
@@ -26,7 +26,11 @@ export function DraftChatLine({ draft, entryId }: { draft: DraftCard; entryId: n
   return (
     <Localized
       id="assistant-draft-chat-line"
-      vars={{ kind: l10n.getString(titleIdOf(draft.action)) }}
+      vars={{
+        kind: l10n.getString(
+          draft.mode === 'edit' ? savedTitleIdOf(draft.action) : titleIdOf(draft.action),
+        ),
+      }}
     >
       <p className="type-lead text-ink" />
     </Localized>

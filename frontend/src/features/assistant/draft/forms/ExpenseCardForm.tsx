@@ -4,6 +4,8 @@
 // command of the type, with the origin `assistant`. Nothing here works out money (CLAUDE.md rule 1).
 
 import { Localized, useLocalization } from '@fluent/react';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
 import { usePreviewQuery } from '../../../../shared/hooks';
@@ -44,7 +46,7 @@ import type { ExpenseEntry } from './wire';
 type ExpenseType = 'shop_expense' | 'personal_expense' | 'personal_return';
 
 /** The paths of the boxes each type draws, so the notice does not tell a problem twice. */
-const FIELD_PATHS: Record<ExpenseType, readonly string[]> = {
+export const EXPENSE_PATHS: Record<ExpenseType, readonly string[]> = {
   shop_expense: ['date', 'expense_head_id', 'amount', 'paid_to', 'narration'],
   personal_expense: [
     'date',
@@ -58,100 +60,18 @@ const FIELD_PATHS: Record<ExpenseType, readonly string[]> = {
   personal_return: ['date', 'partner_id', 'amount', 'narration'],
 };
 
-function typeOf(action: string): ExpenseType {
+export function expenseTypeOf(action: string): ExpenseType {
   return action === 'personal_expense' || action === 'personal_return' ? action : 'shop_expense';
 }
 
-export function ExpenseCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
-  const { l10n } = useLocalization();
-  const type = typeOf(card.action);
+/** The boxes of a خرچہ, for its new card and its edit card. */
+export function expenseBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
+  const type = expenseTypeOf(card.action);
   const v = valuesOf(card);
-  const readAgain = useReadAgain();
-  const root = useStartAt(autoFocusKey);
-
-  const date = dateShown(v['date'] ?? '');
-  const amount = (v['amount'] ?? '').trim();
-  const partnerId = recordIdOf(v['partner'] ?? '');
-  const entryOf = (confirm: boolean): ExpenseEntry => {
-    switch (type) {
-      case 'shop_expense':
-        return {
-          type,
-          date,
-          expense_head_id: recordIdOf(v['head'] ?? ''),
-          amount,
-          paid_to: textOrNull(v['paid_to']),
-          narration: textOrNull(v['narration']),
-          confirm_cash_below_zero: confirm,
-        };
-      case 'personal_expense':
-        return {
-          type,
-          date,
-          partner_id: partnerId,
-          amount,
-          reason: (v['reason'] ?? '').trim(),
-          return_by: textOrNull(v['return_by']),
-          taken_by: textOrNull(v['taken_by']),
-          narration: textOrNull(v['narration']),
-          confirm_cash_below_zero: confirm,
-        };
-      case 'personal_return':
-        return {
-          type,
-          date,
-          partner_id: partnerId,
-          amount,
-          narration: textOrNull(v['narration']),
-        };
-    }
-  };
-  const chosen = type === 'shop_expense' ? !isEmpty(v['head']) : partnerId !== null;
-  const entry = useStable<ExpenseEntry | null>(chosen ? entryOf(false) : null);
-  const { query, current } = usePreviewQuery<
-    ExpenseEntry,
-    Awaited<ReturnType<typeof expensePreview>>
-  >(['assistant-draft', 'expense-preview'], entry, (asked) => expensePreview(asked, null));
-  const preview = query.data;
-  const noted = noteWarnings(preview?.warnings, card);
-  const complete = card.fields
-    .filter((field) => field.required)
-    .every((field) => !isEmpty(field.text));
-  const { error, tried } = useCardForm({
-    onState,
-    registerSave,
-    complete,
-    blocked: !current || (preview?.errors.length ?? 0) > 0,
-    warnings: noted.map((warning) => warning.code),
-    cashNeedsConfirm: preview?.cash.needs_confirm === true,
-    save: async (confirmed) => {
-      const sent = entryOf(confirmed);
-      const origin = assistantOrigin(card.draft_id);
-      const saved =
-        sent.type === 'shop_expense'
-          ? await saveShopExpense(sent, origin)
-          : sent.type === 'personal_expense'
-            ? await savePersonalExpense(sent, origin)
-            : await savePersonalReturn(sent, origin);
-      await readAgain();
-      return {
-        entityId: saved.voucher_id,
-        number: saved.number,
-        code: null,
-        action: card.action,
-        balanceAfter: null,
-        cashAfter: preview?.cash.lowers_cash === true ? preview.cash.cash_after_paisa : null,
-      };
-    },
-  });
-  const problems = previewRefusal(preview?.errors, tried) ?? error;
-  const shown = (path: string) => fieldError(problems, path);
   const text = (key: string, labelId: string, path: string): BoxSpec => ({
     key,
     required: key === 'reason',
@@ -166,7 +86,7 @@ export function ExpenseCardForm({
     ),
   });
 
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'head',
       required: true,
@@ -259,6 +179,100 @@ export function ExpenseCardForm({
     },
     text('narration', 'cashbook-field-narration', 'narration'),
   ];
+}
+
+export function ExpenseCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const { l10n } = useLocalization();
+  const type = expenseTypeOf(card.action);
+  const v = valuesOf(card);
+  const readAgain = useReadAgain();
+  const root = useStartAt(autoFocusKey);
+
+  const date = dateShown(v['date'] ?? '');
+  const amount = (v['amount'] ?? '').trim();
+  const partnerId = recordIdOf(v['partner'] ?? '');
+  const entryOf = (confirm: boolean): ExpenseEntry => {
+    switch (type) {
+      case 'shop_expense':
+        return {
+          type,
+          date,
+          expense_head_id: recordIdOf(v['head'] ?? ''),
+          amount,
+          paid_to: textOrNull(v['paid_to']),
+          narration: textOrNull(v['narration']),
+          confirm_cash_below_zero: confirm,
+        };
+      case 'personal_expense':
+        return {
+          type,
+          date,
+          partner_id: partnerId,
+          amount,
+          reason: (v['reason'] ?? '').trim(),
+          return_by: textOrNull(v['return_by']),
+          taken_by: textOrNull(v['taken_by']),
+          narration: textOrNull(v['narration']),
+          confirm_cash_below_zero: confirm,
+        };
+      case 'personal_return':
+        return {
+          type,
+          date,
+          partner_id: partnerId,
+          amount,
+          narration: textOrNull(v['narration']),
+        };
+    }
+  };
+  const chosen = type === 'shop_expense' ? !isEmpty(v['head']) : partnerId !== null;
+  const entry = useStable<ExpenseEntry | null>(chosen ? entryOf(false) : null);
+  const { query, current } = usePreviewQuery<
+    ExpenseEntry,
+    Awaited<ReturnType<typeof expensePreview>>
+  >(['assistant-draft', 'expense-preview'], entry, (asked) => expensePreview(asked, null));
+  const preview = query.data;
+  const noted = noteWarnings(preview?.warnings, card);
+  const complete = card.fields
+    .filter((field) => field.required)
+    .every((field) => !isEmpty(field.text));
+  const { error, tried } = useCardForm({
+    onState,
+    registerSave,
+    complete,
+    blocked: !current || (preview?.errors.length ?? 0) > 0,
+    warnings: noted.map((warning) => warning.code),
+    cashNeedsConfirm: preview?.cash.needs_confirm === true,
+    save: async (confirmed) => {
+      const sent = entryOf(confirmed);
+      const origin = assistantOrigin(card.draft_id);
+      const saved =
+        sent.type === 'shop_expense'
+          ? await saveShopExpense(sent, origin)
+          : sent.type === 'personal_expense'
+            ? await savePersonalExpense(sent, origin)
+            : await savePersonalReturn(sent, origin);
+      await readAgain();
+      return {
+        entityId: saved.voucher_id,
+        number: saved.number,
+        code: null,
+        action: card.action,
+        balanceAfter: null,
+        cashAfter: preview?.cash.lowers_cash === true ? preview.cash.cash_after_paisa : null,
+      };
+    },
+  });
+  const problems = previewRefusal(preview?.errors, tried) ?? error;
+  const shown = (path: string) => fieldError(problems, path);
+
+  const boxes = expenseBoxes(card, onChange, shown);
   const effect = preview?.partner_effect ?? null;
 
   return (
@@ -276,6 +290,7 @@ export function ExpenseCardForm({
               <>
                 {type === 'shop_expense' ? (
                   <ShareAmounts
+                    tight
                     credits={preview.shares}
                     label={l10n.getString('cashbook-shares-title')}
                   />
@@ -307,7 +322,7 @@ export function ExpenseCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS[type]} />
+            <SaveRefusal error={error} fieldsShown={EXPENSE_PATHS[type]} />
           </CardPart>
         }
       />

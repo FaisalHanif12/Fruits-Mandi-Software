@@ -51,6 +51,8 @@ use crate::hours::PassScope;
 const REASON_FIELD: &str = "reason";
 /// The field of the sign of an edit proof.
 const SIGN_FIELD: &str = "sign";
+/// The field name of a partner code error.
+const CODE_FIELD: &str = "code";
 /// The audit action of a wrong sign on an edit from the panel.
 const SIGN_WRONG_ACTION: &str = "assistant_edit_sign_wrong";
 /// The audit entity of that row when the draft names no record.
@@ -69,6 +71,8 @@ struct State {
     claimed: Rc<Cell<bool>>,
     /// True when a proof of rule W5 was checked: the audit rows say `sign_given`.
     proof_given: bool,
+    /// True when the proof was of a سرمایہ edit, so the partner code was checked with it.
+    code_proven: bool,
 }
 
 impl State {
@@ -78,6 +82,7 @@ impl State {
             claims: false,
             claimed: Rc::new(Cell::new(false)),
             proof_given: false,
+            code_proven: false,
         }
     }
 }
@@ -138,6 +143,7 @@ pub fn enter_marked(origin: Option<Origin>) -> Result<OriginScope, ServiceError>
             claims: false,
             claimed: Rc::new(Cell::new(false)),
             proof_given: false,
+            code_proven: false,
         },
         None,
     ))
@@ -157,10 +163,12 @@ pub fn enter(ctx: &Context, origin: Option<Origin>) -> Result<OriginScope, Servi
     check_format(&origin)?;
     let mut pass = None;
     let mut proof_given = false;
+    let mut code_proven = false;
     if let Origin::Assistant {
         draft_id,
         reason,
         sign,
+        code,
     } = &origin
     {
         let actor = crate::auth::require(ctx)?;
@@ -174,8 +182,10 @@ pub fn enter(ctx: &Context, origin: Option<Origin>) -> Result<OriginScope, Servi
                 &draft,
                 reason.as_deref(),
                 sign.as_deref(),
+                code.as_deref(),
             )?);
             proof_given = true;
+            code_proven = draft.mode == "edit" && CAPITAL_ACTIONS.contains(&draft.action.as_str());
         }
     }
     let claims = origin.is_assistant();
@@ -185,6 +195,7 @@ pub fn enter(ctx: &Context, origin: Option<Origin>) -> Result<OriginScope, Servi
             claims,
             claimed: Rc::new(Cell::new(false)),
             proof_given,
+            code_proven,
         },
         pass,
     ))
@@ -213,11 +224,17 @@ fn prove_edit(
     draft: &DraftRow,
     reason: Option<&str>,
     sign: Option<&str>,
+    code: Option<&str>,
 ) -> Result<PassScope, ServiceError> {
     // Rule W6: the partner code first, so the panel opens its box before it asks for the sign.
-    if CAPITAL_ACTIONS.contains(&draft.action.as_str()) {
+    let capital = CAPITAL_ACTIONS.contains(&draft.action.as_str());
+    if capital {
         crate::partner_code::require_unlocked(ctx)?;
     }
+    // A سرمایہ edit asks the code again, even while the section is open (PRD FR-7.95). With no
+    // partner code set there is nothing to ask.
+    let ask_code = capital && draft.mode == "edit" && crate::partner_code::is_set(ctx)?;
+    let typed_code = code.unwrap_or_default().trim();
     let mut errors = FieldErrors::default();
     let reason_text = reason.unwrap_or_default();
     let clean_reason = errors.take(validate::free_text(REASON_FIELD, reason_text));
@@ -228,7 +245,14 @@ fn prove_edit(
     if typed.is_empty() {
         errors.push(FieldError::new(ErrorCode::ErrSignRequired, SIGN_FIELD));
     }
+    if ask_code && typed_code.is_empty() {
+        errors.push(FieldError::new(ErrorCode::ErrRequired, CODE_FIELD));
+    }
     errors.finish()?;
+    if ask_code {
+        // Wrong tries count and wait, as at the partner section's own door (NFR-SEC-2).
+        crate::partner_code::check_code(ctx, actor, typed_code, CODE_FIELD)?;
+    }
     let configured = ctx.db.read(crate::owner_sign::configured)?;
     if crate::owner_sign::accepted(typed, configured.as_deref()).is_none() {
         let entity = draft.entity.as_deref().unwrap_or(DRAFT_ENTITY);
@@ -294,6 +318,25 @@ pub(crate) fn claim(ctx: &Context, tx: &Connection) -> Result<(), ServiceError> 
     Ok(())
 }
 
+/// A سرمایہ record edited from the panel needs the partner code, whatever the draft it names says
+/// (PRD FR-7.95): a draft of another kind never proved it. Inside the transaction of the edit.
+///
+/// # Errors
+/// `ERR_REQUIRED` on `code`.
+pub(crate) fn require_capital_code(tx: &Connection) -> Result<(), ServiceError> {
+    let unproven = CURRENT.with(|slot| {
+        let state = slot.borrow();
+        state.origin.is_assistant() && !state.code_proven
+    });
+    if unproven && crate::partner_code::stored_hash_of(tx)?.is_some() {
+        return Err(ServiceError::reject_field(
+            ErrorCode::ErrRequired,
+            CODE_FIELD,
+        ));
+    }
+    Ok(())
+}
+
 /// The origin in scope: where the save running on this thread came from.
 #[must_use]
 pub fn current() -> Origin {
@@ -347,6 +390,7 @@ mod tests {
             draft_id: id.into(),
             reason: None,
             sign: None,
+            code: None,
         })
     }
 

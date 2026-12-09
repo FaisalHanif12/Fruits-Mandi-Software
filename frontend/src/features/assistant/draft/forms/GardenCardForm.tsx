@@ -7,7 +7,7 @@
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { pickedOf } from '../../../../shared/accounts';
 import { assistantOrigin } from '../../../../shared/api';
 import { usePreviewQuery, useSpellingFlow } from '../../../../shared/hooks';
@@ -60,7 +60,7 @@ import {
 const SPELLING = 'ERR_SPELLING_UNCONFIRMED';
 
 /** The card's item boxes (`item1`, `item2`, …) that are filled, in their order. */
-function itemKeysOf(v: Values): string[] {
+export function itemKeysOf(v: Values): string[] {
   return Object.keys(v)
     .filter((key) => /^item\d+$/.test(key) && recordIdOf(v[key] ?? '') !== null)
     .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
@@ -79,6 +79,46 @@ function useItems(ids: readonly number[]): PickerValue[] {
     const hit = found[index]?.data;
     return hit == null ? pickedOf({ id, code: '', name_ur: '', name_en: '' }) : pickedOf(hit);
   });
+}
+
+/** The items of a garden, one or several; the card holds them in `item1`, `item2`, … */
+export function ItemsBox({
+  v,
+  onChange,
+  error,
+}: {
+  v: Values;
+  onChange: (key: string, text: string) => void;
+  error: ReactNode;
+}) {
+  const itemKeys = itemKeysOf(v);
+  const items = useItems([...new Set(itemKeys.map((key) => recordIdOf(v[key] ?? '') ?? 0))]);
+  return (
+    <div data-box="items">
+      <Field label={<Localized id="glossary-qism-maal" />} error={error}>
+        {(props) => (
+          <MultiPicker
+            {...props}
+            compact
+            scope="item"
+            values={items}
+            valueOf={pickedOf}
+            onChange={(next) => {
+              next.forEach((item, index) => {
+                onChange(`item${String(index + 1)}`, recordKey('i', item.id));
+              });
+              // The boxes after the last chosen item are emptied.
+              itemKeys
+                .filter((key) => Number(key.slice(4)) > next.length)
+                .forEach((key) => {
+                  onChange(key, '');
+                });
+            }}
+          />
+        )}
+      </Field>
+    </div>
+  );
 }
 
 export function GardenCardForm({
@@ -115,9 +155,7 @@ export function GardenCardForm({
   });
   const { mode, rows, places } = newShares(v, defaults.data?.partners);
   const total = useShareTotal(rows);
-  const itemKeys = itemKeysOf(v);
-  const itemIds = [...new Set(itemKeys.map((key) => recordIdOf(v[key] ?? '') ?? 0))];
-  const items = useItems(itemIds);
+  const itemIds = [...new Set(itemKeysOf(v).map((key) => recordIdOf(v[key] ?? '') ?? 0))];
   const rent = (v['rent'] ?? '').trim();
   const paidNow = (v['paid_now'] ?? '').trim();
   const date = dateShown(v['date'] ?? '');
@@ -261,34 +299,7 @@ export function GardenCardForm({
     {
       key: 'items',
       required: false,
-      node: (
-        <div data-box="items">
-          <Field
-            label={<Localized id="glossary-qism-maal" />}
-            error={shown('item_ids') ?? shown('item_id')}
-          >
-            {(props) => (
-              <MultiPicker
-                {...props}
-                scope="item"
-                values={items}
-                valueOf={pickedOf}
-                onChange={(next) => {
-                  next.forEach((item, index) => {
-                    onChange(`item${String(index + 1)}`, recordKey('i', item.id));
-                  });
-                  // The boxes after the last chosen item are emptied.
-                  itemKeys
-                    .filter((key) => Number(key.slice(4)) > next.length)
-                    .forEach((key) => {
-                      onChange(key, '');
-                    });
-                }}
-              />
-            )}
-          </Field>
-        </div>
-      ),
+      node: <ItemsBox v={v} onChange={onChange} error={shown('item_ids') ?? shown('item_id')} />,
     },
     {
       key: 'season_end',

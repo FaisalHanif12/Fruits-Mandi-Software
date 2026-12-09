@@ -155,8 +155,8 @@ export function gardensArrivalEntrySave(
 }
 
 /** Changes the split of an arrival with goods left: the نگ for another shop and its name. */
-export function gardensArrivalChangeSplit(input: SplitInput): Promise<SplitSet> {
-  return callCommand<SplitSet>('gardens_arrival_change_split', { input });
+export function gardensArrivalChangeSplit(input: SplitInput, origin?: Origin): Promise<SplitSet> {
+  return callCommand<SplitSet>('gardens_arrival_change_split', { input, ...originArg(origin) });
 }
 
 /** One page of the garden's goods arrived entries and the totals over the whole filter (FR-19.11). */
@@ -175,8 +175,11 @@ export function gardensArrivalCancel(input: ArrivalCancelRequest): Promise<Arriv
 }
 
 /** Changes the date to sell of an entry that still has goods left. Nothing is posted. */
-export function gardensArrivalSetSellDate(input: SellDateInput): Promise<SellDateSet> {
-  return callCommand<SellDateSet>('gardens_arrival_set_sell_date', { input });
+export function gardensArrivalSetSellDate(
+  input: SellDateInput,
+  origin?: Origin,
+): Promise<SellDateSet> {
+  return callCommand<SellDateSet>('gardens_arrival_set_sell_date', { input, ...originArg(origin) });
 }
 
 /** Writes goods off with a reason; nothing is posted. */
@@ -197,8 +200,11 @@ export function gardensEntryEditPreview(input: GardenEntryEditInput): Promise<Ed
 }
 
 /** Saves the edit of a garden entry: the old posting is reversed and the new one posted, same day. */
-export function gardensEntryEditSave(input: GardenEntryEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('gardens_entry_edit_save', { input });
+export function gardensEntryEditSave(
+  input: GardenEntryEditInput,
+  origin?: Origin,
+): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('gardens_entry_edit_save', { input, ...originArg(origin) });
 }
 
 /** The review of an edit of a garden's goods arrived. Read only. */
@@ -207,8 +213,11 @@ export function gardensArrivalEditPreview(input: GardenArrivalEditInput): Promis
 }
 
 /** Saves the edit of a garden's goods arrived. */
-export function gardensArrivalEditSave(input: GardenArrivalEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('gardens_arrival_edit_save', { input });
+export function gardensArrivalEditSave(
+  input: GardenArrivalEditInput,
+  origin?: Origin,
+): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('gardens_arrival_edit_save', { input, ...originArg(origin) });
 }
 
 /** The review of an edit of the header of a garden: the names, the item, the rent, the season end. */
@@ -226,6 +235,9 @@ export function gardensSaleMoney(input: GardensSaleMoneyInput): Promise<GardensS
 }
 
 /** Saves the edit of the header of a garden. */
-export function gardensHeaderEditSave(input: GardenHeaderEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('gardens_header_edit_save', { input });
+export function gardensHeaderEditSave(
+  input: GardenHeaderEditInput,
+  origin?: Origin,
+): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('gardens_header_edit_save', { input, ...originArg(origin) });
 }

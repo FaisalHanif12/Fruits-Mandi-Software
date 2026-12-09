@@ -5,12 +5,6 @@
 
 import type { DraftAction } from '../../../bindings/DraftAction';
 import type { DraftCard } from '../../../bindings/DraftCard';
-import { draftFormFor } from './forms';
-
-/** True when a small form draws this action (see ActionForm). The forms are listed once, in `forms/index.ts`. */
-export function hasForm(action: DraftAction): boolean {
-  return draftFormFor(action) !== null;
-}
 
 /** The words of an entry's own screen for its kind, so the card and the screen call it the same (NFR-URD-29). */
 const TITLES: Partial<Record<DraftAction, string>> = {
@@ -59,6 +53,29 @@ const TITLES: Partial<Record<DraftAction, string>> = {
 /** The Fluent id of an action's name. An action with no name of its own says "a new entry". */
 export function titleIdOf(action: DraftAction): string {
   return TITLES[action] ?? 'assistant-draft-title-other';
+}
+
+/** A saved record's kind: the titles of the new cards say "new", which an edit must not. */
+const SAVED_RECORDS: Partial<Record<DraftAction, string>> = {
+  account: 'assistant-draft-edit-kind-account',
+  money_lent_person: 'assistant-draft-edit-kind-person',
+  khata: 'assistant-draft-edit-kind-khata',
+  agent_shop: 'assistant-draft-edit-kind-agent-shop',
+  item: 'assistant-draft-edit-kind-item',
+  packing: 'assistant-draft-edit-kind-packing',
+  city: 'assistant-draft-edit-kind-city',
+  store: 'assistant-draft-edit-kind-store',
+  expense_head: 'assistant-draft-edit-kind-expense-head',
+  adda: 'assistant-draft-edit-kind-adda',
+  marka: 'assistant-draft-edit-kind-marka',
+  narration: 'assistant-draft-edit-kind-narration',
+  staff: 'assistant-draft-edit-kind-staff',
+  commission_rule: 'assistant-draft-edit-kind-rule',
+};
+
+/** The Fluent id of what a saved entry or record of the action is called, for everything an edit says. */
+export function savedTitleIdOf(action: DraftAction): string {
+  return SAVED_RECORDS[action] ?? titleIdOf(action);
 }
 
 /** The backend's text for a field, or empty. Empty text means missing. */

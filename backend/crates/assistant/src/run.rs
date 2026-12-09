@@ -48,7 +48,7 @@ use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
 use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
-use crate::draft::DraftCard;
+use crate::draft::{DraftCard, EditRefusal};
 use crate::dues_guard;
 use crate::echo;
 use crate::fill;
@@ -118,6 +118,8 @@ pub(crate) struct Finished {
     pub confirm: Option<Vec<ConfirmOption>>,
     /// The entry card of the outcome `draft` (plan 113).
     pub draft: Option<DraftCard>,
+    /// Why an edit got no card (PRD FR-7.96).
+    pub edit_refusal: Option<EditRefusal>,
 }
 
 impl Finished {
@@ -138,6 +140,7 @@ impl Finished {
             found_as: None,
             confirm: None,
             draft: None,
+            edit_refusal: None,
         }
     }
 
@@ -2826,6 +2829,7 @@ impl<'a> Run<'a> {
             found_as: f.found_as,
             confirm: f.confirm,
             draft: f.draft,
+            edit_refusal: f.edit_refusal,
         })
     }
 }

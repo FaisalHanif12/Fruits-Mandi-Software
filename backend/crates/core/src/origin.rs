@@ -33,7 +33,7 @@ pub const AUDIT_DRAFT_KEY: &str = "draft_id";
 pub const AUDIT_ORIGIN_ASSISTANT: &str = "assistant";
 
 /// Where a save or an edit came from. On the wire: `{ "kind": "screen" }` or
-/// `{ "kind": "assistant", "draft_id": "...", "reason": "...", "sign": "..." }`.
+/// `{ "kind": "assistant", "draft_id": "...", "reason": "...", "sign": "...", "code": "..." }`.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Origin {
@@ -55,6 +55,12 @@ pub enum Origin {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional = nullable)]
         sign: Option<String>,
+        /// The partner code, typed in the card's masked box. Needed with the reason and the sign
+        /// when a سرمایہ entry is edited, even while the partner section is open (PRD FR-7.95).
+        /// A secret like the sign.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional = nullable)]
+        code: Option<String>,
     },
 }
 
@@ -135,7 +141,8 @@ mod tests {
             Origin::Assistant {
                 draft_id: "d-7".into(),
                 reason: None,
-                sign: None
+                sign: None,
+                code: None,
             }
         );
         assert!(panel.is_assistant() && !screen.is_assistant());
@@ -151,9 +158,11 @@ mod tests {
             draft_id: "d-7".into(),
             reason: Some("ریٹ غلط تھا".into()),
             sign: Some("adnan".into()),
+            code: Some("4826".into()),
         };
         let text = format!("{panel:?}");
         assert!(!text.contains("adnan"), "{text}");
+        assert!(!text.contains("4826"), "{text}");
         let wire: Origin = serde_json::from_str(
             r#"{"kind":"assistant","draft_id":"d-7","reason":"r","sign":"adnan"}"#,
         )
@@ -176,6 +185,7 @@ mod tests {
                 draft_id: id.into(),
                 reason: None,
                 sign: None,
+                code: None,
             }
             .check()
         };

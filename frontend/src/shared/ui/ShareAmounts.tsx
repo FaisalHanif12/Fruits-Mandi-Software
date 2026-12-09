@@ -14,9 +14,11 @@ interface ShareAmountsProps {
   credits: readonly ShareAmount[];
   /** The name of the list for a screen reader. Comes from Fluent. */
   label: string;
+  /** No room between the rows, for the short entry card of the question panel (PRD FR-7.97). */
+  tight?: boolean;
 }
 
-export function ShareAmounts({ credits, label }: ShareAmountsProps) {
+export function ShareAmounts({ credits, label, tight = false }: ShareAmountsProps) {
   const { l10n } = useLocalization();
   const language = useLanguage();
   if (credits.length === 0) {
@@ -31,7 +33,7 @@ export function ShareAmounts({ credits, label }: ShareAmountsProps) {
       {credits.map((credit) => (
         <li
           key={credit.partner.id}
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border py-1 type-body text-ink"
+          className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border type-body text-ink ${tight ? '' : 'py-1'}`}
         >
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span lang={language}>{displayName(credit.partner, language)}</span>

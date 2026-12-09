@@ -18,13 +18,26 @@ interface MultiPickerProps extends FieldControlProps {
   onChange: (values: PickerValue[]) => void;
   /** Turns the record a picker gave back into a value of this list (the same one every form of the screen uses). */
   valueOf: (hit: { id: number; code: string; name_ur: string; name_en: string }) => PickerValue;
+  /** The chosen ones stand beside the picker and the hint is only read out, where height is short (an entry card). */
+  compact?: boolean;
 }
 
-export function MultiPicker({ scope, values, onChange, valueOf, ...control }: MultiPickerProps) {
+export function MultiPicker({
+  scope,
+  values,
+  onChange,
+  valueOf,
+  compact = false,
+  ...control
+}: MultiPickerProps) {
   const { l10n } = useLocalization();
   const language = useLanguage();
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div
+      className={
+        compact ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex min-w-0 flex-col gap-2'
+      }
+    >
       {values.length === 0 ? null : (
         <ul className="flex flex-wrap gap-2">
           {values.map((value) => {
@@ -51,17 +64,19 @@ export function MultiPicker({ scope, values, onChange, valueOf, ...control }: Mu
           })}
         </ul>
       )}
-      <Picker
-        {...control}
-        scope={scope}
-        value={null}
-        onChange={(hit) => {
-          if (hit === null || values.some((candidate) => candidate.id === hit.id)) return;
-          onChange([...values, valueOf(hit)]);
-        }}
-      />
+      <div className={compact ? 'min-w-0 flex-1' : 'min-w-0'}>
+        <Picker
+          {...control}
+          scope={scope}
+          value={null}
+          onChange={(hit) => {
+            if (hit === null || values.some((candidate) => candidate.id === hit.id)) return;
+            onChange([...values, valueOf(hit)]);
+          }}
+        />
+      </div>
       <Localized id="ui-multi-hint">
-        <p className="type-body text-ink-muted" />
+        <p className={compact ? 'sr-only' : 'type-body text-ink-muted'} />
       </Localized>
     </div>
   );

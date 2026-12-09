@@ -12,6 +12,8 @@ import { Button, Field, TextInput } from '../../../shared/ui';
 import { usePartnerList } from '../../partners';
 import { OptionsList } from '../components/OptionsList';
 import { askId, choiceId, shareRowOf } from './choice-words';
+import { EntryChoices } from './edit/EntryChoices';
+import { entryOfChoice } from './edit/model';
 
 interface DraftQuestionProps {
   question: DraftQuestionData;
@@ -27,7 +29,7 @@ const TITLE_ID = 'assistant-draft-question-title';
 function Prompt({ id, vars }: { id: string; vars?: Record<string, string> }) {
   return (
     <Localized id={id} {...(vars === undefined ? {} : { vars })}>
-      <p id={TITLE_ID} className="type-lead text-ink" />
+      <p id={TITLE_ID} className="type-lead text-ink shortest:type-label" />
     </Localized>
   );
 }
@@ -52,11 +54,28 @@ export function DraftQuestion({ question, partnerKey, onAnswer }: DraftQuestionP
   const records = question.choices.flatMap((choice) =>
     choice.option === undefined ? [] : [choice.option],
   );
+  // "کون سا؟" of an edit: each choice is a saved entry (plan 113 Section 11 point 2).
+  const entries = question.choices.flatMap((choice) => {
+    const entry = entryOfChoice(choice);
+    return entry === undefined ? [] : [{ value: choice.value, entry }];
+  });
+  if (entries.length > 0) {
+    return (
+      <EntryChoices
+        choices={entries}
+        onPick={(value) => {
+          onAnswer(question.key, { choice: value });
+        }}
+      />
+    );
+  }
   const words = question.choices.filter((choice) => choice.option === undefined);
   return (
+    // In the shortest window (1024 x 600) the question and its answer share a row, so the compulsory boxes under it
+    // still fit (PRD FR-7.97).
     <section
       aria-labelledby={TITLE_ID}
-      className="flex flex-col gap-2 rounded-3 border border-border bg-surface-sunken p-3"
+      className="flex flex-col gap-2 rounded-3 border border-border bg-surface-sunken p-3 shortest:flex-row shortest:flex-wrap shortest:items-center shortest:gap-x-3 shortest:px-3 shortest:py-0"
     >
       {shareRowOf(question.key) === null || partnerKey === undefined || partnerKey === '' ? (
         <Prompt id={prompt} />
@@ -93,6 +112,7 @@ export function DraftQuestion({ question, partnerKey, onAnswer }: DraftQuestionP
       )}
       {question.choices.length > 0 ? null : (
         <form
+          className="shortest:min-w-0 shortest:flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             if (typed.trim() === '') return;

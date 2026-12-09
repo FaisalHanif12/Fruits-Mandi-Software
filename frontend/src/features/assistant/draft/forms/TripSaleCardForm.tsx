@@ -45,7 +45,7 @@ import { useCardForm, useStable } from './useCardForm';
 import { VentureBox, useOpenTrips } from './venture-parts';
 
 /** The purchases of the trip that still have نگ for another shop (PRD FR-12.41), as the trip screen offers them. */
-function PurchaseChoice({
+export function PurchaseChoice({
   tripId,
   value,
   shop,
