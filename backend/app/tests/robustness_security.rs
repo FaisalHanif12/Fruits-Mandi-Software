@@ -1743,6 +1743,11 @@ fn command_table() -> Vec<(&'static str, Value, bool)> {
             json!({ "input": { "action": "receipt", "conversation_id": null } }),
             true,
         ),
+        (
+            "assistant_list_refresh",
+            json!({ "input": { "conversation_id": "c-1", "list_id": "l-1" } }),
+            true,
+        ),
         // Plan 113: the amount in words of a typed amount, for the card. Read only.
         (
             "assist_amount_words",

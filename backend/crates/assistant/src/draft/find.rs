@@ -234,7 +234,7 @@ fn type_words() -> Vec<String> {
         .collect()
 }
 
-fn owners_number(env: &Env<'_>, path: &str) -> Option<QuestionNumber> {
+pub(super) fn owners_number(env: &Env<'_>, path: &str) -> Option<QuestionNumber> {
     let n: usize = path.strip_prefix("q.n")?.parse().ok()?;
     env.numbers.get(n.checked_sub(1)?).cloned()
 }
@@ -343,15 +343,20 @@ fn node_of(entry: &DraftEntryRef, found: Option<&FoundEntry>) -> Node {
     Node::obj(fields)
 }
 
+/// The search of a `find_entry` input: run by the tool, and again by `prepare_entry` for an edit.
+pub(super) fn again(env: &Env<'_>, state: &State, args: &Value) -> Result<Entries, Stop> {
+    let input: ToolInput = tools::input(args)?;
+    let query = query_of(env, state, &input)?;
+    find(env.ctx, &query, env.partner_locked).map_err(tools::service_stop)
+}
+
 /// The tool `find_entry`: read only. Its result holds each entry's amount as a figure the answer
 /// may cite, never as text the model could change.
 ///
 /// # Errors
 /// [`Stop::Error`] for an input that is not allowed; [`Stop::Locked`] for سرمایہ while locked.
 pub fn tool(env: &Env<'_>, state: &State, args: &Value) -> Result<Draft, Stop> {
-    let input: ToolInput = tools::input(args)?;
-    let query = query_of(env, state, &input)?;
-    let found = match find(env.ctx, &query, env.partner_locked).map_err(tools::service_stop)? {
+    let found = match again(env, state, args)? {
         Entries::Locked => return Err(Stop::Locked),
         Entries::Found(found) => found,
     };

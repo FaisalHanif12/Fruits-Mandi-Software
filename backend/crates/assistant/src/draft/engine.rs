@@ -275,7 +275,32 @@ pub(super) fn find_partner(run: &Run<'_>, words: &str) -> Found {
     if !exact.is_empty() {
         return found_of(exact);
     }
-    found_of(all.into_iter().filter(|o| hit(o, false)).collect())
+    let prefix: Vec<AnswerOption> = all.iter().filter(|o| hit(o, false)).cloned().collect();
+    if !prefix.is_empty() {
+        return found_of(prefix);
+    }
+    // Words of the sentence stand beside his name ("bachon ki fees", "ne wapas kiya"): the partner
+    // is the one that a word names exactly and alone ("partner" is in every name, so it names none).
+    let mut named: Vec<AnswerOption> = Vec::new();
+    for word in &typed {
+        let owners: Vec<&AnswerOption> = all
+            .iter()
+            .filter(|option| {
+                let mut own = name_words(&option.name.name_ur);
+                own.extend(name_words(&option.name.name_en));
+                own.contains(word)
+            })
+            .collect();
+        if let [only] = owners.as_slice()
+            && !named.contains(only)
+        {
+            named.push((*only).clone());
+        }
+    }
+    if named.len() == 1 {
+        return found_of(named);
+    }
+    Found::Nothing
 }
 
 /// An expense head by its name (PRD FR-7.69): raw hits first, then the Urdu spelling of a word typed
@@ -821,22 +846,36 @@ pub(super) fn end(run: &Run<'_>, draft_id: &str, outcome: DraftOutcome) {
 
 /// The conversation's open card, or `None`. A card untouched for 30 minutes is ended as expired
 /// (state S14).
-fn live_card(run: &Run<'_>, conversation_id: &str) -> Option<CardState> {
-    let card = run.d.runtime.card_of_conversation(conversation_id)?;
-    if card.is_stale() {
-        end(run, &card.draft_id, DraftOutcome::Expired);
-        return None;
-    }
-    // The row is the truth: a draft that ended by a logout, a lock, a save or a close is no card.
-    let open = assistant_drafts::get(run.d.ctx, &card.draft_id)
-        .ok()
-        .flatten()
-        .is_some_and(|row| row.outcome == "open");
-    if !open {
+pub(super) fn live_card(run: &Run<'_>, conversation_id: &str) -> Option<CardState> {
+    loop {
+        let card = run.d.runtime.card_of_conversation(conversation_id)?;
+        if card.is_stale() {
+            end(run, &card.draft_id, DraftOutcome::Expired);
+            continue;
+        }
+        // The row is the truth: a draft that ended by a logout, a lock, a save or a close is no card.
+        let open = assistant_drafts::get(run.d.ctx, &card.draft_id)
+            .ok()
+            .flatten()
+            .is_some_and(|row| row.outcome == "open");
+        if open {
+            return Some(card);
+        }
         run.d.runtime.take_card(&card.draft_id);
-        return None;
     }
-    Some(card)
+}
+
+/// A conversation holds the card on screen and at most one that waits for "leave the first one?"
+/// (plan 113 Section 6): a newer request takes the place of the one that waited. `shown` is the
+/// card of the reply being sent.
+pub(crate) fn keep_one_waiting(run: &Run<'_>, conversation_id: &str, shown: &str) {
+    let cards = run.d.runtime.cards_of_conversation(conversation_id);
+    if cards.first().is_none_or(|first| first.draft_id == shown) {
+        return;
+    }
+    for card in cards.iter().skip(1).filter(|card| card.draft_id != shown) {
+        end(run, &card.draft_id, DraftOutcome::Left);
+    }
 }
 
 /// Keeps the action of the row in step with the card after a `kind` answer.
@@ -848,7 +887,7 @@ fn sync_action(run: &Run<'_>, card: &CardState, before: DraftAction) {
 
 // ---- a new request ---------------------------------------------------------------------------
 
-fn action_of(intent: Intent) -> DraftAction {
+pub(super) fn action_of(intent: Intent) -> DraftAction {
     match intent {
         Intent::Receipt => DraftAction::Receipt,
         Intent::Payment => DraftAction::Payment,
@@ -867,7 +906,7 @@ fn action_of(intent: Intent) -> DraftAction {
 /// the books: nothing is drafted for him (W9), but the rest of what the Owner said is read, so it can
 /// be kept for the new account (PRD FR-7.94). A head, partner or name that is not found leaves its
 /// box empty for the card to ask.
-fn fill_request(
+pub(super) fn fill_request(
     run: &Run<'_>,
     card: &mut CardState,
     request: &Request,
@@ -905,7 +944,12 @@ fn fill_request(
             if !words.is_empty() {
                 if card.action == DraftAction::ShopExpense {
                     let found = find_head(run, &words)?;
-                    put_found(card, "head", found, FieldSource::Question);
+                    let read = put_found(card, "head", found, FieldSource::Question);
+                    // Only the shop's خرچہ has a head (a partner's personal one has a reason), so a
+                    // head named in the words settles the kind: it is not asked (plan 113 W15).
+                    if kind.is_none() && matches!(read, Read::Filled) {
+                        card.set("kind", "shop", FieldSource::AppDefault);
+                    }
                 } else {
                     put_found(
                         card,
@@ -966,6 +1010,15 @@ fn fill_request(
         };
         card.set(key, &amount, FieldSource::Question);
     }
+    // The day the Owner said. A date that is no day of the calendar leaves the box for him.
+    if let Some(day) = request.day
+        && card.has("date")
+    {
+        match edit::date_of(run, day) {
+            Some(date) => card.set("date", &date.to_iso(), FieldSource::Question),
+            None => card.set("date", "", FieldSource::Card),
+        };
+    }
     Ok(unknown)
 }
 
@@ -997,6 +1050,27 @@ fn open_card(
         finished.finish_reason = Some("local".to_owned());
         return Ok(finished);
     }
+    let no_name = request.is_none_or(|r| r.words.is_empty());
+    open_with(
+        run,
+        conversation_id,
+        action,
+        no_name,
+        |card| match request {
+            Some(request) => fill_request(run, card, request),
+            None => Ok(None),
+        },
+    )
+}
+
+/// A new card of an action, filled by `fill`, which returns a name that is not in the books. Nothing
+/// is kept and nothing is shown: a row of a list card is built this way (plan 113 Section 5.3).
+pub(super) fn build_card(
+    run: &Run<'_>,
+    conversation_id: &str,
+    action: DraftAction,
+    fill: impl FnOnce(&mut CardState) -> Result<Option<String>, ServiceError>,
+) -> Result<(CardState, Option<String>), ServiceError> {
     let code = phase_b::next_code_for(run, action);
     let mut card = CardState::new(
         &fresh_id(run),
@@ -1016,10 +1090,21 @@ fn open_card(
         }
         _ => {}
     }
-    let unknown = match request {
-        Some(request) => fill_request(run, &mut card, request)?,
-        None => None,
-    };
+    let unknown = fill(&mut card)?;
+    Ok((card, unknown))
+}
+
+/// A new card of an action, filled by `fill`, which returns a name that is not in the books.
+/// `no_name` is true when the words give no name of their own, so a new account can take the name
+/// a voucher was waiting for.
+pub(super) fn open_with(
+    run: &Run<'_>,
+    conversation_id: &str,
+    action: DraftAction,
+    no_name: bool,
+    fill: impl FnOnce(&mut CardState) -> Result<Option<String>, ServiceError>,
+) -> Result<Finished, ServiceError> {
+    let (mut card, unknown) = build_card(run, conversation_id, action, fill)?;
     if let Some(party_text) = unknown {
         // Nothing is drafted for a name that is not there. What else the Owner said (the amount) is
         // kept in memory, so the voucher can come back once the account is made (PRD FR-7.94).
@@ -1044,7 +1129,7 @@ fn open_card(
             | DraftAction::MoneyLentPerson
             | DraftAction::Khata
             | DraftAction::AgentShop
-    ) && request.is_none_or(|r| r.words.is_empty())
+    ) && no_name
     {
         run.d
             .runtime
@@ -1132,10 +1217,14 @@ fn saved_account_for(
 ///
 /// # Errors
 /// `ServiceError::Db` when the draft row cannot be written.
+///
+/// `for_model` is set when the message is a write the app cannot read well: then the model reads
+/// it, and no other shortcut of the app answers it.
 pub(crate) fn try_ask(
     run: &Run<'_>,
     conv: &Conversation,
     text: &str,
+    for_model: &mut bool,
 ) -> Result<Option<Finished>, ServiceError> {
     let live = live_card(run, &conv.id);
     // A saved entry is named: its edit card, before the words are read as a new one.
@@ -1154,26 +1243,68 @@ pub(crate) fn try_ask(
         let error = FieldError::new(ErrorCode::ErrEditDateFixed, "date");
         return Ok(Some(edit::refused(error, entry)));
     }
+    // A correction of a row of the list on screen ("arshad wali wasooli 3500 kar do") is read before
+    // the editor of saved entries takes the words.
+    if let Some(finished) = super::list::try_correct(run, conv, text)? {
+        return Ok(Some(finished));
+    }
     let edited = match edit_ventures::try_open(run, &conv.id, text)? {
         Some(finished) => Some(finished),
         None => match hear::hear_edit(text) {
-            Some(request) => Some(edit::open(run, &conv.id, &request, text)?),
+            Some(request) => {
+                let finished = edit::open(run, &conv.id, &request, text)?;
+                // The model reads it, never the reader of new entries: that would add a second one.
+                if finished.outcome == AskOutcome::NotFound && read_too_much(run, &request.words)? {
+                    if let Some(card) = live {
+                        run.d.runtime.put_card(card);
+                    }
+                    *for_model = true;
+                    return Ok(None);
+                }
+                Some(finished)
+            }
             None => None,
         },
     };
+    // A new card never closes the one on screen: the panel asks the Owner which to keep (plan 113
+    // Section 6), and a refusal changes nothing.
     if let Some(finished) = edited {
-        // A new card replaces the open one; a refusal leaves it as it was.
-        if let Some(old) = live {
-            match &finished.draft {
-                Some(card) if card.draft_id != old.draft_id => {
-                    end(run, &old.draft_id, DraftOutcome::Left);
-                }
-                _ => run.d.runtime.put_card(old),
-            }
-        }
         return Ok(Some(finished));
     }
-    if let Some(request) = hear::hear(text) {
+    // Several entries in one message, or a correction or an answer to a row of an open list (plan 113
+    // Section 5.3).
+    if let Some(finished) = super::list::try_ask(run, conv, text)? {
+        return Ok(Some(finished));
+    }
+    // The day the words say is read apart from the rest: its words are no name and no amount.
+    let said_day = hear::day_of_words(text);
+    let reader_text = match said_day {
+        Some(_) => hear::without_day_words(text),
+        None => text.to_owned(),
+    };
+    if let Some(mut request) = hear::hear(&reader_text) {
+        // "galat tha", "badal do": a change to an entry that exists is never a new entry card, which
+        // saved would post the money twice. The app did not find the entry, so the model searches.
+        if hear::says_edit(text) {
+            if let Some(card) = live {
+                run.d.runtime.put_card(card);
+            }
+            *for_model = true;
+            return Ok(None);
+        }
+        match said_day {
+            // A day the app cannot read ("parson", two dates): the model reads the message, and the
+            // day box is left for the Owner (a wrong day is never filled in for him).
+            Some(None) => {
+                if let Some(card) = live {
+                    run.d.runtime.put_card(card);
+                }
+                *for_model = true;
+                return Ok(None);
+            }
+            Some(Some(day)) => request.day = Some(day),
+            None => {}
+        }
         // "akram ne qist 5000 di" names no garden: it is no garden card, and the open card stays.
         if !phase_c::fits_the_books(run, &request)? {
             if let Some(card) = live {
@@ -1181,12 +1312,23 @@ pub(crate) fn try_ask(
             }
             return Ok(None);
         }
-        // A new request replaces the card that is open: it is left, nothing is saved (Phase A).
-        if let Some(old) = &live {
-            end(run, &old.draft_id, DraftOutcome::Left);
-        }
         let action = action_of(request.intent);
-        return open_card(run, &conv.id, action, Some(&request), Some(text)).map(Some);
+        let finished = open_card(run, &conv.id, action, Some(&request), Some(text))?;
+        // A partner's personal خرچہ has a reason ("bachon ki fees"): words beside his name that are
+        // no name are that reason, which the model reads from the message, never guessed here.
+        if matches!(request.intent, Intent::Expense(Some(ExpenseKind::Partner)))
+            && words_beside_partner(run, &request.words)
+        {
+            run.d.runtime.take_pending(&conv.id);
+            *for_model = true;
+            return Ok(None);
+        }
+        if finished.outcome == AskOutcome::NotFound && read_too_much(run, &request.words)? {
+            run.d.runtime.take_pending(&conv.id);
+            *for_model = true;
+            return Ok(None);
+        }
+        return Ok(Some(finished));
     }
     let Some(mut card) = live else {
         return Ok(None);
@@ -1203,6 +1345,46 @@ pub(crate) fn try_ask(
         Read::NotFound => not_found(card.action, Some(&card), run),
         _ => show(run, &card),
     }))
+}
+
+/// True when words stand beside the partner's name that name no partner and are no plain verb of
+/// the sentence ("kiya", "jama"): they are a reason, a thing the app cannot place.
+fn words_beside_partner(run: &Run<'_>, words: &[String]) -> bool {
+    const VERBS: [&str; 14] = [
+        "kiya", "kia", "kiye", "diya", "dia", "liya", "lia", "jama", "karwaya", "karaya", "کیا",
+        "دیا", "لیا", "جمع",
+    ];
+    let own: Vec<String> = partner_options(run)
+        .iter()
+        .flat_map(|option| {
+            let mut own = name_words(&option.name.name_ur);
+            own.extend(name_words(&option.name.name_en));
+            own
+        })
+        .collect();
+    words
+        .iter()
+        .flat_map(|w| name_words(w))
+        .any(|w| !own.contains(&w) && !VERBS.contains(&w.as_str()) && w != "کروایا")
+}
+
+/// True when the words named nobody as a whole but one of them does: the app read more than a name
+/// ("rahim bhai pakra di"), so the model reads the message instead of the app saying that nobody
+/// has that name.
+fn read_too_much(run: &Run<'_>, words: &[String]) -> Result<bool, ServiceError> {
+    if words.len() < 2 {
+        return Ok(false);
+    }
+    for word in words {
+        if !matches!(find_account(run, word)?, Found::Nothing)
+            || !matches!(find_partner(run, word), Found::Nothing)
+            || !matches!(resolve::find_lent_person(run, word)?, Found::Nothing)
+            || !matches!(resolve::find_khata(run, word)?, Found::Nothing)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A chat message while a card is open: a correction (W17), or the answer to the first missing
@@ -1282,7 +1464,7 @@ fn correct(
 
 // ---- the commands -----------------------------------------------------------------------------
 
-fn conversation_of(
+pub(super) fn conversation_of(
     d: &Deps<'_>,
     given: Option<&str>,
 ) -> Result<(String, Conversation), ServiceError> {
@@ -1314,9 +1496,6 @@ pub fn start(d: &Deps<'_>, input: &AssistantDraftStartInput) -> Result<AskReply,
         .ok_or_else(|| ServiceError::reject(ErrorCode::ErrAssistantBusy))?;
     let (id, conv) = conversation_of(d, input.conversation_id.as_deref())?;
     let run = Run::new(d)?;
-    if let Some(old) = live_card(&run, &id) {
-        end(&run, &old.draft_id, DraftOutcome::Left);
-    }
     let turn = Turn {
         question: format!("write:{}", input.action.word()),
         ..Turn::default()
@@ -1345,9 +1524,6 @@ pub(crate) fn continue_after_code(
     if run.partner_locked {
         return Err(ServiceError::reject(ErrorCode::ErrPartnerLocked));
     }
-    if let Some(old) = live_card(run, &conv.id) {
-        end(run, &old.draft_id, DraftOutcome::Left);
-    }
     let finished = match typed.and_then(|t| hear::hear_edit(t).map(|r| (r, t))) {
         Some((request, text)) => edit::open(run, &conv.id, &request, text)?,
         None => {
@@ -1367,6 +1543,10 @@ pub(crate) fn continue_after_code(
 /// `ERR_DRAFT_NOT_FOUND` / `ERR_DRAFT_NOT_OPEN` on `draft_id`; `ERR_OUT_OF_RANGE` on `choice` or
 /// `key`; `ERR_FORMAT_INVALID` on `text` for words the box cannot take.
 pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskReply, ServiceError> {
+    // A row of a list card is read as one card is, and the whole list comes back (plan 113 Section 5.3).
+    if let Some(reply) = super::list::answer(d, input)? {
+        return Ok(reply);
+    }
     let typed = input
         .text
         .as_deref()
@@ -1510,7 +1690,8 @@ pub fn expire_conversation(
     conversation_id: &str,
 ) {
     runtime.take_pending(conversation_id);
-    if let Some(card) = runtime.card_of_conversation(conversation_id) {
+    super::list::expire_conversation(ctx, runtime, conversation_id);
+    for card in runtime.cards_of_conversation(conversation_id) {
         runtime.take_card(&card.draft_id);
         let _ = assistant_drafts::close(ctx, &card.draft_id, DraftOutcome::Expired.word());
     }

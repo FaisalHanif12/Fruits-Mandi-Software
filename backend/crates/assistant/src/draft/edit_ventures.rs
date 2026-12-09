@@ -33,10 +33,12 @@ use mandi_services::core::money::Paisa;
 use mandi_services::core::purchases::{
     PurchaseGetInput, PurchaseRow, PurchaseStatus, PurchasesListInput,
 };
+use mandi_services::core::text;
+use mandi_services::core::translit::Direction;
 use mandi_services::core::trips::{TripEntryKind, TripEntryRow, TripGetInput, TripRow};
 use mandi_services::core::ventures::{EntryPart, MoneySource, VentureStatus};
 use mandi_services::domain::figures::{self, NumberUnit};
-use mandi_services::{ServiceError, gardens, purchases, trips};
+use mandi_services::{ServiceError, gardens, purchases, translit, trips};
 
 use super::edit::{self, Loaded, Loading};
 use super::find::{DraftEntryRef, MAX_MATCHES};
@@ -198,6 +200,26 @@ words!(
 );
 words!(trip_words, ["safar", "trip", "سفر"]);
 words!(qist_words, ["qist", "kist", "qisat", "installment", "قسط"]);
+// "qist 110000 kar do", "spray kharche ko 13000 karo": the closing that sets the value of one that exists.
+words!(
+    set_words,
+    [
+        "kar",
+        "karo",
+        "kardo",
+        "kardein",
+        "kardain",
+        "krdo",
+        "کر",
+        "کرو",
+        "کریں",
+        "کردو",
+        "کردیں"
+    ]
+);
+words!(ko_words, ["ko", "کو"]);
+// "aakhri qist": the newest of the entries the other words fit.
+words!(last_words, ["aakhri", "akhri", "aakhir", "last", "آخری"]);
 words!(
     rent_words,
     [
@@ -402,6 +424,11 @@ struct Ask {
     new_date: Option<(&'static str, Day)>,
     /// Only "ki jagah" or "nahi" points at a saved entry: an open new card takes such words first.
     weak: bool,
+    /// "aakhri qist": only the newest of the entries the other words fit.
+    last: bool,
+    /// Plain reasons said in the words ("spray", "truck"): they pick among the costs of a garden or
+    /// a trip, when they fit any.
+    reasons: Vec<String>,
 }
 
 type Token = (String, String);
@@ -583,8 +610,19 @@ fn points_at_saved(toks: &[Token]) -> (bool, bool) {
         .any(|(raw, _)| raw.chars().any(|c| c.is_ascii_digit()));
     let sell = has(toks, sell_words()) && has(toks, date_words()) && numbers;
     let rent = has(toks, rent_words()) && numbers && has(toks, command_words());
-    let strong =
-        has(toks, edit_words()) || has(toks, number_words()) || labelled || wali || sell || rent;
+    // "spray kharche ko 13000 karo", "aakhri qist 110000 kar do": the entry is named by its noun
+    // and "ko", or by "last", and the number is the new value.
+    let set_to = has(toks, set_words())
+        && numbers
+        && (has(toks, last_words())
+            || (0..toks.len()).any(|i| entry_noun(i) && is(toks, i.saturating_add(1), ko_words())));
+    let strong = has(toks, edit_words())
+        || has(toks, number_words())
+        || labelled
+        || wali
+        || sell
+        || rent
+        || set_to;
     let weak = !strong && numbers && has(toks, instead_words());
     (strong, weak)
 }
@@ -846,6 +884,9 @@ fn values(toks: &[Token], kind: Kind, garden: Option<bool>, weak: bool) -> Ask {
                 entry_words(),
                 expense_words(),
                 unit_words(),
+                set_words(),
+                ko_words(),
+                last_words(),
             ]
             .into_iter()
             .any(|set| set.contains(&k))
@@ -862,6 +903,12 @@ fn values(toks: &[Token], kind: Kind, garden: Option<bool>, weak: bool) -> Ask {
         said,
         new_date: new_date.map(|day| (if sell { "sell_date" } else { "season_end" }, day)),
         weak,
+        last: has(toks, last_words()),
+        reasons: toks
+            .iter()
+            .filter(|(raw, _)| hear::is_reason_noun(raw))
+            .map(|(raw, _)| raw.clone())
+            .collect(),
     }
 }
 
@@ -1429,7 +1476,45 @@ fn candidates(run: &Run<'_>, ask: &Ask) -> Result<Vec<Candidate>, ServiceError> 
             .cmp(&a.entry.date)
             .then(b.entry.id.cmp(&a.entry.id))
     });
+    let mut kept_all = false;
+    // "spray kharche": a reason said in Roman letters picks the costs kept in Urdu. When none fits,
+    // all stay and the Owner is asked which.
+    if !ask.reasons.is_empty() {
+        let narrowed: Vec<Candidate> = found
+            .iter()
+            .filter(|c| {
+                ask.reasons
+                    .iter()
+                    .all(|word| fits_reason(run, &c.words, word))
+            })
+            .cloned()
+            .collect();
+        if narrowed.is_empty() {
+            // No cost has the reason: "the newest" is no pick among all of them, the Owner chooses.
+            kept_all = true;
+        } else {
+            found = narrowed;
+        }
+    }
+    if ask.last && !kept_all {
+        found.truncate(1);
+    }
     Ok(found)
+}
+
+/// True when one of the words starts with the typed word, or with its Urdu spelling.
+fn fits_reason(run: &Run<'_>, own: &[String], typed: &str) -> bool {
+    let typed = engine::name_words(typed);
+    typed.iter().all(|word| {
+        own.iter().any(|o| o.starts_with(word.as_str()))
+            || translit::suggest(&run.snap, word, Direction::ToUrdu)
+                .unwrap_or_default()
+                .iter()
+                .any(|s| {
+                    let urdu = text::search_ur(&s.text);
+                    !urdu.is_empty() && own.iter().any(|o| o.starts_with(urdu.as_str()))
+                })
+    })
 }
 
 // ---- loading a saved record --------------------------------------------------------------------

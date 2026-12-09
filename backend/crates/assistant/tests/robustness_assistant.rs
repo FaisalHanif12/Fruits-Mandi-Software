@@ -3301,7 +3301,9 @@ fn attack_10_every_recorded_transcript_of_the_golden_questions_writes_only_the_l
 }
 
 #[test]
-fn attack_10_the_tools_are_exactly_ten_and_none_is_called_like_a_write() {
+// plan 113 T7: lead approved, robustness rechecks at the gate. Two tools were added (find_entry and
+// prepare_entry); they write nothing, and no field of any tool starts with a write verb.
+fn attack_10_the_tools_are_exactly_twelve_and_none_is_called_like_a_write() {
     let (h, _) = private_day();
     let (_, requests) = ask(&h, "ikram", None, gives_up());
     let names: Vec<String> = requests[0]["tools"]
@@ -3322,7 +3324,9 @@ fn attack_10_the_tools_are_exactly_ten_and_none_is_called_like_a_write() {
             "calculate",
             "estimate",
             "app_help",
-            "app_state"
+            "app_state",
+            "find_entry",
+            "prepare_entry"
         ]
     );
     // The tools take no id of a row to change, no amount to post and no free text for the books.

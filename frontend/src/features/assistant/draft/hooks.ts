@@ -12,6 +12,7 @@ import type { UiError } from '../../../bindings/UiError';
 import { uiErrorOf } from '../../../shared/api';
 import { assistantDraftAnswer, assistantDraftClose } from '../api';
 import { useAssistantStore } from '../store';
+import { SYNCED_BOXES } from './card-fields';
 import { useCardStore } from './card-store';
 import { isPicking } from './edit/model';
 import type { DraftSaveFn } from './forms/types';
@@ -145,25 +146,6 @@ export function useCardRunner(): CardRunner {
   return { answer, save, leave };
 }
 
-/** The boxes the app reads again when the Owner types in the card, so the warnings follow what is on the card. */
-const SYNCED: Readonly<Record<string, 'text' | 'choice'>> = {
-  party: 'choice',
-  partner: 'choice',
-  person: 'choice',
-  khata: 'choice',
-  head: 'choice',
-  item: 'choice',
-  // A commission rule is checked against the rules that cover the same dates (X15, PRD FR-11.5).
-  side: 'choice',
-  charge: 'choice',
-  method: 'choice',
-  value: 'text',
-  from_date: 'text',
-  to_date: 'text',
-  amount: 'text',
-  date: 'text',
-};
-
 /** How long the card waits after the last key before it tells the backend (plan 113 Section 9, FR-7.99). */
 export const CARD_SYNC_MS = 500;
 
@@ -179,7 +161,7 @@ export function useCardSync(): void {
     const { open } = state;
     if (open?.stage !== 'open') return '';
     const boxes = open.card.fields
-      .filter((field) => field.source === 'card' && SYNCED[field.key] !== undefined)
+      .filter((field) => field.source === 'card' && SYNCED_BOXES[field.key] !== undefined)
       .filter((field) => field.text.trim() !== '')
       .map((field) => ({ key: field.key, text: field.text.trim() }));
     return boxes.length === 0 ? '' : JSON.stringify({ id: open.card.draft_id, boxes });
@@ -198,7 +180,7 @@ export function useCardSync(): void {
           const mark = `${id}:${box.key}`;
           if (told.current.get(mark) === box.text) continue;
           told.current.set(mark, box.text);
-          const how = SYNCED[box.key];
+          const how = SYNCED_BOXES[box.key];
           try {
             const reply = await assistantDraftAnswer({
               conversation_id: useAssistantStore.getState().conversationId ?? '',

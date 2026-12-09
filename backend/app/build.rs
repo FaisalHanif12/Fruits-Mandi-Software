@@ -388,6 +388,7 @@ const APP_COMMANDS: &[&str] = &[
     "assistant_draft_answer",
     "assistant_draft_close",
     "assistant_draft_start",
+    "assistant_list_refresh",
     // Plan 113: the amount in words of a typed amount, for the card.
     "assist_amount_words",
     // Plan 103, the روزنامچہ page.

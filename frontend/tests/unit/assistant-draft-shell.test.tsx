@@ -375,6 +375,15 @@ describe.each(LANGUAGES)('the entry card (%s)', (language) => {
       }),
     );
     expect(card).toBeInTheDocument();
+    // The WAITING draft is the one that is over, so the backend is told it; the first is not (finding 12).
+    expect(assistantApi.assistantDraftClose).toHaveBeenCalledWith({
+      draft_id: 'd-7a21',
+      outcome: 'left',
+    });
+    expect(assistantApi.assistantDraftClose).not.toHaveBeenCalledWith({
+      draft_id: 'd-7a1f',
+      outcome: 'left',
+    });
     // Leave it: the first card goes (told to the backend) and the second opens.
     await user.type(boxOf(language), 'kharcha add karo{Enter}');
     await user.click(

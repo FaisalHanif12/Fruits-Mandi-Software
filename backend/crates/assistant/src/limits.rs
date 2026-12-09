@@ -15,6 +15,8 @@ pub const MAX_MODEL_CALLS: u32 = 6;
 pub const MAX_REWRITES: u32 = 1;
 /// Tool calls of one question (12 since plan 52).
 pub const MAX_TOOL_CALLS: u32 = 12;
+/// The most entries one message may hold: the rows of a list card (PRD FR-7.101 [A]).
+pub const MAX_LIST_ROWS: usize = 30;
 /// Output tokens of one question, reasoning tokens included (4,000 since plan 52).
 pub const MAX_OUTPUT_TOKENS: u32 = 4_000;
 /// Output tokens of one model call.
@@ -22,7 +24,9 @@ pub const MAX_CALL_OUTPUT_TOKENS: u32 = 1_500;
 /// Input tokens of one question, cached tokens included (90,000 since plan 52).
 pub const MAX_INPUT_TOKENS: u32 = 90_000;
 /// The fixed part of a request (tools, instructions, answer schema), in tokens, as the `o200k_base`
-/// tokenizer counts it (the model counts about 3.4% more). 12,200 since plan 99 (PRD v1.60 FR-7.87,
+/// tokenizer counts it (the model counts about 3.4% more). 13,300 since plan 113 T7 (Umar approved
+/// about 13,500, plan 113 Q6): the tools `prepare_entry` and `find_entry` and the section on entries
+/// the Owner asks for (measured 13,238). It was 12,200 since plan 99 (PRD v1.60 FR-7.87,
 /// Umar approved up to 12,800 on 27-11-2026): the `period` word on reads, `bikri: "last"`, R13 per
 /// بکری and the new routing table (D6-system-prompt v1.15, measured 12,122). It was 11,800 since
 /// NFR v1.23 NFR-AI-5 and Code Standards v1.29 Q9 (Umar, 20-11-2026, plan 82): the three lines of D6-system-prompt v1.13 (zero is
@@ -34,7 +38,7 @@ pub const MAX_INPUT_TOKENS: u32 = 90_000;
 /// 12 tools, forgiving tools, typed names, general advice, one-call help and the whole-year
 /// estimate. It was 9,500 in v1.2: the tools list the sort and where words of every report and
 /// view, and the tool `app_help` comes with the help button.
-pub const MAX_PREFIX_TOKENS: u32 = 12_200;
+pub const MAX_PREFIX_TOKENS: u32 = 13_300;
 /// Seconds one try of a model call may wait for the reply (plan 82, lead decision 20-11-2026; it
 /// was 12 in plan 55): the model takes 4 to 10 s a call on a good line, and a call that carries tool
 /// results was cut at 12 s four times in a row in the question log (ids 42 to 45). The first try is

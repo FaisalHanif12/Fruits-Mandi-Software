@@ -480,6 +480,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         commands::assistant::assistant_draft_answer,
         commands::assistant::assistant_draft_close,
         commands::assistant::assistant_draft_start,
+        commands::assistant::assistant_list_refresh,
         // Plan 113: the amount in words of a typed amount, for the card.
         commands::assist::assist_amount_words,
         // Plan 103, the روزنامچہ page.

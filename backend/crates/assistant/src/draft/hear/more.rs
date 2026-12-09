@@ -106,6 +106,13 @@ more_words!(packing_nouns, ["packing", "pecking", "پیکنگ"]);
 more_words!(city_nouns, ["city", "shehar", "shahar", "sheher", "شہر"]);
 more_words!(store_nouns, ["store", "سٹور"]);
 more_words!(adda_nouns, ["adda", "اڈا", "اڈہ"]);
+// "nayi aarhti dukan Madina Fruit Company": another agent's shop (PRD FR-16.11).
+more_words!(
+    agent_nouns,
+    ["aarhti", "arhti", "aarhati", "arhati", "آڑھتی"]
+);
+// "Kasur shehar mein": the city of the one named, never a new city.
+more_words!(place_words, ["mein", "main", "me", "mai", "میں"]);
 more_words!(marka_nouns, ["marka", "mark", "مارکہ"]);
 more_words!(narration_nouns, ["narration", "narrations", "نریشن"]);
 more_words!(staff_nouns, ["staff", "amla", "عملہ"]);
@@ -398,6 +405,7 @@ fn request(intent: Intent, words: Vec<String>, typed: &str) -> Request {
         opening_side: None,
         extras: Vec::new(),
         lines: Vec::new(),
+        day: None,
     }
 }
 
@@ -516,15 +524,25 @@ fn has_number_of_money(toks: &[Token]) -> bool {
 
 /// A new entry of a list: the noun says which.
 fn master(typed: &str, toks: &[Token]) -> Option<Request> {
+    // "Bhatti Adda, Kasur shehar mein": the city noun tells where the adda is, so the adda is new.
+    let place = toks.iter().enumerate().find(|(i, t)| {
+        city_nouns().contains(&t.key)
+            && toks
+                .get(i.saturating_add(1))
+                .is_some_and(|n| place_words().contains(&n.key))
+    });
+    let city_is_place = place.is_some() && any_in(adda_nouns(), toks);
     let action = if any_in(expense_words(), toks) && any_in(head_nouns(), toks) {
         DraftAction::ExpenseHead
     } else if any_in(udhar_words(), toks) && any_in(person_words(), toks) {
         DraftAction::MoneyLentPerson
+    } else if any_in(agent_nouns(), toks) && any_in(dukan_words(), toks) {
+        DraftAction::AgentShop
     } else if any_in(item_nouns(), toks) {
         DraftAction::Item
     } else if any_in(packing_nouns(), toks) {
         DraftAction::Packing
-    } else if any_in(city_nouns(), toks) {
+    } else if any_in(city_nouns(), toks) && !city_is_place {
         DraftAction::City
     } else if any_in(store_nouns(), toks) {
         DraftAction::Store
@@ -539,7 +557,18 @@ fn master(typed: &str, toks: &[Token]) -> Option<Request> {
     } else {
         return None;
     };
+    // The city of an adda is not part of its name: "Kasur shehar mein" is left out.
+    let name_toks: Vec<Token> = match place {
+        Some((at, _)) if city_is_place => toks
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i < at.saturating_sub(1) || *i > at.saturating_add(1))
+            .map(|(_, t)| t.clone())
+            .collect(),
+        _ => toks.to_vec(),
+    };
     let skip = [
+        agent_nouns(),
         expense_words(),
         head_nouns(),
         udhar_words(),
@@ -563,7 +592,7 @@ fn master(typed: &str, toks: &[Token]) -> Option<Request> {
         trip_words(),
         dukan_words(),
     ];
-    let mut found = request(Intent::Direct(action), leftover(toks, &skip), typed);
+    let mut found = request(Intent::Direct(action), leftover(&name_toks, &skip), typed);
     found.extras = master_extras(toks, action);
     if action == DraftAction::MoneyLentPerson {
         found.extras.extend(person_extras(toks));
@@ -890,6 +919,19 @@ fn general(typed: &str, toks: &[Token]) -> Request {
         found.lines.clear();
     }
     found
+}
+
+/// The side each line of a جنرل says in the words (`dr` or `cr`), in the order of its lines. A line
+/// that names no side gives `None`.
+///
+/// Example: `general_sides("akram dr 1000, arshad cr 1000")` is `[Some("dr"), Some("cr")]`.
+pub(in crate::draft) fn general_sides(typed: &str) -> Vec<Option<&'static str>> {
+    let toks = tokens(typed);
+    general(typed, &toks)
+        .lines
+        .iter()
+        .map(|line| line.side)
+        .collect()
 }
 
 #[cfg(test)]

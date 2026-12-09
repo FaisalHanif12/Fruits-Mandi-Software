@@ -808,6 +808,8 @@ export function checkBackendTemplates(root, defined) {
     'c-{}-{}',
     // The id of an entry card's draft (plan 113), made like a conversation id.
     'd-{}-{}',
+    // The id of a list card (plan 113, FR-7.101): the draft id of its first row with "l-" in front.
+    'l-{}',
     'pre-migration-{}-{}-{}.db',
     'snapshot-{}.db',
     'verify-{}.db',

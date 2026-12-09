@@ -34,9 +34,8 @@ import {
   useWarmAssistant,
 } from '../hooks';
 import { useAssistantNavigation } from '../navigation';
-import { DraftCardView } from '../draft/DraftCardView';
-import { leaveOpenCard } from '../draft/hooks';
-import { useCardStore } from '../draft/card-store';
+import { DraftArea } from '../draft/DraftArea';
+import { leaveAllDrafts, useDraftOpen } from '../draft/open-draft';
 import { useAssistantStore } from '../store';
 import { AssistantLauncher, CHAT_WINDOW_ID } from './AssistantLauncher';
 import { ChatHeader, chatStateOf } from './ChatHeader';
@@ -58,7 +57,7 @@ export function AssistantDock() {
   const tall = useAssistantStore((state) => state.tall);
   const draft = useAssistantStore((state) => state.draft);
   // An open entry card gives the window its form size (plan 113 Section 7.1).
-  const cardOpen = useCardStore((state) => state.open !== null || state.waiting !== null);
+  const cardOpen = useDraftOpen();
   const entries = useAssistantStore((state) => state.entries);
   const secretRefused = useAssistantStore((state) => state.secretRefused);
   const { openDock, closeDock, setTall, setDraft, recallQuestion } = useAssistantStore.getState();
@@ -85,13 +84,13 @@ export function AssistantDock() {
   // takes the whole shell away, and the cleanup below clears the store with it.
   useEffect(() => {
     if (locked) {
-      leaveOpenCard('expired');
+      leaveAllDrafts('expired');
       useAssistantStore.getState().reset();
     }
   }, [locked]);
   useEffect(
     () => () => {
-      leaveOpenCard('expired');
+      leaveAllDrafts('expired');
       useAssistantStore.getState().reset();
     },
     [],
@@ -225,7 +224,7 @@ export function AssistantDock() {
                 }
               />
             </div>
-            <DraftCardView />
+            <DraftArea />
             <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-surface px-4 py-3">
               {showFooterChips ? (
                 <div className="flex flex-col gap-2">

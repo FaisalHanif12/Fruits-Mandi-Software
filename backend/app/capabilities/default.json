@@ -374,6 +374,7 @@
     "allow-assistant-draft-answer",
     "allow-assistant-draft-close",
     "allow-assistant-draft-start",
+    "allow-assistant-list-refresh",
     "allow-assist-amount-words",
     "allow-roznamcha-day",
     "allow-roznamcha-print-data",

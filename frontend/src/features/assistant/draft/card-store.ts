@@ -9,9 +9,9 @@
 // text the backend sent. Nothing is added up or rounded here (CLAUDE.md rule 1).
 
 import { create } from 'zustand';
+import { mergedCard, withField } from './card-fields';
 import { isPicking } from './edit/model';
 import type { DraftCard } from '../../../bindings/DraftCard';
-import type { DraftField } from '../../../bindings/DraftField';
 import type { DraftFormState, DraftSaved } from './forms/types';
 
 /** How far the card has got: boxes open, saved, or ended without a save. */
@@ -51,6 +51,8 @@ interface CardStore {
    * saved, not ended) the new one waits and the Owner is asked first.
    */
   openCard: (entryId: number, card: DraftCard, now: number) => void;
+  /** A card came while a list is open: it waits for "leave the first one?". */
+  wait: (entryId: number, card: DraftCard) => void;
   /** The Owner chose to leave the first card: the waiting one opens in its place. Returns the card left. */
   swapToWaiting: (now: number) => OpenCard | null;
   /** The Owner chose to keep the first card: the waiting one is dropped. */
@@ -88,45 +90,6 @@ function fresh(entryId: number, card: DraftCard, now: number): OpenCard {
   };
 }
 
-/** The text of one box of a card, or null when the card has no such box. */
-function textIn(card: DraftCard, key: string): string | null {
-  return card.fields.find((field) => field.key === key)?.text ?? null;
-}
-
-/**
- * The card after the backend sent it again. Every box the Owner typed (`source: 'card'`) keeps his text, unless the
- * reply is not a `sync` and the backend itself changed that box (its text now differs from the last backend card).
- */
-function merged(open: OpenCard, reply: DraftCard, mode: 'reply' | 'sync'): DraftCard {
-  const typed = open.card.fields.filter((field) => field.source === 'card');
-  const changed = (key: string) => textIn(open.backend, key) !== textIn(reply, key);
-  const keep = typed.filter(
-    // A rule's value written with "%" also sets its method, so the method follows the backend when it changed it.
-    (field) => !changed(field.key) || (mode === 'sync' && field.key !== 'method'),
-  );
-  return keep.reduce((next, field) => withField(next, field.key, field.text), reply);
-}
-
-/** The card with one field's text changed and marked as typed on the card. A field the card lacks is added. */
-function withField(card: DraftCard, key: string, text: string): DraftCard {
-  const before = card.fields.find((field) => field.key === key);
-  // What else the field carries (the saved text of an edit card) stays with it.
-  const typed: DraftField = {
-    ...before,
-    key,
-    text,
-    source: 'card',
-    required: before?.required ?? false,
-  };
-  const known = before !== undefined;
-  return {
-    ...card,
-    fields: known
-      ? card.fields.map((field) => (field.key === key ? typed : field))
-      : [...card.fields, typed],
-  };
-}
-
 export const useCardStore = create<CardStore>((set, get) => ({
   open: null,
   waiting: null,
@@ -144,12 +107,20 @@ export const useCardStore = create<CardStore>((set, get) => ({
     // The same card again (the Owner corrected it in the chat): it changes in place, nothing he typed is lost.
     if (open?.stage === 'open') {
       set({
-        open: { ...open, card: merged(open, card, 'reply'), backend: card, touchedAt: now },
+        open: {
+          ...open,
+          card: mergedCard(open.card, open.backend, card, 'reply'),
+          backend: card,
+          touchedAt: now,
+        },
         waiting: null,
       });
       return;
     }
     set({ open: fresh(entryId, card, now), waiting: null });
+  },
+  wait: (entryId, card) => {
+    set({ waiting: { entryId, card } });
   },
   swapToWaiting: (now) => {
     const { open, waiting } = get();
@@ -167,7 +138,7 @@ export const useCardStore = create<CardStore>((set, get) => ({
     set({
       open: {
         ...open,
-        card: merged(open, card, mode),
+        card: mergedCard(open.card, open.backend, card, mode),
         backend: card,
         touchedAt: mode === 'reply' ? now : open.touchedAt,
       },

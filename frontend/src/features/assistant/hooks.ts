@@ -32,8 +32,7 @@ import {
   assistantWarm,
   listenSteps,
 } from './api';
-import { leaveOpenCard } from './draft/hooks';
-import { useCardStore } from './draft/card-store';
+import { leaveAllDrafts, openFromReply } from './draft/open-draft';
 import { useAssistantStore, type Asked } from './store';
 
 export const ASSISTANT_STATUS_KEY = ['assistant_status'] as const;
@@ -121,10 +120,9 @@ export function useAssistantRunner(): AssistantRunner {
         (reply) => {
           useAssistantStore.getState().setReply(id, reply);
           syncCount(reply);
-          // An entry the assistant prepared opens as a card above the question box (plan 113, PRD FR-7.94).
-          if (reply.outcome === 'draft' && reply.draft !== undefined) {
-            useCardStore.getState().openCard(id, reply.draft, Date.now());
-          }
+          // An entry or a list the assistant prepared opens as a card above the question box (plan 113, PRD FR-7.94,
+          // FR-7.101).
+          if (reply.outcome === 'draft') openFromReply(id, reply);
         },
         (failure: unknown) => {
           const error = uiErrorOf(failure);
@@ -191,8 +189,8 @@ export function useStartNewConversation(): () => void {
         // Not shown: see above.
       }
     })();
-    // A card ends with the conversation (plan 113 S14).
-    leaveOpenCard('expired');
+    // A card or list ends with the conversation (plan 113 S14).
+    leaveAllDrafts('expired');
     useAssistantStore.getState().newConversation();
   }, []);
 }

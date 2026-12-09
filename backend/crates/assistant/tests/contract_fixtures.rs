@@ -213,6 +213,7 @@ fn reply(question_id: i64, outcome: AskOutcome) -> AskReply {
         found_as: None,
         confirm: None,
         draft: None,
+        list: None,
         edit_refusal: None,
     }
 }

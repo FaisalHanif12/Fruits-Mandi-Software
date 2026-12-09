@@ -48,6 +48,7 @@ use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
 use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
+use crate::draft::prepare::{self, Prepared};
 use crate::draft::{DraftCard, EditRefusal};
 use crate::dues_guard;
 use crate::echo;
@@ -118,6 +119,8 @@ pub(crate) struct Finished {
     pub confirm: Option<Vec<ConfirmOption>>,
     /// The entry card of the outcome `draft` (plan 113).
     pub draft: Option<DraftCard>,
+    /// The list card of the outcome `draft` (PRD FR-7.101).
+    pub list: Option<crate::draft::list::DraftList>,
     /// Why an edit got no card (PRD FR-7.96).
     pub edit_refusal: Option<EditRefusal>,
 }
@@ -140,6 +143,7 @@ impl Finished {
             found_as: None,
             confirm: None,
             draft: None,
+            list: None,
             edit_refusal: None,
         }
     }
@@ -516,6 +520,7 @@ impl<'a> Run<'a> {
         conv: &mut Conversation,
         turn: &mut Turn,
         calls: Vec<ToolCall>,
+        card: &mut Option<Box<Finished>>,
     ) -> Option<Vec<ToolCall>> {
         let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
         let numbers = figures::question_numbers(&turn.question);
@@ -592,6 +597,44 @@ impl<'a> Run<'a> {
             // The step line goes out as the tool starts, so a slow report shows what it is doing.
             (self.d.emit)(step_of(&call, &env, &state));
             let began = Instant::now();
+            // The model asks for an entry card (plan 113): the question ends with it.
+            if call.name == prepare::TOOL {
+                turn.counters.tool_calls = turn.counters.tool_calls.saturating_add(1);
+                let args = serde_json::from_str::<Value>(&call.arguments).unwrap_or(Value::Null);
+                let outcome =
+                    prepare::call(self, &env, &state, conv, &args).unwrap_or_else(Prepared::from);
+                if let Some(last) = turn.timing.calls.last_mut() {
+                    last.tools.push(ToolTiming {
+                        name: call.name.clone(),
+                        millis: millis_since(began),
+                        ok: !matches!(outcome, Prepared::Wrong(_)),
+                        prefetch: false,
+                    });
+                }
+                match outcome {
+                    Prepared::Card(finished) => {
+                        turn.tool_log.push(prepare::log_line(&args, None));
+                        *card = Some(finished);
+                        break;
+                    }
+                    Prepared::Wrong(error) => {
+                        turn.tool_log
+                            .push(prepare::log_line(&args, Some(&error.code)));
+                        turn.messages.push(tool_message(
+                            &call.id,
+                            error.to_json().to_string(),
+                            None,
+                        ));
+                        continue;
+                    }
+                    Prepared::Locked => {
+                        let mut rest = vec![call];
+                        rest.extend(iter);
+                        paused = Some(rest);
+                        break;
+                    }
+                }
+            }
             // A typed name in a filter is looked up for the model (plan 52 item 6).
             let mut looked_up = Vec::new();
             let mut notes = Vec::new();
@@ -978,6 +1021,16 @@ impl<'a> Run<'a> {
         let read_at = self.read_at();
         let composed =
             crate::understand::compose(understood, self.language, &self.words, &read_at)?;
+        // A write the app opened no card for itself goes to the model, which can prepare it (plan
+        // 113 T7). What the assistant never does is still refused here (PRD FR-7.96).
+        if composed.outcome == AskOutcome::ChangeRefused
+            && composed.entry_route.as_ref().is_some_and(|route| {
+                prepare::can_prepare(route.screen)
+                    && prepare::never(&turn.question, Some(route)).is_none()
+            })
+        {
+            return None;
+        }
         // "duniya ka sab se uncha pahar": with no word of the books or the app, a word taken for
         // a name that nobody has is not said to be a missing name; the model reads the question,
         // and a text of its own is refused as outside the books (plan 108).
@@ -1530,10 +1583,15 @@ impl<'a> Run<'a> {
         turn: &mut Turn,
         pending: Vec<ToolCall>,
     ) -> Finished {
+        // The entry card the model asked for, when it did.
+        let mut card = None;
         if !pending.is_empty() {
             let log_start = turn.tool_log.len();
-            if let Some(rest) = self.run_calls(conv, turn, pending) {
+            if let Some(rest) = self.run_calls(conv, turn, pending, &mut card) {
                 return paused(rest);
+            }
+            if let Some(finished) = card.take() {
+                return card_ends(turn, *finished);
             }
             if let Some((find_id, asked)) = turn.wrong_role.take() {
                 return self.not_found_in_other_role(conv, &find_id, asked);
@@ -1582,8 +1640,11 @@ impl<'a> Run<'a> {
             }
             turn.messages.push(reply.message.clone());
             let log_start = turn.tool_log.len();
-            if let Some(rest) = self.run_calls(conv, turn, reply.tool_calls) {
+            if let Some(rest) = self.run_calls(conv, turn, reply.tool_calls, &mut card) {
                 return paused(rest);
+            }
+            if let Some(finished) = card.take() {
+                return card_ends(turn, *finished);
             }
             if let Some((find_id, asked)) = turn.wrong_role.take() {
                 return self.not_found_in_other_role(conv, &find_id, asked);
@@ -2730,6 +2791,14 @@ impl<'a> Run<'a> {
         parent_id: Option<i64>,
     ) -> Result<AskReply, ServiceError> {
         let mut f = f;
+        // A second card waits behind the panel's question; only one may wait (plan 113 Section 6).
+        if let Some(card) = &f.draft {
+            crate::draft::engine::keep_one_waiting(self, &conv.id, &card.draft_id);
+        }
+        // A request the assistant never does says so in its own fixed words (PRD FR-7.96).
+        if f.outcome == AskOutcome::ChangeRefused && f.edit_refusal.is_none() {
+            f.edit_refusal = prepare::never(&turn.question, f.entry_route.as_ref());
+        }
         // The line of what the app understood, under an answer from the books (plan 107 2c).
         if matches!(
             f.outcome,
@@ -2829,6 +2898,7 @@ impl<'a> Run<'a> {
             found_as: f.found_as,
             confirm: f.confirm,
             draft: f.draft,
+            list: f.list,
             edit_refusal: f.edit_refusal,
         })
     }
@@ -3253,6 +3323,13 @@ fn tool_message(call_id: &str, content: String, result: Option<&str>) -> Value {
     message
 }
 
+/// The question ends with the entry card. Like a card the app reads itself, nothing of it is sent to
+/// the model again: it may hold a phone or a note the Owner typed (Code Standards Q7).
+fn card_ends(turn: &mut Turn, finished: Finished) -> Finished {
+    turn.messages.clear();
+    finished
+}
+
 fn paused(rest: Vec<ToolCall>) -> Finished {
     let mut f = Finished::plain(AskOutcome::Locked);
     f.locked = true;
@@ -3509,8 +3586,9 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     // A clear request to write an entry ("akram se 5000 wasooli"), or a message for the card that
     // is open (an answer or a correction), is read by the app itself: it opens or changes an entry
     // card with no model call, so it is not counted (PRD FR-7.94, FR-7.98, FR-7.102, plan 113).
+    let mut for_model = false;
     if d.runtime.local()
-        && let Some(finished) = crate::draft::engine::try_ask(&run, &conv, text)?
+        && let Some(finished) = crate::draft::engine::try_ask(&run, &conv, text, &mut for_model)?
     {
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
@@ -3593,12 +3671,13 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         .unwrap_or_default();
     // Outside talk with nothing about the books or the app: the app refuses it with the fixed
     // words, with no model call and no count (plan 108).
-    if d.runtime.local() && off_topic {
+    if d.runtime.local() && !for_model && off_topic {
         let mut finished = Finished::plain(AskOutcome::OutsideBooks);
         finished.finish_reason = Some("local".to_owned());
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
     if d.runtime.local()
+        && !for_model
         && let Some(u) = &understood
         // "udhar kaise kam karun" is shop advice, not the guide of the money lent screen (PRD
         // FR-7.88; plan 108 keeps advice allowed).

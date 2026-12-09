@@ -111,7 +111,10 @@ venture_words!(
     rent_words,
     ["theka", "thaika", "thekka", "rent", "ٹھیکہ", "ٹھیکا"]
 );
-venture_words!(rate_words, ["rate", "ret", "bhao", "ریٹ", "بھاؤ", "@"]);
+venture_words!(
+    rate_words,
+    ["rate", "ret", "bhao", "ریٹ", "بھاؤ", "@", "at"]
+);
 // "usi rate", "pichle rate": the rate said before.
 venture_words!(
     same_words,
@@ -563,6 +566,12 @@ pub(in crate::draft) fn is_venture_noun(word: &str) -> bool {
     garden_nouns().contains(&k) || trip_nouns().contains(&k)
 }
 
+/// True when the word is a plain reason of a running cost ("spray", "truck", "khana").
+#[must_use]
+pub(in crate::draft) fn is_reason_noun(word: &str) -> bool {
+    reason_words().contains(&key(word))
+}
+
 /// True when the message holds the word باغ or سفر.
 #[must_use]
 pub(in crate::draft) fn names_a_venture(input: &str) -> bool {
@@ -713,6 +722,7 @@ pub(super) fn hear_ventures(typed: &str, toks: &[Token]) -> Option<Request> {
         opening_side: None,
         extras: vec![("typed", typed.to_owned())],
         lines: Vec::new(),
+        day: None,
     })
 }
 
@@ -1584,6 +1594,15 @@ mod tests {
         assert_eq!(buy.lines[1].qty.as_deref(), Some("40"));
         assert_eq!(buy.lines[1].rate.as_deref(), Some("900"));
         assert_eq!(buy.lines[1].names, vec!["kela"]);
+        // "at 1500" is a rate (WT04), and the freight beside it stays the freight.
+        let at = parse(
+            "Faisalabad trip: bought 20 bags of potato at 1500, freight 3000",
+            DraftAction::TripPurchase,
+            &no_partner,
+        );
+        assert_eq!(at.lines.len(), 1, "{at:#?}");
+        assert_eq!(at.lines[0].rate.as_deref(), Some("1500"), "{at:#?}");
+        assert_eq!(at.lines[0].freight.as_deref(), Some("3000"), "{at:#?}");
         // A number with no word is never a rate.
         let bare = parse(
             "safar 80 malta 1200",
