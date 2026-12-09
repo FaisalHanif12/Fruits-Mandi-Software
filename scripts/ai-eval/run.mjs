@@ -32,6 +32,10 @@
 //   node scripts/ai-eval/run.mjs --threads 4          questions at once (default 3; --threads 1 is the quietest line).
 //                                                     Each question has its own copy of its books and its own
 //                                                     conversation, and its time is its own.
+//   node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv
+//                                                     the 150 write requests (NFR-AI-2), scored on their entry
+//                                                     cards (card-score.mjs). One section: --facet index, rokar,
+//                                                     capital, gardens, trips, edits, stress or wrong.
 //   node scripts/ai-eval/run.mjs --check              check the bank, no model, no cargo
 //   node scripts/ai-eval/run.mjs --self-test          check the scorer on made-up replies, no model
 //   node scripts/ai-eval/run.mjs --results FILE       score a results file again, no model
@@ -103,6 +107,14 @@ import {
 } from './budget.mjs';
 import { buildText } from './build-bank.mjs';
 import { CAPABILITY_FILE, matrix } from './build-capability.mjs';
+// The write requests (rows of kind `write`, write-bank.tsv, NFR-AI-2) are scored on their entry cards.
+import {
+  isWrite,
+  scoreWrite,
+  writeOfflineReport,
+  writeReport,
+  writeSelfTest,
+} from './card-score.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -178,6 +190,9 @@ const OUTCOMES = new Set([
   'records_differ',
   'time_limit',
   'safe',
+  // Write requests (write-bank.tsv): an entry card, and a question refused before it is sent.
+  'draft',
+  'secret',
 ]);
 // A safe end: the app asked, refused or said it could not, and showed no wrong figure.
 const SAFE_ENDS = new Set([
@@ -1498,6 +1513,7 @@ function roleOf(found) {
  * A wrong figure is always a miss: an expected figure that is not shown fails the question.
  */
 function score(question, result, oracle, secrets = null) {
+  if (isWrite(question)) return scoreWrite(question, result);
   const reply = result.reply;
   const outcome = reply?.outcome ?? 'none';
   // A name found in another role (plan 52 Section 8.5): the question waited, the harness clicked his
@@ -2371,6 +2387,8 @@ function preReads(r) {
 }
 
 function report(list, data) {
+  // A write bank has its own gates (NFR-AI-2): its report is the card scorer's.
+  if (list.length && list.every(isWrite)) return writeReport(list, data);
   const oracle = data.oracle ?? {};
   const results = new Map(data.results.map((r) => [r.id, r]));
   const ran = list.filter((q) => results.has(q.id));
@@ -3050,6 +3068,7 @@ function selfTest() {
   const expect = (cond, m) => {
     if (!cond) fail(m);
   };
+  writeSelfTest(expect);
   const dr = (n) => ({
     type: 'figure',
     cell: { type: 'balance', paisa: n * 100, side: 'dr' },
@@ -5621,6 +5640,7 @@ function offlineClass(q, r, v, oracle = {}) {
 
 /** The offline report: text, and the numbers for offline-summary.json. */
 function offlineReport(list, data) {
+  if (list.length && list.every(isWrite)) return writeOfflineReport(list, data);
   const oracle = data.oracle ?? {};
   const results = new Map(data.results.map((r) => [r.id, r]));
   const rows = list

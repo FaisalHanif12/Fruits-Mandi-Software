@@ -347,7 +347,7 @@ fn check_strict(node: &Value, path: &str) {
 #[test]
 fn p6_the_schemas_are_strict_and_the_inputs_round_trip() {
     let defs = tools();
-    assert_eq!(defs.len(), 10);
+    assert_eq!(defs.len(), 12);
     for (def, name) in defs.iter().zip(TOOL_NAMES) {
         assert_eq!(def["type"], "function");
         assert_eq!(def["function"]["name"], name);

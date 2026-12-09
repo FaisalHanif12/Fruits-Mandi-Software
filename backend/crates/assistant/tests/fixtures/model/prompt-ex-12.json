@@ -1,7 +1,7 @@
 {
   "steps": [
     {
-      "outcome": "change_refused",
+      "outcome": "draft",
       "question": "akram ki 5000 wasooli likh do",
       "replies": [
         {
@@ -14,8 +14,8 @@
                 "tool_calls": [
                   {
                     "function": {
-                      "arguments": "{\"text\": \"akram\", \"role\": \"buyer\"}",
-                      "name": "find"
+                      "arguments": "{\"entries\": [{\"action\": \"receipt\", \"fields\": [{\"key\": \"party\", \"value\": \"akram\"}, {\"key\": \"amount\", \"value\": \"q.n1\"}]}]}",
+                      "name": "prepare_entry"
                     },
                     "id": "call_0_0",
                     "type": "function"
@@ -35,31 +35,8 @@
               "cached_tokens": 0
             }
           }
-        },
-        {
-          "choices": [
-            {
-              "finish_reason": "stop",
-              "message": {
-                "content": "{\"kind\": \"change_request\", \"text\": \"\", \"show\": [], \"next\": [], \"choose\": null, \"entry\": {\"screen\": \"wasooli\", \"party\": \"r1.matches.0\"}, \"nearest\": null}",
-                "role": "assistant"
-              }
-            }
-          ],
-          "model": "openai/gpt-6-luna",
-          "usage": {
-            "completion_tokens": 180,
-            "completion_tokens_details": {
-              "reasoning_tokens": 60
-            },
-            "prompt_tokens": 5900,
-            "prompt_tokens_details": {
-              "cached_tokens": 5000
-            }
-          }
         }
-      ],
-      "route": "wasooli:a21"
+      ]
     }
   ],
   "world": "day"

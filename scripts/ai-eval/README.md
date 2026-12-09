@@ -507,3 +507,34 @@ that call; it is reported apart as "READ AHEAD", not as fixed part.
 
 A category meets plan 52 Section 2 when: A and C have no wrong figure and at least 98% answered; B at least
 95% good; D at least 98% the right topic; E only safe ends; and its p50 and p95 are inside its target.
+
+## The write bank (plan 113 T7, NFR-AI-2): requests that make an entry card
+
+150 requests that write: every انڈکس list, every روکڑ type, سرمایہ, باغات, مارکیٹ سفر, edits,
+stress wordings and things that are wrong on purpose. It is its own bank, scored on the entry card.
+
+- `write-spec.mjs`: the questions, each with its one expected end.
+- `write-keys.mjs`: the record IDs of the two test worlds (`day`, `year`).
+- `build-write-bank.mjs`: builds `write-bank.tsv` (`--check` fails when the file is stale).
+- `card-score.mjs`: the scorer and its report.
+
+```bash
+node scripts/ai-eval/build-write-bank.mjs --check
+node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv --offline   # free: no key, no network
+node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv             # live, the lead only
+node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv --facet edits
+node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv --only WR01,WE03
+```
+
+Sections (`--facet`): index, rokar, capital, gardens, trips, edits, stress, wrong.
+
+Gates: no card with a wrong amount, party or type; every refusal right with the fixed words; at
+least 95% of the others give the expected card or the right question. Nothing can be saved by a run:
+asking has no save path. List card rows stay PENDING until `AskReply.list` is in the bindings.
+
+Not covered by these worlds: a partner code typed in a question (no world sets a code), and a
+payable khata (no world has one).
+
+Cost of one live run of all 150: about $0.12 (about 28,000 input tokens, mostly cached, and 600
+output tokens for each question that needs the model). The worst the limits allow is $5.77; the
+default budget of $0.50 stays on.

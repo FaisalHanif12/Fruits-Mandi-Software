@@ -13,6 +13,7 @@ use mandi_assistant::ask::{
 };
 use mandi_assistant::client::OpenRouterClient;
 use mandi_assistant::draft::engine as draft;
+use mandi_assistant::draft::list::AssistantListRefreshInput;
 use mandi_assistant::draft::{
     AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftClosed,
 };
@@ -319,6 +320,24 @@ pub async fn assistant_draft_close<R: tauri::Runtime>(
     run(app, "assistant_draft_close", move |ctx| {
         auth::require(ctx)?;
         draft::close(ctx, &runtime, &input)
+    })
+    .await
+}
+
+/// The list card again, with the rows saved or removed since (PRD FR-7.101, plan 113 Section 5.3). No
+/// model call, nothing counted. Errors: `ERR_DRAFT_NOT_FOUND` on `list_id`.
+#[tauri::command]
+pub async fn assistant_list_refresh<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    input: AssistantListRefreshInput,
+) -> Result<AskReply, UiError> {
+    let runtime = AppState::of(&app)?.assistant();
+    let handle = app.clone();
+    run(app, "assistant_list_refresh", move |ctx| {
+        let actor = auth::require(ctx)?;
+        with_deps(&handle, ctx, &actor, &runtime, |deps| {
+            mandi_assistant::draft::list::refresh(deps, &input)
+        })
     })
     .await
 }

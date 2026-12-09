@@ -22,6 +22,7 @@ use mandi_services::core::lent::LentReturnMode;
 use mandi_services::core::masters::{MasterKind, MasterRow, format_kg};
 use mandi_services::core::money::Paisa;
 use mandi_services::core::rules::RulesFilter;
+use mandi_services::core::search::SearchScope;
 use mandi_services::core::vouchers::{PayableKhatasInput, VoucherEntry, VoucherGetInput};
 use mandi_services::{ServiceError, accounts, fruit, masters, partner_code, rules, vouchers};
 use serde::Serialize;
@@ -907,7 +908,7 @@ pub(super) fn pick(
 
 // ---- finding what the words mean -----------------------------------------------------------------
 
-fn date_of(run: &Run<'_>, day: Day) -> Option<BusinessDate> {
+pub(super) fn date_of(run: &Run<'_>, day: Day) -> Option<BusinessDate> {
     match day {
         Day::Today => Some(run.today),
         Day::Yesterday => run.today.previous_day(),
@@ -1140,7 +1141,65 @@ fn open_list(
             record_ref(action, row.id(), Some(engine::answer_name(ur, en, None)))
         })
         .collect();
+    // "kela item ...": a name in English letters is also tried as its Urdu spelling, as a new
+    // entry's record is found.
+    let found = if found.is_empty() {
+        by_spelling(run, action, &request.words.join(" "))?
+    } else {
+        found
+    };
     offer(run, conversation_id, found, &request.said)
+}
+
+/// The one item a word in English letters names by its Urdu spelling ("kele" for کیلا: the last
+/// vowel of the word is the ending of the oblique form, so the other endings are tried).
+fn item_by_spelling(run: &Run<'_>, word: &str) -> Result<Option<i64>, ServiceError> {
+    if !word.chars().any(|c| c.is_ascii_alphabetic()) {
+        return Ok(None);
+    }
+    let mut queries = vec![word.to_owned()];
+    if let Some(stem) = word
+        .strip_suffix(['e', 'a', 'i'])
+        .filter(|w| w.chars().count() >= 3)
+    {
+        queries.extend(['a', 'e', 'i'].map(|ending| format!("{stem}{ending}")));
+    }
+    for query in queries {
+        if let Found::One(key) = resolve::find_in_scope(run, SearchScope::Item, 'i', &query)? {
+            return Ok(key.get(1..).and_then(|id| id.parse().ok()));
+        }
+    }
+    Ok(None)
+}
+
+/// The records of a list that a name in English letters fits through the typing help's word list.
+fn by_spelling(
+    run: &Run<'_>,
+    action: DraftAction,
+    words: &str,
+) -> Result<Vec<DraftEntryRef>, ServiceError> {
+    let scope = match action {
+        DraftAction::Item => SearchScope::Item,
+        DraftAction::Packing => SearchScope::Packing,
+        DraftAction::City => SearchScope::City,
+        DraftAction::Adda => SearchScope::Adda,
+        DraftAction::Marka => SearchScope::Marka,
+        DraftAction::ExpenseHead => SearchScope::ExpenseHead,
+        _ => return Ok(Vec::new()),
+    };
+    let prefix = prefix_of(action).chars().next().unwrap_or('i');
+    let options = match resolve::find_in_scope(run, scope, prefix, words)? {
+        Found::One(key) => vec![(key, None)],
+        Found::Many(options) => options.into_iter().map(|o| (o.key, Some(o.name))).collect(),
+        Found::Nothing => Vec::new(),
+    };
+    Ok(options
+        .into_iter()
+        .filter_map(|(key, name)| {
+            let id: i64 = key.get(1..)?.parse().ok()?;
+            Some(record_ref(action, id, name))
+        })
+        .collect())
 }
 
 fn open_rule(
@@ -1149,6 +1208,11 @@ fn open_rule(
     request: &EditRequest,
 ) -> Result<Finished, ServiceError> {
     let wanted = engine::name_words(&request.words.join(" "));
+    // "rahim ke kele ka rule": a word in English letters may name the item by its Urdu spelling.
+    let mut items: Vec<(String, Option<i64>)> = Vec::new();
+    for word in &wanted {
+        items.push((word.clone(), item_by_spelling(run, word)?));
+    }
     let found: Vec<DraftEntryRef> = rules::list(
         &run.snap,
         &RulesFilter {
@@ -1167,9 +1231,10 @@ fn open_rule(
             own.extend(engine::name_words(&record.name_ur));
             own.extend(engine::name_words(&record.name_en));
         }
-        wanted
-            .iter()
-            .all(|w| own.iter().any(|o| o.starts_with(w.as_str())))
+        items.iter().all(|(w, item)| {
+            own.iter().any(|o| o.starts_with(w.as_str()))
+                || item.is_some_and(|id| row.item.as_ref().is_some_and(|r| r.id == id))
+        })
     })
     .map(|row| {
         let name = row

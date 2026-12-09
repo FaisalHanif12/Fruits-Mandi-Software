@@ -6,6 +6,7 @@ import type { AskedRole } from './AskedRole';
 import type { AssistantFailure } from './AssistantFailure';
 import type { ConfirmOption } from './ConfirmOption';
 import type { DraftCard } from './DraftCard';
+import type { DraftList } from './DraftList';
 import type { EditRefusal } from './EditRefusal';
 import type { EntryRoute } from './EntryRoute';
 import type { FoundAs } from './FoundAs';
@@ -101,6 +102,11 @@ export type AskReply = {
    * outcome.
    */
   draft?: DraftCard;
+  /**
+   * The list card of the outcome `draft` when one message asked for several entries (PRD
+   * FR-7.101); `draft` is then missing. Missing for every other outcome.
+   */
+  list?: DraftList;
   /**
    * An edit that gets no card (PRD FR-7.96): the screen's own error and the entry to open. With
    * the outcome `change_refused`, or `not_found` for "ایسا کوئی اندراج نہیں ملا".

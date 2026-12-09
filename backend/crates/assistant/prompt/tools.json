@@ -1160,5 +1160,173 @@
     }
    }
   }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "find_entry",
+   "description": "Read only: the saved vouchers or fruit entries that fit, newest first, at most 5. Use it before changing one.",
+   "strict": true,
+   "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "type",
+     "number",
+     "party_ref",
+     "date",
+     "amount_ref"
+    ],
+    "properties": {
+     "type": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "receipt",
+       "payment",
+       "advance",
+       "shop_expense",
+       "personal_expense",
+       "personal_return",
+       "money_lent",
+       "money_lent_return",
+       "general",
+       "capital_in",
+       "capital_out",
+       "khata_out",
+       "khata_in",
+       "fruit",
+       null
+      ]
+     },
+     "number": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The entry's number, as q.n1"
+     },
+     "party_ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "A find match or key"
+     },
+     "date": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "YYYY-MM-DD"
+     },
+     "amount_ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The amount it has now, as q.n1"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "prepare_entry",
+   "description": "Open the entry card or cards that the Owner checks and saves. It saves nothing. For what he asks to add or change, never for a cancel, a delete or a بکری.",
+   "strict": true,
+   "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "entries"
+    ],
+    "properties": {
+     "entries": {
+      "type": "array",
+      "description": "One for each entry he asks for, in his order, at most 30",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "action",
+        "fields"
+       ],
+       "properties": {
+        "action": {
+         "type": "string",
+         "enum": [
+          "account",
+          "money_lent_person",
+          "khata",
+          "item",
+          "packing",
+          "city",
+          "store",
+          "expense_head",
+          "adda",
+          "marka",
+          "narration",
+          "staff",
+          "commission_rule",
+          "agent_shop",
+          "receipt",
+          "payment",
+          "advance",
+          "shop_expense",
+          "personal_expense",
+          "personal_return",
+          "payable_khata_payment",
+          "money_lent",
+          "money_lent_return",
+          "khata_out",
+          "khata_in",
+          "general",
+          "fruit",
+          "capital_in",
+          "capital_out",
+          "garden_new",
+          "garden_installment",
+          "garden_cost",
+          "garden_other_sale",
+          "garden_arrival",
+          "garden_close",
+          "trip_new",
+          "trip_purchase",
+          "trip_cost",
+          "trip_other_sale",
+          "trip_write_off"
+         ]
+        },
+        "fields": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "key",
+           "value"
+          ],
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "value": {
+            "type": "string",
+            "description": "A number as q.n1; pura for the full balance or the oldest bill; else his own words or the box's fixed word"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
  }
 ]

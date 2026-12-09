@@ -29,7 +29,7 @@ pub const WORDS_TSV: &str = include_str!("../prompt/words.tsv");
 pub const GUIDE_JSON: &str = include_str!("../prompt/guide.json");
 
 /// The names of the 10 tools, in the order of `tools.json`.
-pub const TOOL_NAMES: [&str; 10] = [
+pub const TOOL_NAMES: [&str; 12] = [
     "find",
     "party_card",
     "report",
@@ -40,6 +40,8 @@ pub const TOOL_NAMES: [&str; 10] = [
     "estimate",
     "app_help",
     "app_state",
+    "find_entry",
+    "prepare_entry",
 ];
 
 /// One kind of word list in `words.tsv`.

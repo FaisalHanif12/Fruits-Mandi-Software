@@ -258,6 +258,11 @@ pub struct AskReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub draft: Option<DraftCard>,
+    /// The list card of the outcome `draft` when one message asked for several entries (PRD
+    /// FR-7.101); `draft` is then missing. Missing for every other outcome.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub list: Option<crate::draft::list::DraftList>,
     /// An edit that gets no card (PRD FR-7.96): the screen's own error and the entry to open. With
     /// the outcome `change_refused`, or `not_found` for "ایسا کوئی اندراج نہیں ملا".
     #[serde(skip_serializing_if = "Option::is_none")]

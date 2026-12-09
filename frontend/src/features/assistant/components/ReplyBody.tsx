@@ -30,6 +30,7 @@ import { Figure } from './Figure';
 import { StepLines } from './StepLines';
 import { AccountMadeLine, DraftChatLine } from '../draft/DraftChatLine';
 import { EditRefusalView } from '../draft/edit/EditRefusalView';
+import { ListChatLine } from '../draft/list/ListChatLine';
 import { refusalOf } from '../draft/edit/model';
 import { useListContext } from '../../analytics';
 
@@ -559,8 +560,10 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
           </Localized>
         </Notice>
       );
-    case 'draft':
+    case 'draft': {
       // The card is pinned above the question box; the chat only says what was opened (plan 113 S4).
+      const { list } = reply;
+      if (list !== undefined) return <ListChatLine list={list} entryId={entry.id} />;
       return reply.draft === undefined ? null : (
         <div className="flex flex-col gap-2">
           {entry.asked.type === 'write' && entry.asked.saved !== undefined ? (
@@ -570,6 +573,7 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
           <DraftChatLine draft={reply.draft} entryId={entry.id} />
         </div>
       );
+    }
     case 'offline':
     case 'error':
       return (

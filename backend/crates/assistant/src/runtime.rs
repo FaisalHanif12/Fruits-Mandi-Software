@@ -21,6 +21,8 @@ pub struct Runtime {
     /// The entry cards that are open, by draft id (plan 113): the boxes live here between
     /// messages; the database keeps only the draft row.
     cards: Mutex<HashMap<String, CardState>>,
+    /// The list cards that are open, by list id (plan 113 Section 5.3): their rows' cards live here.
+    pub(crate) lists: crate::draft::list::Lists,
     /// A voucher that named someone with no account, by conversation: kept until the new account is
     /// saved (PRD FR-7.94). Memory only: a draft row stores no amount.
     pending: Mutex<HashMap<String, PendingVoucher>>,
@@ -83,6 +85,7 @@ impl Runtime {
             conversations: AtomicU64::new(0),
             memory: Mutex::new(HashMap::new()),
             cards: Mutex::new(HashMap::new()),
+            lists: crate::draft::list::Lists::default(),
             pending: Mutex::new(HashMap::new()),
             drafts: AtomicU64::new(0),
             busy: AtomicBool::new(false),
@@ -206,14 +209,27 @@ impl Runtime {
             .remove(draft_id)
     }
 
-    /// The open card of a conversation, if it has one. A conversation has at most one.
+    /// The card of a conversation that is on screen: the oldest open one. A new request opens a
+    /// second card that waits until the Owner leaves the first or drops the new one (plan 113
+    /// Section 6).
     pub fn card_of_conversation(&self, conversation_id: &str) -> Option<CardState> {
-        self.cards
+        self.cards_of_conversation(conversation_id)
+            .into_iter()
+            .next()
+    }
+
+    /// The open cards of a conversation, the oldest first.
+    pub fn cards_of_conversation(&self, conversation_id: &str) -> Vec<CardState> {
+        let mut cards: Vec<CardState> = self
+            .cards
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
-            .find(|card| card.conversation_id == conversation_id)
+            .filter(|card| card.conversation_id == conversation_id)
             .cloned()
+            .collect();
+        cards.sort_by_key(|card| card.opened);
+        cards
     }
 
     /// Keeps the voucher of a conversation that waits for its new account.

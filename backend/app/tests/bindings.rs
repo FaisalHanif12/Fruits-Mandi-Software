@@ -1029,6 +1029,12 @@ const EXPECTED_FILES: &[&str] = &[
     "AssistantDraftAnswerInput.ts",
     "AssistantDraftCloseInput.ts",
     "AssistantDraftStartInput.ts",
+    "AssistantListRefreshInput.ts",
+    "DraftList.ts",
+    "DraftListRow.ts",
+    "DraftListTotals.ts",
+    "ListRowState.ts",
+    "ListSaved.ts",
     "AmountWordsInput.ts",
     "AmountWords.ts",
     "AssistantLogRow.ts",
@@ -1833,6 +1839,7 @@ fn export_bindings() {
     mandi_assistant::draft::AssistantDraftAnswerInput::export_all(&cfg).unwrap();
     mandi_assistant::draft::AssistantDraftCloseInput::export_all(&cfg).unwrap();
     mandi_assistant::draft::AssistantDraftStartInput::export_all(&cfg).unwrap();
+    mandi_assistant::draft::list::AssistantListRefreshInput::export_all(&cfg).unwrap();
     mandi_app_lib::commands::assist::AmountWordsInput::export_all(&cfg).unwrap();
     mandi_app_lib::commands::assist::AmountWords::export_all(&cfg).unwrap();
     mandi_assistant::step::AssistantStep::export_all(&cfg).unwrap();

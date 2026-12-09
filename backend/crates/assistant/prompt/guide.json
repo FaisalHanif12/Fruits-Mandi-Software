@@ -81,24 +81,24 @@
     "ask_the_app": {
       "en": {
         "title": "Ask the App",
-        "summary": "Ask the app answers questions about your books and about using the app, in Urdu, Roman Urdu or English, from the books and from this guide. It only reads and tells; it never writes an entry.",
+        "summary": "Ask the app answers questions about your books and the app, in Urdu, Roman Urdu or English. For an entry or a change it fills a card that you check and save. It never cancels, deletes or enters a Sale.",
         "steps": [
           "Press F1, or the round button above the status bar, to open the chat window. Press F1 again to close it.",
           "Type your question and press Enter. The quick questions above the box answer the common ones with no internet.",
           "Every figure comes from the books and shows a check mark when it agrees in two places. The sources shown can be opened.",
-          "To use it: the Owner saves the OpenRouter key and turns it on in Settings, on the Ask the app tab. 20 questions are allowed a day."
+          "To use it: the Owner saves the OpenRouter key and turns it on in Settings, on the Ask the app tab. 40 questions are allowed a day."
         ],
         "keys": "F1 opens and closes it. Ctrl+↑ and Ctrl+↓ change the size of the window. Enter sends.",
         "example": "Ask akram ka bakaya and the answer shows what Akram owes, with the ledger behind it."
       },
       "ur": {
         "title": "سوال پوچھیں",
-        "summary": "سوال پوچھیں آپ کے کھاتوں اور ایپ کے استعمال کے بارے میں اردو، رومن اردو یا انگریزی میں سوالوں کا جواب کھاتوں اور اس رہنمائی سے دیتا ہے۔ یہ صرف پڑھتا اور بتاتا ہے؛ کبھی کوئی اندراج نہیں لکھتا۔",
+        "summary": "سوال پوچھیں آپ کے کھاتوں اور ایپ کے بارے میں اردو، رومن اردو یا انگریزی میں جواب دیتا ہے۔ اندراج یا تبدیلی کہیں تو کارڈ بھر دیتا ہے، جسے آپ دیکھ کر محفوظ کرتے ہیں۔ یہ کبھی کچھ منسوخ یا حذف نہیں کرتا اور بکری درج نہیں کرتا۔",
         "steps": [
           "گفتگو کی کھڑکی کھولنے کے لیے F1 دبائیں، یا نیچے کی پٹی کے اوپر گول بٹن۔ بند کرنے کے لیے دوبارہ F1۔",
           "اپنا سوال لکھیں اور Enter دبائیں۔ خانے کے اوپر فوری سوال عام سوالوں کا جواب انٹرنیٹ کے بغیر دیتے ہیں۔",
           "ہر عدد کھاتوں سے آتا ہے اور دو جگہ ملنے پر صحیح کا نشان دکھاتا ہے۔ دکھائے گئے ذرائع کھولے جا سکتے ہیں۔",
-          "استعمال کے لیے مالک ترتیبات میں سوال پوچھیں کے ٹیب پر او پن روٹر کی کلید محفوظ کرتا اور اسے چالو کرتا ہے۔ ایک دن میں 20 سوال کی اجازت ہے۔"
+          "استعمال کے لیے مالک ترتیبات میں سوال پوچھیں کے ٹیب پر او پن روٹر کی کلید محفوظ کرتا اور اسے چالو کرتا ہے۔ ایک دن میں 40 سوال کی اجازت ہے۔"
         ],
         "keys": "F1 کھولتا اور بند کرتا ہے۔ Ctrl+↑ اور Ctrl+↓ کھڑکی کا سائز بدلتے ہیں۔ Enter بھیجتا ہے۔",
         "example": "akram ka bakaya پوچھیں تو جواب اکرم کے ذمے رقم دکھاتا ہے، اس کے پیچھے کے کھاتے کے ساتھ۔"

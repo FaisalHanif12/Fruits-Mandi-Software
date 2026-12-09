@@ -20,7 +20,7 @@ use mandi_services::domain::figures::{self, NumberUnit};
 
 use super::{
     Token, advance_words, any, capital_words, command_words, expense_words, filler_words,
-    has_digit, is_code, is_date_like, is_phone, number_end, out_words, partner_words,
+    has_digit, is_code, is_date_like, is_phone, key, number_end, out_words, partner_words,
     payment_words, percent_text, receipt_words, return_words, set, shop_words, tokens,
     trailing_command, unit_words, western_digits,
 };
@@ -220,8 +220,209 @@ words!(
     ]
 );
 words!(possessives, ["ki", "ka", "ke", "کی", "کا", "کے"]);
+// "kharche ko 3500 kar do": the closing that sets the value of one that exists.
+words!(
+    set_words,
+    [
+        "kar",
+        "karo",
+        "kardo",
+        "kardein",
+        "kardain",
+        "krdo",
+        "کر",
+        "کرو",
+        "کریں",
+        "کردو",
+        "کردیں"
+    ]
+);
+words!(ko_words, ["ko", "کو"]);
+// A word that says an entry is wrong: it asks to change one, never to write a new one.
+words!(wrong_words, ["galat", "ghalat", "غلط"]);
+// Words of "make it right" that are also plain words: they ask for a change only with "kar do".
+words!(
+    soft_edit_words,
+    [
+        "theek", "thik", "durust", "sahi", "correct", "ٹھیک", "درست", "صحیح"
+    ]
+);
+words!(percent_words, ["percent", "pct", "fisad", "feesad", "فیصد"]);
+// "kela item ka english naam ...": the name box of a list record.
+words!(naam_words, ["naam", "nam", "name", "نام"]);
+words!(english_words, ["english", "angrezi", "inglish", "انگریزی"]);
+words!(urdu_words, ["urdu", "اردو"]);
 words!(today_words, ["aaj", "today", "آج"]);
 words!(yesterday_words, ["kal", "yesterday", "کل"]);
+// A day said by a distance, a week day or a month name: the app does not work it out.
+words!(
+    unreadable_day_words,
+    [
+        "parson",
+        "parso",
+        "pehle",
+        "pehlay",
+        "pehly",
+        "ago",
+        "last",
+        "pichle",
+        "pichlay",
+        "pichli",
+        "guzishta",
+        "somwar",
+        "mangal",
+        "budh",
+        "jumerat",
+        "jumma",
+        "juma",
+        "itwar",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "پرسوں",
+        "پہلے",
+        "پچھلے",
+        "پچھلی",
+        "گزشتہ",
+        "منگل",
+        "بدھ",
+        "جمعرات",
+        "جمعہ",
+        "اتوار"
+    ]
+);
+/// The month a name gives: "december", "dec", "دسمبر". "mar" and "may" are no month names (they are
+/// ordinary words).
+fn month_of(word_key: &str) -> Option<u32> {
+    static MONTHS: OnceLock<Vec<(String, u32)>> = OnceLock::new();
+    MONTHS
+        .get_or_init(|| {
+            let names: [(&[&str], u32); 12] = [
+                (&["january", "jan", "janwari", "جنوری"], 1),
+                (&["february", "feb", "farwari", "فروری"], 2),
+                (&["march", "مارچ"], 3),
+                (&["april", "apr", "اپریل"], 4),
+                (&["مئی"], 5),
+                (&["june", "jun", "جون"], 6),
+                (&["july", "jul", "جولائی"], 7),
+                (&["august", "aug", "اگست"], 8),
+                (&["september", "sept", "sep", "ستمبر"], 9),
+                (&["october", "oct", "اکتوبر"], 10),
+                (&["november", "nov", "نومبر"], 11),
+                (&["december", "dec", "دسمبر"], 12),
+            ];
+            names
+                .iter()
+                .flat_map(|(words, month)| words.iter().map(|w| (key(w), *month)))
+                .collect()
+        })
+        .iter()
+        .find(|(name, _)| name == word_key)
+        .map(|(_, month)| *month)
+}
+
+/// A day number of one or two digits.
+fn day_number(toks: &[Token], at: usize) -> Option<u32> {
+    let t = toks.get(at)?;
+    (t.raw.len() <= 2 && t.raw.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| t.raw.parse().ok())
+        .flatten()
+        .filter(|n| (1..=31).contains(n))
+}
+
+// Beside a day these make it a range or a start: "1 se 15 october", "15 october se".
+words!(range_words, ["se", "tak", "to", "till", "from", "سے", "تک"]);
+
+/// A day said with a month name: "15 december", "december 15", "15 dec 2026". Gives the places of
+/// its words and the day. The day is `None` for a month with no day number, two months, or a range.
+fn month_day(toks: &[Token]) -> Option<(Vec<usize>, Option<Day>)> {
+    let months: Vec<(usize, u32)> = toks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| month_of(&t.key).map(|m| (i, m)))
+        .collect();
+    let (at, month) = *months.first()?;
+    if months.len() > 1 {
+        return Some((months.iter().map(|(i, _)| *i).collect(), None));
+    }
+    let year_at = |i: usize| {
+        toks.get(i)
+            .filter(|t| t.raw.len() == 4)
+            .and_then(|t| t.raw.parse::<i32>().ok())
+            .filter(|y| (2000..=2100).contains(y))
+            .map(|y| (i, y))
+    };
+    let before = at
+        .checked_sub(1)
+        .and_then(|i| day_number(toks, i).map(|d| (i, d)));
+    let after = day_number(toks, at.saturating_add(1)).map(|d| (at.saturating_add(1), d));
+    let (mut places, day, last) = match (before, after) {
+        (Some((i, d)), _) => (vec![i, at], Some(d), at),
+        (None, Some((i, d))) => (vec![at, i], Some(d), i),
+        (None, None) => return Some((vec![at], None)),
+    };
+    let year = year_at(last.saturating_add(1));
+    if let Some((i, _)) = year {
+        places.push(i);
+    }
+    // A range ("1 se 15 october") or a start ("15 october se") is no one day.
+    let first = places.iter().copied().min().unwrap_or(at);
+    let end = places.iter().copied().max().unwrap_or(at);
+    let ranged_before = first.checked_sub(2).is_some_and(|i| {
+        day_number(toks, i).is_some() && is_in(toks, i.saturating_add(1), range_words())
+    });
+    let ranged = ranged_before || is_in(toks, end.saturating_add(1), range_words());
+    let day = day.filter(|_| !ranged).map(|day| Day::On {
+        day,
+        month,
+        year: year.map(|(_, y)| y),
+    });
+    Some((places, day))
+}
+
+// Beside "05-10" these make it a day.
+words!(day_marks, ["ko", "wali", "کو", "والی"]);
+
+/// True when the date-like word at `at` is meant as a day: it has a year, or a day word or a date
+/// label stands beside it.
+fn stands_as_a_day(toks: &[Token], at: usize) -> bool {
+    let year = toks
+        .get(at)
+        .is_some_and(|t| t.raw.split(['-', '/']).count() == 3);
+    let before = at.checked_sub(1).and_then(|i| toks.get(i));
+    let after = toks.get(at.saturating_add(1));
+    year || before.is_some_and(|t| date_labels().contains(&t.key))
+        || after.is_some_and(|t| day_marks().contains(&t.key) || date_labels().contains(&t.key))
+}
+
+// After کل these show yesterday.
+words!(time_words, ["کو", "ہی", "شام", "صبح", "رات", "دوپہر"]);
+// After a leading کل these show "total".
+words!(
+    total_words,
+    [
+        "رقم",
+        "ملا",
+        "بقایا",
+        "حساب",
+        "پیسے",
+        "وصولی",
+        "ادائیگی",
+        "خرچ",
+        "خرچہ",
+        "مال",
+        "پیشگی",
+        "ادھار",
+        "کمیشن",
+        "بکری",
+        "جمع",
+        "بنام"
+    ]
+);
 words!(
     date_labels,
     ["tarikh", "tareekh", "tareeq", "date", "تاریخ"]
@@ -551,6 +752,61 @@ fn is_instead(toks: &[Token], at_word: usize) -> bool {
             && is_in(toks, at_word.saturating_add(1), instead_words()))
 }
 
+/// The day the words give for a new entry: `None` when they name no day, `Some(None)` when they
+/// name one the app cannot read ("5 tareekh", "parson", two dates).
+///
+/// Example: `day_of_words("kal akram se 5000 aaye")` is `Some(Some(Day::Yesterday))`.
+#[must_use]
+pub fn day_of_words(input: &str) -> Option<Option<Day>> {
+    let toks = tokens(&western_digits(input));
+    let dates: Vec<(usize, &Token)> = toks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| is_date_like(&t.raw))
+        .collect();
+    match dates.as_slice() {
+        [] => {}
+        // "05-10" is a day only beside a day word: "2-3 baar", "1/2 peti" and "5-6 log" are not.
+        [(at, one)] if stands_as_a_day(&toks, *at) => return Some(date_of(&one.raw)),
+        _ => return Some(None),
+    }
+    if let Some((_, day)) = month_day(&toks) {
+        return Some(day);
+    }
+    // کل is "yesterday" or "total". It is yesterday when a time word follows it, or when it opens
+    // the message and no money word follows.
+    let total = toks.iter().enumerate().any(|(at, token)| {
+        token.raw == "کل"
+            && !toks.get(at.saturating_add(1)).is_some_and(|next| {
+                time_words().contains(&next.key)
+                    || (at == 0 && !has_digit(&next.raw) && !total_words().contains(&next.key))
+            })
+    });
+    // "5 ko" is a day of the month with no month.
+    let day_only = toks.windows(2).any(|pair| match pair {
+        [first, next] => {
+            matches!(first.raw.parse::<u8>(), Ok(1..=31))
+                && matches!(next.raw.as_str(), "ko" | "کو")
+        }
+        _ => false,
+    });
+    if total || day_only || any(unreadable_day_words(), &toks) {
+        Some(None)
+    } else if any(yesterday_words(), &toks) {
+        Some(Some(Day::Yesterday))
+    } else if any(today_words(), &toks) {
+        Some(Some(Day::Today))
+    } else {
+        any(date_labels(), &toks).then_some(None)
+    }
+}
+
+/// True when the words ask to cancel or delete.
+#[must_use]
+pub fn asks_to_cancel(input: &str) -> bool {
+    any(cancel_words(), &tokens(input))
+}
+
 /// The words without their dates, so a day's digits are never read as an amount or a number.
 #[must_use]
 pub fn without_dates(input: &str) -> String {
@@ -558,6 +814,61 @@ pub fn without_dates(input: &str) -> String {
     western
         .split_whitespace()
         .filter(|word| !is_date_like(word.trim_end_matches(['.', ',', '۔'])))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// True when the words ask to change an entry that exists: "badal do", "galat hai", "theek karo". A
+/// request that says so never opens a new entry card (plan 113 Section 6: an edit saved as a new
+/// entry would post the money twice).
+///
+/// Example: `says_edit("akram se 5000 wasooli, 6000 kar do galat tha")` is true;
+/// `says_edit("theek hai, akram se 5000 wasooli likho")` is false.
+#[must_use]
+pub fn says_edit(input: &str) -> bool {
+    let toks = tokens(&western_digits(input));
+    toks.iter().enumerate().any(|(i, t)| {
+        let strong = (edit_words().contains(&t.key) && !soft_edit_words().contains(&t.key))
+            || wrong_words().contains(&t.key);
+        let soft = soft_edit_words().contains(&t.key)
+            && (i.saturating_add(1)..=i.saturating_add(2)).any(|j| is_in(&toks, j, set_words()));
+        strong || soft
+    })
+}
+
+/// The words without the day they say ("5 October", "05-10-2026", "kal"), so the day is no name and
+/// no amount of a new entry. `day_of_words` reads the day itself.
+#[must_use]
+pub fn without_day_words(input: &str) -> String {
+    let western = western_digits(input);
+    let toks = tokens(&western);
+    let mut drop = vec![false; toks.len()];
+    for (i, t) in toks.iter().enumerate() {
+        if is_date_like(&t.raw)
+            && let Some(slot) = drop.get_mut(i)
+        {
+            *slot = true;
+        }
+    }
+    if let Some((places, _)) = month_day(&toks) {
+        for i in places {
+            if let Some(slot) = drop.get_mut(i) {
+                *slot = true;
+            }
+        }
+    }
+    let said = day_of_words(input);
+    for (i, t) in toks.iter().enumerate() {
+        let word = (matches!(said, Some(Some(Day::Today))) && today_words().contains(&t.key))
+            || (matches!(said, Some(Some(Day::Yesterday))) && yesterday_words().contains(&t.key));
+        if word && let Some(slot) = drop.get_mut(i) {
+            *slot = true;
+        }
+    }
+    toks.iter()
+        .zip(drop)
+        .filter(|(_, dropped)| !dropped)
+        .map(|(t, _)| t.raw.as_str())
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -614,6 +925,7 @@ fn name_words(toks: &[Token], used: &[bool]) -> Vec<String> {
                 || khata_noun().contains(k)
                 || alag_kind().contains(k)
                 || rule_kind().contains(k)
+                || percent_words().contains(k)
                 || box_of_label(k).is_some())
         })
         .map(|t| t.raw.clone())
@@ -675,6 +987,56 @@ fn labelled(toks: &[Token], used: &mut [bool]) -> Vec<(&'static str, String)> {
     found
 }
 
+/// The new name of a list record, in the script the words say: "kela item ka english naam
+/// Banana Special kar do" gives the English name box and the words `Banana Special`. A name in the
+/// other script than the box says is not read.
+fn new_name(toks: &[Token], used: &mut [bool]) -> Option<(&'static str, String)> {
+    let at_naam = toks.iter().position(|t| naam_words().contains(&t.key))?;
+    let from = at_naam.saturating_add(1);
+    let mut to = toks.len();
+    while to > from
+        && at(toks, to.saturating_sub(1)).is_some_and(|t| {
+            set_words().contains(&t.key)
+                || trailing_command().contains(&t.key)
+                || command_words().contains(&t.key)
+                || edit_words().contains(&t.key)
+        })
+    {
+        to = to.saturating_sub(1);
+    }
+    if to <= from {
+        return None;
+    }
+    let value = joined(toks, from, to);
+    let before = at_naam.checked_sub(1);
+    let said_english = before.is_some_and(|b| is_in(toks, b, english_words()));
+    let said_urdu = before.is_some_and(|b| is_in(toks, b, urdu_words()));
+    let urdu_letters = value
+        .chars()
+        .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let key = if said_english || (!said_urdu && !urdu_letters) {
+        "name_en"
+    } else {
+        "name_ur"
+    };
+    // The words are the name's, read or not: they never name the record to find.
+    for slot in used.iter_mut().take(to).skip(from) {
+        *slot = true;
+    }
+    for i in [Some(at_naam), before.filter(|_| said_english || said_urdu)]
+        .into_iter()
+        .flatten()
+    {
+        if let Some(slot) = used.get_mut(i) {
+            *slot = true;
+        }
+    }
+    if (key == "name_en") == urdu_letters {
+        return None;
+    }
+    Some((key, value))
+}
+
 /// The edit the words ask for, or `None` when they are no clear edit.
 ///
 /// Example: `hear_edit("wasooli 14 ki raqam 9000")` is entry 14 with the value `9000`;
@@ -699,10 +1061,22 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
     let kinds = kinds_of(&toks);
     // The place of the type word: what stands before "wali" and after the number depend on it.
     let type_at = toks.iter().position(|t| is_type_word(&t.key));
+    // "bijli ke kharche ko 3500 kar do": a kind of entry, "ko", and the closing that sets it.
+    let closes_with_set = any(set_words(), &toks);
+    let ko_set = closes_with_set
+        && toks
+            .iter()
+            .enumerate()
+            .any(|(i, t)| is_type_word(&t.key) && is_in(&toks, i.saturating_add(1), ko_words()));
+    // "rahim ke kele ka commission rule 6 percent kar do" and "kela item ka english naam X kar do".
+    let rule_set = closes_with_set && any(possessives(), &toks);
+    let list_set = rule_set && any(naam_words(), &toks);
     let target = match kinds {
         Some(kinds) => Target::Entries(kinds),
-        None if any(rule_kind(), &toks) && edit_word => Target::Rule,
-        None if edit_word && list_of(&toks).is_some() => Target::List(list_of(&toks)?),
+        None if any(rule_kind(), &toks) && (edit_word || rule_set) => Target::Rule,
+        None if (edit_word || list_set) && list_of(&toks).is_some() => {
+            Target::List(list_of(&toks)?)
+        }
         None => {
             let labelled_account = toks.iter().any(|t| {
                 matches!(
@@ -811,7 +1185,7 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
                 .enumerate()
                 .any(|(j, o)| j != i && is_amount_token(o))
     });
-    let known = number_said || of_entry || edit_word || replaces;
+    let known = number_said || of_entry || edit_word || replaces || ko_set;
     if matches!(target, Target::Entries(_)) && !(known || wali) {
         return None;
     }
@@ -847,7 +1221,13 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         // The date typed is the new one asked for, not the day of the entry.
         day = None;
     }
-    let boxes = labelled(&toks, &mut used);
+    let mut boxes = Vec::new();
+    if matches!(target, Target::List(_))
+        && let Some(name) = new_name(&toks, &mut used)
+    {
+        boxes.push(name);
+    }
+    boxes.extend(labelled(&toks, &mut used));
 
     // What is left over is the new value: one number, never a guess.
     let rest: Vec<&Token> = toks
@@ -932,6 +1312,86 @@ mod tests {
             Target::Entries(kinds) => kinds,
             other => panic!("not an entry: {other:?}"),
         }
+    }
+
+    #[test]
+    fn kar_do_sets_the_value_of_one_that_exists() {
+        let r = hear_edit("bijli ke kharche ko 3500 kar do").unwrap();
+        assert_eq!(
+            entries(&r),
+            [DraftAction::ShopExpense, DraftAction::PersonalExpense]
+        );
+        assert_eq!(
+            (r.words.as_slice(), r.said.value.as_deref()),
+            (&["bijli".to_owned()][..], Some("3500"))
+        );
+        // No "ko" after the kind: a new one.
+        assert!(hear_edit("bijli ka kharcha 1200 kar do").is_none());
+        let r = hear_edit("rahim ke kele ka commission rule 6 percent kar do").unwrap();
+        assert!(matches!(r.target, Target::Rule), "{r:?}");
+        assert_eq!(r.words, ["rahim", "kele"]);
+        assert_eq!((r.said.value.as_deref(), r.said.percent), (Some("6"), true));
+        let r = hear_edit("kela item ka english naam Banana Special kar do").unwrap();
+        assert!(matches!(r.target, Target::List(DraftAction::Item)), "{r:?}");
+        assert_eq!(r.words, ["kela"]);
+        assert_eq!(r.said.boxes, [("name_en", "Banana Special".to_owned())]);
+    }
+
+    #[test]
+    fn words_of_a_change_are_told_from_plain_words() {
+        for text in [
+            "akram se 5000 wasooli, 6000 kar do galat tha",
+            "wasooli badal do",
+            "wasooli theek karo 6000",
+            "یہ اندراج غلط ہے",
+        ] {
+            assert!(says_edit(text), "{text}");
+        }
+        for text in [
+            "akram se 5000 wasooli",
+            "theek hai, akram se 5000 wasooli likho",
+            "sahi hai",
+        ] {
+            assert!(!says_edit(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_day_with_a_month_name_is_read_or_left_alone() {
+        let on = |day, month, year| Some(Some(Day::On { day, month, year }));
+        assert_eq!(
+            day_of_words("5 October ko akram se 5000 aaye"),
+            on(5, 10, None)
+        );
+        assert_eq!(
+            day_of_words("akram se 5000 aaye october 5 ko"),
+            on(5, 10, None)
+        );
+        assert_eq!(day_of_words("15 dec 2025 ko"), on(15, 12, Some(2025)));
+        assert_eq!(
+            day_of_words("3 نومبر کو فیصل سے 1000 وصولی"),
+            on(3, 11, None)
+        );
+        assert_eq!(
+            day_of_words("akram se 5 october ko 5000 aaye"),
+            on(5, 10, None)
+        );
+        // A range, a start, a month alone and two months are no one day.
+        for text in [
+            "1 se 15 october tak",
+            "15 october se",
+            "october mein 5000 aaye",
+            "5 october se 8 november tak",
+        ] {
+            assert_eq!(day_of_words(text), Some(None), "{text}");
+        }
+        assert_eq!(day_of_words("akram se 5000 aaye"), None);
+        // "mar" and "may" are plain words.
+        assert_eq!(day_of_words("may 5 log aaye"), None);
+        assert_eq!(
+            without_day_words("5 October ko akram se 5000 aaye"),
+            "ko akram se 5000 aaye"
+        );
     }
 
     #[test]

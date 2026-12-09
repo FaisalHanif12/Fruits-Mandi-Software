@@ -33,7 +33,7 @@ import { shareRowOf } from './choice-words';
 import { DraftSavedLine } from './DraftSavedLine';
 import type { DraftSaveFn } from './forms/types';
 import type { AskReply } from '../../../bindings/AskReply';
-import { closeOnBackend, useCardExpiry, useCardRunner, useCardSync } from './hooks';
+import { useCardExpiry, useCardRunner, useCardSync } from './hooks';
 import { openQuestionOf, textOf } from './model';
 
 /** The first compulsory box that is still empty, for the form to put the cursor in. */
@@ -288,42 +288,9 @@ function CardBody({ open }: { open: OpenCard }) {
 
 export function DraftCardView() {
   const open = useCardStore((state) => state.open);
-  const waiting = useCardStore((state) => state.waiting);
   useCardExpiry();
   // What the Owner types in a box the warnings depend on is told to the backend, so they follow the card.
   useCardSync();
   // A new draft starts with no old question, no old leave-box and no old save: the key makes it a new body.
-  const body = open === null ? null : <CardBody key={open.card.draft_id} open={open} />;
-  if (waiting === null) return body;
-  // A new write request came while a card is open (plan 113 Section 6): ask before the first is lost. The first
-  // card stays on screen under the question, so the Owner sees what he would leave.
-  return (
-    <>
-      <div className="shrink-0 border-t border-border bg-surface px-4 py-3">
-        <Notice
-          tone="warn"
-          action={
-            <span className="flex gap-2">
-              <Button
-                onClick={() => {
-                  const left = useCardStore.getState().swapToWaiting(Date.now());
-                  if (left?.stage === 'open') closeOnBackend(left.card.draft_id, 'left');
-                }}
-              >
-                <Localized id="assistant-draft-waiting-yes" />
-              </Button>
-              <Button variant="secondary" onClick={useCardStore.getState().dropWaiting}>
-                <Localized id="assistant-draft-waiting-no" />
-              </Button>
-            </span>
-          }
-        >
-          <Localized id="assistant-draft-waiting">
-            <span />
-          </Localized>
-        </Notice>
-      </div>
-      {body}
-    </>
-  );
+  return open === null ? null : <CardBody key={open.card.draft_id} open={open} />;
 }

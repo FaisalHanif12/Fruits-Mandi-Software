@@ -62,6 +62,8 @@ pub struct CardState {
     pub edit: Option<Box<EditState>>,
     /// When the Owner last touched the card.
     pub touched: Instant,
+    /// When it was opened: the oldest card of a conversation is the one on screen.
+    pub opened: Instant,
 }
 
 /// A voucher that named someone with no account (PRD FR-7.94): what the Owner already said is kept
@@ -144,6 +146,7 @@ impl CardState {
             sources: Vec::new(),
             edit: None,
             touched: Instant::now(),
+            opened: Instant::now(),
         }
     }
 

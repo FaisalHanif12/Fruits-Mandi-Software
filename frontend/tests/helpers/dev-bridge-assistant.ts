@@ -19,6 +19,7 @@ import { DEV_CARDS } from './dev-assistant-cards';
 import { dashboardHandlers, inputOf, refusal, type Input } from './dev-bridge-dashboard';
 import { bikriDevHandlers, devValue } from './dev-bridge';
 import { IDS } from './bikri-data';
+import { listHandlers, listReplyFor } from './dev-assistant-list';
 import { TRIP_REF } from './trips-data';
 import { gardensHandlers } from './dev-bridge-gardens';
 import { rokarHandlers } from './dev-bridge-rokar';
@@ -481,6 +482,8 @@ function replyFor(text: string): AskReply {
   if (named === 'instant') return instantTwoLines();
   if (named?.startsWith('card_') === true) return anyCard(named.slice(5) as DraftAction);
   if (named?.startsWith('edit_') === true) return anyEditCard(named.slice(5) as DraftAction);
+  const list = listReplyFor(named);
+  if (list !== undefined) return list;
   const found = named === null ? undefined : REPLIES[named];
   if (found !== undefined) return found;
   const lower = text.toLowerCase();
@@ -537,6 +540,8 @@ const handlers: Record<string, (input: Input) => unknown> = {
   ),
   // What a garden or trip edit card reads (plan 113 D5).
   ...ventureEditReads,
+  // The list card's own command (plan 113 Section 5.3).
+  ...listHandlers,
   // What the new garden card asks: the default shares and the preview of the first installment.
   gardens_defaults: (input) => gardensHandlers['gardens_defaults']?.(input),
   gardens_create_preview: (input) => gardensHandlers['gardens_create_preview']?.(input),
