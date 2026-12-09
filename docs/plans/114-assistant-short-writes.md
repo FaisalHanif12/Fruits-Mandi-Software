@@ -111,6 +111,15 @@ backend-d stays paused as a spare for fixes from T4.
 7. E2E-71, E2E-76, E2E-80, E2E-82, E2E-83 numbers unchanged. All golden tests pass; no expected number changed.
 8. Urdu and English, 1366x768 and 1024x600: no cut text, no horizontal scroll.
 9. The live write bank: no wrong card, no amount the Owner did not type.
+10. **Convenience, measured (Umar, 10-12-2026: "our purpose to make the convenience or easiness for commission agent must be fulfilled in a perfect accurate way").** Counted from the message sent to the entry saved:
+    - a clear single entry: 1 press (`F10`), nothing else;
+    - a clear list of any length up to 30: 1 press;
+    - one missing input: type the answer + Enter, then 1 press;
+    - one choice ("کون سا؟"): 1 click on the right name, then 1 press;
+    - an edit: type the reason and the sign, then 1 press;
+    - never a scroll to find the save button, never a form to read through.
+    The app's reply with the short lines comes within the NFR 10a time for one model round (no extra round only to draw a card).
+11. **The lead's own check in the real app before any report to Umar.** The lead runs Umar's two messages and one message for each section (انڈکس, روکڑ tabs, سرمایہ, باغات, مارکیٹ سفر, one edit) in the running app, counts the presses of item 10, and attaches the screenshots. Any extra press or wrong line goes back to the owner before Umar sees it.
 
 ## 9. Out of scope
 
