@@ -58,7 +58,7 @@ The line shows the one question under it, in the same short form:
 - One question at a time per line. A line with a question is not ready; it is never saved by سب محفوظ کریں.
 
 ### 5.3 Many entries (FR-7.101)
-The same short lines, one per entry, numbered. Ready lines show ✓, lines with a question show the question right under them. A totals line (ready count, money in, money out, cash after) stays fixed with the header. سب محفوظ کریں (`F10`) saves the ready lines in order. Up to 30 lines per message as now [A] (open question 1).
+The same short lines, one per entry, numbered. Ready lines show ✓, lines with a question show the question right under them. A totals line (ready count, money in, money out, cash after) stays fixed with the header. سب محفوظ کریں (`F10`) saves the ready lines in order. Up to 50 lines per message (Umar, 10-12-2026; was 30).
 
 ### 5.4 Warnings (FR-7.99)
 A short line under the entry: "یہ رقم معمول سے بہت زیادہ ہے (پچھلی سب سے بڑی 3,000)۔" with "ہاں، پھر بھی" on that line. A warned line is saved only after that press.
@@ -105,7 +105,7 @@ backend-d stays paused as a spare for fixes from T4.
 1. "haroon ki wasooli 10k add krdo" shows one short line with 10,000 and no question. One press saves it.
 2. "haroon ki wasooli 10k or ans ki 20k or mani ki 50k add krdo": three short lines with their amounts. انس asks only "کون سا؟" with the two انس buttons. A name not in the books says not found with close names. The ready lines save with one press.
 3. No form box is visible in the panel for any section, new or edit, except the reason, sign and partner code boxes.
-4. A missing input asks only that input, on its line. A list of 30 with one unclear row asks only on that row.
+4. A missing input asks only that input, on its line. A list of 50 with one unclear row asks only on that row.
 5. The panel grows to the large size for a write and goes back after.
 6. مکمل فارم opens the real screen with the values filled.
 7. E2E-71, E2E-76, E2E-80, E2E-82, E2E-83 numbers unchanged. All golden tests pass; no expected number changed.
@@ -113,7 +113,7 @@ backend-d stays paused as a spare for fixes from T4.
 9. The live write bank: no wrong card, no amount the Owner did not type.
 10. **Convenience, measured (Umar, 10-12-2026: "our purpose to make the convenience or easiness for commission agent must be fulfilled in a perfect accurate way").** Counted from the message sent to the entry saved:
     - a clear single entry: 1 press (`F10`), nothing else;
-    - a clear list of any length up to 30: 1 press;
+    - a clear list of any length up to 50: 1 press;
     - one missing input: type the answer + Enter, then 1 press;
     - one choice ("کون سا؟"): 1 click on the right name, then 1 press;
     - an edit: type the reason and the sign, then 1 press;
@@ -123,11 +123,11 @@ backend-d stays paused as a spare for fixes from T4.
 
 ## 9. Out of scope
 
-New accounts from a voucher line (U4). Saving without the press (U1). Lists over 30 lines (open question 1). Windows checks are LOCAL-ONLY in the Mac phase.
+New accounts from a voucher line (U4). Saving without the press (U1). Lists over 50 lines. Windows checks are LOCAL-ONLY in the Mac phase.
 
 ## 10. Open questions for Umar
 
-1. Umar said "we can add even hundreds of wasooli at a time". One message now takes up to 30 lines [A]. More than 30 asks to send the rest in another message. Raise it to 100? The model's reply grows with each line, so a 100-line message is slower (about 20 to 30 seconds) and costs more.
+None. Answered 10-12-2026: one message takes up to 50 entries (was 30). backend raises the limit in the engine, `prepare_entry` (`entries` up to 50) and the prompt, checks the model's output limit for a 50-line reply (limits.rs), and adds a 50-line bank row and a 51-line row. The lead copies the prompt change into D6 word for word.
 
 ## 11. Every state and edge case (Umar, 10-12-2026: "do not miss any state or any edge case, because now we rely more on the AI")
 
@@ -165,7 +165,7 @@ Each row has a test: a unit or engine test by its owner (backend or frontend-d) 
 | L2 | Types mixed (وصولی, ادائیگی, خرچہ) | Each line its own type. |
 | L3 | Some lines with a problem | Only those lines ask; the ready lines save with 1 press; the asking lines stay after the save. |
 | L4 | Same party twice | Both lines kept; the second shows the "already today" warning. |
-| L5 | More than 30 lines | The first 30, and "باقی اگلے پیغام میں بھیجیں" (until open question 1 is answered). |
+| L5 | More than 50 lines | The first 50, and "باقی اگلے پیغام میں بھیجیں". |
 | L6 | Part of the message too unclear to split | Asks about that part only. |
 | L7 | A line refused during save all | Stops there, says why on that line; saved lines stay saved. |
 | L8 | An answer typed in chat for one line ("anas lahore wala") | Goes to the right line; if two lines could take it, asks which. |
