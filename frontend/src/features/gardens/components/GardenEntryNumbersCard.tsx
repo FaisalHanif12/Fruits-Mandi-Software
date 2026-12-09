@@ -13,19 +13,28 @@ interface GardenEntryNumbersCardProps {
   numbers: GardenEntryNumbers | null;
   /** The form has nothing typed yet. */
   empty: boolean;
+  /** Two columns with no box around them, for the short entry card of the question panel (PRD FR-7.97). */
+  plain?: boolean;
 }
 
-export function GardenEntryNumbersCard({ numbers, empty }: GardenEntryNumbersCardProps) {
+export function GardenEntryNumbersCard({
+  numbers,
+  empty,
+  plain = false,
+}: GardenEntryNumbersCardProps) {
   const { l10n } = useLocalization();
-  return (
-    <Card compact icon={Calculator} title={<Localized id="gardens-numbers-title" />}>
+  const body = (
+    <>
       {numbers === null ? (
         <Localized id={empty ? 'gardens-numbers-empty' : 'gardens-numbers-incomplete'}>
           <p className="type-body text-ink-muted" />
         </Localized>
       ) : (
         <>
-          <dl className="flex flex-col" aria-label={l10n.getString('gardens-numbers-title')}>
+          <dl
+            className={plain ? 'grid grid-cols-2 gap-x-6' : 'flex flex-col'}
+            aria-label={l10n.getString('gardens-numbers-title')}
+          >
             <div className="flex items-center justify-between gap-3 border-b border-border py-1 type-label text-ink">
               <Localized id="gardens-numbers-amount">
                 <dt />
@@ -82,6 +91,12 @@ export function GardenEntryNumbersCard({ numbers, empty }: GardenEntryNumbersCar
           </dl>
         </>
       )}
+    </>
+  );
+  if (plain) return body;
+  return (
+    <Card compact icon={Calculator} title={<Localized id="gardens-numbers-title" />}>
+      {body}
     </Card>
   );
 }

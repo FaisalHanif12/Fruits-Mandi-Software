@@ -16,7 +16,10 @@
 //! question) and `date` (today, `app_default`), nothing missing and no question.
 
 pub mod action;
+pub mod edit;
+pub mod edit_ventures;
 pub mod engine;
+pub mod find;
 pub mod hear;
 pub mod keys;
 pub mod phase_b;
@@ -29,6 +32,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub use action::DraftAction;
+pub use edit::{DraftEdit, EditRefusal};
+pub use find::DraftEntryRef;
 
 use crate::answer::AnswerOption;
 
@@ -41,6 +46,17 @@ pub enum DraftMode {
     /// A change to a saved entry: `entity_id` names it, and the save needs the reason and the
     /// Owner's sign on any day (rule W5, `ERR_SIGN_REQUIRED`).
     Edit,
+}
+
+impl DraftMode {
+    /// The word of the `mode` column of `assistant_drafts`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            DraftMode::New => "new",
+            DraftMode::Edit => "edit",
+        }
+    }
 }
 
 /// Where the text of a card field came from (rule W7: never the model's own number).
@@ -57,6 +73,8 @@ pub enum FieldSource {
     /// Filled by the app and shown, changeable: today's date, the next free code, the only open
     /// garden.
     AppDefault,
+    /// On an edit card: as it is saved in the books, not changed.
+    Saved,
 }
 
 /// One box of the card. The text is shown and sent as the screen's own input would be.
@@ -72,6 +90,11 @@ pub struct DraftField {
     pub source: FieldSource,
     /// True for a compulsory box (plan 113 Section 13), false for an optional one.
     pub required: bool,
+    /// Only on an edit card: the saved text of the box. The box changed when `text` differs from
+    /// it ("رقم 10,000 تھی، اب 9,000", PRD FR-7.95).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub old: Option<String>,
 }
 
 /// One answer button of a card question.
@@ -86,6 +109,10 @@ pub struct DraftChoice {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub option: Option<AnswerOption>,
+    /// For "کون سا؟" about saved entries: the entry (type, number, date, name, amount).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub entry: Option<DraftEntryRef>,
 }
 
 /// The one question the card asks next, with buttons when there are choices (plan 113 Section 8).
@@ -138,6 +165,12 @@ pub struct DraftCard {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub then: Option<DraftAction>,
+    /// Only on an edit card (`mode` is `edit`): the saved entry it changes. The card also needs a
+    /// reason and the Owner's sign; they are not `fields` and never come here: the panel sends
+    /// them with the save (PRD FR-7.97, FR-7.100).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub edit: Option<DraftEdit>,
 }
 
 /// How a draft ended (the `outcome` column of `assistant_drafts`, plan 113 Section 6).
@@ -265,18 +298,21 @@ mod tests {
                     text: String::new(),
                     source: FieldSource::Question,
                     required: true,
+                    old: None,
                 },
                 DraftField {
                     key: "amount".into(),
                     text: "5000".into(),
                     source: FieldSource::Question,
                     required: true,
+                    old: None,
                 },
                 DraftField {
                     key: "date".into(),
                     text: "2026-10-10".into(),
                     source: FieldSource::AppDefault,
                     required: false,
+                    old: None,
                 },
             ],
             missing: vec!["party".into()],
@@ -285,10 +321,12 @@ mod tests {
                 choices: vec![DraftChoice {
                     value: "buyer".into(),
                     option: None,
+                    entry: None,
                 }],
             }),
             warnings: None,
             then: None,
+            edit: None,
         };
         let json = serde_json::to_value(&card).unwrap();
         assert_eq!(json["action"], "receipt");

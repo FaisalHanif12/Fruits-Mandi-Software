@@ -18,7 +18,7 @@ import {
   useEntryStamp,
   useReasonText,
 } from '../../../shared/edit';
-import { formatBps, isoToDisplayDate } from '../../../shared/format';
+import { isoToDisplayDate } from '../../../shared/format';
 import { useFocusFirstField } from '../../../shared/hooks';
 import { SHORTCUTS, useEscape, useFormNavigation, useShortcut } from '../../../shared/keyboard';
 import {
@@ -34,8 +34,9 @@ import {
   showToast,
 } from '../../../shared/ui';
 import { tripsHeaderEditPreview } from '../api';
+import { tripHeaderInput } from '../edit-seed';
 import { useSaveTripHeaderEdit } from '../hooks';
-import type { TripInput, TripRow } from '../types';
+import type { TripRow } from '../types';
 
 /** The fields of a trip's header, by the field paths the backend's problems use. */
 const HEADER_FIELD_PATHS = ['date', 'market', 'note'] as const;
@@ -43,23 +44,6 @@ const HEADER_FIELD_PATHS = ['date', 'market', 'note'] as const;
 interface HeaderDraft {
   market: string;
   note: string;
-}
-
-/** The trip as the backend takes it: the typed fields, and its own day and shares unchanged. */
-function tripInputOf(trip: TripRow, draft: HeaderDraft): TripInput {
-  const text = (value: string): string | null => (value.trim() === '' ? null : value.trim());
-  return {
-    date: isoToDisplayDate(trip.entry_date),
-    market: text(draft.market),
-    // Sent back as it was saved, so an old trip never loses it and the review shows no change.
-    sent_person: trip.sent_person,
-    note: text(draft.note),
-    partners: trip.partners.map((row) => ({
-      partner_id: row.partner.id,
-      share: formatBps(row.share_bps),
-      source: row.source,
-    })),
-  };
 }
 
 interface TripHeaderEditProps {
@@ -82,7 +66,7 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
     () => ({
       id: trip.id,
       version: trip.version,
-      trip: tripInputOf(trip, draft),
+      trip: tripHeaderInput(trip, draft),
       reason: '',
     }),
     [trip, draft],
@@ -99,7 +83,7 @@ export function TripHeaderEdit({ trip, onDone }: TripHeaderEditProps) {
       saveHeader.mutateAsync({
         id: trip.id,
         version: trip.version,
-        trip: tripInputOf(trip, draft),
+        trip: tripHeaderInput(trip, draft),
         reason: why,
       }),
     onSaved: () => {

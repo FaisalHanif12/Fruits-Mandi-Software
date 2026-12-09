@@ -103,22 +103,35 @@ pub(super) fn venture_id(card: &CardState) -> Option<i64> {
 
 // ---- the gardens, the trips and the goods ------------------------------------------------------
 
-/// An open garden or trip.
-struct Venture {
-    id: i64,
-    name_ur: String,
-    name_en: String,
-    code: String,
+/// A garden or trip.
+pub(super) struct Venture {
+    pub(super) id: i64,
+    pub(super) number: i64,
+    pub(super) date: String,
+    pub(super) open: bool,
+    pub(super) name_ur: String,
+    pub(super) name_en: String,
+    pub(super) code: String,
     market: String,
     partners: Vec<VenturePartnerRow>,
 }
 
 fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceError> {
+    ventures(run, garden, Some(VentureStatus::Open))
+}
+
+/// The gardens or the market trips with this status; `None` is every one (an edit may name a closed
+/// one, and is then told why it cannot change).
+pub(super) fn ventures(
+    run: &Run<'_>,
+    garden: bool,
+    status: Option<VentureStatus>,
+) -> Result<Vec<Venture>, ServiceError> {
     if garden {
         let list = gardens::list(
             &run.snap,
             &GardensListInput {
-                status: Some(VentureStatus::Open),
+                status,
                 limit: LIST_ROWS,
                 ..GardensListInput::default()
             },
@@ -128,6 +141,9 @@ fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceErr
             .into_iter()
             .map(|g| Venture {
                 id: g.id,
+                number: g.number,
+                date: g.entry_date,
+                open: g.status == VentureStatus::Open,
                 name_ur: g.name_ur,
                 name_en: g.name_en,
                 code: g.code,
@@ -139,7 +155,7 @@ fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceErr
         let list = trips::list(
             &run.snap,
             &TripsListInput {
-                status: Some(VentureStatus::Open),
+                status,
                 limit: LIST_ROWS,
                 ..TripsListInput::default()
             },
@@ -149,6 +165,9 @@ fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceErr
             .into_iter()
             .map(|t| Venture {
                 id: t.id,
+                number: t.number,
+                date: t.entry_date,
+                open: t.status == VentureStatus::Open,
                 name_ur: t.name_ur,
                 name_en: t.name_en,
                 code: t.code,
@@ -186,12 +205,12 @@ fn own_words(venture: &Venture) -> Vec<String> {
 }
 
 /// True when a typed word is the start of one of the venture's words.
-fn names_it(venture: &Venture, word: &str) -> bool {
+pub(super) fn names_it(venture: &Venture, word: &str) -> bool {
     own_words(venture).iter().any(|w| w.starts_with(word))
 }
 
 /// The words typed that name some venture of the list, and the others.
-fn split_names(all: &[Venture], names: &[String]) -> (Vec<String>, Vec<String>) {
+pub(super) fn split_names(all: &[Venture], names: &[String]) -> (Vec<String>, Vec<String>) {
     let mut said = Vec::new();
     let mut rest = Vec::new();
     for name in names {
@@ -362,6 +381,7 @@ fn set_rows(card: &mut CardState, partners: &[&VenturePartnerRow]) {
             text,
             source,
             required: spec.required,
+            old: None,
         });
     }
 }
@@ -800,6 +820,10 @@ pub(super) fn fits_the_books(run: &Run<'_>, request: &Request) -> Result<bool, S
         return Ok(true);
     }
     let typed = typed_of(request);
+    // "qist 5000 mili" is money received: never a garden's قسط, which pays money out.
+    if hear::says_money_came(typed) {
+        return Ok(false);
+    }
     if hear::names_a_venture(typed) {
         return Ok(true);
     }
@@ -807,17 +831,33 @@ pub(super) fn fits_the_books(run: &Run<'_>, request: &Request) -> Result<bool, S
     if said.names.is_empty() {
         return Ok(true);
     }
-    // Whole words only here: "shah ne qist di" is a man called shah, not the garden Shahpur.
+    // Without the word باغ the garden's whole name must be said: "shah" alone is a man, not the
+    // garden Shah Pur. And "shah pur wale ne" is a payer.
     let all = open_ventures(run, true)?;
-    Ok(said.names.iter().any(|name| {
-        let words = name_words(name);
-        !words.is_empty()
-            && !hear::says_paid_by(typed, name)
-            && all.iter().any(|v| {
-                let own = own_words(v);
-                words.iter().all(|w| own.contains(w))
+    let said_words: Vec<String> = said.names.iter().flat_map(|n| name_words(n)).collect();
+    let payer = said.names.iter().any(|name| {
+        let of_a_garden = name_words(name)
+            .iter()
+            .all(|w| all.iter().any(|v| own_words(v).contains(w)));
+        of_a_garden && hear::says_paid_by(typed, name)
+    });
+    Ok(!payer && all.iter().any(|v| says_whole_name(v, &said_words)))
+}
+
+/// True when the words hold one of the garden's names whole (every word, or written in one piece),
+/// or its code.
+fn says_whole_name(venture: &Venture, said: &[String]) -> bool {
+    said.contains(&venture.code)
+        || [&venture.name_ur, &venture.name_en]
+            .into_iter()
+            .any(|name| {
+                let words: Vec<String> = name_words(name)
+                    .into_iter()
+                    .filter(|w| !hear::is_venture_noun(w))
+                    .collect();
+                !words.is_empty()
+                    && (words.iter().all(|w| said.contains(w)) || said.contains(&words.concat()))
             })
-    }))
 }
 
 /// The message of a garden or trip request as typed.

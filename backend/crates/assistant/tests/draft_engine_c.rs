@@ -165,6 +165,7 @@ fn saved<T>(h: &Harness, card: &DraftCard, save: impl FnOnce() -> Result<T, Serv
                 draft_id: card.draft_id.clone(),
                 reason: None,
                 sign: None,
+                code: None,
             }),
         )
         .unwrap();
@@ -809,6 +810,15 @@ fn qist_said_of_a_person_is_no_garden_card() {
     for said in [
         "akram ne qist 5000 di",
         "shah ne qist 5000 di",
+        "shah ji ne qist 5000 di",
+        "shah sahab ne qist 5000 di",
+        "شاہ صاحب نے قسط 5000 دی",
+        "shah pur wale ne qist 5000 di",
+        "shah ji ki qist 5000 mili",
+        "shah ki qist 5000 aayi",
+        "شاہ جی کی قسط 5000 ملی",
+        "shah pur bagh ki qist 5000 mili",
+        "shah qist 5000",
         "sha qist 5000",
     ] {
         let (reply, _) = h.ask(said, None, Vec::new());

@@ -549,6 +549,8 @@ pub fn call(env: &Env<'_>, state: &State, name: &str, arguments: &str) -> Result
         "estimate" => calc::run_estimate(env, state, &args),
         "app_help" => help::run(env, state, &args),
         "app_state" => state::run(env, state, &args),
+        // Plan 113 T7 puts it in the prompt's tool list; the checks are here already.
+        crate::draft::find::TOOL => crate::draft::find::tool(env, state, &args),
         _ => Err(Stop::Error(ToolError::new(
             "ERR_UNKNOWN_TOOL",
             "name",

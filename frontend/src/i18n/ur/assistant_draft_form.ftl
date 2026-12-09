@@ -68,3 +68,7 @@ assistant-draft-form-master-note = محفوظ کرنے پر یہ اپنی فہر
 
 # review: pending
 assistant-draft-form-general-balanced = دونوں طرف برابر ہیں
+
+# The empty optional boxes of a long card wait behind this button (PRD FR-7.97).
+# review: pending
+assistant-draft-form-more-boxes = مزید خانے

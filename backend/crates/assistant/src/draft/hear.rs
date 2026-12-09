@@ -138,12 +138,16 @@ macro_rules! words {
     };
 }
 
+mod edit;
 mod more;
 mod ventures;
 
+pub use edit::{Day, EditRequest, Said, Target, hear_edit, says_date_change, without_dates};
+
 pub(in crate::draft) use ventures::{
     LineWords, PartnerWords, VentureWords, is_venture_noun, names_a_venture,
-    parse as parse_ventures, says_paid_by, share_of, shares_choice, source_choice, takes_sources,
+    parse as parse_ventures, says_money_came, says_paid_by, share_of, shares_choice, source_choice,
+    takes_sources,
 };
 
 pub(in crate::draft) use more::percent_text;

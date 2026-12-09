@@ -3,4 +3,4 @@
 /**
  * Where the text of a card field came from (rule W7: never the model's own number).
  */
-export type FieldSource = 'question' | 'card' | 'button' | 'app_default';
+export type FieldSource = 'question' | 'card' | 'button' | 'app_default' | 'saved';

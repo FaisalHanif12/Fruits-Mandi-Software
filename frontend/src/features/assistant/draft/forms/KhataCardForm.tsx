@@ -6,6 +6,8 @@
 
 import { Localized } from '@fluent/react';
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
 import { displayName, useLanguage } from '../../../../shared/i18n';
@@ -29,40 +31,23 @@ import { useVoucherCard } from './useVoucherCard';
 
 /** The control of the separate khatas (PRD FR-10.4, 16.6). */
 const KHATA_CONTROL = '0305';
-const FIELD_PATHS = ['date', 'khata_account_id', 'account_id', 'amount', 'reason', 'narration'];
+export const KHATA_PATHS = [
+  'date',
+  'khata_account_id',
+  'account_id',
+  'amount',
+  'reason',
+  'narration',
+];
 
-export function KhataCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
-  const out = card.action === 'khata_out';
+/** The boxes of الگ کھاتہ رقم دی and آئی, for the new card and the edit card. */
+export function khataBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
   const v = valuesOf(card);
-  const root = useStartAt(autoFocusKey);
-  const input = (confirm: boolean) => ({
-    date: dateShown(v['date'] ?? ''),
-    khata_account_id: recordIdOf(v['khata'] ?? ''),
-    amount: (v['amount'] ?? '').trim(),
-    reason: (v['reason'] ?? '').trim(),
-    narration: textOrNull(v['narration']),
-    confirm_cash_below_zero: confirm,
-  });
-  const { preview, noted, error, shown } = useVoucherCard({
-    card,
-    onState,
-    registerSave,
-    entry:
-      input(false).khata_account_id === null
-        ? null
-        : { type: out ? 'khata_out' : 'khata_in', ...input(false) },
-    save: (confirmed) =>
-      out
-        ? saveKhataOut(input(confirmed), assistantOrigin(card.draft_id))
-        : saveKhataIn(input(confirmed), assistantOrigin(card.draft_id)),
-  });
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'khata',
       required: true,
@@ -131,6 +116,40 @@ export function KhataCardForm({
       ),
     },
   ];
+}
+
+export function KhataCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const out = card.action === 'khata_out';
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const input = (confirm: boolean) => ({
+    date: dateShown(v['date'] ?? ''),
+    khata_account_id: recordIdOf(v['khata'] ?? ''),
+    amount: (v['amount'] ?? '').trim(),
+    reason: (v['reason'] ?? '').trim(),
+    narration: textOrNull(v['narration']),
+    confirm_cash_below_zero: confirm,
+  });
+  const { preview, noted, error, shown } = useVoucherCard({
+    card,
+    onState,
+    registerSave,
+    entry:
+      input(false).khata_account_id === null
+        ? null
+        : { type: out ? 'khata_out' : 'khata_in', ...input(false) },
+    save: (confirmed) =>
+      out
+        ? saveKhataOut(input(confirmed), assistantOrigin(card.draft_id))
+        : saveKhataIn(input(confirmed), assistantOrigin(card.draft_id)),
+  });
+  const boxes = khataBoxes(card, onChange, shown);
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
       <Boxes
@@ -150,12 +169,100 @@ export function KhataCardForm({
               />
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={KHATA_PATHS} />
           </CardPart>
         }
       />
     </div>
   );
+}
+
+/** The boxes of a payable khata's ادائیگی, for the new card and the edit card. The four khatas are read once. */
+export function usePayableKhataBoxes(card: DraftCard, onChange: DraftFormProps['onChange']) {
+  const language = useLanguage();
+  const v = valuesOf(card);
+  const chosen = recordIdOf(v['khata'] ?? '') !== null;
+  const khatas = useQuery({
+    queryKey: ['assistant-draft', 'payable-khatas'],
+    queryFn: () => vouchersPayableKhatas(''),
+  });
+  const boxes = (shown: (path: string) => ReactNode): BoxSpec[] => {
+    return [
+      {
+        key: 'khata',
+        required: true,
+        node: (
+          <div data-box="khata" className="min-w-0">
+            <Field
+              label={<Localized id="assistant-draft-form-payable-khata" />}
+              error={shown('account_id')}
+            >
+              {(props) => (
+                <Select
+                  {...props}
+                  readOnly={props.readOnly === true || khatas.isPending}
+                  value={chosen ? String(recordIdOf(v['khata'] ?? '')) : undefined}
+                  onChange={(picked) => {
+                    onChange('khata', recordKey('a', Number(picked)));
+                  }}
+                  options={(khatas.data?.rows ?? []).map((row) => ({
+                    value: String(row.account_id),
+                    label: (
+                      <span className="flex items-baseline gap-2">
+                        {displayName(row, language)}
+                        <Balance balance={row.owes} />
+                      </span>
+                    ),
+                  }))}
+                />
+              )}
+            </Field>
+          </div>
+        ),
+      },
+      {
+        key: 'amount',
+        required: true,
+        node: (
+          <MoneyBox
+            name="amount"
+            labelId="cashbook-field-amount"
+            value={v['amount'] ?? ''}
+            onChange={onChange}
+            error={shown('amount')}
+            words={<AmountWords text={v['amount'] ?? ''} />}
+          />
+        ),
+      },
+      {
+        key: 'date',
+        required: true,
+        node: (
+          <DateBox
+            name="date"
+            labelId="cashbook-field-date"
+            value={v['date'] ?? ''}
+            onChange={onChange}
+            error={shown('date')}
+          />
+        ),
+      },
+      {
+        key: 'narration',
+        required: false,
+        node: (
+          <TextBox
+            name="narration"
+            labelId="cashbook-field-narration"
+            value={v['narration'] ?? ''}
+            onChange={onChange}
+            error={shown('narration')}
+          />
+        ),
+      },
+    ];
+  };
+  return { boxes, chosen };
 }
 
 /** The four payable khatas, each with what it owes (PRD FR-16.15): the box offers them, never a free search. */
@@ -166,13 +273,8 @@ export function PayableKhataCardForm({
   registerSave,
   autoFocusKey,
 }: DraftFormProps) {
-  const language = useLanguage();
   const v = valuesOf(card);
   const root = useStartAt(autoFocusKey);
-  const khatas = useQuery({
-    queryKey: ['assistant-draft', 'payable-khatas'],
-    queryFn: () => vouchersPayableKhatas(''),
-  });
   const input = (confirm: boolean) => ({
     date: dateShown(v['date'] ?? ''),
     account_id: recordIdOf(v['khata'] ?? '') ?? 0,
@@ -181,7 +283,8 @@ export function PayableKhataCardForm({
     narration: (v['narration'] ?? '').trim(),
     confirm_cash_below_zero: confirm,
   });
-  const chosen = recordIdOf(v['khata'] ?? '') !== null;
+  const payable = usePayableKhataBoxes(card, onChange);
+  const { chosen } = payable;
   const entry: VoucherEntry | null = chosen ? { type: 'payment', ...input(false) } : null;
   const { preview, noted, error, shown } = useVoucherCard({
     card,
@@ -191,80 +294,7 @@ export function PayableKhataCardForm({
     save: (confirmed) =>
       vouchersSave({ type: 'payment', input: input(confirmed) }, assistantOrigin(card.draft_id)),
   });
-  const boxes: BoxSpec[] = [
-    {
-      key: 'khata',
-      required: true,
-      node: (
-        <div data-box="khata" className="min-w-0">
-          <Field
-            label={<Localized id="assistant-draft-form-payable-khata" />}
-            error={shown('account_id')}
-          >
-            {(props) => (
-              <Select
-                {...props}
-                readOnly={props.readOnly === true || khatas.isPending}
-                value={chosen ? String(recordIdOf(v['khata'] ?? '')) : undefined}
-                onChange={(picked) => {
-                  onChange('khata', recordKey('a', Number(picked)));
-                }}
-                options={(khatas.data?.rows ?? []).map((row) => ({
-                  value: String(row.account_id),
-                  label: (
-                    <span className="flex items-baseline gap-2">
-                      {displayName(row, language)}
-                      <Balance balance={row.owes} />
-                    </span>
-                  ),
-                }))}
-              />
-            )}
-          </Field>
-        </div>
-      ),
-    },
-    {
-      key: 'amount',
-      required: true,
-      node: (
-        <MoneyBox
-          name="amount"
-          labelId="cashbook-field-amount"
-          value={v['amount'] ?? ''}
-          onChange={onChange}
-          error={shown('amount')}
-          words={<AmountWords text={v['amount'] ?? ''} />}
-        />
-      ),
-    },
-    {
-      key: 'date',
-      required: true,
-      node: (
-        <DateBox
-          name="date"
-          labelId="cashbook-field-date"
-          value={v['date'] ?? ''}
-          onChange={onChange}
-          error={shown('date')}
-        />
-      ),
-    },
-    {
-      key: 'narration',
-      required: false,
-      node: (
-        <TextBox
-          name="narration"
-          labelId="cashbook-field-narration"
-          value={v['narration'] ?? ''}
-          onChange={onChange}
-          error={shown('narration')}
-        />
-      ),
-    },
-  ];
+  const boxes = payable.boxes(shown);
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
       <Boxes
@@ -285,7 +315,7 @@ export function PayableKhataCardForm({
               />
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={KHATA_PATHS} />
           </CardPart>
         }
       />

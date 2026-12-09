@@ -29,6 +29,8 @@ import { SourceButtons } from './SourceFooter';
 import { Figure } from './Figure';
 import { StepLines } from './StepLines';
 import { AccountMadeLine, DraftChatLine } from '../draft/DraftChatLine';
+import { EditRefusalView } from '../draft/edit/EditRefusalView';
+import { refusalOf } from '../draft/edit/model';
 import { useListContext } from '../../analytics';
 
 /** The reviewed words for a failed model call (D6 Section 2, `FailureKind`). */
@@ -379,6 +381,9 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
     );
   }
   if (reply === null) return null;
+  // An edit that gets no card says why in fixed words, with the entry one press away (plan 113 Section 11 point 6).
+  const refusal = refusalOf(reply);
+  if (refusal !== undefined) return <EditRefusalView refusal={refusal} />;
 
   switch (reply.outcome) {
     case 'answered':

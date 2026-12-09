@@ -7,7 +7,8 @@
 
 import { Localized } from '@fluent/react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import type { DraftAction } from '../../../../bindings/DraftAction';
 import type { PersonType } from '../../../../bindings/PersonType';
 import { agentShopAdd, pickedOf } from '../../../../shared/accounts';
@@ -62,7 +63,7 @@ const NAME_KIND: Readonly<Partial<Record<DraftAction, 'name' | 'place' | 'item' 
   expense_head: 'word',
   narration: 'word',
 };
-const FIELD_PATHS = [
+export const MASTER_PATHS = [
   'name_ur',
   'name_en',
   'text_ur',
@@ -141,184 +142,42 @@ function listOf(text: string | undefined): string[] {
     .filter((part) => part !== '');
 }
 
-export function MasterCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
+/**
+ * The boxes of a list record, for the new card and the edit card. `names` is the name pair with the marks of its
+ * spelling check, which the form keeps; `code` is the code to show, or null on a card with no code box (an edit).
+ */
+export function masterBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+  names: { value: NamePairValue; onChange: (next: NamePairValue) => void },
+  code: string | null,
+): BoxSpec[] {
   const { action } = card;
   const v = valuesOf(card);
-  const root = useStartAt(autoFocusKey);
-  const spelling = useSpellingFlow();
-  const kind = MASTER_KIND[action] ?? null;
   const narration = action === 'narration';
-  const hasCode = HAS_CODE.has(action);
   const nameKeys = narration
     ? (['text_ur', 'text_en'] as const)
     : (['name_ur', 'name_en'] as const);
-  const [marks, setMarks] = useState<NamePairValue['spelling']>(undefined);
-  const names: NamePairValue = {
-    urdu: v[nameKeys[0]] ?? '',
-    english: v[nameKeys[1]] ?? '',
-    spelling: marks,
-  };
-  const setNames = (next: NamePairValue) => {
-    setMarks(next.spelling);
-    // The two names are told to the shell one after the other: it applies each change to the card as it is then.
-    if (next.urdu !== names.urdu) onChange(nameKeys[0], next.urdu);
-    if (next.english !== names.english) onChange(nameKeys[1], next.english);
-  };
-
-  // The code is the next free one unless the Owner typed another (the card holds the sentinel until then).
-  const nextCode = useQuery({
-    queryKey: ['assistant-draft', 'next-code', action],
-    queryFn: () => mastersNextCode(kind ?? 'city'),
-    enabled: hasCode && kind !== null,
-    staleTime: 0,
-    gcTime: 0,
-  });
-  const typedCode = isEmpty(v['code']) || v['code'] === 'next_free_code' ? null : (v['code'] ?? '');
-  const code = typedCode ?? nextCode.data ?? '';
-
   const soldBy: string = isEmpty(v['sold_by']) ? SOLD_BY[0].value : (v['sold_by'] ?? '');
-  const partnerId = recordIdOf(v['link_partner'] ?? '');
   const link = linkOf(action, v['link']);
-  const complete =
-    card.fields.filter((field) => field.required).every((field) => !isEmpty(field.text)) &&
-    (link !== 'partner' ||
-      partnerId !== null ||
-      (action !== 'money_lent_person' && action !== 'khata'));
-
-  const masterDraft = (): MasterDraft => {
-    const ref = (key: string) => {
-      const id = recordIdOf(v[key] ?? '');
-      return id === null ? null : pickedOf({ id, code: '', name_ur: '', name_en: '' });
-    };
-    return {
-      id: null,
-      version: null,
-      code,
-      names: { urdu: names.urdu, english: names.english },
-      text: {
-        item_group: v['item_group'] ?? '',
-        sold_by: soldBy,
-        approx_kg: (v['approx_kg'] ?? '').trim(),
-        mark_text: (v['mark_text'] ?? '').trim(),
-        job: v['job'] ?? '',
-        phone: (v['phone'] ?? '').trim(),
-      },
-      refs: { default_packing: ref('default_packing'), city: ref('city'), owner: ref('owner') },
-      lists: { used_in: listOf(v['used_in']) },
-    };
-  };
-
-  const saveAs = async (confirmedWords: string[]): Promise<DraftSaved> => {
-    const origin = assistantOrigin(card.draft_id);
-    const made = (id: number, saved: { code: string; name_ur: string; name_en: string }) => ({
-      entityId: id,
-      number: null,
-      code: saved.code === '' ? null : saved.code,
-      named: {
-        name_ur: saved.name_ur,
-        name_en: saved.name_en,
-        tag: null,
-        code: saved.code === '' ? null : saved.code,
-      },
-      action,
-      balanceAfter: null,
-      cashAfter: null,
-    });
-    if (kind !== null) {
-      const row = await mastersSave(kind, masterDraft(), confirmedWords, origin);
-      return made(row.id, {
-        code: row.code,
-        name_ur: row.names?.name_ur ?? row.text['mark_text'] ?? '',
-        name_en: row.names?.name_en ?? row.text['mark_text'] ?? '',
-      });
-    }
-    if (action === 'money_lent_person') {
-      const saved = await lentPersonCreate(
-        {
-          person_type: personTypeOf(v['person_type']),
-          link: {
-            kind: link === 'partner' ? 'partner' : 'shop',
-            partner_id: link === 'partner' ? partnerId : null,
-          },
-          name_ur: names.urdu,
-          name_en: names.english,
-          phone: textOrNull(v['phone']),
-          staff_id: recordIdOf(v['staff'] ?? ''),
-          confirmed_rules_words: confirmedWords,
-        },
-        origin,
-      );
-      return made(saved.account.id, saved.account);
-    }
-    if (action === 'khata') {
-      const saved = await khataCreate(
-        {
-          link: {
-            kind: link === 'shop' || link === 'partner' ? link : 'none',
-            partner_id: link === 'partner' ? partnerId : null,
-          },
-          name_ur: names.urdu,
-          name_en: names.english,
-          note: textOrNull(v['note']),
-          confirmed_rules_words: confirmedWords,
-        },
-        origin,
-      );
-      return made(saved.account.id, saved.account);
-    }
-    const saved = await agentShopAdd(
-      {
-        name_ur: names.urdu,
-        name_en: names.english,
-        phone: (v['phone'] ?? '').trim(),
-        confirmed_rules_words: confirmedWords,
-      },
-      origin,
-    );
-    return made(saved.id, saved);
-  };
-
-  const { error, tried } = useCardForm({
-    onState,
-    registerSave,
-    complete,
-    // These have no preview: the backend's checks come with the save, and its refusal shows under the box.
-    blocked: false,
-    warnings: [],
-    cashNeedsConfirm: false,
-    save: async () => {
-      const saved = await spelling.guard({ ...names }, setNames, (confirmedWords) =>
-        saveAs(confirmedWords),
-      );
-      if (saved === undefined) throw new DraftNotSaved();
-      return saved;
-    },
-  });
-  const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
-
   const checked = (value: string) => listOf(v['used_in']).includes(value);
   const toggle = (value: string, on: boolean) => {
     const now = listOf(v['used_in']).filter((part) => part !== value);
     onChange('used_in', (on ? [...now, value] : now).join(','));
   };
-
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'names',
       required: true,
-      wide: true,
+      pair: true,
       node:
         action === 'marka' ? null : (
-          <div data-box={nameKeys[0]}>
+          // The two names stand side by side, so the card stays short (FR-7.97).
+          <div data-box={nameKeys[0]} className="grid grid-cols-2 items-start gap-x-4">
             <NamePair
-              value={names}
-              onChange={setNames}
+              value={names.value}
+              onChange={names.onChange}
               kind={NAME_KIND[action]}
               checkSpelling={!narration}
               urduLabel={
@@ -541,15 +400,16 @@ export function MasterCardForm({
     {
       key: 'code',
       required: false,
-      node: hasCode ? (
-        <TextBox
-          name="code"
-          labelId="masters-field-code"
-          value={code}
-          onChange={onChange}
-          error={shown('code')}
-        />
-      ) : null,
+      node:
+        code !== null && HAS_CODE.has(action) ? (
+          <TextBox
+            name="code"
+            labelId="masters-field-code"
+            value={code}
+            onChange={onChange}
+            error={shown('code')}
+          />
+        ) : null,
     },
     {
       key: 'used_in',
@@ -577,6 +437,170 @@ export function MasterCardForm({
       ) : null,
     },
   ];
+}
+
+export function MasterCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const { action } = card;
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const spelling = useSpellingFlow();
+  const kind = MASTER_KIND[action] ?? null;
+  const narration = action === 'narration';
+  const hasCode = HAS_CODE.has(action);
+  const nameKeys = narration
+    ? (['text_ur', 'text_en'] as const)
+    : (['name_ur', 'name_en'] as const);
+  const [marks, setMarks] = useState<NamePairValue['spelling']>(undefined);
+  const names: NamePairValue = {
+    urdu: v[nameKeys[0]] ?? '',
+    english: v[nameKeys[1]] ?? '',
+    spelling: marks,
+  };
+  const setNames = (next: NamePairValue) => {
+    setMarks(next.spelling);
+    // The two names are told to the shell one after the other: it applies each change to the card as it is then.
+    if (next.urdu !== names.urdu) onChange(nameKeys[0], next.urdu);
+    if (next.english !== names.english) onChange(nameKeys[1], next.english);
+  };
+
+  // The code is the next free one unless the Owner typed another (the card holds the sentinel until then).
+  const nextCode = useQuery({
+    queryKey: ['assistant-draft', 'next-code', action],
+    queryFn: () => mastersNextCode(kind ?? 'city'),
+    enabled: hasCode && kind !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const typedCode = isEmpty(v['code']) || v['code'] === 'next_free_code' ? null : (v['code'] ?? '');
+  const code = typedCode ?? nextCode.data ?? '';
+
+  const soldBy: string = isEmpty(v['sold_by']) ? SOLD_BY[0].value : (v['sold_by'] ?? '');
+  const partnerId = recordIdOf(v['link_partner'] ?? '');
+  const link = linkOf(action, v['link']);
+  const complete =
+    card.fields.filter((field) => field.required).every((field) => !isEmpty(field.text)) &&
+    (link !== 'partner' ||
+      partnerId !== null ||
+      (action !== 'money_lent_person' && action !== 'khata'));
+
+  const masterDraft = (): MasterDraft => {
+    const ref = (key: string) => {
+      const id = recordIdOf(v[key] ?? '');
+      return id === null ? null : pickedOf({ id, code: '', name_ur: '', name_en: '' });
+    };
+    return {
+      id: null,
+      version: null,
+      code,
+      names: { urdu: names.urdu, english: names.english },
+      text: {
+        item_group: v['item_group'] ?? '',
+        sold_by: soldBy,
+        approx_kg: (v['approx_kg'] ?? '').trim(),
+        mark_text: (v['mark_text'] ?? '').trim(),
+        job: v['job'] ?? '',
+        phone: (v['phone'] ?? '').trim(),
+      },
+      refs: { default_packing: ref('default_packing'), city: ref('city'), owner: ref('owner') },
+      lists: { used_in: listOf(v['used_in']) },
+    };
+  };
+
+  const saveAs = async (confirmedWords: string[]): Promise<DraftSaved> => {
+    const origin = assistantOrigin(card.draft_id);
+    const made = (id: number, saved: { code: string; name_ur: string; name_en: string }) => ({
+      entityId: id,
+      number: null,
+      code: saved.code === '' ? null : saved.code,
+      named: {
+        name_ur: saved.name_ur,
+        name_en: saved.name_en,
+        tag: null,
+        code: saved.code === '' ? null : saved.code,
+      },
+      action,
+      balanceAfter: null,
+      cashAfter: null,
+    });
+    if (kind !== null) {
+      const row = await mastersSave(kind, masterDraft(), confirmedWords, origin);
+      return made(row.id, {
+        code: row.code,
+        name_ur: row.names?.name_ur ?? row.text['mark_text'] ?? '',
+        name_en: row.names?.name_en ?? row.text['mark_text'] ?? '',
+      });
+    }
+    if (action === 'money_lent_person') {
+      const saved = await lentPersonCreate(
+        {
+          person_type: personTypeOf(v['person_type']),
+          link: {
+            kind: link === 'partner' ? 'partner' : 'shop',
+            partner_id: link === 'partner' ? partnerId : null,
+          },
+          name_ur: names.urdu,
+          name_en: names.english,
+          phone: textOrNull(v['phone']),
+          staff_id: recordIdOf(v['staff'] ?? ''),
+          confirmed_rules_words: confirmedWords,
+        },
+        origin,
+      );
+      return made(saved.account.id, saved.account);
+    }
+    if (action === 'khata') {
+      const saved = await khataCreate(
+        {
+          link: {
+            kind: link === 'shop' || link === 'partner' ? link : 'none',
+            partner_id: link === 'partner' ? partnerId : null,
+          },
+          name_ur: names.urdu,
+          name_en: names.english,
+          note: textOrNull(v['note']),
+          confirmed_rules_words: confirmedWords,
+        },
+        origin,
+      );
+      return made(saved.account.id, saved.account);
+    }
+    const saved = await agentShopAdd(
+      {
+        name_ur: names.urdu,
+        name_en: names.english,
+        phone: (v['phone'] ?? '').trim(),
+        confirmed_rules_words: confirmedWords,
+      },
+      origin,
+    );
+    return made(saved.id, saved);
+  };
+
+  const { error, tried } = useCardForm({
+    onState,
+    registerSave,
+    complete,
+    // These have no preview: the backend's checks come with the save, and its refusal shows under the box.
+    blocked: false,
+    warnings: [],
+    cashNeedsConfirm: false,
+    save: async () => {
+      const saved = await spelling.guard({ ...names }, setNames, (confirmedWords) =>
+        saveAs(confirmedWords),
+      );
+      if (saved === undefined) throw new DraftNotSaved();
+      return saved;
+    },
+  });
+  const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
+
+  const boxes = masterBoxes(card, onChange, shown, { value: names, onChange: setNames }, code);
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -598,7 +622,7 @@ export function MasterCardForm({
                 <p className="type-body text-ink-muted" />
               </Localized>
             )}
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={MASTER_PATHS} />
           </CardPart>
         }
       />

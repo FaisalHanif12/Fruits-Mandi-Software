@@ -5,6 +5,8 @@
 // backend's overlap warning (X15, PRD FR-11.5); the save is the screen's own `rules_save` with the origin `assistant`.
 // Nothing here works out a rate or an amount (CLAUDE.md rule 1).
 
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { Localized } from '@fluent/react';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
@@ -25,7 +27,7 @@ import {
 import type { DraftFormProps } from './types';
 import { useCardForm } from './useCardForm';
 
-const FIELD_PATHS = [
+export const RULE_PATHS = [
   'side',
   'charge_type',
   'account_id',
@@ -88,65 +90,19 @@ function methodOf(side: RuleSide, charge: ChargeType, text: string | undefined):
   return all.find((method) => method === text) ?? all[0] ?? 'percent';
 }
 
-export function RuleCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
+/** The boxes of a commission rule, for the new card and the edit card. */
+export function ruleBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
   const v = valuesOf(card);
-  const root = useStartAt(autoFocusKey);
   const side = sideOf(v['side']);
   const charge = chargeOf(side, v['charge']);
   const method = methodOf(side, charge, v['method']);
-  const party = recordIdOf(v['party'] ?? '');
-  const item = recordIdOf(v['item'] ?? '');
   // A party or an item is more specific than a group, so the group is shut then (PRD 11.1).
-  const groupShut = party !== null || item !== null;
+  const groupShut = recordIdOf(v['party'] ?? '') !== null || recordIdOf(v['item'] ?? '') !== null;
   const group = groupShut ? '' : (v['group'] ?? '');
-  const record = (id: number | null) =>
-    id === null ? null : { id, code: '', name_ur: '', name_en: '' };
-  const draft: RuleDraft = {
-    id: null,
-    version: null,
-    side,
-    charge_type: charge,
-    account: record(party),
-    item: record(item),
-    item_group: group === 'fruit' || group === 'vegetable' ? group : '',
-    method,
-    value: (v['value'] ?? '').trim(),
-    from_date: dateShown(v['from_date'] ?? ''),
-    to_date: dateShown(v['to_date'] ?? ''),
-    is_active: true,
-    note: (v['note'] ?? '').trim(),
-  };
-  const noted = noteWarnings(undefined, card);
-  const complete = card.fields
-    .filter((field) => field.required)
-    .every((field) => !isEmpty(field.text));
-  const { error, tried } = useCardForm({
-    onState,
-    registerSave,
-    complete,
-    blocked: false,
-    warnings: noted.map((warning) => warning.code),
-    cashNeedsConfirm: false,
-    save: async () => {
-      const saved = await rulesSave(draft, assistantOrigin(card.draft_id));
-      return {
-        entityId: saved.row.id,
-        number: null,
-        code: null,
-        action: card.action,
-        balanceAfter: null,
-        cashAfter: null,
-      };
-    },
-  });
-  const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
-
   // A side that does not have the chosen charge, or a charge that does not allow the chosen method, moves them to the
   // first that is allowed (as the rules screen does, PRD 11.2), so the card never holds a combination that is refused.
   const change = (key: string, text: string) => {
@@ -162,8 +118,7 @@ export function RuleCardForm({
       if (nextMethod !== v['method']) onChange('method', nextMethod);
     }
   };
-
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'side',
       required: true,
@@ -322,6 +277,68 @@ export function RuleCardForm({
       ),
     },
   ];
+}
+
+export function RuleCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const side = sideOf(v['side']);
+  const charge = chargeOf(side, v['charge']);
+  const method = methodOf(side, charge, v['method']);
+  const party = recordIdOf(v['party'] ?? '');
+  const item = recordIdOf(v['item'] ?? '');
+  // A party or an item is more specific than a group, so the group is shut then (PRD 11.1).
+  const groupShut = party !== null || item !== null;
+  const group = groupShut ? '' : (v['group'] ?? '');
+  const record = (id: number | null) =>
+    id === null ? null : { id, code: '', name_ur: '', name_en: '' };
+  const draft: RuleDraft = {
+    id: null,
+    version: null,
+    side,
+    charge_type: charge,
+    account: record(party),
+    item: record(item),
+    item_group: group === 'fruit' || group === 'vegetable' ? group : '',
+    method,
+    value: (v['value'] ?? '').trim(),
+    from_date: dateShown(v['from_date'] ?? ''),
+    to_date: dateShown(v['to_date'] ?? ''),
+    is_active: true,
+    note: (v['note'] ?? '').trim(),
+  };
+  const noted = noteWarnings(undefined, card);
+  const complete = card.fields
+    .filter((field) => field.required)
+    .every((field) => !isEmpty(field.text));
+  const { error, tried } = useCardForm({
+    onState,
+    registerSave,
+    complete,
+    blocked: false,
+    warnings: noted.map((warning) => warning.code),
+    cashNeedsConfirm: false,
+    save: async () => {
+      const saved = await rulesSave(draft, assistantOrigin(card.draft_id));
+      return {
+        entityId: saved.row.id,
+        number: null,
+        code: null,
+        action: card.action,
+        balanceAfter: null,
+        cashAfter: null,
+      };
+    },
+  });
+  const shown = (path: string) => (tried || error !== null ? fieldError(error, path) : undefined);
+
+  const boxes = ruleBoxes(card, onChange, shown);
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -348,7 +365,7 @@ export function RuleCardForm({
               </p>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={RULE_PATHS} />
           </CardPart>
         }
       />

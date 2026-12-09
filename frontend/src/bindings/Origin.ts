@@ -2,7 +2,7 @@
 
 /**
  * Where a save or an edit came from. On the wire: `{ "kind": "screen" }` or
- * `{ "kind": "assistant", "draft_id": "...", "reason": "...", "sign": "..." }`.
+ * `{ "kind": "assistant", "draft_id": "...", "reason": "...", "sign": "...", "code": "..." }`.
  */
 export type Origin =
   | { kind: 'screen' }
@@ -22,4 +22,10 @@ export type Origin =
        * the draft is an edit. A secret: never logged, never stored (plan 113 rule W11).
        */
       sign?: string | null;
+      /**
+       * The partner code, typed in the card's masked box. Needed with the reason and the sign
+       * when a سرمایہ entry is edited, even while the partner section is open (PRD FR-7.95).
+       * A secret like the sign.
+       */
+      code?: string | null;
     };

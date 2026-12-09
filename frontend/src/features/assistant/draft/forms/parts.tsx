@@ -4,8 +4,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Localized } from '@fluent/react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Balance as BalanceData } from '../../../../bindings/Balance';
+import type { DraftAction } from '../../../../bindings/DraftAction';
 import type { DraftCard } from '../../../../bindings/DraftCard';
 import type { FieldError } from '../../../../bindings/FieldError';
 import type { CashCheck } from '../../../../bindings/CashCheck';
@@ -13,12 +14,26 @@ import type { UiError } from '../../../../bindings/UiError';
 import { formatPaisa, useGrouping } from '../../../../shared/format';
 import { useDebouncedValue } from '../../../../shared/hooks';
 import { useLanguage } from '../../../../shared/i18n';
-import { Balance, CashNote, ErrorMessage, ErrorNotice, Notice, Num } from '../../../../shared/ui';
+import {
+  Balance,
+  Button,
+  CashNote,
+  ErrorMessage,
+  ErrorNotice,
+  Notice,
+  Num,
+} from '../../../../shared/ui';
 import { amountWords } from './api';
 import { isRequired } from './fields';
 
 /** How long the amount must stay as typed before its words are asked for (NFR-SPD-7). */
 const WORDS_DELAY_MS = 50;
+
+/** The parts that say what the entry does. */
+const EFFECT_PARTS: ReadonlySet<string> = new Set([
+  'assistant-draft-form-part-effect',
+  'edit-review-title',
+]);
 
 interface CardPartProps {
   /** The Fluent id of the heading: `assistant-draft-form-part-required`, `-optional` or `-effect`. */
@@ -28,14 +43,23 @@ interface CardPartProps {
 
 /** One part of the card, with its heading. */
 export function CardPart({ titleId, children }: CardPartProps) {
+  // In a short window (1366 x 768) the effect's heading stands beside what it heads, so the card fits (FR-7.97).
+  const beside = EFFECT_PARTS.has(titleId);
   return (
     // A part never scrolls by itself: only the card's body does, so no part is ever squeezed out of sight.
-    <section className="flex shrink-0 flex-col gap-1" data-part={titleId}>
+    <section
+      className={
+        beside
+          ? 'flex shrink-0 flex-col gap-1 short:flex-row short:items-baseline short:gap-3'
+          : 'flex shrink-0 flex-col gap-1'
+      }
+      data-part={titleId}
+    >
       <Localized id={titleId}>
         {/* In the shortest window (1024 x 600) the headings are read out but not drawn, so the compulsory boxes fit (FR-7.97). */}
-        <h3 className="type-label text-ink-muted shortest:sr-only" />
+        <h3 className="type-label shrink-0 text-ink-muted shortest:sr-only" />
       </Localized>
-      {children}
+      {beside ? <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div> : children}
     </section>
   );
 }
@@ -128,8 +152,53 @@ export interface BoxSpec {
   key: string;
   required: boolean;
   node: ReactNode;
-  /** The box takes the whole row of the part (a pair of names, the lines of a جنرل). */
+  /** The box takes the whole row of the part (the lines of a جنرل). */
   wide?: boolean;
+  /** The box takes two columns of the row (a pair of names side by side), so other boxes can stand beside it. */
+  pair?: boolean;
+  /** An optional box that holds nothing and has nothing to say: it may wait behind "more boxes" (PRD FR-7.97). */
+  fold?: boolean;
+}
+
+/** The cards with many small boxes take one column more at 1366 x 768 (PRD FR-7.97). */
+const DENSE_CARDS: ReadonlySet<DraftAction> = new Set(['account', 'commission_rule']);
+
+/** How much of its row a box takes. */
+function cellOf(box: BoxSpec): string {
+  if (box.wide === true) return 'col-span-full min-w-0';
+  return box.pair === true ? 'col-span-2 min-w-0' : 'min-w-0';
+}
+
+/**
+ * The optional boxes that wait behind "more boxes". Which boxes can wait is settled when the card is first drawn, and
+ * they stand last, so a box never moves while it is typed in. One that gets a value or a problem shows by itself.
+ */
+function useMoreBoxes(optional: readonly BoxSpec[], grid: RefObject<HTMLDivElement | null>) {
+  const [behind] = useState(
+    () => new Set(optional.filter((box) => box.fold === true).map((box) => box.key)),
+  );
+  const [opened, setOpened] = useState<{ first: string } | null>(null);
+  const ordered = [
+    ...optional.filter((box) => !behind.has(box.key)),
+    ...optional.filter((box) => behind.has(box.key)),
+  ];
+  const waits = (box: BoxSpec) => behind.has(box.key) && box.fold === true;
+  const first = opened === null ? ordered.find(waits) : undefined;
+  useEffect(() => {
+    if (opened === null) return;
+    // The button is gone: the cursor goes on to the first of the boxes it showed.
+    const cell = grid.current?.querySelector(`[data-cell="${opened.first}"]`);
+    cell?.querySelector<HTMLElement>('input, textarea, [role="combobox"]')?.focus();
+  }, [opened, grid]);
+  return {
+    visible: opened === null ? ordered.filter((box) => !waits(box)) : ordered,
+    open:
+      first === undefined
+        ? null
+        : () => {
+            setOpened({ first: first.key });
+          },
+  };
 }
 
 /**
@@ -141,24 +210,29 @@ export function Boxes({
   card,
   boxes,
   between,
+  dense = false,
 }: {
   card: DraftCard;
   boxes: readonly BoxSpec[];
   /** What stands between the compulsory and the optional boxes: the effect, so it is seen before them. */
   between?: ReactNode;
+  /** One column more, for a card whose compulsory boxes would otherwise take two rows. */
+  dense?: boolean;
 }) {
   const shown = boxes.filter((box) => box.node !== null);
   // The date is filled by the app (today), so it stands with the compulsory boxes where it is seen (NFR-USE-27).
   const up = (box: BoxSpec) => isRequired(card, box.key, box.required) || box.key === 'date';
   const compulsory = shown.filter(up);
   const optional = shown.filter((box) => !up(box));
-  const grid = 'card-boxes';
+  const grid = dense || DENSE_CARDS.has(card.action) ? 'card-boxes card-boxes-dense' : 'card-boxes';
+  const optionalGrid = useRef<HTMLDivElement>(null);
+  const more = useMoreBoxes(optional, optionalGrid);
   return (
     <>
       <CardPart titleId="assistant-draft-form-part-required">
         <div className={grid}>
           {compulsory.map((box) => (
-            <div key={box.key} className={box.wide === true ? 'col-span-full min-w-0' : 'min-w-0'}>
+            <div key={box.key} className={cellOf(box)}>
               {box.node}
             </div>
           ))}
@@ -167,15 +241,21 @@ export function Boxes({
       {between}
       {optional.length === 0 ? null : (
         <CardPart titleId="assistant-draft-form-part-optional">
-          <div className={grid}>
-            {optional.map((box) => (
-              <div
-                key={box.key}
-                className={box.wide === true ? 'col-span-full min-w-0' : 'min-w-0'}
-              >
+          <div ref={optionalGrid} className={grid}>
+            {more.visible.map((box) => (
+              <div key={box.key} data-cell={box.key} className={cellOf(box)}>
                 {box.node}
               </div>
             ))}
+            {more.open === null ? null : (
+              <div className="min-w-0 self-end">
+                <Button navStop expanded={false} onClick={more.open}>
+                  <Localized id="assistant-draft-form-more-boxes">
+                    <span />
+                  </Localized>
+                </Button>
+              </div>
+            )}
           </div>
         </CardPart>
       )}

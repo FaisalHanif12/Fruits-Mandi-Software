@@ -213,6 +213,7 @@ fn reply(question_id: i64, outcome: AskOutcome) -> AskReply {
         found_as: None,
         confirm: None,
         draft: None,
+        edit_refusal: None,
     }
 }
 
@@ -245,6 +246,7 @@ fn card_of(
             text,
             source,
             required: spec.required,
+            old: None,
         });
     }
     DraftCard {
@@ -257,6 +259,7 @@ fn card_of(
         question,
         warnings: None,
         then: None,
+        edit: None,
     }
 }
 
@@ -309,6 +312,7 @@ fn draft_asks_kind() -> AskReply {
                 .map(|value| DraftChoice {
                     value: (*value).to_owned(),
                     option: None,
+                    entry: None,
                 })
                 .collect(),
         }),
@@ -340,6 +344,7 @@ fn draft_start_account() -> AskReply {
                 .map(|value| DraftChoice {
                     value: (*value).to_owned(),
                     option: None,
+                    entry: None,
                 })
                 .collect(),
         }),
@@ -362,6 +367,7 @@ fn draft_asks_which() -> AskReply {
                 .map(|option| DraftChoice {
                     value: option.key.clone(),
                     option: Some(option),
+                    entry: None,
                 })
                 .collect(),
         }),

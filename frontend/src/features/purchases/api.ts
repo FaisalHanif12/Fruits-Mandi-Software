@@ -63,8 +63,8 @@ export function purchasesEntrySave(
  * Changes the split of a purchase with goods left: the نگ for another shop and its name (PRD
  * FR-12.41). Nothing is posted.
  */
-export function purchasesChangeSplit(input: SplitInput): Promise<SplitSet> {
-  return callCommand<SplitSet>('purchases_change_split', { input });
+export function purchasesChangeSplit(input: SplitInput, origin?: Origin): Promise<SplitSet> {
+  return callCommand<SplitSet>('purchases_change_split', { input, ...originArg(origin) });
 }
 
 /** Cancels a purchase with a reason, by reversal, while nothing of it was sold or written off. */
@@ -87,8 +87,8 @@ export function purchasesGet(id: number): Promise<PurchaseRow> {
  * Changes the date to sell of a purchase that still has goods left (PRD FR-12.39). Nothing is
  * posted. `sell_date` is `DD-MM-YYYY`.
  */
-export function purchasesSetSellDate(input: SellDateInput): Promise<SellDateSet> {
-  return callCommand<SellDateSet>('purchases_set_sell_date', { input });
+export function purchasesSetSellDate(input: SellDateInput, origin?: Origin): Promise<SellDateSet> {
+  return callCommand<SellDateSet>('purchases_set_sell_date', { input, ...originArg(origin) });
 }
 
 /** Writes trip goods off with a reason; nothing is posted (PRD FR-12.28). */
@@ -117,6 +117,6 @@ export function purchasesEditPreview(input: PurchaseEditInput): Promise<EditPrev
 }
 
 /** Saves the edit of a trip purchase: the old posting is reversed and the new one posted, same day. */
-export function purchasesEditSave(input: PurchaseEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('purchases_edit_save', { input });
+export function purchasesEditSave(input: PurchaseEditInput, origin?: Origin): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('purchases_edit_save', { input, ...originArg(origin) });
 }

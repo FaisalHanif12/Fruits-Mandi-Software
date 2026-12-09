@@ -13,6 +13,7 @@ import { uiErrorOf } from '../../../shared/api';
 import { assistantDraftAnswer, assistantDraftClose } from '../api';
 import { useAssistantStore } from '../store';
 import { useCardStore } from './card-store';
+import { isPicking } from './edit/model';
 import type { DraftSaveFn } from './forms/types';
 
 /** A card ends after this long untouched (plan 113 S14, PRD FR-7.94): 30 minutes. */
@@ -63,9 +64,11 @@ export function useCardExpiry(): void {
  * with the card, plan 113 X1) comes back as the reply, so its words show, and the card stays on screen.
  */
 export function applyCardReply(reply: AskReply): AskReply | null {
-  const { open, updateCard } = useCardStore.getState();
+  const { open, updateCard, replaceCard } = useCardStore.getState();
   if (reply.draft !== undefined && open !== null) {
-    updateCard(reply.draft, Date.now(), 'reply');
+    // Picking one of "which one?" gives the real edit card, a new draft.
+    if (isPicking(open.card)) replaceCard(reply.draft, Date.now());
+    else updateCard(reply.draft, Date.now(), 'reply');
     return reply.outcome === 'draft' ? null : reply;
   }
   return reply;

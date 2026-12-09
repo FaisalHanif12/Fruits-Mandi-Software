@@ -143,7 +143,8 @@
   --chat-min-w: 560px;
 
   /* The narrowest a box of the entry card is drawn (plan 113 Section 7.2): the boxes flow into as many columns as fit. */
-  --card-box-min-w: 224px;
+  --card-box-min-w: 172px;
+  --card-box-min-w-dense: 140px;
   --chat-normal-share: 80vh;
 
   /* The room a bar on the launcher's own row leaves at its end side, inside the screen's side padding

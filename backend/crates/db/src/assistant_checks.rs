@@ -97,7 +97,8 @@ pub fn same_saved_today(
 }
 
 /// The count and the largest amount of the saved entries of one kind (`installment`, `cost`,
-/// `other_sale`) of a garden or a market trip in a window of days.
+/// `other_sale`) of a garden or a market trip in a window of days. `exclude_id` is the entry an
+/// edit changes: it is not an earlier one.
 ///
 /// # Errors
 /// Any database error.
@@ -106,13 +107,14 @@ pub fn earlier_venture_amounts(
     venture_id: i64,
     kind: &str,
     window: (&str, &str),
+    exclude_id: Option<i64>,
 ) -> rusqlite::Result<(i64, i64)> {
     let (from, to) = window;
     conn.query_row(
         "SELECT COUNT(*), COALESCE(MAX(amount_paisa), 0) FROM venture_entries
          WHERE venture_id = ?1 AND kind = ?2 AND status = 'saved'
-           AND entry_date >= ?3 AND entry_date <= ?4",
-        params![venture_id, kind, from, to],
+           AND entry_date >= ?3 AND entry_date <= ?4 AND (?5 IS NULL OR id <> ?5)",
+        params![venture_id, kind, from, to, exclude_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
 }
@@ -128,14 +130,15 @@ pub fn same_venture_entry_today(
     kind: &str,
     amount_paisa: i64,
     today: &str,
+    exclude_id: Option<i64>,
 ) -> rusqlite::Result<Option<(i64, String)>> {
     let shift = format!("+{PAKISTAN_OFFSET_HOURS} hours");
     conn.query_row(
         "SELECT number, strftime('%H:%M', created_at, ?5) FROM venture_entries
          WHERE venture_id = ?1 AND kind = ?2 AND status = 'saved' AND amount_paisa = ?3
-           AND date(created_at, ?5) = ?4
+           AND date(created_at, ?5) = ?4 AND (?6 IS NULL OR id <> ?6)
          ORDER BY id DESC LIMIT 1",
-        params![venture_id, kind, amount_paisa, today, shift],
+        params![venture_id, kind, amount_paisa, today, shift, exclude_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()

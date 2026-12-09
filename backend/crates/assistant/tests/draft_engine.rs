@@ -124,6 +124,7 @@ fn assistant_origin(draft_id: &str) -> Option<Origin> {
         draft_id: draft_id.to_owned(),
         reason: None,
         sign: None,
+        code: None,
     })
 }
 
@@ -887,13 +888,9 @@ fn a_typed_message_answers_the_question_of_the_open_card() {
 }
 
 #[test]
-fn a_cancel_an_edit_and_a_question_are_not_write_requests() {
+fn a_cancel_and_a_question_are_not_write_requests() {
     let h = ready();
-    for typed in [
-        "akram ki wasooli cancel kar do",
-        "akram ki aaj wali wasooli 9000 kar do",
-        "aaj ki wasooli kitni hui",
-    ] {
+    for typed in ["akram ki wasooli cancel kar do", "aaj ki wasooli kitni hui"] {
         let (reply, _) = h.ask(typed, None, Vec::new());
         assert_ne!(reply.outcome, AskOutcome::Draft, "{typed}");
     }

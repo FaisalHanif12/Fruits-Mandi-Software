@@ -62,11 +62,23 @@ interface EffectItem {
  * figures would be cut off; the figures wrap under each other instead (NFR-USE-15). Each figure
  * keeps its own left-to-right order and its place on the physical right (NFR-USE-19).
  */
-function EffectList({ label, items }: { label: string; items: readonly EffectItem[] }) {
+function EffectList({
+  label,
+  items,
+  tight,
+}: {
+  label: string;
+  items: readonly EffectItem[];
+  tight: boolean;
+}) {
   return (
     <ul aria-label={label} className="flex flex-col divide-y divide-border">
       {items.map((item) => (
-        <li key={item.key} className="flex flex-col gap-1 py-2">
+        <li
+          key={item.key}
+          // On the short edit card the name and the two figures share a line when there is room.
+          className={tight ? 'flex flex-wrap items-baseline gap-x-3' : 'flex flex-col gap-1 py-2'}
+        >
           <span className="type-body font-semibold text-ink">{item.name}</span>
           <span className="flex flex-wrap items-baseline gap-x-2">
             <Localized id="edit-review-effect-before">
@@ -91,9 +103,20 @@ interface EditReviewCardProps {
   pending?: boolean;
   /** The review could not be made. The save is still possible; the backend checks again. */
   error?: UiError | null;
+  /**
+   * `beside`: the changes and their effect side by side with no box around them, for the short edit card of the
+   * question panel (PRD FR-7.97). The words and figures are the same.
+   */
+  layout?: 'card' | 'beside';
 }
 
-export function EditReviewCard({ review, pending = false, error = null }: EditReviewCardProps) {
+export function EditReviewCard({
+  review,
+  pending = false,
+  error = null,
+  layout = 'card',
+}: EditReviewCardProps) {
+  const beside = layout === 'beside';
   const { l10n } = useLocalization();
   const language = useLanguage();
   const grouping = useGrouping();
@@ -110,9 +133,14 @@ export function EditReviewCard({ review, pending = false, error = null }: EditRe
       effect.partners.length > 0 ||
       effect.partners_locked);
 
-  return (
-    <Card compact title={<Localized id="edit-review-title" />}>
-      <div className="flex flex-col gap-3" data-edit-review="">
+  const body = (
+    <div className={beside ? 'edit-beside' : 'flex flex-col gap-3'} data-edit-review="">
+      <div className={beside ? 'flex min-w-0 flex-col gap-1' : 'contents'}>
+        {beside ? (
+          <Localized id="edit-review-title">
+            <h3 className="type-label text-ink-muted" />
+          </Localized>
+        ) : null}
         {error !== null ? (
           <Localized id="edit-review-failed">
             <p className="type-body text-due" role="alert" />
@@ -140,53 +168,66 @@ export function EditReviewCard({ review, pending = false, error = null }: EditRe
             )}
           </>
         )}
-        {review !== undefined && review.changes.length > 0 ? (
-          <section className="flex flex-col gap-2" data-edit-effect="">
-            <Localized id="edit-review-effect-title">
-              <h3 className="type-body font-semibold text-ink" />
-            </Localized>
-            {!hasEffect ? (
-              <Localized id="edit-review-effect-none">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : null}
-            {effect !== undefined && effect.parties.length > 0 ? (
-              <EffectList
-                label={l10n.getString('edit-review-effect-account')}
-                items={effect.parties.map((row) => ({
-                  key: String(row.account.id),
-                  name: displayName(row.account, language),
-                  before: <Balance balance={row.before} />,
-                  after: <Balance balance={row.after} />,
-                }))}
-              />
-            ) : null}
-            {effect?.cash === null || effect === undefined ? null : (
-              <Localized
-                id="edit-review-effect-cash"
-                vars={{
-                  before: formatPaisa(effect.cash.before_paisa, { grouping }),
-                  after: formatPaisa(effect.cash.after_paisa, { grouping }),
-                }}
-              >
-                <p className="type-body text-ink" />
-              </Localized>
-            )}
-            {effect !== undefined && effect.partners.length > 0 ? (
-              <EffectList
-                label={l10n.getString('edit-review-effect-partner')}
-                items={effect.partners.map((row) => ({
-                  key: String(row.partner.id),
-                  name: displayName(row.partner, language),
-                  before: <Num paisa={row.before_paisa} />,
-                  after: <Num paisa={row.after_paisa} />,
-                }))}
-              />
-            ) : null}
-            {effect?.partners_locked === true ? <PartnerLockedBox /> : null}
-          </section>
-        ) : null}
       </div>
+      {review !== undefined && review.changes.length > 0 ? (
+        <section
+          className={beside ? 'flex min-w-0 flex-col gap-1' : 'flex flex-col gap-2'}
+          data-edit-effect=""
+        >
+          <Localized id="edit-review-effect-title">
+            <h3
+              className={beside ? 'type-label text-ink-muted' : 'type-body font-semibold text-ink'}
+            />
+          </Localized>
+          {!hasEffect ? (
+            <Localized id="edit-review-effect-none">
+              <p className="type-body text-ink-muted" />
+            </Localized>
+          ) : null}
+          {effect !== undefined && effect.parties.length > 0 ? (
+            <EffectList
+              tight={beside}
+              label={l10n.getString('edit-review-effect-account')}
+              items={effect.parties.map((row) => ({
+                key: String(row.account.id),
+                name: displayName(row.account, language),
+                before: <Balance balance={row.before} />,
+                after: <Balance balance={row.after} />,
+              }))}
+            />
+          ) : null}
+          {effect?.cash === null || effect === undefined ? null : (
+            <Localized
+              id="edit-review-effect-cash"
+              vars={{
+                before: formatPaisa(effect.cash.before_paisa, { grouping }),
+                after: formatPaisa(effect.cash.after_paisa, { grouping }),
+              }}
+            >
+              <p className="type-body text-ink" />
+            </Localized>
+          )}
+          {effect !== undefined && effect.partners.length > 0 ? (
+            <EffectList
+              tight={beside}
+              label={l10n.getString('edit-review-effect-partner')}
+              items={effect.partners.map((row) => ({
+                key: String(row.partner.id),
+                name: displayName(row.partner, language),
+                before: <Num paisa={row.before_paisa} />,
+                after: <Num paisa={row.after_paisa} />,
+              }))}
+            />
+          ) : null}
+          {effect?.partners_locked === true ? <PartnerLockedBox /> : null}
+        </section>
+      ) : null}
+    </div>
+  );
+  if (beside) return body;
+  return (
+    <Card compact title={<Localized id="edit-review-title" />}>
+      {body}
     </Card>
   );
 }

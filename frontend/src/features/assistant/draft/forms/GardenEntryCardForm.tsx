@@ -49,7 +49,7 @@ function kindOf(action: string): EntryKind {
 }
 
 /** The goods arrived of the garden that still have نگ for another shop (PRD FR-12.41), as the screen offers them. */
-function ArrivalChoice({
+export function ArrivalChoice({
   gardenId,
   value,
   shop,
@@ -337,7 +337,7 @@ export function GardenEntryCardForm({
                     title={l10n.getString('gardens-parts-title')}
                   />
                 )}
-                <GardenEntryNumbersCard numbers={preview.numbers} empty={false} />
+                <GardenEntryNumbersCard numbers={preview.numbers} empty={false} plain />
                 <CashLine cash={preview.cash} />
                 <CashNote cash={preview.cash} />
               </>

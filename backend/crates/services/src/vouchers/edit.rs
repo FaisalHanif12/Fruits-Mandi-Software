@@ -384,6 +384,12 @@ pub(crate) fn edit_in(
                 "entry.type",
             ));
         }
+        if matches!(
+            old.row.voucher_type,
+            VoucherType::CapitalIn | VoucherType::CapitalOut
+        ) {
+            crate::origin::require_capital_code(tx)?;
+        }
         let old_date = BusinessDate::parse_iso(&old.row.entry_date)
             .ok_or_else(|| ServiceError::Data("the date of a voucher is not a date".to_owned()))?;
         // The date never changes (PRD FR-7.70): cancel the voucher and enter it again. It is checked

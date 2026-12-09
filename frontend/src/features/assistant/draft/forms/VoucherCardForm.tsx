@@ -5,6 +5,8 @@
 // card and the screen can never send different things. Nothing here works out money (CLAUDE.md rule 1).
 
 import { Localized } from '@fluent/react';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
 import { isPositivePaisa } from '../../../../shared/format';
@@ -39,7 +41,7 @@ import type { DraftFormProps } from './types';
 import { useCardForm, useStable } from './useCardForm';
 
 /** The paths of the fields this form shows, so the notice does not tell a problem twice. */
-const FIELD_PATHS = [
+export const VOUCHER_PATHS = [
   'date',
   'account_id',
   'seller_account_id',
@@ -70,6 +72,146 @@ function entryOf(built: NonNullable<ReturnType<typeof buildVoucher>>): VoucherEn
   }
 }
 
+/** The boxes of a وصولی, ادائیگی and پیشگی, for the new card and the edit card, and the party they are about. */
+export function useVoucherBoxes(card: DraftCard, onChange: DraftFormProps['onChange']) {
+  const type = screenTypeOf(card.action);
+  const v = valuesOf(card);
+  const row = useAccountRow(v['party'] ?? '');
+  const accountType = row?.account_type ?? null;
+  const cashLent = (type === 'payment' || type === 'advance') && accountType === 'buyer';
+  const boxes = (shown: (path: string) => ReactNode): BoxSpec[] => {
+    const partyLabel =
+      type === 'payment'
+        ? 'vouchers-field-paid-to'
+        : type === 'advance'
+          ? 'vouchers-field-party'
+          : accountType === 'seller'
+            ? 'vouchers-field-seller'
+            : 'vouchers-field-buyer';
+    const scope =
+      type === 'advance'
+        ? 'seller_buyer'
+        : type === 'payment'
+          ? 'any'
+          : accountType === 'seller'
+            ? 'seller'
+            : 'buyer';
+    return [
+      {
+        key: 'party',
+        required: true,
+        node: (
+          <PartyBox
+            name="party"
+            labelId={partyLabel}
+            scope={scope}
+            value={v['party'] ?? ''}
+            onChange={onChange}
+            error={shown(type === 'advance' ? 'seller_account_id' : 'account_id')}
+            includeDead={type === 'receipt'}
+          />
+        ),
+      },
+      {
+        key: 'amount',
+        required: true,
+        node: (
+          <MoneyBox
+            name="amount"
+            labelId="vouchers-field-amount"
+            value={v['amount'] ?? ''}
+            onChange={onChange}
+            error={shown('amount')}
+            words={<AmountWords text={v['amount'] ?? ''} />}
+          />
+        ),
+      },
+      {
+        key: 'date',
+        required: true,
+        node: (
+          <DateBox
+            name="date"
+            labelId="vouchers-field-date"
+            value={v['date'] ?? ''}
+            onChange={onChange}
+            error={shown('date')}
+          />
+        ),
+      },
+      {
+        key: 'collector',
+        required: false,
+        node:
+          type === 'receipt' ? (
+            <MasterBox
+              name="collector"
+              labelId="vouchers-field-collector"
+              scope="collector"
+              value={v['collector'] ?? ''}
+              onChange={onChange}
+              error={shown('collector_staff_id')}
+            />
+          ) : null,
+      },
+      {
+        key: 'reason',
+        required: false,
+        node: cashLent ? (
+          <TextBox
+            name="reason"
+            labelId="vouchers-field-reason-lent"
+            value={v['reason'] ?? ''}
+            onChange={onChange}
+            error={shown('reason')}
+          />
+        ) : null,
+      },
+      {
+        key: 'expected_goods',
+        required: false,
+        node:
+          type === 'advance' && !cashLent ? (
+            <TextBox
+              name="expected_goods"
+              labelId="vouchers-field-expected"
+              value={v['expected_goods'] ?? ''}
+              onChange={onChange}
+              error={shown('expected_goods')}
+            />
+          ) : null,
+      },
+      {
+        key: 'take_off_balance',
+        required: false,
+        node:
+          type === 'advance' && accountType === 'seller' ? (
+            <TickBox
+              name="take_off_balance"
+              labelId="vouchers-field-take-off"
+              checked={isTicked(v['take_off_balance'])}
+              onChange={onChange}
+            />
+          ) : null,
+      },
+      {
+        key: 'narration',
+        required: false,
+        node: (
+          <TextBox
+            name="narration"
+            labelId="vouchers-field-narration"
+            value={v['narration'] ?? ''}
+            onChange={onChange}
+            error={shown('narration')}
+          />
+        ),
+      },
+    ];
+  };
+  return { type, row, boxes };
+}
+
 export function VoucherCardForm({
   card,
   onChange,
@@ -77,11 +219,9 @@ export function VoucherCardForm({
   registerSave,
   autoFocusKey,
 }: DraftFormProps) {
-  const type = screenTypeOf(card.action);
+  const voucher = useVoucherBoxes(card, onChange);
+  const { type, row } = voucher;
   const v = valuesOf(card);
-  const row = useAccountRow(v['party'] ?? '');
-  const accountType = row?.account_type ?? null;
-  const cashLent = (type === 'payment' || type === 'advance') && accountType === 'buyer';
   const readAgain = useReadAgain();
   const root = useStartAt(autoFocusKey);
 
@@ -151,134 +291,7 @@ export function VoucherCardForm({
   const problems = previewRefusal(preview?.errors, tried) ?? error;
   const shown = (path: string) => fieldError(problems, path);
 
-  const partyLabel =
-    type === 'payment'
-      ? 'vouchers-field-paid-to'
-      : type === 'advance'
-        ? 'vouchers-field-party'
-        : accountType === 'seller'
-          ? 'vouchers-field-seller'
-          : 'vouchers-field-buyer';
-  const scope =
-    type === 'advance'
-      ? 'seller_buyer'
-      : type === 'payment'
-        ? 'any'
-        : accountType === 'seller'
-          ? 'seller'
-          : 'buyer';
-  const boxes: BoxSpec[] = [
-    {
-      key: 'party',
-      required: true,
-      node: (
-        <PartyBox
-          name="party"
-          labelId={partyLabel}
-          scope={scope}
-          value={v['party'] ?? ''}
-          onChange={onChange}
-          error={shown(type === 'advance' ? 'seller_account_id' : 'account_id')}
-          includeDead={type === 'receipt'}
-        />
-      ),
-    },
-    {
-      key: 'amount',
-      required: true,
-      node: (
-        <MoneyBox
-          name="amount"
-          labelId="vouchers-field-amount"
-          value={v['amount'] ?? ''}
-          onChange={onChange}
-          error={shown('amount')}
-          words={<AmountWords text={v['amount'] ?? ''} />}
-        />
-      ),
-    },
-    {
-      key: 'date',
-      required: true,
-      node: (
-        <DateBox
-          name="date"
-          labelId="vouchers-field-date"
-          value={v['date'] ?? ''}
-          onChange={onChange}
-          error={shown('date')}
-        />
-      ),
-    },
-    {
-      key: 'collector',
-      required: false,
-      node:
-        type === 'receipt' ? (
-          <MasterBox
-            name="collector"
-            labelId="vouchers-field-collector"
-            scope="collector"
-            value={v['collector'] ?? ''}
-            onChange={onChange}
-            error={shown('collector_staff_id')}
-          />
-        ) : null,
-    },
-    {
-      key: 'reason',
-      required: false,
-      node: cashLent ? (
-        <TextBox
-          name="reason"
-          labelId="vouchers-field-reason-lent"
-          value={v['reason'] ?? ''}
-          onChange={onChange}
-          error={shown('reason')}
-        />
-      ) : null,
-    },
-    {
-      key: 'expected_goods',
-      required: false,
-      node:
-        type === 'advance' && !cashLent ? (
-          <TextBox
-            name="expected_goods"
-            labelId="vouchers-field-expected"
-            value={v['expected_goods'] ?? ''}
-            onChange={onChange}
-            error={shown('expected_goods')}
-          />
-        ) : null,
-    },
-    {
-      key: 'take_off_balance',
-      required: false,
-      node:
-        type === 'advance' && accountType === 'seller' ? (
-          <TickBox
-            name="take_off_balance"
-            labelId="vouchers-field-take-off"
-            checked={isTicked(v['take_off_balance'])}
-            onChange={onChange}
-          />
-        ) : null,
-    },
-    {
-      key: 'narration',
-      required: false,
-      node: (
-        <TextBox
-          name="narration"
-          labelId="vouchers-field-narration"
-          value={v['narration'] ?? ''}
-          onChange={onChange}
-          error={shown('narration')}
-        />
-      ),
-    },
-  ];
+  const boxes = voucher.boxes(shown);
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -289,7 +302,7 @@ export function VoucherCardForm({
           <CardPart titleId="assistant-draft-form-part-effect">
             <VoucherEffect type={type} preview={preview} />
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={VOUCHER_PATHS} />
           </CardPart>
         }
       />

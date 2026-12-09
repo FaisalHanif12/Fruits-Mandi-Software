@@ -93,8 +93,8 @@ export function tripsCostEditPreview(input: TripCostEditInput): Promise<EditPrev
 }
 
 /** Saves the edit of a trip cost: the old posting is reversed and the new one posted, same day. */
-export function tripsCostEditSave(input: TripCostEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('trips_cost_edit_save', { input });
+export function tripsCostEditSave(input: TripCostEditInput, origin?: Origin): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('trips_cost_edit_save', { input, ...originArg(origin) });
 }
 
 /** The review of an edit of a sale in another shop (PRD FR-7.70). Read only. */
@@ -103,8 +103,11 @@ export function tripsOtherSaleEditPreview(input: TripOtherSaleEditInput): Promis
 }
 
 /** Saves the edit of a sale in another shop. */
-export function tripsOtherSaleEditSave(input: TripOtherSaleEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('trips_other_sale_edit_save', { input });
+export function tripsOtherSaleEditSave(
+  input: TripOtherSaleEditInput,
+  origin?: Origin,
+): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('trips_other_sale_edit_save', { input, ...originArg(origin) });
 }
 
 /** The review of an edit of the header of a trip: the market, the person sent and the note. */
@@ -113,6 +116,9 @@ export function tripsHeaderEditPreview(input: TripHeaderEditInput): Promise<Edit
 }
 
 /** Saves the edit of the header of a trip. */
-export function tripsHeaderEditSave(input: TripHeaderEditInput): Promise<EntryEdited> {
-  return callCommand<EntryEdited>('trips_header_edit_save', { input });
+export function tripsHeaderEditSave(
+  input: TripHeaderEditInput,
+  origin?: Origin,
+): Promise<EntryEdited> {
+  return callCommand<EntryEdited>('trips_header_edit_save', { input, ...originArg(origin) });
 }

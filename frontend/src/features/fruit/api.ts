@@ -32,8 +32,9 @@ export function fruitSave(input: FruitInput, origin?: Origin): Promise<FruitSave
 }
 
 /** Changes an entry while its day is open: the old posting is reversed, the new one posted. */
-export function fruitEdit(input: FruitEditInput): Promise<FruitEdited> {
-  return callCommand<FruitEdited>('fruit_edit', { input });
+export function fruitEdit(input: FruitEditInput, origin?: Origin): Promise<FruitEdited> {
+  // `origin` is set only by an entry card of the question panel (plan 113 Section 17).
+  return callCommand<FruitEdited>('fruit_edit', { input, ...originArg(origin) });
 }
 
 /** The changes of an edit and their effect on balances, cash and partners (plan 44, FR-7.70). */

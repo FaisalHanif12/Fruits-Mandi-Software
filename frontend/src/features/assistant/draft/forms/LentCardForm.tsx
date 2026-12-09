@@ -4,6 +4,8 @@
 // as the screen does when the Owner chose none). Nothing here works out money (CLAUDE.md rule 1).
 
 import { Localized } from '@fluent/react';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin } from '../../../../shared/api';
 import { saveMoneyLent, saveMoneyLentReturn } from '../../../cashbook';
@@ -25,7 +27,7 @@ import { useVoucherCard } from './useVoucherCard';
 
 /** The control of the persons who can borrow (PRD FR-10.4). */
 const LENT_CONTROL = '0103';
-const FIELD_PATHS = [
+export const LENT_PATHS = [
   'date',
   'person_account_id',
   'amount',
@@ -40,57 +42,16 @@ const MODES = [
   { value: 'salary', labelId: 'cashbook-mode-salary' },
 ] as const;
 
-export function LentCardForm({
-  card,
-  onChange,
-  onState,
-  registerSave,
-  autoFocusKey,
-}: DraftFormProps) {
+/** The boxes of ادھار رقم دی and واپسی, for the new card and the edit card. */
+export function lentBoxes(
+  card: DraftCard,
+  onChange: DraftFormProps['onChange'],
+  shown: (path: string) => ReactNode,
+): BoxSpec[] {
   const lent = card.action === 'money_lent';
   const v = valuesOf(card);
-  const root = useStartAt(autoFocusKey);
   const salary = !lent && v['mode'] === 'salary';
-  const mode: 'cash' | 'salary' = salary ? 'salary' : 'cash';
-
-  const date = dateShown(v['date'] ?? '');
-  const person = recordIdOf(v['person'] ?? '');
-  const amount = (v['amount'] ?? '').trim();
-  const lentOf = (confirm: boolean) => ({
-    date,
-    person_account_id: person,
-    amount,
-    reason: (v['reason'] ?? '').trim(),
-    return_by: textOrNull(v['return_by']),
-    narration: textOrNull(v['narration']),
-    confirm_cash_below_zero: confirm,
-  });
-  const returnOf = () => ({
-    date,
-    person_account_id: person,
-    amount,
-    mode,
-    salary_head_id: salary ? recordIdOf(v['salary_head'] ?? '') : null,
-    narration: textOrNull(v['narration']),
-  });
-  const entry: VoucherEntry | null =
-    person === null
-      ? null
-      : lent
-        ? { type: 'money_lent', ...lentOf(false) }
-        : { type: 'money_lent_return', ...returnOf() };
-  const { preview, noted, error, shown } = useVoucherCard({
-    card,
-    onState,
-    registerSave,
-    entry,
-    save: (confirmed) =>
-      lent
-        ? saveMoneyLent({ link: null, ...lentOf(confirmed) }, assistantOrigin(card.draft_id))
-        : saveMoneyLentReturn(returnOf(), assistantOrigin(card.draft_id)),
-  });
-
-  const boxes: BoxSpec[] = [
+  return [
     {
       key: 'person',
       required: true,
@@ -202,6 +163,59 @@ export function LentCardForm({
       ),
     },
   ];
+}
+
+export function LentCardForm({
+  card,
+  onChange,
+  onState,
+  registerSave,
+  autoFocusKey,
+}: DraftFormProps) {
+  const lent = card.action === 'money_lent';
+  const v = valuesOf(card);
+  const root = useStartAt(autoFocusKey);
+  const salary = !lent && v['mode'] === 'salary';
+  const mode: 'cash' | 'salary' = salary ? 'salary' : 'cash';
+
+  const date = dateShown(v['date'] ?? '');
+  const person = recordIdOf(v['person'] ?? '');
+  const amount = (v['amount'] ?? '').trim();
+  const lentOf = (confirm: boolean) => ({
+    date,
+    person_account_id: person,
+    amount,
+    reason: (v['reason'] ?? '').trim(),
+    return_by: textOrNull(v['return_by']),
+    narration: textOrNull(v['narration']),
+    confirm_cash_below_zero: confirm,
+  });
+  const returnOf = () => ({
+    date,
+    person_account_id: person,
+    amount,
+    mode,
+    salary_head_id: salary ? recordIdOf(v['salary_head'] ?? '') : null,
+    narration: textOrNull(v['narration']),
+  });
+  const entry: VoucherEntry | null =
+    person === null
+      ? null
+      : lent
+        ? { type: 'money_lent', ...lentOf(false) }
+        : { type: 'money_lent_return', ...returnOf() };
+  const { preview, noted, error, shown } = useVoucherCard({
+    card,
+    onState,
+    registerSave,
+    entry,
+    save: (confirmed) =>
+      lent
+        ? saveMoneyLent({ link: null, ...lentOf(confirmed) }, assistantOrigin(card.draft_id))
+        : saveMoneyLentReturn(returnOf(), assistantOrigin(card.draft_id)),
+  });
+
+  const boxes = lentBoxes(card, onChange, shown);
 
   return (
     <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
@@ -222,7 +236,7 @@ export function LentCardForm({
               />
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={error} fieldsShown={LENT_PATHS} />
           </CardPart>
         }
       />
