@@ -194,7 +194,7 @@ Each row has a test: a unit or engine test by its owner (backend or frontend-d) 
 | C4 | Double press, or the same message sent again | Saved once; the second shows "already today". |
 | C5 | A new write while lines wait | The new one waits; واپس or چھوڑیں as finding 12. |
 | C6 | Language switch with unsaved lines | Lines kept, redrawn in the other language. |
-| C7 | Panel closed, app locked | Unsaved lines closed, nothing saved. |
+| C7 | Panel hidden with X; app locked | X only hides the panel: the lines stay until 30 minutes or نیا سوال. A lock closes unsaved lines; nothing saved. (lead, 10-12-2026) |
 | C8 | No internet, model down or slow | What the app reads alone still becomes lines; the rest says the model is not reachable, try again. Write chips work. |
 | C9 | Daily limit reached | App-read writes still work (not counted); the rest gets the limit words. |
 | C10 | The backend refuses on save | The line shows the screen's own error on the named input. |
@@ -205,3 +205,64 @@ Each row has a test: a unit or engine test by its owner (backend or frontend-d) 
 ### 11.5 Every section
 
 For each of انڈکس, every روکڑ tab, سرمایہ, باغات and مارکیٹ سفر: one clear message (S1), one with a missing input (S2 or S6), one with a name not found (S9), and one edit (E3). Umar's two messages of 10-12-2026 are bank rows as they were typed.
+
+## 12. Contract decisions (lead, 10-12-2026)
+
+1. `DraftCard.name: Option<AnswerName>`: the party, head, partner, person or khata of the line, with code (as `DraftListRow.name`).
+2. `DraftQuestion.ask: String`: the Fluent id of the short question, chosen by the backend: `assistant-ask-amount`, `-which-amount` (S5, choices = the numbers), `-party`, `-which` (2 to 5, choices), `-narrow` (more than 5, typed), `-not-found` (S9, choices = up to 5 close names), `-type` (S11, S12, choices = types), `-date`, `-head` (S15), `-meant` (S18), `-field` (any other missing box, with the field's own label). `DraftQuestion.typed: Option<String>`: only the Owner's own words for a name, never a sign or code. frontend-d writes the texts in ur and en with args name, kind, typed. The backend sends ids and args, never words.
+3. New `DraftAction::Entry`: an entry whose type is asked (S11, S12), boxes type, party, amount, date. It is never ready and never saved; answering the type switches the card to that action and keeps the other boxes; the effect line shows only after the type is known.
+4. A voucher on an unknown name (C3): outcome draft, party empty, question `party` with `ask` `assistant-ask-not-found`, choices = close names; the amount and the rest kept; no new-account route. In a list the row state is `not_found` with these choices.
+5. Limits for 50 lines (lead, as the direct result of Umar's 50-line decision): the question box takes up to 2,500 characters (500 before; other free text stays 500), up to 60 numbers are read from a question (`q.n1` to `q.n60`; 20 before), `MAX_CALL_OUTPUT_TOKENS` 3,000 (1,500 before), `MAX_OUTPUT_TOKENS` 5,000 (4,000 before). Code Standards Q9 and D6 Section 5.3 are updated by the lead. Told to Umar in the report.
+6. List rows carry only مکمل فارم and a small remove icon; سب محفوظ کریں (`F10`) is the one save press (lead, 10-12-2026, less clutter).
+7. "bijli ka kharcha 1200 kar do" is two-way (new expense or set the old one): it asks "نیا خرچہ یا پچھلا بدلنا ہے؟" with two buttons when a matching expense exists, else it is a new line. "bijli ka kharcha 1200" (no "kar do") is a new line with no question (lead, 10-12-2026).
+8. backend may update the robustness_assistant.rs lines that pin the old limits (output tokens, question length), with a plan 114 comment; robustness rechecks them at the gate.
+9. Contract: `DraftQuestion.ask` gains `assistant-ask-new-or-edit`, choices [new, edit], for decision 7 when a matching saved expense exists. "new" keeps the amount on a new line; "edit" opens the edit line (or "which one").
+10. New warning `ERR_SAME_ENTRY_IN_LIST` (arg `row`, the earlier line) for L4: the same type, party and amount twice in one list. A warning, never a block; the yes is on that line. `ERR_SAME_ENTRY_TODAY` stays for an entry already saved.
+11. Choice value `advance` for "پیشگی بنائیں" (R4); a list row on a wrong-side name has state `asks`.
+
+## 13. Follow-ups (minor)
+- مکمل فارم on جنرل fills the day and narration only, not the lines; voucher screens take amount and day, not the narration (frontend-d, 10-12-2026).
+
+## 14. Umar (10-12-2026): وصولی only from buyers, ادائیگی only to sellers
+
+PRD v1.72 FR-7.94. In the assistant, a وصولی name is searched only among buyers and an ادائیگی name only among sellers.
+| # | State | What the Owner sees |
+|---|---|---|
+| R1 | "haroon ki wasooli 10k", Haroon is a buyer | Ready line. |
+| R2 | The same name is both a buyer and a seller | The right side is taken, no question. |
+| R3 | وصولی on a name that is only a seller | "ہارون بیوپاری ہے، وصولی صرف گاہک سے" + close buyer names as buttons. Never drafted on the seller. |
+| R4 | ادائیگی on a name that is only a buyer | "انس گاہک ہے، ادائیگی صرف بیوپاری کو" + close seller names + a "پیشگی بنائیں" button (FR-15.11). Never an ادائیگی to the buyer. |
+| R5 | "which one" and close names | Only from the right side. |
+| R6 | The model's prepare_entry names the other side | The backend refuses that row with R3 or R4; nothing drafted on the wrong side. |
+Owner: backend (party search for voucher drafts, close names, the prepare_entry check); backend-d adds bank rows R1 to R6. Open for Umar: should the manual وصولی and ادائیگی screens follow the same rule? (Today they list the other side second.)
+
+## 15. Paused by Umar (10-12-2026)
+
+State at the pause (nothing of plan 114 code is committed yet; last commit 3c1653e9 is docs):
+- frontend-d: T2 done and accepted (short lines, inline questions, ask ids, wrong-side words, مکمل فارم fills every screen, list rows with مکمل فارم and ×). Idle.
+- backend: T1 mostly done (C1 number forms, Umar's two messages, limit 50 and the raised limits, ask ids, Entry, name). In progress: C3 close names, R1 to R6 wrong side, `typed` on `-which`; holds state.rs, engine.rs, mod.rs. Its HANDOFF is not sent.
+- backend-d: E6 wrong cards fixed (WP110, WP114, WP118), bijli kar do two-way. In progress: S2 and list rows (WP060, WP053, WP055, WP054), ERR_SAME_ENTRY_IN_LIST, then the new-or-edit question (needs state.rs and engine.rs from backend). Then money agent and the offline bank.
+- robustness: the two pinned limit tests updated (pass); shut down.
+- On "continue": each agent resumes from its reported stop point; then backend's HANDOFF, backend-d's bank counts, the lead's full test run and commit, the lead's own check in the app (Section 8 items 10 and 11), then the live bank run (`--batch 10`, check `--results` takes a file).
+- Open for Umar: should the manual وصولی and ادائیگی screens follow the buyer and seller rule (Section 14)?
+- backend's stop point: done C1, C2, C3, limit 50, Entry, name, R1 to R6 (with `advance`). Last run: contract_fixtures 3, draft_engine 15, _b 11, _short 26 of 27 (e6 list test: its own assertion wrong), _t7 50 of 51 (backend-d's new-or-edit test, ahead of its code). Not yet compiled: L8 and s10 tests, the guard that an edit card never offers `advance`. Left: (a) e6 assertion, L8, s10; (b) `typed` on `-which`; (c) free state.rs, engine.rs, mod.rs for backend-d; (d) money review of R1 to R6 and the advance switch; (e) list, _c, _d, rest of the crate, domain, services assistant tests, golden_day, fmt, clippy; (f) HANDOFF. A typed party answer with no choices goes through the same side rule (frontend-d's question: no change).
+- backend-d before the pause: S2, WP053, WP055, WP060 in and passing (draft lib 73, list 20, draft_engine 15, d_ventures 6, t7_ventures 7, t7 50 of 51: its new-or-edit test waits for its code). Lead decision: a list drafts beside an unread part only when that part is harmless chatter (no number, no name, no pointing word such as wali, matlab, jagah); anything else drafts nothing (FR-7.101). "arshad wali 500 kam kar do" goes to the model. Left: WP054 (ERR_SAME_ENTRY_IN_LIST), the new-or-edit question, money check, fmt, clippy, offline bank.
+- backend-d's stop point: done E6, S2, WP053, WP055, WP060, bijli interim, bank rows R1 to R6. Not committable as is: its new-or-edit test fails (code not written) and `edit::exists` is unused (clippy). Left: (a) new-or-edit in state.rs, engine.rs, mod.rs after backend frees them; (b) ERR_SAME_ENTRY_IN_LIST (core/src/error.rs, gen:types, agreed with backend); (c) tell frontend-d both ids; (d) money check, fmt, clippy, offline bank.
+- Resume order on "continue": backend (a) to (c) of its list and frees state.rs, engine.rs, mod.rs; backend-d its (a) to (d); frontend-d adds the texts for ERR_SAME_ENTRY_IN_LIST; backend finishes (d) to (f); then the lead's full run, commit, in-app check, live run.
+- Side rule details (lead, 10-12-2026): R2 is only the same whole name on both sides. When the other side holds the exact whole name and the right side only a longer one ("arshad ko 3000 adaigi": buyer Arshad, seller Arshad Khan), nothing is filled: the wrong-side sentence with the right-side names as buttons (+ پیشگی on an ادائیگی). An edit of a saved entry keeps its party even if it is on the other side; only a newly typed party is held to the rule. Money review fixes: close names after not found are filtered by side; the reason is kept on the پیشگی switch.
+12. S19: a reply with a draft or a list may also carry the answer to a read part of the same message; the panel shows the answer above the line(s) (backend-d and frontend-d, 10-12-2026).
+13. A name in no account (E2E-75, v1.72): the asking line (party empty, amount kept, not-found words, close names), never saved. The bank scorer accepts this end. A list line that may change a saved expense asks new-or-edit on its own row; the other lines stay ready (L3).
+14. "edit" on a list row answers with `list` (that row gone) plus `draft` (the edit line). A refused "edit" keeps the line or row asking and carries `edit_refusal` (E7). Offline bank after backend-d HANDOFF 2: 200 of 294 right, 0 wrong cards, 1 safe miss (WS09), 93 need the model.
+
+## 16. Umar's design review (10-12-2026, PRD v1.73 FR-7.97)
+
+Umar tested وصولی in the app: the logic is right, the design is not. Seen in his screenshots: the panel stretched across the whole window; the line at the far right and the buttons at the far left; the card a full-width strip stuck to the bottom; a chat line "میں نے کارڈ کھول دیا ہے: وصولی۔ دیکھ لیں اور محفوظ کریں دبائیں۔"; filler "اثر دیکھنے کے لیے ضروری خانے بھریں۔"; a full-width question box.
+
+Wanted: premium, modern, clean, professional. Task T2b (frontend-d):
+- D1. The entry (single, edit, list) is a **centered card inside the panel**, dialog style: compact (about 480 to 560 px wide for one entry, up to about 680 px for a list), even space on every side, rounded, a soft shadow, the conversation dimmed behind it. Never full width, never filling the panel.
+- D2. The panel keeps balanced proportions for writing: it grows only as much as the card needs (for example about 760 px wide, full height under the top bar), never stretched across the window. At 1024 x 600 the card still fits its compulsory part.
+- D3. Remove the chat line that announces the card, and the filler line. The Owner's message stays in the chat; the card is the reply.
+- D4. Inside the card, top to bottom: a small header (type, e.g. "نیا اندراج · وصولی", and ✕ for رہنے دیں); the party and code; the amount large and clear; the effect line (balance before → after); the question, choice buttons, not-found or warning, inside the card; a footer with محفوظ کریں (`F10`) as the primary button and رہنے دیں beside it; مکمل فارم as a quiet link-style button. Lines aligned on one axis, no empty middle.
+- D5. A missing input box is sized to its content (an amount box is short, a name uses the AccountPicker look), never full width.
+- D6. Keyboard and focus as before: F10 saves, Esc is رہنے دیں, Enter answers the question; focus goes to the question box of the card when it asks, else to محفوظ کریں.
+- D7. Both languages, 1366 x 768 and 1024 x 600; shots of: Umar's "ans ki 10k ki wasooli add krdo", "20k ki wasooli add krdo" (party missing), a not-found, a warning, an edit, a 3-line list and a 50-line list.
