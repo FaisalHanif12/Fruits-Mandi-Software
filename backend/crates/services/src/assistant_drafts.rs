@@ -82,6 +82,10 @@ pub fn get(ctx: &Context, draft_id: &str) -> Result<Option<DraftRow>, ServiceErr
     })
 }
 
+/// The action word of a card that still asks whether it is a new entry or a change of a saved one
+/// (plan 114 E6). No save takes a draft under this word (`origin::claim`).
+pub const ASKING_ACTION: &str = "asking";
+
 /// Changes the action of an open draft (the Owner picked another `kind` on a shared card).
 ///
 /// # Errors

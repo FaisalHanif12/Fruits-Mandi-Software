@@ -9,7 +9,7 @@
 // text the backend sent. Nothing is added up or rounded here (CLAUDE.md rule 1).
 
 import { create } from 'zustand';
-import { mergedCard, withField } from './card-fields';
+import { mergedCard, signatureOf, withField, yesAfterCheck } from './card-fields';
 import { isPicking } from './edit/model';
 import type { DraftCard } from '../../../bindings/DraftCard';
 import type { DraftFormState, DraftSaved } from './forms/types';
@@ -35,6 +35,8 @@ export interface OpenCard {
   saved: DraftSaved | null;
   /** When the Owner last touched it, in milliseconds: a card ends after 30 minutes untouched (S14). */
   touchedAt: number;
+  /** The signature of the card he said "ہاں، پھر بھی" to, or null (plan 114 Section 5.4). See `isConfirmed`. */
+  yes: string | null;
 }
 
 /** A new write request that came while another card was open: it waits for "leave the first one?". */
@@ -70,6 +72,8 @@ interface CardStore {
   setField: (key: string, text: string, now: number) => void;
   /** The form reported its state. */
   setForm: (form: DraftFormState) => void;
+  /** The Owner said "ہاں، پھر بھی" to the warnings of the card as it is now. */
+  confirm: () => void;
   markSaved: (saved: DraftSaved) => void;
   /** The card ends without a save; it stays on screen with its words until the Owner closes it. */
   end: (reason: CardEnd) => void;
@@ -87,6 +91,7 @@ function fresh(entryId: number, card: DraftCard, now: number): OpenCard {
     form: null,
     saved: null,
     touchedAt: now,
+    yes: null,
   };
 }
 
@@ -106,11 +111,13 @@ export const useCardStore = create<CardStore>((set, get) => ({
     }
     // The same card again (the Owner corrected it in the chat): it changes in place, nothing he typed is lost.
     if (open?.stage === 'open') {
+      const merged = mergedCard(open.card, open.backend, card, 'reply');
       set({
         open: {
           ...open,
-          card: mergedCard(open.card, open.backend, card, 'reply'),
+          card: merged,
           backend: card,
+          yes: yesAfterCheck(open, merged),
           touchedAt: now,
         },
         waiting: null,
@@ -135,11 +142,13 @@ export const useCardStore = create<CardStore>((set, get) => ({
     const { open } = get();
     if (open?.card.draft_id !== card.draft_id) return;
     // What the app read from a typed box is not the Owner touching the card: the 30 minutes do not restart.
+    const merged = mergedCard(open.card, open.backend, card, mode);
     set({
       open: {
         ...open,
-        card: mergedCard(open.card, open.backend, card, mode),
+        card: merged,
         backend: card,
+        yes: yesAfterCheck(open, merged),
         touchedAt: mode === 'reply' ? now : open.touchedAt,
       },
     });
@@ -147,7 +156,8 @@ export const useCardStore = create<CardStore>((set, get) => ({
   replaceCard: (card, now) => {
     const { open } = get();
     if (open === null) return;
-    set({ open: fresh(open.entryId, card, now), waiting: null });
+    // What waits behind this card keeps waiting.
+    set({ open: fresh(open.entryId, card, now) });
   },
   setField: (key, text, now) => {
     const { open } = get();
@@ -163,12 +173,18 @@ export const useCardStore = create<CardStore>((set, get) => ({
       was !== null &&
       was.ready === form.ready &&
       was.needsConfirm === form.needsConfirm &&
+      was.onlyAboutAmount === form.onlyAboutAmount &&
       was.saving === form.saving &&
       was.warnings.join() === form.warnings.join()
     ) {
       return;
     }
     set({ open: { ...open, form } });
+  },
+  confirm: () => {
+    const { open } = get();
+    if (open?.stage !== 'open') return;
+    set({ open: { ...open, yes: signatureOf(open.card) } });
   },
   markSaved: (saved) => {
     const { open } = get();

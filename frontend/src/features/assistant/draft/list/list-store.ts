@@ -7,7 +7,8 @@ import type { DraftCard } from '../../../../bindings/DraftCard';
 import type { DraftList } from '../../../../bindings/DraftList';
 import type { DraftListRow } from '../../../../bindings/DraftListRow';
 import type { DraftListTotals } from '../../../../bindings/DraftListTotals';
-import { mergedCard, withField } from '../card-fields';
+import { isConfirmed, mergedCard, signatureOf, withField, yesAfterCheck } from '../card-fields';
+import { isStop } from '../model';
 import type { DraftFormState, DraftSaved } from '../forms/types';
 
 export interface ListRowView {
@@ -18,6 +19,8 @@ export interface ListRowView {
   /** What the row's form says: ready, the need of a yes, a save on its way. Null before it has spoken. */
   form: DraftFormState | null;
   saved: DraftSaved | null;
+  /** The signature of the row he said "ہاں، پھر بھی" to, or null (plan 114 Section 5.4). */
+  yes: string | null;
 }
 
 export interface OpenList {
@@ -27,9 +30,7 @@ export interface OpenList {
   totals: DraftListTotals;
   unread: string[];
   tooMany: boolean;
-  /** The draft of the row whose boxes are shown. */
-  openRow: string | null;
-  /** The number of the row at which "save all" was refused. */
+  /** The number of the row at which a save was refused: its line then shows why. */
   stoppedAt: number | null;
   ended: 'expired' | null;
   /** When the Owner last touched it: it ends after 30 minutes untouched, as the single card does. */
@@ -55,9 +56,10 @@ interface ListStore {
   setField: (draftId: string, key: string, text: string, now: number) => void;
   setForm: (draftId: string, form: DraftFormState) => void;
   markSaved: (draftId: string, saved: DraftSaved) => void;
+  /** The Owner said "ہاں، پھر بھی" to the warnings of this row as it is now. */
+  confirm: (draftId: string) => void;
   /** The row is gone from the screen (removed by the Owner). */
   drop: (draftId: string) => void;
-  openRowAt: (draftId: string | null, now: number) => void;
   stop: (number: number | null) => void;
   expire: () => void;
   close: () => void;
@@ -68,6 +70,7 @@ const fresh = (row: DraftListRow): ListRowView => ({
   backend: row.card,
   form: null,
   saved: null,
+  yes: null,
 });
 
 /** The rows of a reply over the rows on screen. A row saved here stays, whether or not the reply still has it. */
@@ -79,10 +82,12 @@ function mergedRows(
   const next = list.rows.map((row) => {
     const before = now.find((view) => view.row.card.draft_id === row.card.draft_id);
     if (before === undefined) return fresh(row);
+    const card = mergedCard(before.row.card, before.backend, row.card, mode);
     return {
       ...before,
-      row: { ...row, card: mergedCard(before.row.card, before.backend, row.card, mode) },
+      row: { ...row, card },
       backend: row.card,
+      yes: yesAfterCheck({ card: before.row.card, form: before.form, yes: before.yes }, card),
     };
   });
   const sent = new Set(next.map((view) => view.row.card.draft_id));
@@ -125,7 +130,6 @@ export const useListStore = create<ListStore>((set, get) => {
           totals: list.totals,
           unread: list.unread,
           tooMany: list.too_many,
-          openRow: null,
           stoppedAt: null,
           ended: null,
           touchedAt: now,
@@ -162,8 +166,9 @@ export const useListStore = create<ListStore>((set, get) => {
     },
     markSaved: (draftId, saved) => {
       change(draftId, (view) => ({ ...view, saved }));
-      const { open } = get();
-      if (open?.openRow === draftId) set({ open: { ...open, openRow: null } });
+    },
+    confirm: (draftId) => {
+      change(draftId, (view) => ({ ...view, yes: signatureOf(view.row.card) }));
     },
     drop: (draftId) => {
       const { open } = get();
@@ -172,17 +177,13 @@ export const useListStore = create<ListStore>((set, get) => {
         open: { ...open, rows: open.rows.filter((view) => view.row.card.draft_id !== draftId) },
       });
     },
-    openRowAt: (draftId, now) => {
-      const { open } = get();
-      if (open !== null) set({ open: { ...open, openRow: draftId, touchedAt: now } });
-    },
     stop: (number) => {
       const { open } = get();
       if (open !== null) set({ open: { ...open, stoppedAt: number } });
     },
     expire: () => {
       const { open } = get();
-      if (open !== null) set({ open: { ...open, ended: 'expired', openRow: null } });
+      if (open !== null) set({ open: { ...open, ended: 'expired' } });
     },
     close: () => {
       set({ open: null });
@@ -197,6 +198,9 @@ export function standingOf(view: ListRowView): RowStanding {
   if (view.saved !== null || view.row.state === 'saved') return 'saved';
   if (view.row.state !== 'ready') return 'waiting';
   if (view.form === null) return 'reading';
-  const warned = view.form.needsConfirm || (view.row.card.warnings?.length ?? 0) > 0;
-  return !view.form.ready || warned ? 'check' : 'ready';
+  const warned =
+    view.form.needsConfirm || (view.row.card.warnings ?? []).some((w) => !isStop(w.code));
+  // A warned row is saved only after his own "ہاں، پھر بھی" (PRD FR-7.99): until then "save all" passes over it.
+  const asked = warned && !isConfirmed(view.yes, view.row.card);
+  return !view.form.ready || asked ? 'check' : 'ready';
 }

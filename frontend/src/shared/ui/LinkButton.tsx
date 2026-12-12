@@ -7,13 +7,16 @@ import type { ReactNode } from 'react';
 interface LinkButtonProps {
   children: ReactNode;
   onClick: () => void;
+  /** A fuller name for a screen reader, when several buttons show the same words (one per row of a list). */
+  accessibleName?: string;
 }
 
-export function LinkButton({ children, onClick }: LinkButtonProps) {
+export function LinkButton({ children, onClick, accessibleName }: LinkButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={accessibleName}
       className="type-body inline-flex min-h-target items-center self-start rounded-1 text-start text-primary underline transition-calm"
     >
       {children}

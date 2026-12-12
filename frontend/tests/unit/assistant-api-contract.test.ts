@@ -287,6 +287,7 @@ describe('the answers carry exactly the fields of the generated types', () => {
       'count_today',
       'default_model',
       'enabled',
+      'entry_limit_paisa',
       'key_last4',
       'key_saved',
       'limit',

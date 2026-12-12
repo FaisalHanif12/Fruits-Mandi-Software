@@ -4,8 +4,10 @@
 // leaves (asks first). Every total is the backend's; nothing is added up here.
 
 import { Localized, useLocalization } from '@fluent/react';
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../../shared/keyboard';
+import { useSmoothHeight } from '../../../../shared/hooks';
 import { Button, Notice, Num } from '../../../../shared/ui';
 import { useListExpiry, useListRunner, useListSync } from './hooks';
 import { ListRow } from './ListRow';
@@ -16,7 +18,7 @@ function Totals({ list }: { list: OpenList }) {
   return (
     <dl
       data-slot="assistant-list-totals"
-      className="flex shrink-0 flex-wrap items-baseline gap-x-6 gap-y-1 type-body"
+      className="flex shrink-0 flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-border px-4 py-1 type-body short:py-0"
     >
       <div className="flex items-baseline gap-2">
         <Localized id="assistant-draft-list-total-ready">
@@ -58,6 +60,7 @@ function ListBody({ list }: { list: OpenList }) {
   const { l10n } = useLocalization();
   const runner = useListRunner();
   const root = useRef<HTMLElement>(null);
+  useSmoothHeight(root);
   const [asking, setAsking] = useState(false);
   const standings = list.rows.map(standingOf);
   const ready = standings.includes('ready');
@@ -95,67 +98,26 @@ function ListBody({ list }: { list: OpenList }) {
       aria-label={l10n.getString('assistant-draft-label')}
       data-slot="assistant-list"
       onKeyDown={onKeyDown}
-      className="flex min-h-0 shrink flex-col gap-2 border-t border-border bg-surface px-4 py-2 short:grow short:py-1 shortest:gap-1"
+      className="flex max-h-full min-h-0 w-full max-w-entry-list flex-col overflow-hidden rounded-4 border border-border bg-surface shadow-overlay"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border py-2 ps-4 pe-2 short:py-1">
         <Localized id="assistant-draft-list-heading" vars={{ count: String(list.rows.length) }}>
-          <h2 className="type-lead text-ink" data-slot="assistant-draft-title" />
+          <h2 className="type-label text-ink-muted" data-slot="assistant-draft-title" />
         </Localized>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="secondary" onClick={askOrLeave}>
-            <Localized id={live ? 'assistant-draft-leave' : 'assistant-draft-close'} />
-          </Button>
-          {live ? (
-            <span data-list-save-all="">
-              <Button
-                shortcut={SHORTCUTS.save}
-                disabled={!ready}
-                busy={runner.busy}
-                onClick={() => {
-                  void runner.saveAll();
-                }}
-              >
-                <Localized id="assistant-draft-list-save-all" />
-              </Button>
-            </span>
-          ) : null}
-        </div>
-      </header>
-      {asking && live ? (
-        <Notice
-          tone="warn"
-          action={
-            <span className="flex gap-2">
-              <Button onClick={runner.leave}>
-                <Localized id="assistant-draft-leave-yes" />
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setAsking(false);
-                  root.current?.querySelector<HTMLElement>('[data-list-save-all] button')?.focus();
-                }}
-              >
-                <Localized id="assistant-draft-leave-no" />
-              </Button>
-            </span>
-          }
+        <Button
+          variant="ghost"
+          small
+          iconOnly
+          accessibleName={l10n.getString('assistant-draft-card-close')}
+          title={l10n.getString(live ? 'assistant-draft-leave' : 'assistant-draft-close')}
+          onClick={askOrLeave}
         >
-          <Localized id="assistant-draft-list-leave-ask">
-            <span />
-          </Localized>
-        </Notice>
-      ) : null}
-      {list.stoppedAt === null ? null : (
-        <Notice tone="warn">
-          <Localized id="assistant-draft-list-stopped" vars={{ number: String(list.stoppedAt) }}>
-            <span />
-          </Localized>
-        </Notice>
-      )}
+          <X aria-hidden="true" className="size-icon-md" />
+        </Button>
+      </header>
       <div
         data-slot="assistant-draft-body"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 shortest:px-2"
       >
         {list.ended === 'expired' ? (
           <Notice tone="info">
@@ -184,7 +146,7 @@ function ListBody({ list }: { list: OpenList }) {
                 <ListRow
                   key={view.row.card.draft_id}
                   view={view}
-                  open={list.openRow === view.row.card.draft_id}
+                  stopped={list.stoppedAt === view.row.number}
                   runner={runner}
                 />
               ))}
@@ -200,6 +162,63 @@ function ListBody({ list }: { list: OpenList }) {
         )}
       </div>
       {live && list.rows.length > 0 ? <Totals list={list} /> : null}
+      {/* What stops the save or asks before leaving stands by the buttons it is about. */}
+      <div className="flex shrink-0 flex-col gap-2 px-4 empty:hidden">
+        {asking && live ? (
+          <Notice
+            tone="warn"
+            action={
+              <span className="flex gap-2">
+                <Button onClick={runner.leave}>
+                  <Localized id="assistant-draft-leave-yes" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setAsking(false);
+                    root.current
+                      ?.querySelector<HTMLElement>('[data-list-save-all] button')
+                      ?.focus();
+                  }}
+                >
+                  <Localized id="assistant-draft-leave-no" />
+                </Button>
+              </span>
+            }
+          >
+            <Localized id="assistant-draft-list-leave-ask">
+              <span />
+            </Localized>
+          </Notice>
+        ) : null}
+        {list.stoppedAt === null ? null : (
+          <Notice tone="warn">
+            <Localized id="assistant-draft-list-stopped" vars={{ number: String(list.stoppedAt) }}>
+              <span />
+            </Localized>
+          </Notice>
+        )}
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-1">
+        {live ? (
+          <span data-list-save-all="">
+            <Button
+              variant="primary"
+              shortcut={SHORTCUTS.save}
+              disabled={!ready}
+              busy={runner.busy}
+              onClick={() => {
+                void runner.saveAll();
+              }}
+            >
+              <Localized id="assistant-draft-list-save-all" />
+            </Button>
+          </span>
+        ) : null}
+        <Button variant="secondary" onClick={askOrLeave}>
+          <Localized id={live ? 'assistant-draft-leave' : 'assistant-draft-close'} />
+        </Button>
+      </footer>
     </section>
   );
 }

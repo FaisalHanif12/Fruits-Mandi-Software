@@ -3,16 +3,40 @@
 // form of the action, kept mounted (hidden until asked for) so each row has the screen's preview and save.
 
 import { Localized, useLocalization } from '@fluent/react';
-import { Check, CircleCheck, CircleHelp, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { Check, CircleCheck, CircleHelp, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { displayName, useLanguage } from '../../../../shared/i18n';
-import { Button, Code, Notice, Num, StatusChip } from '../../../../shared/ui';
+import {
+  Button,
+  Code,
+  ErrorMessage,
+  LinkButton,
+  Notice,
+  Num,
+  StatusChip,
+} from '../../../../shared/ui';
 import { ReplyBody } from '../../components/ReplyBody';
+import { useAssistantNavigation } from '../../navigation';
 import { ActionForm } from '../ActionForm';
+import { checkCovers, isConfirmed } from '../card-fields';
 import { shareRowOf } from '../choice-words';
 import { DraftQuestion } from '../DraftQuestion';
-import { WarningNotes } from '../forms/parts';
-import { openQuestionOf, textOf, titleIdOf } from '../model';
+import { ShortProvider } from '../forms/short';
+import { useTail } from '../line/EntryLine';
+import { Joined } from '../line/Sep';
+import { Yes } from '../line/Yes';
+import {
+  AMOUNT_CHECK,
+  drawnQuestions,
+  figureOf,
+  isStop,
+  nameStemOf,
+  openQuestionsOf,
+  textOf,
+  titleIdOf,
+} from '../model';
+import { answerName } from '../answer-in-turn';
+import { NameQuestion } from '../NameQuestion';
 import type { ListRunner, RowAnswer } from './hooks';
 import { standingOf, useListStore, type ListRowView, type RowStanding } from './list-store';
 
@@ -55,33 +79,78 @@ function Mark({ standing, number }: { standing: RowStanding; number: number | nu
 
 export function ListRow({
   view,
-  open,
+  stopped,
   runner,
 }: {
   view: ListRowView;
-  /** Its boxes are shown. */
-  open: boolean;
+  /** A save of this row was refused: its line says why. */
+  stopped: boolean;
   runner: ListRunner;
 }) {
   const { l10n } = useLocalization();
   const language = useLanguage();
+  const navigation = useAssistantNavigation();
   const [other, setOther] = useState<RowAnswer>({ reply: null, error: null });
+  // How many warning lines carry the "ہاں، پھر بھی" button themselves (none: this row's buttons do).
+  const [claims, setClaims] = useState(0);
+  const inline = claims > 0;
   const { row } = view;
   const { card } = row;
   const draftId = card.draft_id;
   const number = String(row.number);
   const standing = standingOf(view);
   const saved = standing === 'saved';
-  const question = saved ? null : openQuestionOf(card);
-  const confirms = open && view.form?.needsConfirm === true;
+  const questions = saved ? [] : drawnQuestions(openQuestionsOf(card));
+  const tail = useTail(card);
+  const needsConfirm = view.form?.needsConfirm === true;
+  const noted = saved ? [] : (card.warnings ?? []);
+  // The stops of this line: said under it, with no "yes" (plan 114 17.6).
+  const stops = noted.filter((warning) => isStop(warning.code));
+  const warned = needsConfirm || noted.length > stops.length;
+  const covered = checkCovers(card, view.form);
+  const confirmed = isConfirmed(view.yes, card);
   const name = row.name === null ? row.unknown_name : displayName(row.name, language);
-  const openRowAt = useListStore((state) => state.openRowAt);
+  // The box last answered: "which one?" under the row answers that one again.
+  const answered = useRef<string | null>(null);
+  // "No, the amount is not right": the cursor goes to the amount to type again.
+  const line = useRef<HTMLLIElement>(null);
+  const retype = questions.some((question) => question.key === 'amount');
+  useEffect(() => {
+    if (answered.current !== AMOUNT_CHECK || !retype) return;
+    line.current?.querySelector<HTMLElement>('[data-draft-question="amount"] input')?.focus();
+  }, [retype]);
   const answer = (key: string, given: { text: string } | { choice: string }) => {
+    answered.current = key;
     void runner.answer(draftId, key, given).then(setOther);
   };
+  // The effect, the warnings and what a save refused show on the line only when there is something to say: a clear row
+  // is one short line (plan 114 Section 5.3).
+  const detail = !saved && (warned || stopped);
+  const yes = useMemo(
+    () =>
+      warned && !covered ? (
+        <Yes
+          given={confirmed}
+          onYes={() => {
+            useListStore.getState().confirm(draftId);
+          }}
+        />
+      ) : null,
+    [warned, covered, confirmed, draftId],
+  );
+  const short = useMemo(
+    () => ({
+      yes,
+      claimYes: (delta: 1 | -1) => {
+        setClaims((now) => now + delta);
+      },
+    }),
+    [yes],
+  );
 
   return (
     <li
+      ref={line}
       aria-label={l10n.getString('assistant-draft-list-row', { number })}
       data-slot="assistant-list-row"
       className="flex shrink-0 flex-col gap-1 border-b border-border py-1"
@@ -92,71 +161,97 @@ export function ListRow({
         <span className="type-body text-ink-muted">
           <Localized id={titleIdOf(card.action)} />
         </span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-2 type-body text-ink">
-          {row.name?.code == null ? null : <Code>{row.name.code}</Code>}
-          <span className="min-w-0">{name}</span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 type-body text-ink">
+          <Joined
+            parts={[
+              name === null || name === '' ? null : (
+                <span key="who" className="inline-flex items-baseline gap-2">
+                  {row.name?.code == null ? null : <Code>{row.name.code}</Code>}
+                  <span className="min-w-0">{name}</span>
+                </span>
+              ),
+              row.amount === null ? null : <Num key="amount" paisa={row.amount} />,
+              ...(saved ? [] : tail),
+            ]}
+          />
         </span>
-        {row.amount === null ? null : <Num paisa={row.amount} />}
         {saved ? null : (
           <span className="flex items-center gap-2">
+            {navigation === null ? null : (
+              <LinkButton
+                accessibleName={l10n.getString('assistant-line-full-form-row', { number })}
+                onClick={() => {
+                  void navigation.openCard(card);
+                }}
+              >
+                <Localized id="assistant-line-full-form" />
+              </LinkButton>
+            )}
+            {warned && !inline && !confirmed ? yes : null}
+            {/* A small cross, not a word: "save all" is the one press, so a row only has "full form" and this. */}
             <Button
-              variant="secondary"
-              accessibleName={l10n.getString(
-                open ? 'assistant-draft-list-hide-row' : 'assistant-draft-list-change-row',
-                { number },
-              )}
-              onClick={() => {
-                openRowAt(open ? null : draftId, Date.now());
-              }}
-            >
-              <Localized id={open ? 'assistant-draft-list-hide' : 'assistant-draft-list-change'} />
-            </Button>
-            <Button
-              variant="secondary"
+              variant="ghost"
+              small
+              iconOnly
               accessibleName={l10n.getString('assistant-draft-list-remove-row', { number })}
+              title={l10n.getString('assistant-draft-list-remove')}
               disabled={runner.busy}
               onClick={() => {
                 void runner.remove(draftId);
               }}
             >
-              <Localized id="assistant-draft-list-remove" />
-            </Button>
-            <Button
-              {...(confirms
-                ? {}
-                : { accessibleName: l10n.getString('assistant-draft-list-save-row', { number }) })}
-              disabled={
-                runner.busy ||
-                (standing !== 'ready' && standing !== 'check') ||
-                view.form?.ready !== true
-              }
-              onClick={() => {
-                // A warned row is opened first, so the yes is given with the warning in view (PRD FR-7.99).
-                if (standing === 'check' && !open) openRowAt(draftId, Date.now());
-                else void runner.saveRow(draftId);
-              }}
-            >
-              <Localized id={confirms ? 'assistant-draft-save-anyway' : 'assistant-draft-save'} />
+              <X aria-hidden="true" className="size-icon-md" />
             </Button>
           </span>
         )}
       </div>
       {saved ? null : (
         <>
-          {row.state === 'not_found' && row.unknown_name !== null ? (
+          {/* The question carries the words he typed ("“انس” نام کا کوئی کھاتہ نہیں"); this line stands only when it is not there. */}
+          {row.state === 'not_found' && row.unknown_name !== null && questions.length === 0 ? (
             <Notice tone="warn">
               <Localized id="assistant-draft-list-unknown" vars={{ name: row.unknown_name }}>
                 <span />
               </Localized>
             </Notice>
           ) : null}
-          {question === null ? null : (
-            <DraftQuestion
-              question={question}
-              partnerKey={textOf(card, `p${shareRowOf(question.key) ?? ''}_partner`)}
-              onAnswer={answer}
-            />
-          )}
+          {stops.map((stop) => (
+            <Notice key={stop.code} tone="warn">
+              <ErrorMessage item={stop}>
+                <span />
+              </ErrorMessage>
+            </Notice>
+          ))}
+          {questions.map((question) => {
+            const stem = nameStemOf(question.key);
+            return stem === null ? (
+              <DraftQuestion
+                key={question.key}
+                compact
+                about={{ name: card.name ?? row.name, action: card.action }}
+                figure={figureOf(card, question.key)}
+                question={question}
+                partnerKey={textOf(card, `p${shareRowOf(question.key) ?? ''}_partner`)}
+                onAnswer={answer}
+              />
+            ) : (
+              <NameQuestion
+                key="names"
+                card={card}
+                stem={stem}
+                onAnswer={(answers) => {
+                  void answerName(
+                    answers,
+                    (key, given) => runner.answer(draftId, key, given),
+                    () =>
+                      useListStore
+                        .getState()
+                        .open?.rows.find((entry) => entry.row.card.draft_id === draftId)?.row.card,
+                  ).then(setOther);
+                }}
+              />
+            );
+          })}
           {other.reply === null && other.error === null ? null : (
             <ReplyBody
               entry={{
@@ -171,27 +266,32 @@ export function ListRow({
               onAsk={() => undefined}
               onPick={(_entryId, choice) => {
                 if (choice.type === 'match')
-                  answer(question?.key ?? 'party', { choice: choice.key });
+                  answer(answered.current ?? questions[0]?.key ?? 'party', { choice: choice.key });
               }}
               busy={false}
             />
           )}
-          {/* Open, the form shows its own warnings. */}
-          {open ? null : <WarningNotes warnings={card.warnings ?? []} />}
-          <div hidden={!open} data-slot="assistant-list-row-boxes">
-            <ActionForm
-              card={card}
-              onChange={(key, text) => {
-                useListStore.getState().setField(draftId, key, text, Date.now());
-              }}
-              onState={(form) => {
-                useListStore.getState().setForm(draftId, form);
-              }}
-              registerSave={(save) => {
-                runner.register(draftId, save);
-              }}
-              autoFocusKey={null}
-            />
+          {/* The row's form runs the screen's own preview and save; it draws only what needs saying (short mode). */}
+          <div
+            hidden={!detail}
+            data-slot="assistant-list-row-detail"
+            className="flex flex-col gap-1"
+          >
+            <ShortProvider value={short}>
+              <ActionForm
+                card={card}
+                onChange={(key, text) => {
+                  useListStore.getState().setField(draftId, key, text, Date.now());
+                }}
+                onState={(form) => {
+                  useListStore.getState().setForm(draftId, form);
+                }}
+                registerSave={(save) => {
+                  runner.register(draftId, save);
+                }}
+                autoFocusKey={null}
+              />
+            </ShortProvider>
           </div>
         </>
       )}

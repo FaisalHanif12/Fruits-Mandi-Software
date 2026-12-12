@@ -1,9 +1,9 @@
-//! The model's `prepare_entry` (plan 113 Section 17, PRD FR-7.94, FR-7.101, Code Standards Q2, Q12,
+//! The model's `prepare_entry` (plan 114 Section 18, PRD FR-7.94, FR-7.101, Code Standards Q2, Q12,
 //! M14).
 //!
-//! The app's own reader opens a card for a clear request. A request it does not catch goes to the
-//! model, and the model answers with this call: which entries, and which of the Owner's words go in
-//! which box. It writes nothing. No value of the model's is taken on trust:
+//! The model fills one small frame for each entry: who, the amount, which way the money went, and
+//! only what the Owner said besides (`frame`). It does not pick the entry: the app does, from the
+//! books (`decide`). It writes nothing. No value of the model's is taken on trust:
 //!
 //! - a money or count box takes only a number of the question, named `q.n1`, or the screen's helper
 //!   button when the Owner asked for it in words;
@@ -16,25 +16,25 @@
 //! A value that fails is left out and the card asks for it. The card, its checks and its save are
 //! the same as for a request the app read itself.
 //!
-//! Example: for "bhai akram wale se 5000 aaye hain" the model calls `{"entries": [{"action":
-//! "receipt", "fields": [{"key": "party", "value": "akram"}, {"key": "amount", "value": "q.n1"}]}]}`.
+//! Example: for "bhai akram wale se 5000 aaye hain" the model calls `{"entries": [{"who": "akram",
+//! "amount": "q.n1", "direction": "took", ...}]}`, and the app opens a وصولی for a buyer.
 
 use mandi_services::core::error::{ErrorCode, FieldError};
 use mandi_services::core::money::parse_weight;
 use mandi_services::domain::figures::{NumberUnit, QuestionNumber};
 use mandi_services::{ServiceError, figures};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::engine::{self, Read};
+use super::decide::{self, Decision};
+use super::engine::{self, Found, Read};
+use super::frame::{self, Frame, Kind};
 use super::keys::{self, FieldKind, FieldSpec};
 use super::state::CardState;
 use super::{
-    DraftAction, DraftEntryRef, EditRefusal, FieldSource, edit, find, hear, list, phase_b,
+    DraftAction, DraftEntryRef, EditRefusal, FieldSource, edit, find, hear, list, phase_b, resolve,
 };
 use crate::answer::{EntryRoute, EntryScreen};
 use crate::conversation::Conversation;
-use crate::limits::MAX_LIST_ROWS;
 use crate::run::{Finished, Run};
 use crate::tools::{self, Env, State, Stop, ToolError};
 
@@ -47,32 +47,36 @@ const ENTRY: &str = "entry";
 /// The word that asks for the screen's own helper amount.
 const BUTTON: &str = "pura";
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Input {
-    entries: Vec<Asked>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Asked {
-    action: String,
-    fields: Vec<Given>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// One box the frame fills.
 struct Given {
     key: String,
     value: String,
 }
 
-/// One entry of a call, its action and boxes known.
+/// One entry of a call, as the model heard it.
 struct Row {
-    action: DraftAction,
-    /// The saved entry or record it changes, if it is a change.
-    entry: Option<String>,
-    given: Vec<Given>,
+    frame: Frame,
+    /// The card the app picked for a new entry (plan 114 18.1 B). `None` for a change, which takes
+    /// the kind of what it changes.
+    new: Option<DraftAction>,
+}
+
+fn given_of(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<Given> {
+    frame::boxes(env, frame, action)
+        .into_iter()
+        .map(|(key, value)| Given { key, value })
+        .collect()
+}
+
+/// True when the app itself reads the message as a write, in any tense ("ehsan ko kal 5000 diye
+/// thay" is a write too): an amount with a name, or a word that asks to write. A question is never
+/// one. The model's first call for such a message is forced to `prepare_entry`.
+pub(crate) fn is_a_write(text: &str) -> bool {
+    !hear::asks_for_real(text)
+        && !hear::says_not_done(text)
+        && (super::engine::is_for_model(text)
+            || hear::tells_money_with_amount(text)
+            || hear::tells_a_short_write(text))
 }
 
 /// What came of a call.
@@ -94,24 +98,10 @@ impl From<ServiceError> for Prepared {
     }
 }
 
-/// What the question log keeps of a call: the entries asked for and the boxes named, never what
-/// was in them.
+/// What the question log keeps of a call: its fixed words and the names of what was given, never
+/// what was in them.
 pub(crate) fn log_line(args: &Value, error: Option<&str>) -> Value {
-    let keys = |row: &Value| -> Vec<Value> {
-        row["fields"]
-            .as_array()
-            .map(|fields| fields.iter().map(|f| f["key"].clone()).collect())
-            .unwrap_or_default()
-    };
-    let entries: Vec<Value> = args["entries"]
-        .as_array()
-        .map(|rows| {
-            rows.iter()
-                .map(|row| json!({"action": row["action"], "keys": keys(row)}))
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut line = json!({"tool": TOOL, "input": {"entries": entries}});
+    let mut line = json!({"tool": TOOL, "input": {"entries": frame::log_of(args)}});
     if let (Some(code), Some(object)) = (error, line.as_object_mut()) {
         object.insert("error".to_owned(), json!(code));
     }
@@ -226,6 +216,11 @@ fn said_choice(key: &str, question: &str) -> Option<&'static str> {
     }
     if key == "opening_side" {
         return hear::opening_side_of(question);
+    } // "gahak banao, nahi nahi seller banao": what he settled on is the kind of the new account.
+    if key == "kind"
+        && let Some(role) = hear::role_after_take_back(question)
+    {
+        return Some(role);
     }
     hear::choice_of(key, question)
 }
@@ -242,9 +237,21 @@ fn typed_text(env: &Env<'_>, messages: &[&str], key: &str, value: &str) -> Optio
             parse_weight(&text).is_ok().then_some(text)
         }
         "code" => quoted(messages, value).filter(|words| hear::is_code(words)),
-        "phone" | "phone1" | "phone2" => {
-            quoted(messages, value).filter(|words| hear::is_phone(&words.replace(' ', "")))
-        }
+        // The prompt says "q.n1 for a number": a phone he typed is the one phone of the message.
+        "phone" | "phone1" | "phone2" => quoted(messages, value)
+            .or_else(|| {
+                let phones: Vec<String> = hear::tokens(env.question)
+                    .into_iter()
+                    .filter(|t| hear::is_phone(&t.raw))
+                    .map(|t| t.raw)
+                    .collect();
+                (value.starts_with("q.n") && phones.len() == 1)
+                    .then(|| phones.into_iter().next())
+                    .flatten()
+            })
+            .filter(|words| hear::is_phone(&words.replace(' ', ""))),
+        // A name is a name, never a sentence or a part of one that asks for something (W2).
+        "name_ur" | "name_en" => quoted(messages, value).filter(|words| hear::can_be_a_name(words)),
         _ => quoted(messages, value),
     }
 }
@@ -326,6 +333,39 @@ fn typed_date(run: &Run<'_>, messages: &[&str], value: &str) -> Option<String> {
     edit::date_of(run, day).map(|date| date.to_iso())
 }
 
+/// The words of a story that are no day of an entry: "baqi kal" (the rest tomorrow) and "pehle ...
+/// phir ..." (first, then). "pehle" alone is "before", an old day the app does not read.
+fn without_the_rest_of_the_day(question: &str) -> String {
+    let plain = |word: &str| -> String {
+        word.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let words: Vec<&str> = question.split_whitespace().collect();
+    let then = words
+        .iter()
+        .any(|w| matches!(plain(w).as_str(), "phir" | "fir" | "baad" | "پھر" | "بعد"));
+    let mut kept: Vec<&str> = Vec::new();
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        let rest = matches!(
+            plain(word).as_str(),
+            "baqi" | "baaqi" | "baki" | "باقی" | "بقیہ"
+        );
+        let day = words
+            .get(at.saturating_add(1))
+            .is_some_and(|next| matches!(plain(next).as_str(), "kal" | "parson" | "کل" | "پرسوں"));
+        if rest && day {
+            at = at.saturating_add(2);
+        } else if then && matches!(plain(word).as_str(), "pehle" | "pehlay" | "پہلے") {
+            at = at.saturating_add(1);
+        } else {
+            kept.push(word);
+            at = at.saturating_add(1);
+        }
+    }
+    kept.join(" ")
+}
+
 /// The day of the entry, read from the question. A day the app cannot read leaves the box empty, so
 /// the Owner gives it: a wrong day is never filled in for him.
 fn day_into(
@@ -335,7 +375,7 @@ fn day_into(
     models: Option<&str>,
     before: Option<&str>,
 ) {
-    let date = match hear::day_of_words(env.question) {
+    let date = match hear::day_of_words(&without_the_rest_of_the_day(env.question)) {
         Some(day) => day.and_then(|day| edit::date_of(run, day)),
         // The model saw a day the app's words do not have ("5 October").
         None if models.is_some_and(|v| !v.is_empty() && v != run.today_iso && v != "today") => None,
@@ -345,7 +385,13 @@ fn day_into(
     };
     match date {
         Some(date) => card.set("date", &date.to_iso(), FieldSource::Question),
-        None => card.set("date", "", FieldSource::Card),
+        None => {
+            // The day cannot be read: the card asks "کس تاریخ کی؟" (plan 114 S13).
+            if !card.needs.iter().any(|key| key == "date") {
+                card.needs.push("date".to_owned());
+            }
+            card.set("date", "", FieldSource::Card)
+        }
     };
 }
 
@@ -376,15 +422,18 @@ fn fill(
     boxes.sort_by_key(|(spec, _)| rank(spec.kind));
     let mut unknown = None;
     let mut models_day = None;
+    // A garden or a trip the Owner named that matched none.
+    let mut no_venture = None;
     for (spec, value) in boxes {
         let key = spec.key;
         match spec.kind {
             FieldKind::Choice => {
                 let decided =
                     key == "opening_side" || (key == "kind" && expense_kind(card.action).is_some());
+                // His words win over the model's value: the model said "cash", he said "tankhwah se".
                 if !decided
-                    && said_choice(key, env.question) == Some(value)
-                    && engine::apply_choice(run, card, key, value)
+                    && let Some(word) = said_choice(key, env.question)
+                    && engine::apply_choice(run, card, key, word)
                 {
                     from_words(card, key);
                 }
@@ -415,25 +464,67 @@ fn fill(
                 };
             }
             FieldKind::Text => {
-                if let Some(words) = typed_text(env, messages, key, value) {
+                if let Some(mut words) = typed_text(env, messages, key, value) {
+                    // A new garden is named as the app's own reader names it.
+                    if card.action == DraftAction::GardenNew && matches!(key, "name_ur" | "name_en")
+                    {
+                        words = super::phase_c::garden_name(&words);
+                    }
                     engine::read_into(run, card, key, &words)?;
                 }
             }
             _ => {
                 if let Some(words) = quoted(messages, value) {
+                    if key == list::named_box(card.action) {
+                        card.party_words = Some(hear::strip_numbers(&words));
+                    }
                     match read_record(run, card, key, &words)? {
                         Read::Filled => from_words(card, key),
                         Read::NotFound if key == phase_b::party_key(card.action) => {
                             unknown = Some(hear::strip_numbers(&words));
                         }
-                        Read::NotFound | Read::Asked | Read::Unreadable => {}
+                        // A garden or a trip that matched none is "unreadable" to its own reader.
+                        Read::NotFound | Read::Unreadable => no_venture = Some((key, words)),
+                        Read::Asked => {}
                     }
                 }
             }
         }
     }
+    // A choice his words make that the model left out ("akram ko munshi rakh lo": the job).
+    let open: Vec<&'static str> = card
+        .fields
+        .iter()
+        // A box the app filled with its default may be changed by his words ("tankhwah se": salary).
+        .filter(|f| f.text.is_empty() || f.source == FieldSource::AppDefault)
+        .filter_map(|f| card.spec(&f.key))
+        .filter(|spec| spec.kind == FieldKind::Choice)
+        .map(|spec| spec.key)
+        .filter(|key| !given.iter().any(|g| g.key == *key))
+        .filter(|key| !matches!(*key, "opening_side" | "kind" | "source"))
+        .collect();
+    for key in open {
+        if let Some(word) = said_choice(key, env.question)
+            && card.text(key) != word
+            && engine::apply_choice(run, card, key, word)
+        {
+            from_words(card, key);
+        }
+    }
+    // Last, since a box read after it would drop its buttons and take the only open one.
+    if let Some((key, words)) = no_venture {
+        super::phase_c::unknown_venture(run, card, key, &words)?;
+    }
     if card.has("date") {
         day_into(run, env, card, models_day, before);
+    }
+    // A voucher's party in no account was marked "not found" as it was read: the Owner's words for
+    // it stay on the row (plan 114 C3).
+    if unknown.is_none()
+        && let Some((key, words)) = &card.not_found
+        && key.as_str() == phase_b::party_key(card.action)
+    {
+        unknown = Some(hear::strip_numbers(words));
     }
     Ok(unknown)
 }
@@ -458,7 +549,11 @@ fn said_of(
         let value = g.value.trim();
         match spec.kind {
             FieldKind::Money | FieldKind::Number => {
-                let Some(number) = owners_number(env, value) else {
+                // As on a new card: "3 din" and "2 saal" are no new value of any box.
+                let Some(number) = owners_number(env, value).filter(|q| {
+                    matches!(q.unit, NumberUnit::Plain | NumberUnit::Amount)
+                        || (q.unit == NumberUnit::Percent && spec.key == "value")
+                }) else {
                     continue;
                 };
                 // The number or amount that names the entry is not its new value.
@@ -526,6 +621,24 @@ fn record_target(action: DraftAction) -> Option<hear::Target> {
     })
 }
 
+/// The record of the انڈکس a change by name is of: the kind he named, or a khata, which is what is
+/// changed when no kind is said and no amount is given.
+fn record_of(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    frame: &Frame,
+) -> Result<Option<(DraftAction, hear::Target)>, ServiceError> {
+    let action = match frame.kind {
+        Kind::Unnamed if frame.amount.is_empty() => DraftAction::Account,
+        Kind::Account => DraftAction::Account,
+        _ => match decide::decide(run, env.question, frame)? {
+            Decision::Entry(action) => action,
+            Decision::Stop(_) | Decision::FormOnly(_) => return Ok(None),
+        },
+    };
+    Ok(record_target(action).map(|target| (action, target)))
+}
+
 /// An edit: of an entry `find_entry` returned, or of an انڈکس record named by the Owner. The app
 /// opens only a single match; several are asked of the Owner, never picked by the model.
 fn change(
@@ -533,11 +646,10 @@ fn change(
     env: &Env<'_>,
     state: &State,
     conv: &Conversation,
-    action: DraftAction,
-    entry: &str,
-    given: &[Given],
+    frame: &Frame,
 ) -> Result<Prepared, ServiceError> {
     let messages = owners_messages(conv, env.question);
+    let entry = frame.entry.as_str();
     // Only a search of this question: its `q.n` numbers are the ones the Owner wrote now.
     let searched = state
         .find(entry)
@@ -558,7 +670,10 @@ fn change(
         named.extend(request.number);
         named.extend(request.old_amount);
     }
-    let said = said_of(run, env, &messages, action, given, &named);
+    let said = |action| {
+        let given = given_of(env, frame, action);
+        said_of(run, env, &messages, action, &given, &named)
+    };
     let finished = if let Some(result) = searched {
         let found = match find::again(env, state, &result.input) {
             Ok(find::Entries::Found(found)) => found,
@@ -566,25 +681,25 @@ fn change(
             Err(_) => return Ok(wrong(ENTRY, "call find_entry again", Vec::new())),
         };
         let mut refs: Vec<DraftEntryRef> = found.into_iter().map(|(entry, _)| entry).collect();
-        let other = refs.first().map(|r| r.action);
-        refs.retain(|r| r.action == action);
-        if let (true, Some(other)) = (refs.is_empty(), other) {
-            return Ok(wrong(
-                "action",
-                "the entry found is of another kind: call again with this action",
-                vec![other.word().to_owned()],
-            ));
+        // The kind he named narrows what the search found, when one of the entries is of it.
+        if frame.kind != Kind::Unnamed
+            && let Decision::Entry(kind) = decide::decide(run, env.question, frame)?
+            && refs.iter().any(|r| r.action == kind)
+        {
+            refs.retain(|r| r.action == kind);
         }
         // A search by kind or day alone names no entry of his: he is asked, even for one match.
         let named_by_him = ["number", "amount_ref", "party_ref"]
             .iter()
             .any(|key| result.input.get(*key).is_some_and(|v| !v.is_null()));
-        match refs.as_slice() {
-            [] => edit::no_such_entry(),
-            [one] if named_by_him => edit::open_entry(run, &conv.id, one, &said)?,
-            _ => edit::which_one(run, &conv.id, refs, &said)?,
+        match refs.first().map(|r| r.action) {
+            None => edit::no_such_entry(),
+            Some(action) => match refs.as_slice() {
+                [one] if named_by_him => edit::open_entry(run, &conv.id, one, &said(action))?,
+                _ => edit::which_one(run, &conv.id, refs, &said(action))?,
+            },
         }
-    } else if let Some(target) = record_target(action) {
+    } else if let Some((action, target)) = record_of(run, env, frame)? {
         let words = quoted(&messages, entry).unwrap_or_default();
         let request = hear::EditRequest {
             target,
@@ -592,7 +707,7 @@ fn change(
             day: None,
             old_amount: None,
             words: words.split_whitespace().map(str::to_owned).collect(),
-            said,
+            said: said(action),
         };
         edit::open(run, &conv.id, &request, env.question)?
     } else {
@@ -610,57 +725,230 @@ fn new_entry(
     env: &Env<'_>,
     conv: &Conversation,
     action: DraftAction,
-    given: &[Given],
+    frame: &Frame,
 ) -> Result<Prepared, ServiceError> {
     let messages = owners_messages(conv, env.question);
+    let given = given_of(env, frame, action);
     let no_name = !given
         .iter()
         .any(|g| matches!(g.key.as_str(), "name_ur" | "name_en"));
     let before = conv.turns.last().map(|turn| turn.question.as_str());
     let finished = engine::open_with(run, &conv.id, action, no_name, |card| {
-        fill(run, env, &messages, card, given, before)
+        let unknown = fill(run, env, &messages, card, &given, before)?;
+        // The partners and shares he named ("adnan 60 usman 40") are read by the app's own reader.
+        if matches!(action, DraftAction::GardenNew | DraftAction::TripNew) {
+            // The rows of the partners are made first, so the words find their rows.
+            super::phase_c::prepare(run, card)?;
+            let _ = super::phase_c::chat(run, card, env.question);
+        }
+        decide::after_fill(run, card, env.question, frame);
+        head_not_found(run, card, frame);
+        // A partner named with no way the money went holds his key in the party box: he is no name
+        // that is missing from the books.
+        Ok(unknown.filter(|_| !card.text("party").starts_with('s')))
     })?;
+    // Every amount he said is in a box, or the card is not made (G1).
+    if let Some(draft) = &finished.draft
+        && !asks_a_number(
+            draft
+                .fields
+                .iter()
+                .map(|f| (f.key.as_str(), f.text.as_str())),
+        )
+        && let Some(lost) = unaccounted(
+            env.numbers,
+            &hear::taken_back(env.question),
+            draft.fields.iter().map(|f| f.text.as_str()),
+        )
+    {
+        run.d.runtime.take_card(&draft.draft_id);
+        return Ok(lost_amount(&lost));
+    }
     Ok(Prepared::Card(Box::new(finished)))
 }
 
-/// The entries of a call, or what is wrong with it.
-fn rows_of(args: &Value) -> Result<Vec<Row>, Prepared> {
-    let Ok(input) = Input::deserialize(args) else {
-        return Err(wrong(
-            "entries",
-            "a list of entries, each an action and a list of fields with a key and a value",
-            Vec::new(),
-        ));
-    };
-    if input.entries.is_empty() || input.entries.len() > MAX_LIST_ROWS {
-        return Err(wrong("entries", "1 to 30 entries", Vec::new()));
-    }
-    let mut rows = Vec::new();
-    for asked in input.entries {
-        let Some(action) = DraftAction::ALL
-            .into_iter()
-            .find(|a| a.word() == asked.action)
-        else {
-            let words = DraftAction::ALL.into_iter().map(|a| a.word().to_owned());
-            return Err(wrong("action", "not a kind of entry", words.collect()));
-        };
-        let (entry, given): (Vec<Given>, Vec<Given>) =
-            asked.fields.into_iter().partition(|g| g.key == ENTRY);
-        let known = keys::fields_of(action);
-        if given.iter().any(|g| known.iter().all(|s| s.key != g.key)) {
-            let words = known
-                .iter()
-                .map(|s| s.key.to_owned())
-                .chain([ENTRY.to_owned()]);
-            return Err(wrong("key", "not a box of this entry", words.collect()));
+/// The digits of a text, each run on its own: "2026-12-15" is 2026, 12 and 15; "1,500" is 1500.
+fn digit_runs(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut runs = Vec::new();
+    let mut run = String::new();
+    for (at, c) in chars.iter().enumerate() {
+        let comma_inside = *c == ','
+            && !run.is_empty()
+            && chars
+                .get(at.saturating_add(1))
+                .is_some_and(char::is_ascii_digit);
+        if c.is_ascii_digit() {
+            run.push(*c);
+        } else if !comma_inside && !run.is_empty() {
+            runs.push(std::mem::take(&mut run));
         }
-        rows.push(Row {
-            action,
-            entry: entry.first().map(|g| g.value.trim().to_owned()),
-            given,
-        });
+    }
+    if !run.is_empty() {
+        runs.push(run);
+    }
+    runs
+}
+
+/// The first amount of his message that is in no box of the cards (G1): a second entry that was
+/// lost, a freight that has no box. Small numbers (a count, a day) and months, days, years and
+/// percents are not looked for here.
+/// True when a box that takes a number is empty: the card asks for it, so nothing is lost.
+fn asks_a_number<'a>(mut boxes: impl Iterator<Item = (&'a str, &'a str)>) -> bool {
+    boxes.any(|(key, text)| {
+        text.is_empty()
+            && (key.contains("amount")
+                || matches!(
+                    key,
+                    "rate" | "qty" | "weight" | "value" | "freight" | "paid_now"
+                ))
+    })
+}
+
+fn unaccounted<'a>(
+    numbers: &[QuestionNumber],
+    back: &[usize],
+    texts: impl Iterator<Item = &'a str>,
+) -> Option<QuestionNumber> {
+    // Each number of the boxes pays for one number of the message: "5000 5000" is two amounts.
+    let mut runs: Vec<String> = texts.flat_map(digit_runs).collect();
+    let take = |runs: &mut Vec<String>, wanted: &str| {
+        runs.iter()
+            .position(|run| run == wanted)
+            .map(|at| runs.remove(at))
+            .is_some()
+    };
+    for (at, q) in numbers.iter().enumerate() {
+        if back.contains(&at)
+            || !matches!(q.unit, NumberUnit::Plain | NumberUnit::Amount)
+            || q.number < 100
+        {
+            continue;
+        }
+        if take(&mut runs, &q.number.to_string()) {
+            continue;
+        }
+        let parts = digit_runs(&q.text);
+        if !parts.is_empty() && parts.iter().all(|part| runs.contains(part)) {
+            for part in &parts {
+                take(&mut runs, part);
+            }
+            continue;
+        }
+        return Some(q.clone());
+    }
+    None
+}
+
+fn lost_amount(number: &QuestionNumber) -> Prepared {
+    wrong(
+        "entries",
+        &format!(
+            "the amount {} of his message is in no box of the entry: give it in its box, or give \
+             one entry for each amount",
+            number.text
+        ),
+        Vec::new(),
+    )
+}
+
+/// An expense head he named that is in no list: the close heads are offered, never an empty box.
+fn head_not_found(run: &Run<'_>, card: &mut CardState, frame: &Frame) {
+    if card.has("head")
+        && card.text("head").is_empty()
+        && card.not_found.is_none()
+        && let Some((_, name)) = frame.words.iter().find(|(key, _)| key == "head")
+    {
+        engine::mark_not_found(run, card, "head", name);
+    }
+}
+
+/// The chat cannot make this entry: the reason, and the screen of its full form.
+fn form_only(screen: EntryScreen) -> Prepared {
+    let mut finished = edit::refused(
+        FieldError::new(ErrorCode::ErrAssistantFormOnly, "type"),
+        None,
+    );
+    finished.entry_route = Some(EntryRoute {
+        screen,
+        party: None,
+        start: None,
+    });
+    finished.finish_reason = Some("tool_calls".to_owned());
+    Prepared::Card(Box::new(finished))
+}
+
+/// A call that ends with fixed words: why nothing is drafted.
+fn stopped(error: FieldError) -> Prepared {
+    let mut finished = edit::refused(error, None);
+    finished.finish_reason = Some("tool_calls".to_owned());
+    Prepared::Card(Box::new(finished))
+}
+
+/// The entries of a call, each new one with the card the app picks for it from the books.
+fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepared> {
+    let Some(frames) = frame::frames_of(args, env.question) else {
+        return Err(wrong("entries", "1 to 50 entries", Vec::new()));
+    };
+    let mut rows = Vec::with_capacity(frames.len());
+    for mut frame in frames {
+        // Fruit a partner took ("usman ke liye 2 peti aam al rehman dukan se 1500 rate") is fruit
+        // taken, never a sale and never a change of a saved entry, whatever the model said.
+        if !frame.who.is_empty()
+            && hear::says_fruit_taken(env.question)
+            && !hear::says_edit(env.question)
+            && !matches!(engine::find_partner(run, &frame.who), Found::Nothing)
+        {
+            frame.entry.clear();
+            frame.kind = Kind::Phal;
+            frame.step = frame::Step::None;
+        }
+        let new = if frame.entry.is_empty() {
+            if frame.who.is_empty() {
+                name_from_words(run, &mut frame)?;
+            }
+            // The kind he named picks the record of that kind inside `decide` (`prefer_of`).
+            match decide::decide(run, env.question, &frame)? {
+                Decision::Entry(action) => Some(action),
+                Decision::Stop(error) => return Err(stopped(error)),
+                Decision::FormOnly(screen) => return Err(form_only(screen)),
+            }
+        } else {
+            None
+        };
+        // Fruit a partner took names the partner, never a shop that bought it.
+        if new == Some(DraftAction::Fruit)
+            && !frame.who.is_empty()
+            && !frame.words.iter().any(|(key, _)| key == "partner")
+            && !matches!(engine::find_partner(run, &frame.who), Found::Nothing)
+        {
+            let name = std::mem::take(&mut frame.who);
+            frame.words.push(("partner".to_owned(), name));
+        }
+        rows.push(Row { frame, new });
     }
     Ok(rows)
+}
+
+/// "munshiana 900 ada kar do": the model put the name of a payable کھاتہ in the reason. A word of
+/// the frame that names one is the name.
+fn name_from_words(run: &Run<'_>, frame: &mut Frame) -> Result<(), ServiceError> {
+    for key in ["reason", "head", "party", "paid_to"] {
+        let Some(at) = frame.words.iter().position(|(k, _)| k == key) else {
+            continue;
+        };
+        let value = frame
+            .words
+            .get(at)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        if !matches!(resolve::find_payable_khata(run, &value)?, Found::Nothing) {
+            frame.who = value;
+            frame.words.remove(at);
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Several entries of one message (PRD FR-7.101): one list card, a row for each entry. Each row's
@@ -669,41 +957,68 @@ fn several(
     run: &Run<'_>,
     env: &Env<'_>,
     conv: &Conversation,
-    rows: &[Row],
+    rows: &[(DraftAction, &Frame)],
 ) -> Result<Prepared, ServiceError> {
     // Only the vouchers with a party and an amount can be rows (plan 113 Section 5.3).
-    if rows.iter().any(|row| !list::is_row_action(row.action)) {
-        let allowed = list::ROW_ACTIONS.iter().map(|a| a.word().to_owned());
+    if rows.iter().any(|(action, _)| !list::is_row_action(*action)) {
         return Ok(wrong(
-            "action",
-            "a list holds only these entries",
-            allowed.collect(),
+            "entries",
+            "only money entries go in one list: give each other entry in its own call",
+            Vec::new(),
         ));
     }
     if rows
         .iter()
-        .any(|row| against_his_words(row.action, env.question))
+        .any(|(action, _)| against_his_words(*action, env.question))
     {
-        return Ok(wrong(
-            "action",
-            "the Owner's words say this money went the other way: read them again",
-            Vec::new(),
-        ));
+        return Ok(other_way());
     }
     let messages = owners_messages(conv, env.question);
     let before = conv.turns.last().map(|turn| turn.question.as_str());
     let mut built = Vec::new();
-    for row in rows {
-        built.push(engine::build_card(run, &conv.id, row.action, |card| {
-            fill(run, env, &messages, card, &row.given, before)
+    for (action, frame) in rows {
+        let given = given_of(env, frame, *action);
+        built.push(engine::build_card(run, &conv.id, *action, |card| {
+            let unknown = fill(run, env, &messages, card, &given, before)?;
+            decide::after_fill(run, card, env.question, frame);
+            head_not_found(run, card, frame);
+            Ok(unknown)
         })?);
     }
-    Ok(Prepared::Card(Box::new(list::open_model(
-        run,
-        &conv.id,
-        env.question,
-        built,
+    // The rows are made to agree with the lines of the message first: a number is lost only when
+    // no row holds it after that.
+    let unread = list::agree(run, env.question, &mut built);
+    let asks = built.iter().any(|(card, _)| {
+        asks_a_number(
+            card.fields
+                .iter()
+                .map(|f| (f.key.as_str(), f.text.as_str())),
+        )
+    });
+    if !asks
+        && let Some(lost) = unaccounted(
+            env.numbers,
+            &hear::taken_back(env.question),
+            // A line given back to the owner is not lost: the owner sees it.
+            built
+                .iter()
+                .flat_map(|(card, _)| card.fields.iter().map(|f| f.text.as_str()))
+                .chain(unread.iter().map(String::as_str)),
+        )
+    {
+        return Ok(lost_amount(&lost));
+    }
+    Ok(Prepared::Card(Box::new(list::open(
+        run, &conv.id, built, false, unread,
     )?)))
+}
+
+fn other_way() -> Prepared {
+    wrong(
+        "direction",
+        "the Owner's words say this money went the other way: read them again",
+        Vec::new(),
+    )
 }
 
 /// Runs one call of `prepare_entry`.
@@ -717,27 +1032,39 @@ pub(crate) fn call(
     conv: &Conversation,
     args: &Value,
 ) -> Result<Prepared, ServiceError> {
-    let rows = match rows_of(args) {
+    let rows = match rows_of(run, env, args) {
         Ok(rows) => rows,
         Err(prepared) => return Ok(prepared),
     };
     let Some(first) = rows.first() else {
-        return Ok(wrong("entries", "1 to 30 entries", Vec::new()));
+        return Ok(wrong("entries", "1 to 50 entries", Vec::new()));
     };
     // A cancel or a delete is never prepared, whatever the model calls (PRD FR-7.96). Closing a
     // garden has a card of its own.
     if rows
         .iter()
-        .any(|row| row.action != DraftAction::GardenClose)
+        .any(|row| row.new != Some(DraftAction::GardenClose))
         && let Some(refusal) = never(env.question, None)
     {
-        let mut finished = edit::refused(refusal.error, None);
-        finished.finish_reason = Some("tool_calls".to_owned());
-        return Ok(Prepared::Card(Box::new(finished)));
+        return Ok(stopped(refusal.error));
     }
-    let capital = rows
-        .iter()
-        .any(|row| matches!(row.action, DraftAction::CapitalIn | DraftAction::CapitalOut));
+    // "nahi diya", "mat kholna", "kitne ... 5000?": nothing was done now, or he asks. No entry (G3).
+    if rows.iter().any(|row| row.new.is_some())
+        && (hear::says_not_done(env.question) || hear::asks_how_much(env.question))
+    {
+        return Ok(wrong(
+            ENTRY,
+            "the Owner says this was not done, must not be done, or asks how much: it is no entry. \
+             Do not call prepare_entry again for it; answer him in words",
+            Vec::new(),
+        ));
+    }
+    let capital = rows.iter().any(|row| {
+        matches!(
+            row.new,
+            Some(DraftAction::CapitalIn | DraftAction::CapitalOut)
+        )
+    });
     if capital && env.partner_locked {
         return Ok(Prepared::Locked);
     }
@@ -745,10 +1072,11 @@ pub(crate) fn call(
     // saved, would post the money twice, so the model must find the entry first.
     // Also the words with no "edit" in them: "akram ki wasooli ko 3000 kar do", "10000 wali wasooli",
     // "wasooli number 1 ko 3000 kar do" (the reader of edits knows their shape).
-    if (hear::says_edit(env.question) || hear::hear_edit(env.question).is_some())
+    let said = hear::without_take_back(env.question);
+    if (hear::says_edit(&said) || hear::hear_edit(&said).is_some())
         && rows
             .iter()
-            .any(|row| row.entry.is_none() && row.action != DraftAction::GardenClose)
+            .any(|row| row.new.is_some_and(|new| new != DraftAction::GardenClose))
     {
         return Ok(wrong(
             ENTRY,
@@ -756,25 +1084,32 @@ pub(crate) fn call(
             Vec::new(),
         ));
     }
-    let mut prepared = if rows.len() > 1 {
-        if rows.iter().any(|row| row.entry.is_some()) {
+    // One entry for a message of two lines with amounts is a list too, so the other line is asked.
+    let list_it = rows.len() > 1
+        || (first.new.is_some_and(list::is_row_action)
+            && list::lines_with_amounts(env.question)
+                .saturating_sub(hear::taken_back(env.question).len())
+                > 1);
+    let mut prepared = if list_it {
+        let new: Option<Vec<(DraftAction, &Frame)>> = rows
+            .iter()
+            .map(|row| row.new.map(|action| (action, &row.frame)))
+            .collect();
+        let Some(new) = new else {
             return Ok(wrong(
                 ENTRY,
                 "a change to a saved entry goes alone",
                 Vec::new(),
             ));
+        };
+        several(run, env, conv, &new)?
+    } else if let Some(action) = first.new {
+        if against_his_words(action, env.question) {
+            return Ok(other_way());
         }
-        several(run, env, conv, &rows)?
-    } else if let Some(entry) = &first.entry {
-        change(run, env, state, conv, first.action, entry, &first.given)?
-    } else if against_his_words(first.action, env.question) {
-        return Ok(wrong(
-            "action",
-            "the Owner's words say this money went the other way: read them again",
-            Vec::new(),
-        ));
+        new_entry(run, env, conv, action, &first.frame)?
     } else {
-        new_entry(run, env, conv, first.action, &first.given)?
+        change(run, env, state, conv, &first.frame)?
     };
     if let Prepared::Card(finished) = &mut prepared {
         finished.finish_reason = Some("tool_calls".to_owned());

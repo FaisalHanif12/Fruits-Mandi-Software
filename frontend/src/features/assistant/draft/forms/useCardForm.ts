@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UiError } from '../../../../bindings/UiError';
 import { uiErrorOf } from '../../../../shared/api';
 import { useLatest } from '../../../../shared/hooks';
+import { AMOUNT_WARNINGS } from '../model';
+import { useShort } from './short';
 import { DraftNotSaved, type DraftFormState, type DraftSaved, type DraftSaveFn } from './types';
 
 interface CardFormOptions {
@@ -38,6 +40,7 @@ export function useCardForm(options: CardFormOptions) {
       ready: complete && !blocked,
       warnings: [...warnings],
       needsConfirm: warnings.length > 0 || cashNeedsConfirm,
+      onlyAboutAmount: !cashNeedsConfirm && warnings.every((code) => AMOUNT_WARNINGS.has(code)),
       saving,
     }),
     [complete, blocked, warnings, cashNeedsConfirm, saving],
@@ -78,7 +81,9 @@ export function useCardForm(options: CardFormOptions) {
     };
   }, [run, latestRegister]);
 
-  return { error, tried, saving };
+  // The short mode draws no box to wait for a first try, so once nothing is missing the screen's own refusals show.
+  const short = useShort();
+  return { error, tried: tried || (short !== null && complete), saving };
 }
 
 /**

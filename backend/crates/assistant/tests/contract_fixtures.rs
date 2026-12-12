@@ -257,7 +257,9 @@ fn card_of(
         entity_id: None,
         fields,
         missing,
+        questions: question.clone().into_iter().collect(),
         question,
+        name: None,
         warnings: None,
         then: None,
         edit: None,
@@ -291,6 +293,8 @@ fn draft_asks_party() -> AskReply {
         Some(DraftQuestion {
             key: "party".to_owned(),
             choices: Vec::new(),
+            ask: "assistant-ask-party".to_owned(),
+            typed: None,
         }),
     ));
     r
@@ -316,6 +320,8 @@ fn draft_asks_kind() -> AskReply {
                     entry: None,
                 })
                 .collect(),
+            ask: "assistant-ask-type".to_owned(),
+            typed: None,
         }),
     ));
     r
@@ -348,6 +354,8 @@ fn draft_start_account() -> AskReply {
                     entry: None,
                 })
                 .collect(),
+            ask: "assistant-ask-type".to_owned(),
+            typed: None,
         }),
     ));
     r
@@ -371,6 +379,8 @@ fn draft_asks_which() -> AskReply {
                     entry: None,
                 })
                 .collect(),
+            ask: "assistant-ask-which".to_owned(),
+            typed: Some("akram".to_owned()),
         }),
     ));
     r
@@ -1342,6 +1352,7 @@ fn which_one() -> AskReply {
             dead: false,
             date: None,
             qty: None,
+            role: None,
         },
         AnswerOption {
             key: "a22".to_owned(),
@@ -1355,6 +1366,7 @@ fn which_one() -> AskReply {
             dead: false,
             date: None,
             qty: None,
+            role: None,
         },
     ];
     r
@@ -1404,6 +1416,7 @@ fn not_found() -> AskReply {
             dead: false,
             date: None,
             qty: None,
+            role: None,
         },
         AnswerOption {
             key: "a22".to_owned(),
@@ -1414,6 +1427,7 @@ fn not_found() -> AskReply {
             dead: false,
             date: None,
             qty: None,
+            role: None,
         },
     ];
     r
@@ -1439,6 +1453,7 @@ fn not_found_other_role() -> AskReply {
         dead: false,
         date: None,
         qty: None,
+        role: None,
     }];
     r
 }
@@ -1449,6 +1464,7 @@ fn change_refused() -> AskReply {
     r.entry_route = Some(EntryRoute {
         screen: EntryScreen::Wasooli,
         party: Some(record(&akram(), 20)),
+        start: None,
     });
     r
 }
@@ -1460,6 +1476,7 @@ fn answered_route() -> AskReply {
     r.entry_route = Some(EntryRoute {
         screen: EntryScreen::Wasooli,
         party: Some(record(&akram(), 20)),
+        start: None,
     });
     r
 }
@@ -1479,6 +1496,7 @@ fn help_route() -> AskReply {
     r.entry_route = Some(EntryRoute {
         screen: EntryScreen::MarketTrips,
         party: None,
+        start: None,
     });
     r
 }
@@ -1489,6 +1507,7 @@ fn advice_route() -> AskReply {
     r.entry_route = Some(EntryRoute {
         screen: EntryScreen::Wasooli,
         party: Some(record(&akram(), 20)),
+        start: None,
     });
     r
 }
@@ -1613,6 +1632,7 @@ fn status(enabled: bool) -> AssistantStatus {
         default_model: DEFAULT_MODEL.to_owned(),
         count_today: if enabled { 9 } else { 0 },
         limit: DAILY_LIMIT,
+        entry_limit_paisa: 1_000_000_000,
     }
 }
 
@@ -1995,6 +2015,15 @@ fn contract_fixtures_are_the_contract() {
         "assistant_draft_fields",
         &mandi_assistant::draft::keys::PHASE_A,
     );
+    // Every compulsory box asked with `assistant-ask-box`: the panel has words for each (W4).
+    let boxes: std::collections::BTreeSet<&str> = mandi_assistant::draft::DraftAction::ALL
+        .iter()
+        .flat_map(|action| mandi_assistant::draft::keys::fields_of(*action))
+        .filter(|f| f.required || f.required_when.is_some())
+        .map(|f| f.key)
+        .filter(|key| mandi_assistant::draft::keys::ask_id_of(key).is_none())
+        .collect();
+    reply_only("assistant_draft_ask_boxes", &boxes);
     let list = json!({ "offset": 0, "limit": 100 });
     let _: AssistantLogListInput = serde_json::from_value(list.clone()).unwrap();
     pair("assistant_log_list_first_page", &list, &log_page());

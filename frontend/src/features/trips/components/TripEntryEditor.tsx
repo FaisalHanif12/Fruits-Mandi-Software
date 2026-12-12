@@ -39,6 +39,7 @@ import {
   useRefusalIntoView,
 } from '../../../shared/hooks';
 import { SHORTCUTS, useEscape, useFormNavigation, useShortcut } from '../../../shared/keyboard';
+import { withFill, type EntryFill } from '../../../shared/navigation';
 import {
   Button,
   CashConfirmDialog,
@@ -126,6 +127,8 @@ interface TripEntryEditorProps {
   onPurchaseSaved: (purchaseId: number) => void;
   /** The type the form starts on, when the address names one (PRD FR-7.79); else the first. */
   initialType?: EntryType | undefined;
+  /** The boxes the address fills (the assistant's "مکمل فارم", plan 114 U2): the amount, the day, the reason ... */
+  initialFill?: EntryFill | undefined;
 }
 
 export function TripEntryEditor({
@@ -133,6 +136,7 @@ export function TripEntryEditor({
   today,
   onPurchaseSaved,
   initialType,
+  initialFill,
 }: TripEntryEditorProps) {
   const { l10n } = useLocalization();
   const navigate = useNavigate();
@@ -140,7 +144,7 @@ export function TripEntryEditor({
   const language = useLanguage();
   const grouping = useGrouping();
   const [draft, setDraft] = useState<EntryDraft>(() =>
-    newEntryDraft(initialType ?? 'purchase', today),
+    withFill(newEntryDraft(initialType ?? 'purchase', today), initialFill ?? {}),
   );
   // The item lines of a purchase entry, kept above the grid so a language switch loses nothing.
   const [lines] = useState(() => createEntryStore());

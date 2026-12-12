@@ -17,6 +17,8 @@
 mod common;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/told.rs"]
+mod told;
 #[path = "support/worked.rs"]
 mod worked;
 #[allow(dead_code)]
@@ -41,6 +43,7 @@ use mandi_services::core::origin::Origin;
 use mandi_services::core::partner_code::{PartnerCodeSetInput, PartnerCodeUnlockInput};
 use mandi_services::core::vouchers::{VoucherEntry, VoucherPreviewInput};
 use mandi_services::{ServiceError, cash, origin, partner_code, vouchers};
+use told::told;
 
 fn ready() -> Harness {
     let h = Harness::day();
@@ -513,21 +516,9 @@ fn e2e_74_a_new_buyer_gets_both_names_and_the_next_code_and_posts_nothing() {
     let card = card_of(&third);
     assert_eq!(text(card, "name_en"), "Tariq Mehmood");
     assert_eq!(text(card, "name_ur"), "طارق محمود");
-    // The opening balance is asked; "none" is an answer.
-    assert_eq!(card.missing, vec!["opening_side"]);
-    assert_eq!(
-        card.question
-            .as_ref()
-            .unwrap()
-            .choices
-            .iter()
-            .map(|c| c.value.as_str())
-            .collect::<Vec<_>>(),
-        vec!["none", "dr", "cr"]
-    );
-    let done = answer(&h, &third, "opening_side", None, Some("none")).unwrap();
-    let card = card_of(&done);
+    // Nothing was said about an opening balance, so it is not asked (plan 114 18.4).
     assert!(card.missing.is_empty(), "{card:#?}");
+    assert_eq!(text(card, "opening_side"), "none");
     assert_eq!(text(card, "code"), "0022");
     // Nothing was posted and no account was made: only the Owner's press does that.
     assert_eq!(count(&h, "journal_entries"), entries_before);
@@ -537,10 +528,18 @@ fn e2e_74_a_new_buyer_gets_both_names_and_the_next_code_and_posts_nothing() {
 #[test]
 fn a_new_buyer_with_everything_in_one_message_opens_ready_with_nothing_asked() {
     let h = ready();
-    let reply = say(
+    let reply = told(
         &h,
         "naya gahak tariq mehmood 0300-1234567 opening 5000 banam",
         None,
+        "account",
+        &[
+            ("kind", "buyer"),
+            ("name_en", "tariq mehmood"),
+            ("phone1", "0300-1234567"),
+            // "q.nN" counts the two halves of the phone before the amount.
+            ("opening_amount", "q.n3"),
+        ],
     );
     let card = card_of(&reply);
     assert_eq!(text(card, "kind"), "buyer");
@@ -554,146 +553,33 @@ fn a_new_buyer_with_everything_in_one_message_opens_ready_with_nothing_asked() {
 
 // ---- E2E-75 ---------------------------------------------------------------------------------
 
+// Plan 114 U4, S9, C3: a name that is in no account keeps the card (the amount stays), asks "not
+// found" with the close names as buttons, and offers no new account. Nothing is written.
 #[test]
-fn e2e_75_a_receipt_on_a_name_that_is_in_no_account_drafts_nothing() {
+fn e2e_75_a_receipt_on_a_name_that_is_in_no_account_keeps_the_card_and_offers_no_new_account() {
     let h = ready();
     let vouchers_before = count(&h, "vouchers");
     let entries_before = count(&h, "journal_entries");
-    let drafts_before = count(&h, "assistant_drafts");
-    let questions_before = count(&h, "assistant_questions");
-    let reply = say(&h, "faraz se 5000 wasooli", None);
-    assert_eq!(reply.outcome, AskOutcome::NotFound, "{reply:#?}");
-    assert!(reply.draft.is_none(), "no card on a name that is not there");
-    // The panel offers the new account (a write chip), not the voucher.
-    let route = reply
-        .entry_route
-        .as_ref()
-        .expect("a way to make the account");
-    assert_eq!(route.screen, mandi_assistant::answer::EntryScreen::Account);
+    let reply = told(
+        &h,
+        "faraz se 5000 wasooli",
+        None,
+        "receipt",
+        &[("party", "faraz"), ("amount", "q.n1")],
+    );
+    assert_eq!(reply.outcome, AskOutcome::Draft, "{reply:#?}");
+    assert!(reply.entry_route.is_none(), "no way to make an account");
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt);
+    assert_eq!(text(card, "amount"), "5000", "the amount is kept");
+    assert_eq!(text(card, "party"), "");
+    let question = card.question.as_ref().expect("a question");
+    assert_eq!(question.key, "party");
+    assert_eq!(question.ask, "assistant-ask-not-found");
+    assert_eq!(question.typed.as_deref(), Some("faraz"));
     assert_eq!(count(&h, "vouchers"), vouchers_before);
     assert_eq!(count(&h, "journal_entries"), entries_before);
-    assert_eq!(count(&h, "assistant_drafts"), drafts_before);
-    // Only the question log grew.
-    assert_eq!(count(&h, "assistant_questions"), questions_before + 1);
 }
-
-#[test]
-fn e2e_75_then_the_account_is_made_and_the_voucher_comes_back_with_the_amount_kept() {
-    let h = ready();
-    let w = &h.world;
-    // "faraz se 5000 wasooli": no card, but the amount is kept for later.
-    let first = say(&h, "faraz se 5000 wasooli", None);
-    assert_eq!(first.outcome, AskOutcome::NotFound);
-    let conversation = first.conversation_id.clone();
-    // The panel offers "نیا کھاتہ بنائیں": the account chip, in the same conversation.
-    let client = RecordedClient::new(Vec::new());
-    let emit = |_: AssistantStep| {};
-    let deps = h.deps(&client, &emit);
-    let started = engine::start(
-        &deps,
-        &AssistantDraftStartInput {
-            action: DraftAction::Account,
-            conversation_id: Some(conversation.clone()),
-        },
-    )
-    .unwrap();
-    let card = card_of(&started);
-    assert_eq!(card.action, DraftAction::Account);
-    // The name he gave starts the new account's name; the card says which voucher comes back.
-    assert_eq!(text(card, "name_en"), "Faraz");
-    assert!(!text(card, "name_ur").is_empty());
-    assert_eq!(card.then, Some(DraftAction::Receipt));
-    let account_draft = card.draft_id.clone();
-    let kind = answer(&h, &started, "kind", None, Some("buyer")).unwrap();
-    let ready_card = answer(&h, &kind, "opening_side", None, Some("none")).unwrap();
-    let account = card_of(&ready_card);
-    assert!(account.missing.is_empty(), "{account:#?}");
-    // The Owner presses save: the screen's own account save, with the card's draft in its origin.
-    let mut input = mandi_services::core::accounts::AccountInput {
-        id: None,
-        version: None,
-        account_type: mandi_services::core::accounts::AccountType::Buyer,
-        control_id: None,
-        code: text(account, "code").to_owned(),
-        name_ur: text(account, "name_ur").to_owned(),
-        name_en: text(account, "name_en").to_owned(),
-        confirmed_rules_words: Vec::new(),
-        father_or_firm_ur: String::new(),
-        father_or_firm_en: String::new(),
-        city_id: None,
-        adda_id: None,
-        phone1: String::new(),
-        phone2: String::new(),
-        address: String::new(),
-        linked_account_id: None,
-        opening_date: String::new(),
-        opening_dr: String::new(),
-        opening_cr: String::new(),
-        opening_is_advance: false,
-        credit_allowed: true,
-        credit_limit: String::new(),
-        default_marka_id: None,
-        collector_staff_id: None,
-        is_active: true,
-        note: String::new(),
-        tag: String::new(),
-    };
-    let saved = loop {
-        let _scope = origin::enter(&w.env.ctx, assistant_origin(&account_draft)).unwrap();
-        match mandi_services::accounts::save(&w.env.ctx, &w.owner, &input) {
-            Ok(row) => break row,
-            Err(ServiceError::Rejected(items))
-                if items
-                    .iter()
-                    .all(|i| i.code == ErrorCode::ErrSpellingUnconfirmed) =>
-            {
-                for item in items {
-                    if let Some(mandi_services::core::error::ErrorValue::Text(words)) =
-                        item.values.get("words")
-                    {
-                        input
-                            .confirmed_rules_words
-                            .extend(words.split(' ').map(str::to_owned));
-                    }
-                }
-            }
-            Err(other) => panic!("{other:?}"),
-        }
-    };
-    assert_eq!(draft_outcome(&h, &account_draft), "saved");
-    // The saved line asks for the voucher the card named: it comes back with the account and 5,000.
-    let client = RecordedClient::new(Vec::new());
-    let deps = h.deps(&client, &emit);
-    let back = engine::start(
-        &deps,
-        &AssistantDraftStartInput {
-            action: DraftAction::Receipt,
-            conversation_id: Some(conversation.clone()),
-        },
-    )
-    .unwrap();
-    assert_eq!(back.count_today, 0);
-    let voucher = card_of(&back);
-    assert_eq!(voucher.action, DraftAction::Receipt);
-    assert_eq!(text(voucher, "party"), format!("a{}", saved.id));
-    assert_eq!(text(voucher, "amount"), "5000");
-    assert!(voucher.missing.is_empty(), "{voucher:#?}");
-    assert_ne!(voucher.draft_id, account_draft);
-    // It is the only time it comes back: a second chip is an empty card.
-    let client = RecordedClient::new(Vec::new());
-    let deps = h.deps(&client, &emit);
-    let again = engine::start(
-        &deps,
-        &AssistantDraftStartInput {
-            action: DraftAction::Receipt,
-            conversation_id: Some(conversation),
-        },
-    )
-    .unwrap();
-    assert_eq!(text(card_of(&again), "amount"), "");
-}
-
-// ---- the end of a draft (PRD FR-7.73, plan 113 state S14) -------------------------------------
 
 #[test]
 fn open_drafts_end_with_the_lock_the_logout_and_the_start_of_the_app() {
@@ -877,14 +763,13 @@ fn a_typed_message_answers_the_question_of_the_open_card() {
         Vec::new(),
     );
     assert_ne!(question.outcome, AskOutcome::Draft);
-    // The unknown party asked for the card in the chat box is "not found" with the card kept.
+    // The unknown party typed for the card in the chat box asks "not found", the card kept.
     let other = say(&h, "wasooli add karo", None);
     let missing = say(&h, "faraz", Some(&other.conversation_id));
-    assert_eq!(missing.outcome, AskOutcome::NotFound);
-    assert!(
-        missing.draft.is_some(),
-        "the card stays while the name is not found"
-    );
+    assert_eq!(missing.outcome, AskOutcome::Draft, "{missing:#?}");
+    let question = card_of(&missing).question.as_ref().expect("a question");
+    assert_eq!(question.ask, "assistant-ask-not-found");
+    assert_eq!(question.typed.as_deref(), Some("faraz"));
 }
 
 #[test]

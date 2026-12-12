@@ -16,7 +16,7 @@ use mandi_services::domain::figures::Dir;
 
 use crate::answer::{
     Answer, AnswerChart, AnswerEstimate, AnswerName, AnswerOption, AnswerPart, AnswerSource,
-    AnswerTable, FigureDifference, FigureDirection, PlaceValue, ScreenRoute,
+    AnswerTable, FigureDifference, FigureDirection, OptionRole, PlaceValue, ScreenRoute,
 };
 use crate::limits::MAX_TABLE_ROWS;
 use crate::model_answer::{ModelAnswer, Piece, ShowAs, pieces};
@@ -772,6 +772,7 @@ fn all_lots_option(first: &Node) -> Option<AnswerOption> {
         dead: false,
         date: None,
         qty: None,
+        role: None,
     })
 }
 
@@ -831,6 +832,13 @@ pub(crate) fn options_of_matches(matches: &[Node]) -> Vec<AnswerOption> {
                 Some(Node::Val(Val::Count(n))) => Some(*n),
                 _ => None,
             };
+            let role = OptionRole::of_match(
+                &key,
+                match m.get(&["type"]) {
+                    Some(Node::Str(word)) => Some(word.as_str()),
+                    _ => None,
+                },
+            );
             Some(AnswerOption {
                 key,
                 name,
@@ -840,6 +848,7 @@ pub(crate) fn options_of_matches(matches: &[Node]) -> Vec<AnswerOption> {
                 dead,
                 date,
                 qty,
+                role,
             })
         })
         .collect()

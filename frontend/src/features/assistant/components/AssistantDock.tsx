@@ -56,9 +56,13 @@ export function AssistantDock() {
   const open = useAssistantStore((state) => state.open);
   const tall = useAssistantStore((state) => state.tall);
   const draft = useAssistantStore((state) => state.draft);
-  // An open entry card gives the window its form size (plan 113 Section 7.1).
+  // An open entry or list widens the window a little while it is written (the `data-writing` style), and the window goes
+  // back when the last one is saved or left (plan 114 U3, Section 16). The Owner's own large size (`tall`) is never changed.
   const cardOpen = useDraftOpen();
   const entries = useAssistantStore((state) => state.entries);
+  // The newest message asked something besides what it wrote: its answer is read beside the card (plan 114 S19).
+  const newest = entries.at(-1)?.reply;
+  const answered = newest?.outcome === 'draft' && newest.answer !== null;
   const secretRefused = useAssistantStore((state) => state.secretRefused);
   const { openDock, closeDock, setTall, setDraft, recallQuestion } = useAssistantStore.getState();
   const newConversation = useStartNewConversation();
@@ -191,7 +195,8 @@ export function AssistantDock() {
         aria-label={l10n.getString('assistant-dock-label')}
         inert={!open}
         data-open={open}
-        data-size={cardOpen ? 'form' : tall ? 'large' : 'normal'}
+        data-size={tall ? 'large' : 'normal'}
+        data-writing={cardOpen ? '' : undefined}
         onKeyDown={onKeyDown}
         className="chat-window flex flex-col overflow-clip rounded-5 border border-border bg-surface text-ink shadow-overlay"
       >
@@ -207,24 +212,26 @@ export function AssistantDock() {
               }}
               onClose={closeDock}
             />
-            {/* In a short window an open entry card has the room: the conversation gives it up until the card ends
-                (plan 113 Section 7.1, NFR-USE-15). */}
-            <div className={cardOpen ? 'contents short:hidden' : 'contents'}>
-              <Conversation
-                entries={entries}
-                onAsk={runner.ask}
-                onPick={runner.pick}
-                onWrite={runner.write}
-                busy={working}
-                chips={
-                  <div className="flex flex-col gap-2">
-                    <QuickChips onQuick={runner.quick} busy={working} />
-                    <WriteChips onWrite={runner.write} disabled={working || cardOpen} />
-                  </div>
-                }
-              />
+            {/* The conversation, with what is being written over its middle (plan 114 Section 16): behind the card it
+                is dimmed and out of reach, unless the same message also asked something (S19). */}
+            <div data-slot="assistant-stage" className="relative flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-0 flex-1 flex-col" inert={cardOpen && !answered}>
+                <Conversation
+                  entries={entries}
+                  onAsk={runner.ask}
+                  onPick={runner.pick}
+                  onWrite={runner.write}
+                  busy={working}
+                  chips={
+                    <div className="flex flex-col gap-2">
+                      <QuickChips onQuick={runner.quick} busy={working} />
+                      <WriteChips onWrite={runner.write} disabled={working || cardOpen} />
+                    </div>
+                  }
+                />
+              </div>
+              <DraftArea answered={answered} />
             </div>
-            <DraftArea />
             <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-surface px-4 py-3">
               {showFooterChips ? (
                 <div className="flex flex-col gap-2">

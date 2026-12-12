@@ -110,6 +110,7 @@ pub fn warm_body(
         partner_locked: true,
         max_completion_tokens: WARM_MAX_OUTPUT_TOKENS,
         tools_off: true,
+        force_tool: None,
         low_effort: true,
     })
 }

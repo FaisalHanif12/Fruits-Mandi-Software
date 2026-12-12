@@ -40,6 +40,9 @@ pub enum DbError {
     /// A reversal that does not mirror a posted entry, or a second reversal of one entry (PRD FR-6.3).
     #[error("reversal does not mirror its entry")]
     JournalReversal,
+    /// A save through the assistant posted an entry above the Owner's limit (plan 114 17.6).
+    #[error("assistant entry above the limit")]
+    AssistantAmountAboveLimit,
     /// A matching row bigger than the line it matches (PRD FR-15.4, FR-15.8).
     #[error("matching amount is more than the line")]
     AllocationAmount,
@@ -78,6 +81,7 @@ impl DbError {
     pub fn code(&self) -> ErrorCode {
         match self {
             DbError::DiskFull { .. } => ErrorCode::ErrDiskFull,
+            DbError::AssistantAmountAboveLimit => ErrorCode::ErrAssistantAmountAboveLimit,
             DbError::DataCheckFailed(_) => ErrorCode::ErrDataCheckFailed,
             DbError::MigrationFailed(_) => ErrorCode::ErrMigrationFailed,
             DbError::Busy => ErrorCode::ErrDbBusy,

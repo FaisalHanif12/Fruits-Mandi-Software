@@ -14,8 +14,9 @@ use mandi_services::domain::figures::{self, NumberUnit};
 
 use super::{
     DraftAction, Intent, Request, Token, account_nouns, advance_words, any, capital_words,
-    command_words, expense_words, filler_words, has_digit, is_date_like, is_ordinal, is_phone, key,
-    number_end, parts_of, payment_words, receipt_words, set, tokens, unit_words,
+    command_words, expense_words, filler_words, has_digit, is_date_like, is_ordinal, is_phone,
+    joins_hundreds, key, number_end, parts_of, payment_words, receipt_words, set, tokens,
+    unit_words,
 };
 
 macro_rules! venture_words {
@@ -32,6 +33,11 @@ venture_words!(
     ["bagh", "baagh", "baghat", "garden", "باغ", "باغات"]
 );
 venture_words!(trip_nouns, ["safar", "trip", "سفر"]);
+// "aadha aadha": half and half, the shares of two partners (PRD FR-12.29).
+venture_words!(
+    half_words,
+    ["aadha", "adha", "aadhe", "adhe", "half", "آدھا", "آدھے"]
+);
 venture_words!(qist_words, ["qist", "kist", "qisat", "installment", "قسط"]);
 venture_words!(new_words, ["naya", "nayi", "new", "نیا", "نئی"]);
 venture_words!(make_words, ["banao", "bana", "banain", "بنائیں", "بناؤ"]);
@@ -535,6 +541,9 @@ pub(in crate::draft) struct VentureWords {
     pub beside_noun: Vec<String>,
     /// The partners named with a share or a source: the record key, the share, the source.
     pub partners: Vec<PartnerWords>,
+    /// True when the words say "aadha aadha" and name no two partners: half and half between the
+    /// two partners of the firm, when it has only two.
+    pub halves: bool,
 }
 
 impl VentureWords {
@@ -859,6 +868,15 @@ fn number_at(words: &[Word], at: usize) -> Option<(String, NumberUnit, Option<i3
     let end = number_end(
         |i| words.get(i).is_some_and(|w| unit_words().contains(&w.key)),
         |i| words.get(i).is_some_and(is_digit_word),
+        |i| {
+            let word = |j: Option<usize>| j.and_then(|j| words.get(j));
+            joins_hundreds(
+                word(i.checked_sub(2)).map(|w| w.raw.as_str()),
+                word(i.checked_sub(1)).map(|w| w.key.as_str()),
+                words.get(i).map_or("", |w| w.raw.as_str()),
+                words.get(i.saturating_add(1)).map(|w| w.key.as_str()),
+            )
+        },
         at,
     );
     let group = words
@@ -1384,6 +1402,87 @@ pub(in crate::draft) fn parse(
         let (shares, phrase) = shares_phrase(&words);
         out.shares = shares;
         used.extend(phrase);
+        // "adnan aur usman aadha aadha": two partners named and half and half is 50 and 50.
+        let half_at: Vec<usize> = words
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| half_words().contains(&w.key))
+            .map(|(at, _)| at)
+            .collect();
+        // Not about shares when a number or an installment stands beside the pair: "4 lakh theka,
+        // aadha aadha 2 qiston mein" is the rent paid in two halves.
+        let about_shares = |first: usize| {
+            let before = first.checked_sub(1).and_then(|i| words.get(i));
+            let after = words.get(first.saturating_add(2));
+            !before.is_some_and(is_digit_word)
+                && !after.is_some_and(|n| {
+                    is_digit_word(n)
+                        || n.key.starts_with("qist")
+                        || n.key.starts_with("kist")
+                        || n.key.starts_with("hiss")
+                        || qist_words().contains(&n.key)
+                })
+        };
+        if out.partners.is_empty()
+            && half_at.len() == 2
+            && half_at.get(1) == half_at.first().map(|a| a.saturating_add(1)).as_ref()
+            && half_at.first().is_some_and(|first| about_shares(*first))
+        {
+            used.extend(half_at.iter().copied());
+            let mut named: Vec<(usize, String)> = Vec::new();
+            for (at, w) in words.iter().enumerate() {
+                if is_digit_word(w)
+                    || (is_keyword(w) && w.raw.chars().count() > 1)
+                    || half_words().contains(&w.key)
+                {
+                    continue;
+                }
+                if let Some(key) = partner_of(&w.raw)
+                    && !named.iter().any(|(_, k)| *k == key)
+                {
+                    named.push((at, key));
+                }
+            }
+            // The list of names right before the pair: "adnan, usman aur bilal aadha aadha". Each
+            // name before the last ends with a comma or an "aur".
+            let mut list: Vec<usize> = Vec::new();
+            if let Some(mut at) = half_at.first().and_then(|first| first.checked_sub(1)) {
+                list.push(at);
+                while let Some(before) = at.checked_sub(1)
+                    && words.get(before).is_some_and(|w| w.ends)
+                {
+                    list.push(before);
+                    at = before;
+                }
+            }
+            list.reverse();
+            let partners_of_list: Vec<(usize, String)> = list
+                .iter()
+                .filter_map(|at| {
+                    let key = partner_of(&words.get(*at)?.raw)?;
+                    Some((*at, key))
+                })
+                .collect();
+            // Only the names that are partners count: a name that is no partner is left out, and
+            // asks nothing (Umar, PRD FR-12.29).
+            used.extend(named.iter().map(|(at, _)| *at));
+            if let [(_, first), (_, second)] = partners_of_list.as_slice()
+                && first != second
+            {
+                out.partners = [first, second]
+                    .into_iter()
+                    .map(|key| PartnerWords {
+                        key: key.clone(),
+                        share: Some("50".to_owned()),
+                        source: None,
+                    })
+                    .collect();
+            } else if list.len() == 1 && named.is_empty() {
+                // No partner named at all: half and half is the firm's two, said by the card.
+                out.halves = true;
+            }
+            // One or three partners in the list: no share is made up, and the card asks.
+        }
     } else if takes_sources(action) {
         (out.partners, used) = sources_of(&words, partner_of);
     }
@@ -1568,6 +1667,55 @@ mod tests {
         ));
         assert_eq!(action("bagh ka kharcha kitna hai"), None);
         assert_eq!(action("shahpur bagh"), None);
+    }
+
+    #[test]
+    fn hazar_and_hundreds_are_one_rate_and_aadha_aadha_is_about_shares_only() {
+        // "1 hazar 200" is 1,200: the rate takes all of it, not 1,000 and a loose 200.
+        let said = parse(
+            "safar mein khareedari 80 peti malta rate 1 hazar 200",
+            DraftAction::TripPurchase,
+            &no_partner,
+        );
+        assert_eq!(
+            said.lines.first().and_then(|l| l.rate.as_deref()),
+            Some("1200")
+        );
+        // The rent paid in two halves is no share of two partners.
+        let said = parse(
+            "naya bagh shahpur 4 lakh theka aadha aadha 2 qiston mein",
+            DraftAction::GardenNew,
+            &|_: &str| Some("s1".to_owned()),
+        );
+        assert!(said.partners.is_empty() && !said.halves, "{said:?}");
+        // A name in the list that is no partner is left out: 50 and 50 to the two real partners.
+        let said = parse(
+            "naya safar multan adnan, usman aur bilal aadha aadha",
+            DraftAction::TripNew,
+            &|w: &str| matches!(w, "adnan" | "usman").then(|| format!("s-{w}")),
+        );
+        assert_eq!(
+            said.partners
+                .iter()
+                .map(|p| (p.key.as_str(), p.share.as_deref()))
+                .collect::<Vec<_>>(),
+            [("s-adnan", Some("50")), ("s-usman", Some("50"))],
+            "{said:?}"
+        );
+        // The two partners of the list, each 50.
+        let said = parse(
+            "naya safar okara mandi adnan aur usman aadha aadha",
+            DraftAction::TripNew,
+            &|w: &str| matches!(w, "adnan" | "usman").then(|| format!("s-{w}")),
+        );
+        assert_eq!(said.partners.len(), 2, "{said:?}");
+        // Half and half with no name is the firm's two, said by the card.
+        let said = parse(
+            "naya safar multan aadha aadha",
+            DraftAction::TripNew,
+            &no_partner,
+        );
+        assert!(said.partners.is_empty() && said.halves, "{said:?}");
     }
 
     #[test]

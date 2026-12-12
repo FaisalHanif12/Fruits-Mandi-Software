@@ -383,6 +383,8 @@ pub(super) fn create(
         let ready = planned
             .ready
             .ok_or_else(|| data("a garden without errors has no numbers"))?;
+        // The rent posts nothing: the limit of one assistant entry is checked here (plan 114 17.6).
+        crate::origin::check_amount(tx, ready.rent)?;
         let user = actor.user_id;
         let date_iso = ready.date.to_iso();
         let account = AccountToMake {

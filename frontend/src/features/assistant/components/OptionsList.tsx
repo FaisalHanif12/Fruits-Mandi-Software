@@ -22,15 +22,17 @@ export const ALL_LOTS_KEY = 'l*';
 interface OptionsListProps {
   options: readonly AnswerOption[];
   onPick: (key: string) => void;
+  /** The first button is the main one ("کیا مطلب ... ہے؟": the closest name first, plan 114 S18). */
+  mainFirst?: boolean;
 }
 
-export function OptionsList({ options, onPick }: OptionsListProps) {
+export function OptionsList({ options, onPick, mainFirst = false }: OptionsListProps) {
   const { l10n } = useLocalization();
   const language = useLanguage();
   const context = useListContext();
   return (
     <ul className="flex list-none flex-wrap gap-2">
-      {options.map((option) => {
+      {options.map((option, index) => {
         if (option.key === ALL_LOTS_KEY) {
           return (
             <li key={option.key}>
@@ -53,16 +55,24 @@ export function OptionsList({ options, onPick }: OptionsListProps) {
           <li key={option.key}>
             <button
               type="button"
+              {...(mainFirst && index === 0 ? { 'data-main': '' } : {})}
               onClick={() => {
                 onPick(option.key);
               }}
-              className="flex min-h-control flex-col items-start gap-1 rounded-2 border border-border-control bg-surface px-4 py-2 text-start text-ink transition-calm"
+              className={`flex min-h-control flex-col items-start gap-1 rounded-2 border px-4 py-2 text-start text-ink transition-calm ${
+                mainFirst && index === 0
+                  ? 'border-primary-chip bg-primary-soft'
+                  : 'border-border-control bg-surface'
+              }`}
             >
               <span className="type-label">
                 <NameWithCode name={option.name} />
                 {option.dead ? <span> {context.text('dead-tag')}</span> : null}
               </span>
               <span className="flex flex-wrap items-center gap-x-3 type-body text-ink-muted">
+                {option.role === undefined ? null : (
+                  <span>{l10n.getString(`assistant-option-role-${option.role}`)}</span>
+                )}
                 {option.city === null ? null : (
                   <span>
                     {displayName({ name_ur: option.city.ur, name_en: option.city.en }, language)}

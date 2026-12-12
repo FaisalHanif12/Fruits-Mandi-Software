@@ -13,10 +13,6 @@ assistant-draft-list-save-all = سب محفوظ کریں
 # review: pending
 assistant-draft-list-row = سطر { $number }
 
-# The full name of a row's own Save button.
-# review: pending
-assistant-draft-list-save-row = سطر { $number } محفوظ کریں
-
 # The full name of a row's own Remove button.
 # review: pending
 assistant-draft-list-remove-row = سطر { $number } ہٹائیں
@@ -84,15 +80,7 @@ assistant-draft-list-unknown = { $name } نام کا کھاتہ نہیں۔
 assistant-draft-list-unread = یہ سطر سمجھ نہیں آئی: { $line }۔ دوبارہ لکھیں۔
 
 # review: pending
-assistant-draft-list-too-many = ایک پیغام میں زیادہ سے زیادہ 30 اندراج ہو سکتے ہیں۔ دو پیغاموں میں بھیجیں۔
-
-# Said in the chat when a list card was opened. $count: how many rows.
-# review: pending
-assistant-draft-list-chat-line = میں نے { $count } اندراج کی فہرست بنا دی ہے۔ دیکھ لیں اور سب محفوظ کریں دبائیں۔
-
-# PRD FR-7.102: a message of the chat changed the list that was already open.
-# review: pending
-assistant-draft-list-chat-updated = میں نے فہرست میں تبدیلی کر دی۔ دیکھ لیں اور سب محفوظ کریں دبائیں۔
+assistant-draft-list-too-many = ایک پیغام میں زیادہ سے زیادہ 50 اندراج ہو سکتے ہیں۔ باقی اگلے پیغام میں بھیجیں۔
 
 # No row could be made: the notes are on the card.
 # review: pending

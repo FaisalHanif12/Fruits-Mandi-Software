@@ -68,7 +68,7 @@ fn a_question_is_refused_before_any_call_when_it_cannot_be_asked() {
         ErrorCode::ErrRequired
     );
     assert_eq!(
-        refusal(run::ask(&deps, &input(&"ا".repeat(501))).unwrap_err()),
+        refusal(run::ask(&deps, &input(&"ا".repeat(2_501))).unwrap_err()),
         ErrorCode::ErrTextTooLong
     );
     // Off, then on with no key.
@@ -723,7 +723,7 @@ fn the_user_message_carries_today_the_language_the_question_and_its_numbers() {
         requests[0]["response_format"]["json_schema"]["strict"],
         true
     );
-    assert_eq!(requests[0]["max_completion_tokens"], 1_500);
+    assert_eq!(requests[0]["max_completion_tokens"], 3_000);
     h.scan_requests();
 }
 

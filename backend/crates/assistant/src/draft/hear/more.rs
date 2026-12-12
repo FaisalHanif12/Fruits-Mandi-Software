@@ -18,9 +18,9 @@ use mandi_services::domain::figures::{self, NumberUnit};
 
 use super::{
     DraftAction, GeneralLine, Intent, Request, Token, command_words, credit_words, debit_words,
-    expense_words, filler_words, has_digit, is_code, is_date_like, is_ordinal, is_phone, key,
-    line_debit_words, number_end, parts_of, payment_words, receipt_words, return_words, set,
-    tokens, unit_words,
+    expense_words, filler_words, has_digit, is_code, is_date_like, is_ordinal, is_phone,
+    joins_hundreds, key, line_debit_words, number_end, parts_of, payment_words, receipt_words,
+    return_words, set, tokens, unit_words,
 };
 
 macro_rules! more_words {
@@ -317,6 +317,15 @@ fn number_from(toks: &[Token], at: usize) -> (String, usize) {
     let end = number_end(
         |i| toks.get(i).is_some_and(|t| unit_words().contains(&t.key)),
         |i| toks.get(i).is_some_and(is_number),
+        |i| {
+            let word = |j: Option<usize>| j.and_then(|j| toks.get(j));
+            joins_hundreds(
+                word(i.checked_sub(2)).map(|t| t.raw.as_str()),
+                word(i.checked_sub(1)).map(|t| t.key.as_str()),
+                toks.get(i).map_or("", |t| t.raw.as_str()),
+                toks.get(i.saturating_add(1)).map(|t| t.key.as_str()),
+            )
+        },
         at,
     );
     let text = toks

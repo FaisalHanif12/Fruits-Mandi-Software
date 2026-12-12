@@ -12,10 +12,6 @@ assistant-draft-list-save-all = Save all
 # review: pending
 assistant-draft-list-row = Row { $number }
 
-# The full name of a row's own Save button.
-# review: pending
-assistant-draft-list-save-row = Save row { $number }
-
 # The full name of a row's own Remove button.
 # review: pending
 assistant-draft-list-remove-row = Remove row { $number }
@@ -83,15 +79,7 @@ assistant-draft-list-unknown = There is no account named { $name }.
 assistant-draft-list-unread = This line is not clear: { $line }. Please write it again.
 
 # review: pending
-assistant-draft-list-too-many = One message can hold at most 30 entries. Please send them in two messages.
-
-# Said in the chat when a list card was opened. $count: how many rows.
-# review: pending
-assistant-draft-list-chat-line = I prepared a list of { $count } entries. Check it and press Save all.
-
-# PRD FR-7.102: a message of the chat changed the list that was already open.
-# review: pending
-assistant-draft-list-chat-updated = I changed the list. Check it and press Save all.
+assistant-draft-list-too-many = One message can hold at most 50 entries. Send the rest in the next message.
 
 # No row could be made: the notes are on the card.
 # review: pending

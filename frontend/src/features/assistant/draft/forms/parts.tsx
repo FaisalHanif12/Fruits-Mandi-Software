@@ -23,8 +23,10 @@ import {
   Notice,
   Num,
 } from '../../../../shared/ui';
+import { isStop } from '../model';
 import { amountWords } from './api';
 import { isRequired } from './fields';
+import { useShort, useYesLine } from './short';
 
 /** How long the amount must stay as typed before its words are asked for (NFR-SPD-7). */
 const WORDS_DELAY_MS = 50;
@@ -44,7 +46,8 @@ interface CardPartProps {
 /** One part of the card, with its heading. */
 export function CardPart({ titleId, children }: CardPartProps) {
   // In a short window (1366 x 768) the effect's heading stands beside what it heads, so the card fits (FR-7.97).
-  const beside = EFFECT_PARTS.has(titleId);
+  const short = useShort() !== null;
+  const beside = EFFECT_PARTS.has(titleId) && !short;
   return (
     // A part never scrolls by itself: only the card's body does, so no part is ever squeezed out of sight.
     <section
@@ -57,7 +60,7 @@ export function CardPart({ titleId, children }: CardPartProps) {
     >
       <Localized id={titleId}>
         {/* In the shortest window (1024 x 600) the headings are read out but not drawn, so the compulsory boxes fit (FR-7.97). */}
-        <h3 className="type-label shrink-0 text-ink-muted shortest:sr-only" />
+        <h3 className={short ? 'sr-only' : 'type-label shrink-0 text-ink-muted shortest:sr-only'} />
       </Localized>
       {beside ? <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div> : children}
     </section>
@@ -115,7 +118,8 @@ export function noteWarnings(
 ): FieldError[] {
   const seen = new Set<string>(own);
   return [...(preview ?? []), ...(card.warnings ?? [])].filter((warning) => {
-    if (seen.has(warning.code)) return false;
+    // A stop is no warning to say yes to: the list row says it itself (plan 114 17.6).
+    if (isStop(warning.code) || seen.has(warning.code)) return false;
     seen.add(warning.code);
     return true;
   });
@@ -123,10 +127,16 @@ export function noteWarnings(
 
 /** The warnings of the backend's preview, one amber note each, as the screens show them. */
 export function WarningNotes({ warnings }: { warnings: readonly FieldError[] }) {
+  // In the short mode the first warning carries the "ہاں، پھر بھی" button, on its own line (plan 114 Section 5.4).
+  const yes = useYesLine(warnings.length > 0);
   return (
     <>
       {warnings.map((warning, index) => (
-        <Notice key={`${warning.code}-${String(index)}`} tone="warn">
+        <Notice
+          key={`${warning.code}-${String(index)}`}
+          tone="warn"
+          {...(index === 0 && yes !== null ? { action: yes } : {})}
+        >
           <ErrorMessage item={warning}>
             <span />
           </ErrorMessage>
@@ -144,7 +154,11 @@ export function SaveRefusal({
   error: UiError | null;
   fieldsShown: readonly string[];
 }) {
-  return error === null ? null : <ErrorNotice error={error} fieldsShown={fieldsShown} />;
+  // The short mode draws no box, so no refusal waits for its box: all of them are told here (plan 114 Section 5.3).
+  const short = useShort();
+  return error === null ? null : (
+    <ErrorNotice error={error} fieldsShown={short === null ? fieldsShown : []} />
+  );
 }
 
 /** One box of a form: its key, whether it is compulsory when the card does not say, and what draws it (null: not shown now). */
@@ -158,6 +172,8 @@ export interface BoxSpec {
   pair?: boolean;
   /** An optional box that holds nothing and has nothing to say: it may wait behind "more boxes" (PRD FR-7.97). */
   fold?: boolean;
+  /** The reason, sign or partner code of an edit: the only boxes the short mode still draws (PRD FR-7.100). */
+  proof?: boolean;
 }
 
 /** The cards with many small boxes take one column more at 1366 x 768 (PRD FR-7.97). */
@@ -227,6 +243,25 @@ export function Boxes({
   const grid = dense || DENSE_CARDS.has(card.action) ? 'card-boxes card-boxes-dense' : 'card-boxes';
   const optionalGrid = useRef<HTMLDivElement>(null);
   const more = useMoreBoxes(optional, optionalGrid);
+  const short = useShort() !== null;
+  if (short) {
+    // The short mode: what the entry does and says, then only the boxes of the proof of an edit.
+    const proof = shown.filter((box) => box.proof === true);
+    return (
+      <>
+        {between}
+        {proof.length === 0 ? null : (
+          <div className="card-boxes" data-slot="assistant-draft-proof">
+            {proof.map((box) => (
+              <div key={box.key} className={cellOf(box)}>
+                {box.node}
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <CardPart titleId="assistant-draft-form-part-required">

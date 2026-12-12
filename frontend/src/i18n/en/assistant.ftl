@@ -470,6 +470,12 @@ assistant-settings-count = Today's count: <num>{ $used }</num> / <num>{ $limit }
 # review: pending
 assistant-settings-limit-fixed = The daily limit is fixed; it is not a setting.
 # review: pending
+assistant-settings-entry-limit = Largest amount of one entry
+# review: pending
+assistant-settings-entry-limit-help = The assistant does not write an entry above this amount. Use the full form for it.
+# review: pending
+assistant-settings-entry-limit-save = Save the limit
+# review: pending
 assistant-settings-failed = The settings for asking questions could not be read
 # review: pending
 assistant-settings-save-failed = This change could not be saved
@@ -980,8 +986,6 @@ assistant-draft-heading = New entry: { $kind }
 # review: pending
 assistant-draft-title-other = New entry
 # review: pending
-assistant-draft-chat-line = I opened a card for the { $kind }. Check it and press Save.
-# review: pending
 assistant-draft-unsupported = This entry cannot be prepared here yet. Open its screen to enter it.
 # review: pending
 assistant-draft-save = Save
@@ -1072,8 +1076,6 @@ assistant-draft-ask-partner = Which { -shirakat-dar }?
 # review: pending
 assistant-draft-ask-head = Which { -kharcha }?
 # review: pending
-assistant-draft-ask-other = One more thing is needed.
-# review: pending
 assistant-draft-answer-label = Your answer
 # review: pending
 assistant-draft-choice-kind-shop = { -dukan-kharcha }
@@ -1110,9 +1112,6 @@ assistant-write-chip-capital = { -sarmaya }
 # PRD FR-7.98 (X1): a name that is in no account. The button opens the new account card.
 # review: pending
 assistant-not-found-new-account = Make a new account
-# PRD FR-7.102: a message of the chat changed the card that was already open.
-# review: pending
-assistant-draft-chat-updated = I changed the card. Check it and press Save.
 
 # PRD FR-7.94 (X1): said in the chat before the voucher that waited for a new account comes back.
 # review: pending

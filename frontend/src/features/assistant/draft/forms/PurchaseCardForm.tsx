@@ -4,7 +4,7 @@
 // partner, each line's money and the cash after. The save is the screen's own `purchases_entry_save` with the origin
 // `assistant`. Nothing here works out money (CLAUDE.md rule 1).
 
-import { Localized, useLocalization } from '@fluent/react';
+import { useLocalization } from '@fluent/react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { PurchaseEntryInput } from '../../../../bindings/PurchaseEntryInput';
 import type { PurchaseEntryPreview } from '../../../../bindings/PurchaseEntryPreview';
@@ -232,11 +232,7 @@ export function PurchaseCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <>
                 <EntryPartsCard parts={preview.parts} title={l10n.getString('trips-parts-title')} />
                 <PurchaseEntryNumbersCard
@@ -253,7 +249,7 @@ export function PurchaseCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={PURCHASE_FIELD_PATHS} />
+            <SaveRefusal error={problems} fieldsShown={PURCHASE_FIELD_PATHS} />
           </CardPart>
         }
       />

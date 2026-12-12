@@ -160,6 +160,15 @@ body {
 }
 
 /* Type roles (design system 3). One class, the right font and size for each script. */
+/* The amount of an entry card: the one large figure of the card (plan 114 Section 16 D4). */
+@utility type-amount {
+  font-family: var(--font-latin);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-latin-5);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-latin);
+}
+
 @utility type-title {
   font-family: var(--font-text);
   font-size: var(--text-5);
@@ -380,6 +389,26 @@ body {
   transition-duration: var(--motion-fast);
 }
 
+/* The veil behind the assistant's entry card (plan 114 Section 16, Umar's design review): light and a little blurred,
+   so the conversation steps back without turning grey. A person who asks for less transparency gets a plain ground. */
+@utility scrim-soft {
+  background-color: var(--color-scrim-soft);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-surface-sunken);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* The entry card grows wider when it must ask several things (plan 114 Section 16 D8, Umar's request). */
+@utility transition-grow {
+  transition-property: max-inline-size;
+  transition-duration: var(--motion-fast);
+}
+
 /* Only colour and opacity move, at most 150 ms (design system 7). */
 @utility transition-calm {
   transition-property: color, background-color, border-color, opacity;
@@ -418,30 +447,21 @@ body {
     transform-origin: 0 100%;
   }
 
+  /* An entry is open (PRD FR-7.97, v1.73): the panel keeps balanced proportions, as tall as the room under the top bar
+     and no wider than the card needs (never narrower than it already was on a wide screen, so nothing jumps). The
+     Owner's own large size, below, still wins. */
+  &[data-writing] {
+    inline-size: min(max(var(--chat-write-w), 50%), 100% - 2 * var(--chat-edge));
+    block-size: calc(var(--chat-room) - var(--topbar-h));
+
+    @variant short {
+      block-size: var(--chat-room);
+    }
+  }
+
   &[data-size='large'] {
     inline-size: calc(100% - 2 * var(--chat-edge));
     block-size: var(--chat-room);
-  }
-
-  /* An entry card is open (plan 113 Section 7.1, PRD FR-7.97): the full height under the top bar, down to the status
-     bar, and about 60% of the window wide; the large size at 1100 points and below. It stands beside the round button,
-     not above it, so the button keeps its corner and still closes the window (FR-7.73). */
-  &[data-size='form'] {
-    --chat-beside: calc(var(--chat-edge) + var(--chat-launcher) + var(--chat-gap));
-
-    inset-block-end: var(--chat-edge);
-    inset-inline-end: var(--chat-beside);
-    inline-size: min(max(var(--chat-min-w), 60%), 100% - var(--chat-beside) - var(--chat-edge));
-    block-size: calc(100vh - var(--statusbar-h) - var(--topbar-h) - 2 * var(--chat-edge));
-  }
-
-  @variant narrow {
-    &[data-size='form'] {
-      inline-size: calc(100% - var(--chat-beside) - var(--chat-edge));
-
-      /* The large size: over the top bar too, so the compulsory part of a card has room at 1024 x 600 (FR-7.97). */
-      block-size: calc(100vh - var(--statusbar-h) - 2 * var(--chat-edge));
-    }
   }
 
   &[data-open='false'] {
@@ -481,8 +501,8 @@ body {
   --card-box-min-w: var(--card-box-min-w-dense);
 }
 
-/* A card is open in a short window: the panel's name and state share one line, so the card has the room (FR-7.97). */
-.chat-window[data-size='form'] {
+/* An entry is open in a short window: the panel's name and state share one line, so the card has the room (FR-7.97). */
+.chat-window[data-writing] {
   @variant short {
     & [data-slot='chat-title'] {
       display: flex;

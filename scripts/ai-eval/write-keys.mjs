@@ -68,4 +68,21 @@ const year = {
   mosambiLot: 'u3', // 50 bought on the Faisalabad trip, 30 left
 };
 
-export const KEYS = { day, year };
+/**
+ * The client's demo books of D8 (plan 70): today 08-11-2026. Haroon, Anas and Mani are buyers.
+ * Rahim a19, Karim a20, Akram a21, Arshad a22 as in the worked day; Mani a36, Anas a37 and Haroon
+ * a38 as the app itself found them in the first offline run of the plan 114 rows (10-12-2026).
+ * A wrong key shows as a wrong card on many rows at once.
+ */
+const d8 = {
+  rahim: 'a19',
+  karim: 'a20',
+  akram: 'a21',
+  arshad: 'a22',
+  ehsan: 'a35', // seller
+  mani: 'a36',
+  anas: 'a37',
+  haroon: 'a38', // owes 141,560
+};
+
+export const KEYS = { day, year, d8 };

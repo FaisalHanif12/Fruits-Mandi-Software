@@ -28,6 +28,7 @@ import {
   UPDATE_NONE,
 } from './b5-real';
 import { paisaForTest } from './paisa';
+import { LOG_LIST_FIRST_PAGE, STATUS_ON } from './assistant-real';
 
 type Input = Record<string, unknown>;
 
@@ -128,6 +129,9 @@ function securityRows(like: AuditRow): AuditRow[] {
 
 const handlers: Record<string, (input: Input) => unknown> = {
   settings_get: () => SETTINGS,
+  // The assistant tab: its status and an empty log.
+  assistant_status: () => STATUS_ON,
+  assistant_log_list: () => LOG_LIST_FIRST_PAGE,
   // The learned words, as a page: none yet (the shape of a real answer, so the tab draws its empty state).
   translit_pairs_list: () => ({ rows: [], total_count: 0, totals: { use_count: 0 } }),
   settings_day_get: () => DAY_GET,

@@ -33,4 +33,9 @@ export type AssistantStatus = {
    * The daily limit, 20.
    */
   limit: number;
+  /**
+   * The largest amount of one entry through the assistant, in paisa; above it there is no card
+   * (plan 114 17.6). 1 crore until the Owner changes it.
+   */
+  entry_limit_paisa: number;
 };

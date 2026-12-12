@@ -271,9 +271,21 @@ pub struct Parts<'a> {
     /// so the model must answer from what it has read (plan 52 item 1, PRD E96). The `tools`
     /// list is still sent, so the fixed part stays the same and stays cached.
     pub tools_off: bool,
+    /// A tool the call must use: for a message the app reads as a write, the first call is forced
+    /// to `prepare_entry`, so the model cannot answer it in text (plan 114 Section 18.5).
+    pub force_tool: Option<&'a str>,
     /// True when the call only has to write the answer from data already read (plan 54 S4): the
     /// model thinks less ("low"). Forecasts, what-ifs and advice keep "medium".
     pub low_effort: bool,
+}
+
+/// The `tool_choice` of a call: none on the last call, one named tool when it is forced, else auto.
+fn tool_choice(parts: &Parts<'_>) -> Value {
+    match (parts.tools_off, parts.force_tool) {
+        (true, _) => json!(TOOL_CHOICE_NONE),
+        (false, Some(name)) => json!({"type": "function", "function": {"name": name}}),
+        (false, None) => json!(TOOL_CHOICE_AUTO),
+    }
 }
 
 /// The body of one call.
@@ -302,7 +314,7 @@ pub fn request_body(parts: &Parts<'_>) -> Value {
         "model": parts.model,
         "messages": answer_every_call(messages),
         "tools": tools(),
-        "tool_choice": if parts.tools_off { TOOL_CHOICE_NONE } else { TOOL_CHOICE_AUTO },
+        "tool_choice": tool_choice(parts),
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": ANSWER_SCHEMA_NAME, "strict": true, "schema": answer_schema()},
@@ -343,8 +355,36 @@ mod tests {
             partner_locked: true,
             max_completion_tokens,
             tools_off,
+            force_tool: None,
             low_effort: false,
         })
+    }
+
+    #[test]
+    fn a_forced_call_names_its_tool_and_the_last_call_still_has_none() {
+        let parts_body = |tools_off: bool, force: Option<&str>| {
+            let turn = Turn::default();
+            let conversation = Conversation::new("c1");
+            let words = Words::new().expect("the Fluent files");
+            request_body(&Parts {
+                model: "openai/gpt-6-luna",
+                conversation: &conversation,
+                current: &turn,
+                words: &words,
+                partner_locked: true,
+                max_completion_tokens: 100,
+                tools_off,
+                force_tool: force,
+                low_effort: false,
+            })["tool_choice"]
+                .clone()
+        };
+        assert_eq!(
+            parts_body(false, Some("prepare_entry")),
+            json!({"type": "function", "function": {"name": "prepare_entry"}})
+        );
+        assert_eq!(parts_body(true, Some("prepare_entry")), json!("none"));
+        assert_eq!(parts_body(false, None), json!("auto"));
     }
 
     /// Plan 51 Section 3: with `require_parameters: true`, a top-level key that the Azure endpoints

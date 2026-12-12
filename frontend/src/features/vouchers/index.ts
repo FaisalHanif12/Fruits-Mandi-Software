@@ -7,6 +7,7 @@ export { VOUCHERS_KEY, useEditVoucher, useVoucherEditable, useVouchersList } fro
 export { vouchersEditPreview } from './api';
 export type { VoucherEditable } from '../../bindings/VoucherEditable';
 export { voucherNumberText } from './list-columns';
+export { usePrintVoucher } from './print/usePrintVoucherAfterSave';
 // The print box of the lists of the cash book area (plan 112, PRD FR-19.10).
 export { ListPrintButton, useListPrintBox } from './print/ListPrintButton';
 export type { ListPrintSource, SelectedEntryPrint } from './print/list-print';

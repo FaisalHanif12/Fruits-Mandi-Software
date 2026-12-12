@@ -1015,8 +1015,9 @@ fn t5_the_calculator_over_huge_numbers_of_the_question_refuses_instead_of_wrappi
             }
         }
     }
-    // Question text at its edges through the loop: 500 characters is the most, 501 is refused.
-    let at_edge = "ا".repeat(500);
+    // Question text at its edges through the loop: 2,500 characters is the most, 2,501 is refused.
+    // plan 114: limit raised for 50 lines (Umar, 10-12-2026)
+    let at_edge = "ا".repeat(2_500);
     let (reply, _) = ask(&h, &at_edge, None, gives_up());
     assert_eq!(reply.outcome, AskOutcome::NotUnderstood, "{reply:#?}");
     let client = mandi_assistant::client::RecordedClient::new(gives_up());
@@ -1025,11 +1026,12 @@ fn t5_the_calculator_over_huge_numbers_of_the_question_refuses_instead_of_wrappi
     let over = mandi_assistant::run::ask(
         &deps,
         &mandi_assistant::ask::AssistantAskInput {
-            text: "ا".repeat(501),
+            // plan 114: limit raised for 50 lines (Umar, 10-12-2026)
+            text: "ا".repeat(2_501),
             conversation_id: None,
         },
     );
-    assert!(over.is_err(), "501 characters were accepted");
+    assert!(over.is_err(), "2,501 characters were accepted");
     assert!(client.requests().is_empty(), "nothing was sent");
     for blank in ["", "   ", "\n\t \u{00a0}"] {
         let over = mandi_assistant::run::ask(

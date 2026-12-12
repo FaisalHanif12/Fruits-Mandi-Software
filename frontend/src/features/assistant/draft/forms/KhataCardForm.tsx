@@ -157,11 +157,7 @@ export function KhataCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <BalanceEffect
                 now={preview.current_balance}
                 after={preview.new_balance}
@@ -302,11 +298,7 @@ export function PayableKhataCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <BalanceEffect
                 now={preview.current_balance}
                 after={preview.new_balance}

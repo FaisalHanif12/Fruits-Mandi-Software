@@ -37,6 +37,8 @@ import {
   useStartAt,
   type BoxSpec,
 } from './parts';
+import { EXTRA_CREDIT } from '../model';
+import { useYesLine } from './short';
 import type { DraftFormProps } from './types';
 import { useCardForm, useStable } from './useCardForm';
 
@@ -54,7 +56,6 @@ export const VOUCHER_PATHS = [
 ];
 
 /** The code the form gives the warning "more than he owes" (PRD FR-15.5, X3). The words are the form's own. */
-const EXTRA_CREDIT = 'extra_credit';
 
 function screenTypeOf(action: string): VoucherScreenType {
   return action === 'payment' ? 'payment' : action === 'advance' ? 'advance' : 'receipt';
@@ -302,7 +303,7 @@ export function VoucherCardForm({
           <CardPart titleId="assistant-draft-form-part-effect">
             <VoucherEffect type={type} preview={preview} />
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={VOUCHER_PATHS} />
+            <SaveRefusal error={problems} fieldsShown={VOUCHER_PATHS} />
           </CardPart>
         }
       />
@@ -318,12 +319,11 @@ function VoucherEffect({
   type: VoucherScreenType;
   preview: VoucherPreview | undefined;
 }) {
+  const extraCredit =
+    type === 'receipt' && preview !== undefined && isPositivePaisa(preview.extra_credit_paisa);
+  const yes = useYesLine(extraCredit);
   if (preview === undefined) {
-    return (
-      <Localized id="assistant-draft-form-effect-wait">
-        <p className="type-body text-ink-muted" />
-      </Localized>
-    );
+    return null;
   }
   return (
     <div className="flex flex-col gap-2">
@@ -337,8 +337,8 @@ function VoucherEffect({
           <Balance balance={preview.new_balance} />
         </span>
       </p>
-      {type === 'receipt' && isPositivePaisa(preview.extra_credit_paisa) ? (
-        <Notice tone="warn">
+      {extraCredit ? (
+        <Notice tone="warn" {...(yes === null ? {} : { action: yes })}>
           <Localized id="assistant-draft-form-extra-credit" />
           &nbsp;
           <Num paisa={preview.extra_credit_paisa} />

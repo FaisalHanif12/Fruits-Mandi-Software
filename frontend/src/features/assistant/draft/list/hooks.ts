@@ -11,7 +11,8 @@ import { assistantDraftAnswer, assistantDraftClose } from '../../api';
 import { useAssistantStore } from '../../store';
 import { SYNCED_BOXES } from '../card-fields';
 import type { DraftSaveFn } from '../forms/types';
-import { CARD_SYNC_MS, closeOnBackend, DRAFT_IDLE_MS } from '../hooks';
+import { CARD_SYNC_MS, closeOnBackend, DRAFT_IDLE_MS, saysMore } from '../hooks';
+import { openCardFromList } from '../open-draft';
 import { assistantListRefresh } from './api';
 import { standingOf, useListStore, type ListRowView } from './list-store';
 
@@ -47,7 +48,6 @@ export interface RowAnswer {
 export interface ListRunner {
   /** A row's form gives its save here, and null when it goes. */
   register: (draftId: string, save: DraftSaveFn | null) => void;
-  saveRow: (draftId: string) => Promise<void>;
   saveAll: () => Promise<void>;
   answer: (
     draftId: string,
@@ -106,13 +106,6 @@ export function useListRunner(): ListRunner {
         if (save === null) saves.current.delete(draftId);
         else saves.current.set(draftId, save);
       },
-      saveRow: (draftId: string) =>
-        oneAtATime(async () => {
-          const { stop, openRowAt } = useListStore.getState();
-          stop(null);
-          const confirmed = rowOf(draftId)?.form?.needsConfirm === true;
-          if (!(await saveOne(draftId, confirmed))) openRowAt(draftId, Date.now());
-        }),
       saveAll: () =>
         oneAtATime(async () => {
           const { open, stop } = useListStore.getState();
@@ -122,9 +115,8 @@ export function useListRunner(): ListRunner {
             // Judged again each time: an earlier row's save can give a later one a warning.
             const view = rowOf(draftId);
             if (view === undefined || standingOf(view) !== 'ready') continue;
-            if (!(await saveOne(draftId, false))) {
+            if (!(await saveOne(draftId, view.form?.needsConfirm === true))) {
               useListStore.getState().stop(view.row.number);
-              useListStore.getState().openRowAt(draftId, Date.now());
               return;
             }
           }
@@ -153,8 +145,12 @@ export function useListRunner(): ListRunner {
         choice: 'choice' in given ? given.choice : null,
       });
       if (reply.list === undefined) return { reply, error: null };
+      const entryId = useListStore.getState().open?.entryId;
       useListStore.getState().update(reply.list, Date.now(), 'reply');
-      return { reply: reply.outcome === 'draft' ? null : reply, error: null };
+      // The row that asked is gone and its saved entry comes with the list (plan 114 E6): the edit card opens or waits.
+      if (reply.draft !== undefined && entryId !== undefined)
+        openCardFromList(entryId, reply.draft);
+      return { reply: saysMore(reply) ? reply : null, error: null };
     } catch (failure: unknown) {
       return { reply: null, error: uiErrorOf(failure) };
     }

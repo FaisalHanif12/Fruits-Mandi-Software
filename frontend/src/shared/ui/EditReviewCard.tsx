@@ -80,15 +80,20 @@ function EffectList({
           className={tight ? 'flex flex-wrap items-baseline gap-x-3' : 'flex flex-col gap-1 py-2'}
         >
           <span className="type-body font-semibold text-ink">{item.name}</span>
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <Localized id="edit-review-effect-before">
-              <span className="type-body text-ink-muted" />
-            </Localized>
-            <span className="inline-block min-w-col-qty text-end">{item.before}</span>
-            <Localized id="edit-review-effect-after">
-              <span className="ms-3 type-body text-ink-muted" />
-            </Localized>
-            <span className="inline-block min-w-col-qty text-end">{item.after}</span>
+          {/* Each word stays with its own figure: a narrow card wraps between the two pairs, never inside one. */}
+          <span className="flex flex-wrap items-baseline gap-x-5">
+            <span className="flex items-baseline gap-2">
+              <Localized id="edit-review-effect-before">
+                <span className="type-body text-ink-muted" />
+              </Localized>
+              <span className="inline-block min-w-col-qty text-end">{item.before}</span>
+            </span>
+            <span className="flex items-baseline gap-2">
+              <Localized id="edit-review-effect-after">
+                <span className="type-body text-ink-muted" />
+              </Localized>
+              <span className="inline-block min-w-col-qty text-end">{item.after}</span>
+            </span>
           </span>
         </li>
       ))}

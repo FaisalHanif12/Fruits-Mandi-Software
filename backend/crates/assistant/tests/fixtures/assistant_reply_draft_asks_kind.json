@@ -74,7 +74,28 @@
         {
           "value": "payable_khata"
         }
-      ]
-    }
+      ],
+      "ask": "assistant-ask-type"
+    },
+    "questions": [
+      {
+        "key": "kind",
+        "choices": [
+          {
+            "value": "shop"
+          },
+          {
+            "value": "partner"
+          },
+          {
+            "value": "partner_return"
+          },
+          {
+            "value": "payable_khata"
+          }
+        ],
+        "ask": "assistant-ask-type"
+      }
+    ]
   }
 }

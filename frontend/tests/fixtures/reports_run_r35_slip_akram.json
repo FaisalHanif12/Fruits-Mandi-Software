@@ -142,7 +142,17 @@
       "cell": {
         "type": "money",
         "paisa": 1000000
-      }
+      },
+      "entries": [
+        {
+          "type_id": "report-doc-receipt",
+          "number": 1,
+          "cell": {
+            "type": "money",
+            "paisa": 1000000
+          }
+        }
+      ]
     },
     {
       "label_id": "report-r35-today-left",

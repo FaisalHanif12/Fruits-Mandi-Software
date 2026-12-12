@@ -59,18 +59,27 @@ export function useCardExpiry(): void {
   }, [hasOpen]);
 }
 
+/** True when an answer's reply says something besides the card or the list, which then shows. */
+export function saysMore(reply: AskReply): boolean {
+  return reply.outcome !== 'draft' || reply.edit_refusal !== undefined;
+}
+
 /**
  * A reply to the card's question: the card as it is now goes into the store. A reply that is only the card (outcome
  * `draft`) comes back as null. Another outcome that still holds the card (a name that matches nothing: `not_found`
- * with the card, plan 113 X1) comes back as the reply, so its words show, and the card stays on screen.
+ * with the card, plan 113 X1) comes back as the reply, so its words show, and the card stays on screen. So does a
+ * refused "change the saved one" (the entry is locked by now): the card goes on asking, with the reason under it.
  */
-export function applyCardReply(reply: AskReply): AskReply | null {
+export function applyCardReply(reply: AskReply, asked: string): AskReply | null {
   const { open, updateCard, replaceCard } = useCardStore.getState();
   if (reply.draft !== undefined && open !== null) {
-    // Picking one of "which one?" gives the real edit card, a new draft.
-    if (isPicking(open.card)) replaceCard(reply.draft, Date.now());
+    // Picking one of "which one?" gives the real edit card, a new draft. So does "change the saved one" (plan 114 E6):
+    // the backend ends the card that asked and answers with another one. A late answer about a card that is no longer
+    // on the screen changes nothing.
+    const another = open.card.draft_id === asked && reply.draft.draft_id !== asked;
+    if (isPicking(open.card) || another) replaceCard(reply.draft, Date.now());
     else updateCard(reply.draft, Date.now(), 'reply');
-    return reply.outcome === 'draft' ? null : reply;
+    return saysMore(reply) ? reply : null;
   }
   return reply;
 }
@@ -109,7 +118,7 @@ export function useCardRunner(): CardRunner {
         text: 'text' in given ? given.text : null,
         choice: 'choice' in given ? given.choice : null,
       });
-      return { reply: applyCardReply(reply), error: null };
+      return { reply: applyCardReply(reply, open.card.draft_id), error: null };
     } catch (failure: unknown) {
       const error = uiErrorOf(failure);
       // The backend no longer knows the card (the app restarted, or it ended long ago): the card says so (S14).

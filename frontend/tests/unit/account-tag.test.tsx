@@ -177,6 +177,24 @@ describe.each(LANGUAGES)('the tag on the account form (%s)', (language) => {
     expect(await screen.findByText(message(language, 'accounts-field-tag-hint'))).toBeVisible();
   });
 
+  // Plan 114 U2: the assistant's "مکمل فارم" opens the form with the values of the line; nothing is saved by it.
+  it('starts from the names, tag and phone in the address, and saves nothing (plan 114 U2)', async () => {
+    fakeAccounts([]);
+    const query = new URLSearchParams({
+      type: 'seller',
+      nameUr: 'مانی',
+      nameEn: 'Maani',
+      tag: 'BA',
+      phone1: '0300 1234567',
+    });
+    await renderApp(`/index/accounts/new?${query.toString()}`);
+    expect((await labelled(language, 'accounts-field-name-ur')).value).toBe('مانی');
+    expect((await labelled(language, 'accounts-field-name-en')).value).toBe('Maani');
+    expect((await labelled(language, 'accounts-field-tag')).value).toBe('BA');
+    expect((await labelled(language, 'accounts-field-phone1')).value).toBe('0300 1234567');
+    expect(accountApi.accountsSave).not.toHaveBeenCalled();
+  });
+
   it('makes the letters capital when he leaves the field, and never turns them into Urdu', async () => {
     fakeAccounts([]);
     await renderApp('/index/accounts/new');

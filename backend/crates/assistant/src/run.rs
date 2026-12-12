@@ -48,6 +48,7 @@ use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
 use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
+use crate::draft::hear;
 use crate::draft::prepare::{self, Prepared};
 use crate::draft::{DraftCard, EditRefusal};
 use crate::dues_guard;
@@ -454,6 +455,13 @@ pub(crate) struct Run<'a> {
     started: Instant,
     /// Every account and partner name, built the first time an answer is checked (P52-S1).
     book: std::cell::OnceCell<std::sync::Arc<NameBook>>,
+    /// True when the app read the message as a write: the model must call `prepare_entry` (plan 114
+    /// Section 18.5).
+    write_signal: std::cell::Cell<bool>,
+    /// True when the next model call is forced to `prepare_entry`.
+    force_next: std::cell::Cell<bool>,
+    /// True once a forced call came back as text and was tried again.
+    force_retried: std::cell::Cell<bool>,
 }
 
 impl<'a> Run<'a> {
@@ -476,6 +484,9 @@ impl<'a> Run<'a> {
             snap,
             started: Instant::now(),
             book: std::cell::OnceCell::new(),
+            write_signal: std::cell::Cell::new(false),
+            force_next: std::cell::Cell::new(false),
+            force_retried: std::cell::Cell::new(false),
         })
     }
 
@@ -1037,6 +1048,16 @@ impl<'a> Run<'a> {
         if composed.outcome == AskOutcome::NotFound && turn.wordless {
             return None;
         }
+        // A message that says an amount is an entry in other words ("10 hazar das bagh ko adaigi"),
+        // or one the app misread: "not found" may be false, so the model reads it (plan 114 S18).
+        // "10 hazar das bagh": a number word after the amount, so neither is read and "das bagh" may
+        // be a name.
+        if composed.outcome == AskOutcome::NotFound
+            && (understood.amount_named
+                || mandi_services::domain::figures::number_after_scale(&turn.question))
+        {
+            return None;
+        }
         // The question log shows what the answer used (the guide topic, the report and its
         // filters), marked `local`: no tool was run for it.
         let logged = local_log(understood, &composed);
@@ -1361,10 +1382,24 @@ impl<'a> Run<'a> {
         fill::read_so_far(&state, &self.read_at(), self.card_field(question))
     }
 
+    /// The question ends with the card the model asked for. A message that also asked something
+    /// ("akram ka bakaya batao aur 5000 wasooli likh do") keeps what was read for it beside the
+    /// card, written by the app from its own reads: the answer and the line, both (plan 114 S19).
+    fn card_ends(&self, conv: &Conversation, turn: &mut Turn, mut finished: Finished) -> Finished {
+        turn.messages.clear();
+        if finished.answer.is_none()
+            && hear::reads_like_a_question(&turn.question)
+            && read_data_since(turn, 0)
+        {
+            finished.answer = self.read_so_far(conv, &turn.question);
+        }
+        finished
+    }
+
     /// The field of a party card that holds the figure the question asks for, so that a slow line
     /// never shows his balance for a question about his advance (money review R-b). It reads the
-    /// question again with the same understanding, only when time has run out, so it costs
-    /// nothing on the way to an answer. `None` when the figure is not one a card holds.
+    /// question again with the same understanding, only when what was read is shown (time ran out,
+    /// or an entry card ends the question). `None` when the figure is not one a card holds.
     fn card_field(&self, question: &str) -> Option<&'static str> {
         use crate::understand::{self, FigureKind};
         let reader = understand::Reader {
@@ -1450,6 +1485,8 @@ impl<'a> Run<'a> {
             .saturating_sub(out_used)
             .min(MAX_CALL_OUTPUT_TOKENS);
         let mut retried = false;
+        // A write the app read: this call must call `prepare_entry` (taken once).
+        let force = !rewrite && self.force_next.replace(false);
         let reply = loop {
             let elapsed = self.elapsed();
             let left = total.saturating_sub(elapsed);
@@ -1470,6 +1507,7 @@ impl<'a> Run<'a> {
                 partner_locked: self.partner_locked,
                 max_completion_tokens,
                 tools_off: tools_already_off || late,
+                force_tool: force.then_some(crate::draft::prepare::TOOL),
                 // Every call thinks "low" but the rewrite of a refused answer (plan 82, Tech Stack
                 // 4.8 [A]): the reasoning tokens of a call were 100 to 600, a second or more each,
                 // and the data is read by the tools, not worked out by the model.
@@ -1591,7 +1629,7 @@ impl<'a> Run<'a> {
                 return paused(rest);
             }
             if let Some(finished) = card.take() {
-                return card_ends(turn, *finished);
+                return self.card_ends(conv, turn, *finished);
             }
             if let Some((find_id, asked)) = turn.wrong_role.take() {
                 return self.not_found_in_other_role(conv, &find_id, asked);
@@ -1630,6 +1668,14 @@ impl<'a> Run<'a> {
                 };
             }
             if reply.tool_calls.is_empty() {
+                // A write the app read came back as text: one more call, forced (Section 18.5).
+                if self.write_signal.get()
+                    && turn.counters.tool_calls == 0
+                    && !self.force_retried.replace(true)
+                {
+                    self.force_next.set(true);
+                    continue;
+                }
                 (self.d.emit)(step("assistant-step-checking"));
                 return self.finish(conv, turn, reply);
             }
@@ -1644,7 +1690,7 @@ impl<'a> Run<'a> {
                 return paused(rest);
             }
             if let Some(finished) = card.take() {
-                return card_ends(turn, *finished);
+                return self.card_ends(conv, turn, *finished);
             }
             if let Some((find_id, asked)) = turn.wrong_role.take() {
                 return self.not_found_in_other_role(conv, &find_id, asked);
@@ -2695,6 +2741,7 @@ impl<'a> Run<'a> {
                     .and_then(|r| {
                         tools::records::answer_record(state, &format!("{}{}", r.prefix, r.id))
                     }),
+                start: None,
             }
         });
         match parsed.kind {
@@ -2833,7 +2880,11 @@ impl<'a> Run<'a> {
                     .map(|bikri| bikri.entry_date)
             });
         }
-        let counted = source.counts() && turn.counters.model_calls > 0;
+        // A write request is not counted, and neither is a question the limit stopped (PRD FR-7.81).
+        let counted = source.counts()
+            && turn.counters.model_calls > 0
+            && f.outcome != AskOutcome::LimitReached
+            && !is_write(&turn, &f);
         let sources_json = f.answer.as_ref().map_or_else(
             || "[]".to_owned(),
             |a| serde_json::to_string(&a.sources).unwrap_or_else(|_| "[]".to_owned()),
@@ -3323,13 +3374,6 @@ fn tool_message(call_id: &str, content: String, result: Option<&str>) -> Value {
     message
 }
 
-/// The question ends with the entry card. Like a card the app reads itself, nothing of it is sent to
-/// the model again: it may hold a phone or a note the Owner typed (Code Standards Q7).
-fn card_ends(turn: &mut Turn, finished: Finished) -> Finished {
-    turn.messages.clear();
-    finished
-}
-
 fn paused(rest: Vec<ToolCall>) -> Finished {
     let mut f = Finished::plain(AskOutcome::Locked);
     f.locked = true;
@@ -3592,6 +3636,13 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     {
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
+    // A message the app reads as a write the model must prepare: its first call is forced to
+    // `prepare_entry`, so it cannot answer the write in text (plan 114 Section 18.5).
+    if crate::draft::prepare::is_a_write(text) {
+        for_model = true;
+        run.write_signal.set(true);
+        run.force_next.set(true);
+    }
     // The app writes the answer itself when it understood the whole question and the answer is
     // already in the app. It costs no model call, so it is not counted and the daily limit does
     // not stop it (FR-7.81).
@@ -3697,6 +3748,7 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     // A seller's commission the words do not decide: the app asks which, with no model call and no
     // figure (plan 107 section 2b).
     if d.runtime.instant()
+        && !for_model
         && let Some((name, key)) = &commission.asks_back
         && let Some(finished) = run.ask_back(&mut conv, &mut turn, name, key)
     {
@@ -3707,6 +3759,7 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     // it, like the other local answers. When it cannot be written or a check refuses it, the
     // reads stay and the question goes on to the model, which only has to write.
     if d.runtime.instant()
+        && !for_model
         && !own_days
         && let Some(u) = &understood
         && let Some(finished) = run.instant_answer(&mut conv, &mut turn, u)
@@ -3716,12 +3769,16 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     // The commission or the sale of a name that several records have: the Owner is asked which one at
     // once, with no model call and no count; the click is answered the same way (plan 82).
     if d.runtime.instant()
+        && !for_model
         && let Some(party) = &which_party
         && let Some(finished) = run.which_one_of(&mut conv, &mut turn, party)
     {
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
-    if assistant::count_today(d.ctx)? >= DAILY_LIMIT {
+    // At the limit a question stops here. A message that may be a write goes on: the agent is never
+    // stopped from writing (PRD FR-7.81).
+    let over = assistant::count_today(d.ctx)? >= DAILY_LIMIT;
+    if over && !crate::draft::hear::may_write(text) {
         return run.conclude(
             conv,
             turn,
@@ -3833,8 +3890,24 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     {
         turn.read_first = true;
     }
-    let finished = run.drive(&mut conv, &mut turn, Vec::new());
+    let mut finished = run.drive(&mut conv, &mut turn, Vec::new());
+    if over && !is_write(&turn, &finished) {
+        // It was no write after all: the limit holds.
+        finished = Finished::plain(AskOutcome::LimitReached);
+    }
     run.conclude(conv, turn, finished, Source::Model, None)
+}
+
+/// A write request: it prepares or changes an entry, so it is not counted and the daily limit never
+/// stops it (PRD FR-7.81, FR-7.94).
+fn is_write(turn: &Turn, finished: &Finished) -> bool {
+    finished.draft.is_some()
+        || finished.list.is_some()
+        || finished.edit_refusal.is_some()
+        || turn
+            .tool_log
+            .iter()
+            .any(|line| line.get("tool").and_then(Value::as_str) == Some("prepare_entry"))
 }
 
 /// Goes on with a question that waits (`assistant_pick`).

@@ -1,0 +1,154 @@
+// What a new entry is about, at the top of its card (plan 114 Sections 5.1 and 16, PRD FR-7.97): who with his code, the
+// amount large, the date only when it is not today, and every other value the app read from the Owner's words ("tafseel:
+// cheque", the collector), so he sees exactly what one press will save (S16). Nothing is drawn that the backend did not
+// put on the card, and nothing is worked out: an amount is shown as the text it came as, with the group marks of the
+// app's grouping (display only).
+
+import { Localized } from '@fluent/react';
+import type { ReactNode } from 'react';
+import type { DraftCard } from '../../../../bindings/DraftCard';
+import { useDayStatus } from '../../../../app/use-day-status';
+import { groupDigits, useGrouping } from '../../../../shared/format';
+import { useLanguage } from '../../../../shared/i18n';
+import { choiceId } from '../choice-words';
+import { dateShown, isEmpty, valuesOf } from '../forms/fields';
+import { Joined } from './Sep';
+import { ValueText } from './ValueText';
+
+/** Who the entry is about, in the order the keys are looked for. */
+const WHO = ['party', 'khata', 'person', 'head', 'partner', 'garden', 'trip'];
+
+/** The two names of a new record: the one in the app's script shows, the other when it is the only one. */
+const NAMES: Readonly<Record<string, readonly [string, string]>> = {
+  name: ['name_ur', 'name_en'],
+  text: ['text_ur', 'text_en'],
+};
+
+/**
+ * The other values the line shows, each with the words of its box when it needs them (a rate alone is no use). A key
+ * that is not listed is not drawn: the full screen holds it.
+ */
+const EXTRAS: Readonly<Record<string, string | null>> = {
+  kind: null,
+  side: null,
+  mode: null,
+  for: null,
+  source: null,
+  item_group: null,
+  job: null,
+  person_type: null,
+  charge: null,
+  method: null,
+  collector: 'vouchers-field-collector',
+  narration: 'vouchers-field-narration',
+  reason: 'cashbook-field-reason',
+  expected_goods: 'vouchers-field-expected',
+  rent: 'gardens-field-rent',
+  paid_now: 'gardens-field-paid-now',
+  qty: 'fruit-field-qty',
+  rate: 'fruit-field-rate',
+  weight: 'fruit-field-weight',
+  shop: 'gardens-sale-shop',
+  mark_text: null,
+};
+
+/**
+ * What follows the amount: the date when it is not today, then every other value the app read. Each part is a node of
+ * the line; a row of a list, whose name and amount the backend gives, uses only this.
+ */
+function tailOf(card: DraftCard, today: string | undefined): ReactNode[] {
+  const v = valuesOf(card);
+  const date = v['date'] ?? '';
+  const parts: ReactNode[] = [];
+  // The day is told only when it is not today: an entry for today needs no date (plan 114 Section 5.1).
+  if (date !== '' && today !== undefined && date !== today) {
+    parts.push(
+      <bdi key="date" dir="ltr" className="type-number">
+        {dateShown(date)}
+      </bdi>,
+    );
+  }
+  for (const key of Object.keys(EXTRAS).filter((extra) => !isEmpty(v[extra]))) {
+    const label = EXTRAS[key];
+    parts.push(
+      <span key={key} className="inline-flex items-baseline gap-1">
+        {label === null || label === undefined ? null : (
+          <span className="text-ink-muted">
+            <Localized id={label} />
+          </span>
+        )}
+        <ValueText fieldKey={key} text={v[key] ?? ''} />
+      </span>,
+    );
+  }
+  return parts;
+}
+
+/** The parts after the amount, for a row of a list: its name and amount come from the backend, only this is read here. */
+export function useTail(card: DraftCard): ReactNode[] {
+  const today = useDayStatus().data?.today;
+  return tailOf(card, today);
+}
+
+export function EntryLine({ card }: { card: DraftCard }) {
+  const language = useLanguage();
+  const grouping = useGrouping();
+  const today = useDayStatus().data?.today;
+  const v = valuesOf(card);
+  const who = WHO.find((key) => !isEmpty(v[key]));
+  const named = Object.values(NAMES).find((pair) => pair.some((key) => !isEmpty(v[key])));
+  // A new record shows the name in the app's script, and the other spelling under it so he can check both before he
+  // saves (plan 114 Section 17 W4).
+  const [first, second] =
+    named === undefined ? ['', ''] : language === 'ur' ? named : [named[1], named[0]];
+  const ownName = (v[first] ?? '').trim() || (v[second] ?? '').trim();
+  const otherName = (v[first] ?? '').trim() === '' ? '' : (v[second] ?? '').trim();
+  // A new account's money is its opening balance, with its side.
+  const opening = (v['opening_amount'] ?? '').trim();
+  const amount = (v['amount'] ?? '').trim() || opening;
+  const side = v['opening_side'] === 'dr' || v['opening_side'] === 'cr' ? v['opening_side'] : null;
+  const sideWords = side === null ? null : choiceId('opening_side', side);
+
+  const tail = tailOf(card, today);
+  // A vague message ("wasooli likh do") has nothing to say yet: no empty strip stands above the questions.
+  if (who === undefined && ownName === '' && amount === '' && tail.length === 0) return null;
+  return (
+    <div
+      data-slot="assistant-draft-line"
+      // At 1024 x 600 the name, the amount and the rest share a line, so what follows them is in view (FR-7.97).
+      className="flex min-w-0 flex-col gap-1 short:gap-0 shortest:flex-row shortest:flex-wrap shortest:items-baseline shortest:gap-x-4"
+    >
+      {who !== undefined ? (
+        <p className="type-lead text-ink">
+          <ValueText fieldKey={who} text={v[who] ?? ''} />
+        </p>
+      ) : ownName === '' ? null : (
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="type-lead text-ink">{ownName}</span>
+          {otherName === '' || otherName === ownName ? null : (
+            <bdi lang={language === 'ur' ? 'en' : 'ur'} className="type-label text-ink-muted">
+              {otherName}
+            </bdi>
+          )}
+        </p>
+      )}
+      {amount === '' ? null : (
+        <p className="flex items-baseline gap-2">
+          <bdi dir="ltr" className="type-amount text-ink">
+            {/^\d+$/.test(amount) ? groupDigits(amount, grouping) : amount}
+          </bdi>
+          {amount === opening && sideWords !== null ? (
+            <Localized id={sideWords}>
+              <span className="type-lead text-ink" />
+            </Localized>
+          ) : null}
+        </p>
+      )}
+      {tail.length === 0 ? null : (
+        <p className="flex flex-wrap items-baseline gap-x-2 type-body text-ink-muted">
+          <Joined parts={tail} />
+        </p>
+      )}
+    </div>
+  );
+}

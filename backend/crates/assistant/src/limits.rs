@@ -16,11 +16,16 @@ pub const MAX_REWRITES: u32 = 1;
 /// Tool calls of one question (12 since plan 52).
 pub const MAX_TOOL_CALLS: u32 = 12;
 /// The most entries one message may hold: the rows of a list card (PRD FR-7.101 [A]).
-pub const MAX_LIST_ROWS: usize = 30;
-/// Output tokens of one question, reasoning tokens included (4,000 since plan 52).
-pub const MAX_OUTPUT_TOKENS: u32 = 4_000;
-/// Output tokens of one model call.
-pub const MAX_CALL_OUTPUT_TOKENS: u32 = 1_500;
+pub const MAX_LIST_ROWS: usize = 50;
+/// Output tokens of one question, reasoning tokens included (5,000 since plan 114, 4,000 since plan
+/// 52): one `prepare_entry` call of 50 lines and the call that follows it.
+pub const MAX_OUTPUT_TOKENS: u32 = 5_000;
+/// Output tokens of one model call (3,000 since plan 114, lead decision 10-12-2026 for the 50-line
+/// message of PRD FR-7.101; 1,500 before). Measured with the `o200k_base` tokenizer, 50 lines of a
+/// party and an amount are 1,404 tokens (names in Roman letters) to 1,804 (names in Urdu script),
+/// 3,154 with a day and a narration on each line, and the reasoning of the call, 100 to 600 tokens,
+/// counts in the same limit.
+pub const MAX_CALL_OUTPUT_TOKENS: u32 = 3_000;
 /// Input tokens of one question, cached tokens included (90,000 since plan 52).
 pub const MAX_INPUT_TOKENS: u32 = 90_000;
 /// The fixed part of a request (tools, instructions, answer schema), in tokens, as the `o200k_base`
@@ -38,7 +43,9 @@ pub const MAX_INPUT_TOKENS: u32 = 90_000;
 /// 12 tools, forgiving tools, typed names, general advice, one-call help and the whole-year
 /// estimate. It was 9,500 in v1.2: the tools list the sort and where words of every report and
 /// view, and the tool `app_help` comes with the help button.
-pub const MAX_PREFIX_TOKENS: u32 = 13_300;
+/// Plan 114 17.5 (Umar, 10-12-2026): 13,500, his limit, for the mandi words and the new کھاتہ rule
+/// of the writes the model reads (13,438 measured).
+pub const MAX_PREFIX_TOKENS: u32 = 13_500;
 /// Seconds one try of a model call may wait for the reply (plan 82, lead decision 20-11-2026; it
 /// was 12 in plan 55): the model takes 4 to 10 s a call on a good line, and a call that carries tool
 /// results was cut at 12 s four times in a row in the question log (ids 42 to 45). The first try is
@@ -105,8 +112,10 @@ pub const MAX_MONTHS_AHEAD: u32 = 12;
 pub const CONVERSATION_QUESTIONS: usize = 3;
 /// Rows of one page of the question log (Code Standards B31).
 pub const LOG_PAGE_ROWS: i64 = 100;
-/// Longest question, in characters after trimming (command input, Code Standards 4.2).
-pub const MAX_QUESTION_CHARS: usize = 500;
+/// Longest question, in characters after trimming (2,500 since plan 114, lead decision 10-12-2026: a
+/// message of 50 lines of about 50 characters, PRD FR-7.101; 500 before; other free text stays 500,
+/// Code Standards 4.2).
+pub const MAX_QUESTION_CHARS: usize = 2_500;
 /// Longest conversation id the panel may send, in characters after trimming. The ids the app makes
 /// (`c-20261110090000000-3`) are about 25 characters (plan 80, T5-7).
 pub const MAX_CONVERSATION_ID_CHARS: usize = 64;

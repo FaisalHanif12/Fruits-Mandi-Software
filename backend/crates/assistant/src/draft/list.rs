@@ -21,20 +21,26 @@
 //! Example (E2E-82): "aaj ki wasooliyan: akram 1000, arshad 2000, faraz 500" gives three rows: akram and
 //! arshad `ready`, faraz `not_found`; totals count 2, in 3,000, cash after 61,484.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use mandi_services::assistant_list::{self, RowMoney};
+use mandi_services::core::error::{ErrorCode, ErrorValue, FieldError};
 use mandi_services::core::masters::{MasterKind, MasterRow};
+use mandi_services::domain::figures::NumberUnit;
 use mandi_services::{ServiceError, accounts, assistant_drafts, masters};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::engine;
 use super::hear::{self, Correction, Intent, Request};
-use super::state::CardState;
-use super::{AssistantDraftAnswerInput, DraftAction, DraftCard, DraftOutcome, FieldSource};
+use super::state::{CardState, TwoWay};
+use super::{
+    AssistantDraftAnswerInput, DraftAction, DraftCard, DraftChoice, DraftOutcome, DraftQuestion,
+    FieldSource,
+};
 use crate::answer::AnswerName;
 use crate::ask::{AskOutcome, AskReply};
 use crate::conversation::{Conversation, Turn};
@@ -45,7 +51,7 @@ use crate::runtime::Runtime;
 /// The entries a list may hold: the vouchers with a party, a head, a partner, a person or a khata and
 /// an amount (plan 113 Section 5.3). Not سرمایہ (its code comes first), not a جنرل, پھل, a record of the
 /// انڈکس, a garden or a trip.
-pub const ROW_ACTIONS: [DraftAction; 11] = [
+pub const ROW_ACTIONS: [DraftAction; 12] = [
     DraftAction::Receipt,
     DraftAction::Payment,
     DraftAction::Advance,
@@ -57,6 +63,8 @@ pub const ROW_ACTIONS: [DraftAction; 11] = [
     DraftAction::MoneyLentReturn,
     DraftAction::KhataOut,
     DraftAction::KhataIn,
+    // A row whose type neither his words nor the books say asks for it (plan 114 18.1).
+    DraftAction::Entry,
 ];
 
 pub(super) fn is_row_action(action: DraftAction) -> bool {
@@ -137,7 +145,8 @@ pub struct DraftList {
     /// Lines of the message that could not be read. Nothing is drafted until the Owner makes them
     /// clear (PRD FR-7.101).
     pub unread: Vec<String>,
-    /// More than 30 entries were asked: nothing is drafted.
+    /// More than 50 entries were asked: the first 50 are drafted and the rest is not. The panel
+    /// says so ("send the rest in the next message", plan 114 L5).
     pub too_many: bool,
 }
 
@@ -176,7 +185,25 @@ pub struct ListState {
     pub opened: Instant,
     /// The rows in the order written.
     pub rows: Vec<RowState>,
+    /// More than 50 entries were asked and only the first 50 were drafted.
+    pub too_many: bool,
+    /// The parts of the message the app could not read: shown beside the rows (plan 114 L6).
+    pub unread: Vec<String>,
+    /// A typed answer two lines could take, while the app asks which (plan 114 L8).
+    pub which_line: Option<WhichLine>,
 }
+
+/// An answer that waits for its line: nothing is filled until he says which.
+#[derive(Debug, Clone)]
+pub struct WhichLine {
+    /// His words.
+    text: String,
+    /// The lines that could take them: the line's number and the box it asks.
+    lines: Vec<(u32, String)>,
+}
+
+/// The key of the question "which line?" (no box of a card).
+const LINE_KEY: &str = "line";
 
 /// The lists in memory, by list id. The runtime holds one (`Runtime::lists`).
 #[derive(Debug, Default)]
@@ -211,7 +238,7 @@ impl Runtime {
     }
 
     /// The list that holds a draft, if any.
-    fn list_with(&self, conversation_id: &str, draft_id: &str) -> Option<ListState> {
+    pub(super) fn list_with(&self, conversation_id: &str, draft_id: &str) -> Option<ListState> {
         self.lists_of(conversation_id)
             .into_iter()
             .find(|list| list.rows.iter().any(|row| row.draft_id == draft_id))
@@ -237,7 +264,7 @@ pub fn expire_conversation(
 // ---- the names and the amounts of a row ------------------------------------------------------
 
 /// The box of a row's action that holds the party, head, partner, person or khata.
-fn named_box(action: DraftAction) -> &'static str {
+pub(super) fn named_box(action: DraftAction) -> &'static str {
     match action {
         DraftAction::ShopExpense => "head",
         DraftAction::PersonalExpense | DraftAction::PersonalReturn => "partner",
@@ -248,7 +275,7 @@ fn named_box(action: DraftAction) -> &'static str {
 }
 
 /// The name of the record in the row's named box.
-fn name_of(run: &Run<'_>, card: &CardState) -> Option<AnswerName> {
+pub(super) fn name_of(run: &Run<'_>, card: &CardState) -> Option<AnswerName> {
     let text = card.text(named_box(card.action));
     let id: i64 = text.get(1..)?.parse().ok()?;
     match text.get(..1)? {
@@ -284,6 +311,8 @@ fn shown(run: &Run<'_>, list: &mut ListState) -> Result<DraftList, ServiceError>
     let mut rows = Vec::new();
     let mut kept = Vec::new();
     let mut count_rows = Vec::new();
+    // The lines not saved yet: their kind, party and amount, to warn of a line said twice (L4).
+    let mut said: Vec<(DraftAction, String, i64, u32)> = Vec::new();
     for state in &list.rows {
         let draft = assistant_drafts::get(run.d.ctx, &state.draft_id)?;
         let saved = draft.as_ref().is_some_and(|row| row.outcome == "saved");
@@ -299,12 +328,29 @@ fn shown(run: &Run<'_>, list: &mut ListState) -> Result<DraftList, ServiceError>
             continue;
         }
         let number = state.number;
-        let Some(shown) = engine::show(run, card).draft else {
-            continue;
-        };
+        let mut shown = engine::shown_card(run, card);
+        // A line of the same kind, party and amount as an earlier one of this list is warned: it may
+        // be one entry said twice. A saved line has the "already today" warning of the books.
+        let party = card.text(named_box(card.action));
+        if let (false, false, Some(amount)) = (
+            saved,
+            party.is_empty(),
+            assistant_list::amount_of(card.text("amount")),
+        ) {
+            let paisa = amount.as_paisa();
+            if let Some((.., row)) = said.iter().find(|(action, who, sum, _)| {
+                *action == card.action && who == party && *sum == paisa
+            }) {
+                shown.warnings.get_or_insert_with(Vec::new).push(
+                    FieldError::new(ErrorCode::ErrSameEntryInList, "amount")
+                        .with("row", ErrorValue::Number(i64::from(*row))),
+                );
+            }
+            said.push((card.action, party.to_owned(), paisa, number));
+        }
         let row_state = if saved {
             ListRowState::Saved
-        } else if state.unknown.is_some() {
+        } else if state.unknown.is_some() || card.not_found.is_some() {
             ListRowState::NotFound
         } else if shown.missing.is_empty() {
             ListRowState::Ready
@@ -335,6 +381,7 @@ fn shown(run: &Run<'_>, list: &mut ListState) -> Result<DraftList, ServiceError>
         kept.push(state.clone());
     }
     list.rows = kept;
+    ask_which_line(list, &mut rows);
     let money: Vec<RowMoney<'_>> = count_rows
         .iter()
         .map(|(action, amount, mode)| RowMoney {
@@ -353,9 +400,113 @@ fn shown(run: &Run<'_>, list: &mut ListState) -> Result<DraftList, ServiceError>
             money_out: totals.money_out.as_paisa(),
             cash_after: totals.cash_after.as_paisa(),
         },
-        unread: Vec::new(),
-        too_many: false,
+        unread: list.unread.clone(),
+        too_many: list.too_many,
     })
+}
+
+/// Puts "which line?" on the first of the lines that wait for it, with a button for each (its
+/// number and name). The question goes once one of them no longer asks that box.
+fn ask_which_line(list: &mut ListState, rows: &mut [DraftListRow]) {
+    let Some(pending) = &list.which_line else {
+        return;
+    };
+    let asking: Vec<&DraftListRow> = pending
+        .lines
+        .iter()
+        .filter_map(|(number, key)| {
+            rows.iter().find(|row| {
+                row.number == *number
+                    && row.state != ListRowState::Saved
+                    && row.card.missing.first() == Some(key)
+            })
+        })
+        .collect();
+    if asking.len() < pending.lines.len() {
+        list.which_line = None;
+        return;
+    }
+    let question = DraftQuestion {
+        key: LINE_KEY.to_owned(),
+        ask: "assistant-ask-which-line".to_owned(),
+        typed: Some(pending.text.clone()),
+        choices: asking
+            .iter()
+            .map(|row| DraftChoice {
+                value: row.number.to_string(),
+                option: row
+                    .name
+                    .clone()
+                    .map(|name| engine::plain_option(row.number.to_string(), name)),
+                entry: None,
+            })
+            .collect(),
+    };
+    let Some(first) = pending.lines.first().map(|(number, _)| *number) else {
+        return;
+    };
+    if let Some(row) = rows.iter_mut().find(|row| row.number == first) {
+        row.card.question = Some(question.clone());
+        row.card.questions = vec![question];
+    }
+}
+
+/// Gives the waiting words to the line he named. `None` when that line is none of those that wait.
+fn give_to_line(
+    run: &Run<'_>,
+    list: &mut ListState,
+    pending: &WhichLine,
+    number: u32,
+) -> Result<Option<Finished>, ServiceError> {
+    let Some((_, key)) = pending.lines.iter().find(|(line, _)| *line == number) else {
+        return Ok(None);
+    };
+    let Some(row) = list.rows.iter_mut().find(|row| row.number == number) else {
+        return Ok(None);
+    };
+    let open = assistant_drafts::get(run.d.ctx, &row.draft_id)?
+        .is_some_and(|draft| draft.outcome == "open");
+    let asks = |card: &CardState| open && card.missing().first() == Some(key);
+    let Some(mut card) = row.card.take_if(|card| asks(card)) else {
+        return Ok(None);
+    };
+    let read = engine::read_into(run, &mut card, key, &pending.text);
+    row.card = Some(card);
+    if matches!(read?, engine::Read::Filled | engine::Read::Asked) {
+        row.unknown = None;
+    }
+    let finished = reply_of(shown(run, list)?);
+    run.d.runtime.put_list(list.clone());
+    Ok(Some(finished))
+}
+
+/// The button of "which line?" was pressed.
+fn answer_line(
+    d: &Deps<'_>,
+    mut list: ListState,
+    input: &AssistantDraftAnswerInput,
+) -> Result<AskReply, ServiceError> {
+    let run = Run::new(d)?;
+    let number = input
+        .choice
+        .as_deref()
+        .and_then(|choice| choice.parse::<u32>().ok());
+    let finished = match (list.which_line.take(), number) {
+        (Some(pending), Some(number)) => give_to_line(&run, &mut list, &pending, number)?,
+        _ => None,
+    };
+    let Some(finished) = finished else {
+        return Err(ServiceError::reject_field(
+            ErrorCode::ErrOutOfRange,
+            "choice",
+        ));
+    };
+    let (_, conv) = engine::conversation_of(d, Some(&input.conversation_id))?;
+    let turn = Turn {
+        question: format!("card:{LINE_KEY}"),
+        ..Turn::default()
+    };
+    run.conclude(conv, turn, finished, Source::Continue, None)
 }
 
 /// A reply that carries a list.
@@ -364,28 +515,6 @@ fn reply_of(list: DraftList) -> Finished {
     finished.list = Some(list);
     finished.finish_reason = Some("local".to_owned());
     finished
-}
-
-/// A list with no rows: nothing was drafted.
-fn nothing_drafted(
-    list_id: String,
-    run: &Run<'_>,
-    unread: Vec<String>,
-    too_many: bool,
-) -> Result<Finished, ServiceError> {
-    let totals = assistant_list::totals(run.d.ctx, &[])?;
-    Ok(reply_of(DraftList {
-        list_id,
-        rows: Vec::new(),
-        totals: DraftListTotals {
-            count: 0,
-            money_in: 0,
-            money_out: 0,
-            cash_after: totals.cash_after.as_paisa(),
-        },
-        unread,
-        too_many,
-    }))
 }
 
 /// The list on screen of a conversation: its oldest open list.
@@ -416,73 +545,223 @@ fn name_words_of(name: &AnswerName) -> Vec<String> {
         .collect()
 }
 
-/// For the model's rows: the number of a row is one of the part that names its party, and the
-/// "pura bakaya" button is the row's only if that part says it (rule W7). A row that fails keeps no
-/// amount and asks. A message with one part, or a party no single part names, is not checked here.
-fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) {
-    let parts = parts_of(question);
-    if parts.len() < 2 {
-        return;
+/// The lines of a message: its parts, after the header of a list ("aaj ki 3 wasooliyan:").
+fn lines_of(question: &str) -> Vec<String> {
+    match question.split_once(':') {
+        Some((_, body)) if parts_of(body).len() > 1 => parts_of(body),
+        _ => parts_of(question),
     }
-    for (card, _) in built.iter_mut() {
-        let amount = card.text("amount").to_owned();
-        if amount.is_empty() {
-            continue;
+}
+
+/// The amounts of money a line says: no phone, code or day, no count of days, and no "5-6" or
+/// "1/2", which is never an amount.
+fn amounts_of(line: &str) -> Vec<i64> {
+    let digits = |s: &str| !s.is_empty() && s.chars().all(char::is_numeric);
+    let words: Vec<&str> = line
+        .split_whitespace()
+        .filter(|word| {
+            !word
+                .trim_end_matches(['.', ',', '۔', '،'])
+                .split_once(['-', '/'])
+                .is_some_and(|(a, b)| digits(a) && digits(b))
+        })
+        .collect();
+    // "3000 nahi 4000": the number taken back is no amount of the line (G4).
+    let cleaned = hear::money_words(&words.join(" "));
+    let back = hear::taken_back(&cleaned);
+    mandi_services::figures::question_numbers(&cleaned)
+        .into_iter()
+        .enumerate()
+        .filter(|(at, _)| !back.contains(at))
+        .map(|(_, n)| n)
+        .filter(|n| matches!(n.unit, NumberUnit::Plain | NumberUnit::Amount))
+        .map(|n| n.number)
+        .collect()
+}
+
+/// How many lines of the message say an amount of money.
+pub(super) fn lines_with_amounts(question: &str) -> usize {
+    lines_of(question)
+        .iter()
+        .filter(|line| !amounts_of(line).is_empty())
+        .count()
+}
+
+/// The words that name a row's party: those of its record with its code, and those the Owner typed
+/// for it ("arshd" for ارشد, or a name not in the books).
+struct Named {
+    record: Vec<String>,
+    code: Option<String>,
+    typed: Vec<String>,
+}
+
+fn named_by(run: &Run<'_>, card: &CardState) -> Named {
+    let record = name_of(run, card);
+    let typed = card
+        .not_found
+        .as_ref()
+        .map(|(_, words)| words.as_str())
+        .or(card.party_words.as_deref())
+        .map(engine::name_words)
+        .unwrap_or_default();
+    Named {
+        code: record.as_ref().and_then(|name| name.code.clone()),
+        record: record.map(|name| name_words_of(&name)).unwrap_or_default(),
+        typed: typed
+            .into_iter()
+            .filter(|word| !hear::says_nothing(word))
+            .collect(),
+    }
+}
+
+/// True when one of the words of `text` is one of `own`, or the start of one.
+fn says_a_name(text: &str, own: &[String], code: Option<&str>) -> bool {
+    engine::name_words(text).iter().any(|w| {
+        own.iter()
+            .any(|o| o == w || (w.chars().count() >= 3 && o.starts_with(w.as_str())))
+            || code == Some(w.as_str())
+    })
+}
+
+/// The lines that name the row's party: by its record, else by the words typed for it.
+fn naming_lines(named: &Named, lines: &[String]) -> Vec<usize> {
+    let by = |own: &[String], code: Option<&str>| -> Vec<usize> {
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| says_a_name(line, own, code))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let found = by(&named.record, named.code.as_deref());
+    if found.is_empty() {
+        by(&named.typed, None)
+    } else {
+        found
+    }
+}
+
+/// A message with no comma or "aur" between its entries ("akram se 5000 arshad se 3000"), cut
+/// before each row's name. Only the order "a name, then its one amount" is taken: any other gives
+/// `None`.
+fn cut_at_names(named: &[Named], question: &str) -> Option<Vec<String>> {
+    let mut cuts: Vec<Vec<&str>> = vec![Vec::new()];
+    let mut was_name = false;
+    for word in question.split_whitespace() {
+        let is_name = named.iter().any(|n| {
+            says_a_name(word, &n.record, n.code.as_deref()) || says_a_name(word, &n.typed, None)
+        });
+        if is_name && !was_name {
+            cuts.push(Vec::new());
         }
-        // A party no single part names (a code, a spelling, the same name twice, nobody yet) cannot
-        // be paired with a number: the row asks for its amount.
-        let own = name_of(run, card).map(|name| {
-            let code = name.code.clone();
-            (name_words_of(&name), code)
+        cuts.last_mut()?.push(word);
+        was_name = is_name;
+    }
+    let lines: Vec<String> = cuts.iter().map(|words| words.join(" ")).collect();
+    let (before, after) = lines.split_first()?;
+    (amounts_of(before).is_empty()
+        && after.len() > 1
+        && after.iter().all(|line| amounts_of(line).len() == 1))
+    .then(|| after.to_vec())
+}
+
+/// For the model's rows. A row is paired with the line that names its party, and a line with one row
+/// at most. A row keeps its amount only when it is the one amount of that line, or the line says the
+/// button the row used; else it asks (rule W7). Returns the lines with an amount that no row was
+/// paired with: they are given back, never dropped (plan 114 L6). A message of one line is not
+/// checked here.
+fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<String> {
+    // "haroon mani aur noman se 5000 5000 5000": one amount for each row, all the same, so whose it
+    // is changes nothing.
+    let amounts = amounts_of(question);
+    let alike = built.len() > 1
+        && amounts.len() == built.len()
+        && amounts.windows(2).all(|w| w.first() == w.get(1));
+    let alike = alike
+        && built.iter().all(|(card, _)| {
+            assistant_list::amount_of(card.text("amount")).map(|a| a.rupees())
+                == amounts.first().copied()
         });
-        let named = own.as_ref().and_then(|(own, code)| {
-            let mut naming = parts.iter().filter(|part| {
-                engine::name_words(part).iter().any(|w| {
-                    own.iter()
-                        .any(|o| o == w || (w.chars().count() >= 3 && o.starts_with(w.as_str())))
-                        || code.as_deref() == Some(w.as_str())
-                })
-            });
-            match (naming.next(), naming.next()) {
-                (Some(part), None) => Some(part),
-                _ => None,
+    let named: Vec<Named> = built.iter().map(|(card, _)| named_by(run, card)).collect();
+    let mut lines = lines_of(question);
+    if lines.len() < 2 {
+        if built.len() < 2 {
+            return Vec::new();
+        }
+        // Several rows of one line: whose number is whose must be plain, or every row asks.
+        if let Some(cut) = cut_at_names(&named, question) {
+            lines = cut;
+        } else {
+            if !alike {
+                for (card, _) in built
+                    .iter_mut()
+                    .filter(|(card, _)| !card.text("amount").is_empty())
+                {
+                    card.set("amount", "", FieldSource::Card);
+                }
             }
-        });
-        let Some(part) = named else {
-            card.set("amount", "", FieldSource::Card);
-            continue;
-        };
+            return Vec::new();
+        }
+    }
+    let naming: Vec<Vec<usize>> = named
+        .iter()
+        .map(|named| naming_lines(named, &lines))
+        .collect();
+    let mut taken = BTreeSet::new();
+    // A row that one line names takes it first, before a party named twice.
+    let own: Vec<Option<usize>> = naming
+        .iter()
+        .map(|named| match named.as_slice() {
+            [only] if taken.insert(*only) => Some(*only),
+            _ => None,
+        })
+        .collect();
+    for (((card, _), named), own) in built.iter_mut().zip(&naming).zip(own) {
+        let amount = card.text("amount").to_owned();
+        let said = assistant_list::amount_of(&amount).map(|a| a.rupees());
         let by_button = card
             .fields
             .iter()
             .any(|f| f.key == "amount" && f.source == FieldSource::Button);
-        let fits = if by_button {
-            hear::button_of(part).is_some()
-        } else {
-            let said = assistant_list::amount_of(&amount).map(|a| a.rupees());
-            mandi_services::figures::question_numbers(&hear::money_words(part))
-                .iter()
-                .any(|n| Some(n.number) == said)
-        };
-        if !fits {
+        // A party two lines name: his row stands for one of them, the one with his number if any.
+        let line_at = own.or_else(|| {
+            let free = |at: &&usize| !taken.contains(*at);
+            let with_it = named.iter().filter(free).find(|at| {
+                lines
+                    .get(**at)
+                    .is_some_and(|line| said.is_some_and(|n| amounts_of(line).contains(&n)))
+            });
+            let pick = with_it.or_else(|| named.iter().find(free)).copied();
+            if let Some(at) = pick {
+                taken.insert(at);
+            }
+            pick
+        });
+        let line = line_at.and_then(|at| lines.get(at));
+        let fits = line.is_some_and(|line| {
+            if by_button {
+                hear::button_of(line).is_some()
+            } else {
+                // "akram 12 peti 5000": which number is the money is his to say.
+                matches!(amounts_of(line).as_slice(), [one] if Some(*one) == said)
+            }
+        });
+        if !amount.is_empty() && !fits && !alike {
             card.set("amount", "", FieldSource::Card);
         }
     }
+    lines
+        .into_iter()
+        .enumerate()
+        .filter(|(at, line)| !taken.contains(at) && !amounts_of(line).is_empty())
+        .map(|(_, line)| line)
+        .collect()
 }
 
-/// Opens the list of the model's `prepare_entry`: the rows are checked against the parts of the
-/// question first.
-///
-/// # Errors
-/// A database error of a draft row, or of a check.
-pub(super) fn open_model(
-    run: &Run<'_>,
-    conversation_id: &str,
-    question: &str,
-    mut built: Vec<Built>,
-) -> Result<Finished, ServiceError> {
-    agree_with_parts(run, question, &mut built);
-    open(run, conversation_id, built)
+/// Checks the rows of the model against the parts of the question, and gives back what is unclear.
+/// The caller checks the rows once more, then opens them with `open`.
+pub(super) fn agree(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<String> {
+    agree_with_parts(run, question, built)
 }
 
 /// Opens the list from the rows built. Each row gets its draft row; the cards stay in the list.
@@ -493,6 +772,8 @@ pub(super) fn open(
     run: &Run<'_>,
     conversation_id: &str,
     built: Vec<Built>,
+    too_many: bool,
+    unread: Vec<String>,
 ) -> Result<Finished, ServiceError> {
     // An id, not a message: the draft id of the card, with "l-" in front.
     let list_id = ["l-", engine::fresh_id(run).as_str()].concat();
@@ -503,7 +784,11 @@ pub(super) fn open(
             &assistant_drafts::OpenDraft {
                 draft_id: &card.draft_id,
                 conversation_id,
-                action: card.action.word(),
+                action: if card.either.is_some() {
+                    assistant_drafts::ASKING_ACTION
+                } else {
+                    card.action.word()
+                },
                 mode: card.mode.word(),
                 entity: None,
                 entity_id: None,
@@ -521,6 +806,9 @@ pub(super) fn open(
         conversation_id: conversation_id.to_owned(),
         opened: Instant::now(),
         rows,
+        too_many,
+        unread,
+        which_line: None,
     };
     let finished = reply_of(shown(run, &mut list)?);
     run.d.runtime.put_list(list);
@@ -630,9 +918,11 @@ fn against_kind(kind: Intent, part: &str) -> bool {
             .iter()
             .any(|t| wanted.iter().any(|w| hear::key(w) == t.key))
     };
+    // "bijli bill 800" beside the wasooliyan is an expense: it takes no kind of the others.
+    let other_kind = hear::says_expense(part) || hear::says_bill(part);
     match kind {
-        Intent::Receipt => says(&["ko", "کو"]),
-        Intent::Payment | Intent::Advance => says(&["se", "سے", "ne", "نے"]),
+        Intent::Receipt => other_kind || says(&["ko", "کو"]),
+        Intent::Payment | Intent::Advance => other_kind || says(&["se", "سے", "ne", "نے"]),
         _ => false,
     }
 }
@@ -644,10 +934,34 @@ fn corrects(part: &str) -> bool {
         "nahi", "nahin", "nai", "sorry", "galat", "ghalat", "oh", "maaf", "maf", "نہیں", "معاف",
         "غلط",
     ];
-    hear::tokens(part)
-        .iter()
-        .any(|t| WORDS.iter().any(|w| hear::key(w) == t.key))
+    const MORE: [&str; 15] = [
+        "nhi",
+        "galti",
+        "غلطی",
+        "jagah",
+        "bajaye",
+        "جگہ",
+        "بجائے",
+        "matlab",
+        "yani",
+        "مطلب",
+        "یعنی",
+        "zyada",
+        "زیادہ",
+        "plus",
+        "ziada",
+    ];
+    hear::tokens(part).iter().any(|t| {
+        WORDS
+            .iter()
+            .chain(&MORE)
+            .chain(&LESS)
+            .any(|w| hear::key(w) == t.key)
+    })
 }
+
+/// "500 kam kar do": a number beside one of these is no new amount of a line.
+const LESS: [&str; 6] = ["kam", "kamti", "minus", "ghata", "کم", "مائنس"];
 
 /// True when a part carries the direction word of the kind: "se" for a receipt, "ko" for a payment or an
 /// advance. A kind found only in a later part is lent to such parts alone.
@@ -682,13 +996,24 @@ fn without_connector(part: &str) -> String {
 }
 
 /// The parts of a message that may each be an entry: between commas, semicolons, new lines and "aur".
-fn parts_of(body: &str) -> Vec<String> {
+pub(super) fn parts_of(body: &str) -> Vec<String> {
     hear::parts_of(body)
         .into_iter()
         .flat_map(|part| {
             let mut pieces: Vec<Vec<&str>> = vec![Vec::new()];
-            for word in part.split_whitespace() {
-                if matches!(word, "aur" | "and" | "اور") {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            for (at, word) in words.iter().enumerate() {
+                // "or" is Roman for "aur", but also English: "akram 5000 or 6000" is one line, so an
+                // "or" right before a number is no connector.
+                let before_number = words
+                    .get(at.saturating_add(1))
+                    .is_some_and(|next| next.chars().next().is_some_and(|c| c.is_ascii_digit()));
+                let connector = match word.to_lowercase().as_str() {
+                    "aur" | "and" | "اور" => true,
+                    "or" | "aor" => !before_number,
+                    _ => false,
+                };
+                if connector {
                     pieces.push(Vec::new());
                 } else if let Some(last) = pieces.last_mut() {
                     last.push(word);
@@ -711,6 +1036,8 @@ pub(super) struct Many {
     pub rows: Vec<Request>,
     /// The parts that were not entries the app could read.
     pub unread: Vec<String>,
+    /// The words each row of `rows` was read from, in the same order.
+    pub sources: Vec<String>,
 }
 
 /// Reads a message as several entries, or `None` when it is not one (fewer than two parts read).
@@ -720,6 +1047,19 @@ pub(super) struct Many {
 pub(super) fn read_many(text: &str) -> Option<Many> {
     let text = singular(text);
     let (head, body) = text.split_once(':').unwrap_or(("", text.as_str()));
+    // "haroon ki wasooli 10k or ans ki 20k add krdo": the "add" at the end of the last part says the
+    // whole message is new, so the "ki wasooli" of its first part is no saved entry. A "naya" or
+    // "add" inside one part is that part's own.
+    let tail_adds = parts_of(body)
+        .last()
+        .is_some_and(|last| hear::says_new(last));
+    let read_one = |part: &str| {
+        if (tail_adds && !hear::has_edit_mark(part)) || hear::says_new(part) {
+            hear::hear_as_new(part)
+        } else {
+            hear::hear(part)
+        }
+    };
     let mut kind = hear::hear(&format!("{head} 1")).map(|r| r.intent);
     // A header that names the kind ("wasooliyan:") says it is a list, even when only one part reads.
     let headed = kind.is_some();
@@ -738,7 +1078,7 @@ pub(super) fn read_many(text: &str) -> Option<Many> {
     let mut early = headed;
     if kind.is_none() {
         let found = parts.iter().enumerate().find_map(|(at, part)| {
-            hear::hear(part)
+            read_one(part)
                 .map(|r| r.intent)
                 .filter(|intent| kind_word(*intent).is_some())
                 .map(|intent| (at, intent))
@@ -748,27 +1088,52 @@ pub(super) fn read_many(text: &str) -> Option<Many> {
             early = at == 0;
         }
     }
+    let mut sources = Vec::new();
     let mut rows = Vec::new();
     let mut unread = Vec::new();
     for part in parts {
-        let read = hear::hear(&part).or_else(|| {
+        // "arshad ki wasooli" among other entries: a name and a kind with no amount. It is a row that
+        // asks "کتنی؟" (plan 114 L3); the command word is lent so the reader takes it for a new one.
+        // Only a part that says its own kind may be without an amount: chatter ("khud hi save kar
+        // do") that is lent the kind of the others is no row.
+        let digits = part.chars().any(char::is_numeric);
+        let own = read_one(&part).or_else(|| {
+            (!digits)
+                .then(|| hear::hear_as_new(&format!("{part} likho")))
+                .flatten()
+        });
+        let says_kind = own.is_some();
+        let read = own.or_else(|| {
             kind.filter(|intent| !against_kind(*intent, &part))
                 .filter(|intent| early || says_direction(*intent, &part))
                 .and_then(kind_word)
                 .and_then(|word| hear::hear(&format!("{word} {part}")))
         });
-        // A row names someone (or a head) and has an amount: chatter ("save kar do") is no row.
+        // A row names someone (or a head). A part with a number that is no amount is not guessed:
+        // it is unread.
         let entry = |request: &Request| {
             is_row_action(engine::action_of(request.intent))
                 && !request.words.is_empty()
-                && engine::amount_of(&request.numbers_text).is_some()
+                && (engine::amount_of(&request.numbers_text).is_some() || (says_kind && !digits))
         };
         match read {
-            Some(request) if entry(&request) => rows.push(request),
+            Some(request) if entry(&request) => {
+                rows.push(request);
+                sources.push(part);
+            }
             _ => unread.push(part),
         }
     }
-    (rows.len() >= 2 || (headed && !rows.is_empty())).then_some(Many { rows, unread })
+    // Without a header, one row at least has an amount: "akram aur arshad ki wasooli" is a question.
+    let priced = rows
+        .iter()
+        .any(|request| engine::amount_of(&request.numbers_text).is_some());
+    let listed = (headed && !rows.is_empty()) || (rows.len() >= 2 && priced);
+    listed.then_some(Many {
+        rows,
+        unread,
+        sources,
+    })
 }
 
 // ---- the commands of the engine --------------------------------------------------------------
@@ -784,29 +1149,54 @@ pub(super) fn open_many(
     text: &str,
     day: Option<hear::Day>,
 ) -> Result<Option<Finished>, ServiceError> {
-    let Some(many) = read_many(text) else {
+    // A part the app does not read is the model's (plan 114 L6): the engine sends the message there.
+    let Some(many) = read_many(text).filter(|many| many.unread.is_empty()) else {
         return Ok(None);
     };
-    if !many.unread.is_empty() || many.rows.len() > MAX_LIST_ROWS {
-        let too_many = many.rows.len() > MAX_LIST_ROWS;
-        return Ok(Some(nothing_drafted(
-            engine::fresh_id(run),
-            run,
-            many.unread,
-            too_many,
-        )?));
+    // "bijli ka kharcha 1200 kar do" beside other lines, with a saved bijli expense: that line asks
+    // "new or change?" and the others are ready (plan 114 E6, L3).
+    let mut either = Vec::new();
+    for (source, row) in many.sources.iter().zip(&many.rows) {
+        // A header that says خرچہ lends the word to the line.
+        let expense = matches!(
+            engine::action_of(row.intent),
+            DraftAction::ShopExpense | DraftAction::PersonalExpense
+        );
+        either.push(two_way_of(run, source, expense)?);
     }
+    // More than 50 lines: the first 50 are drafted, the panel says the rest goes in the next message.
+    let too_many = many.rows.len() > MAX_LIST_ROWS;
     let mut built = Vec::new();
-    for mut request in many.rows {
+    for (mut request, two_way) in many.rows.into_iter().zip(either).take(MAX_LIST_ROWS) {
         if request.day.is_none() {
             request.day = day;
         }
         let action = engine::action_of(request.intent);
-        built.push(engine::build_card(run, conversation_id, action, |card| {
+        let (mut card, unknown) = engine::build_card(run, conversation_id, action, |card| {
             engine::fill_request(run, card, &request)
-        })?);
+        })?;
+        card.either = two_way.map(Box::new);
+        built.push((card, unknown));
     }
-    open(run, conversation_id, built).map(Some)
+    open(run, conversation_id, built, too_many, Vec::new()).map(Some)
+}
+
+/// The change a part of a list may be instead of a new entry: it is said as "<owner> ka kharcha N
+/// kar do" and a saved expense answers to it. In a line read as an `expense`, the kind may come
+/// from the list's header.
+fn two_way_of(run: &Run<'_>, part: &str, expense: bool) -> Result<Option<TwoWay>, ServiceError> {
+    let request = if expense {
+        hear::two_way_expense_line(part)
+    } else {
+        hear::two_way_expense(part)
+    };
+    let Some(request) = request else {
+        return Ok(None);
+    };
+    Ok(super::edit::exists(run, &request)?.then(|| TwoWay {
+        request,
+        text: part.to_owned(),
+    }))
 }
 
 // ---- corrections and answers by chat ---------------------------------------------------------
@@ -839,6 +1229,20 @@ fn ordinal(word: &str) -> Option<usize> {
     None
 }
 
+/// "number 3", "row 3", "سطر 3": a number after a place word. Gives the number and where the
+/// words after it start.
+fn place_number(words: &[hear::Token]) -> Option<(usize, u32)> {
+    words.windows(2).enumerate().find_map(|(at, pair)| {
+        let (a, b) = (pair.first()?, pair.get(1)?);
+        let label = matches!(
+            a.key.as_str(),
+            "number" | "row" | "line" | "nambar" | "سطر" | "نمبر"
+        );
+        let number = label.then(|| b.raw.parse::<u32>().ok()).flatten()?;
+        Some((at.saturating_add(2), number))
+    })
+}
+
 /// Which row a message names: by its place or by the name of its party. Gives its index in the list.
 /// `None` for none, or for several.
 fn row_named(
@@ -858,16 +1262,7 @@ fn row_named(
     if let Some(place) = by_place {
         return at_place(place);
     }
-    // "number 3", "row 3", "سطر 3": a number after a place word.
-    let by_number = words.windows(2).find_map(|pair| {
-        let (a, b) = (pair.first()?, pair.get(1)?);
-        let label = matches!(
-            a.key.as_str(),
-            "number" | "row" | "line" | "nambar" | "سطر" | "نمبر"
-        );
-        label.then(|| b.raw.parse::<u32>().ok()).flatten()
-    });
-    if let Some(place) = by_number {
+    if let Some((_, place)) = place_number(words) {
         return at_place(place);
     }
     // "arshad wali 3500", "arshad ki jagah ...": the words before name the party; one row only. Words
@@ -890,18 +1285,27 @@ fn row_named(
         return None;
     }
     let mut found = list.rows.iter().enumerate().filter(|(_, row)| {
-        row.card
+        let mut own: Vec<String> = row
+            .card
             .as_ref()
             .and_then(|card| name_of(run, card))
-            .is_some_and(|name| {
-                let own: Vec<String> = engine::name_words(&name.name_ur)
+            .map(|name| {
+                engine::name_words(&name.name_ur)
                     .into_iter()
                     .chain(engine::name_words(&name.name_en))
-                    .collect();
-                before
-                    .iter()
-                    .all(|w| own.iter().any(|o| o.starts_with(w.as_str())))
+                    .collect()
             })
+            .unwrap_or_default();
+        // A name that is in no book ("faraz") still names its row.
+        own.extend(
+            row.unknown
+                .iter()
+                .flat_map(|words| engine::name_words(words)),
+        );
+        !own.is_empty()
+            && before
+                .iter()
+                .all(|w| own.iter().any(|o| o.starts_with(w.as_str())))
     });
     match (found.next(), found.next()) {
         (Some((index, _)), None) => Some(index),
@@ -912,8 +1316,28 @@ fn row_named(
 /// Applies what the words say to the card of a row: an amount, or a new party. `true` when a box
 /// changed.
 fn change_row(run: &Run<'_>, card: &mut CardState, said: &str) -> Result<bool, ServiceError> {
+    // "New or change?" is answered by its buttons first.
+    if card.either.is_some() {
+        return Ok(false);
+    }
     let said = said.trim();
-    if said.is_empty() {
+    // "500 kam kar do", "500 hata do": the number is not the new amount; the model reads it.
+    let changes = hear::tokens(said).iter().any(|t| {
+        LESS.iter()
+            .chain(&[
+                "zyada",
+                "ziada",
+                "زیادہ",
+                "plus",
+                "extra",
+                "hata",
+                "nikal",
+                "ہٹا",
+                "نکال",
+            ])
+            .any(|w| hear::key(w) == t.key)
+    });
+    if said.is_empty() || changes {
         return Ok(false);
     }
     let named = named_box(card.action);
@@ -949,6 +1373,89 @@ fn change_row(run: &Run<'_>, card: &mut CardState, said: &str) -> Result<bool, S
     Ok(matches!(read, engine::Read::Filled | engine::Read::Asked))
 }
 
+/// The verbs that take a row off the list, and the small words around them.
+const REMOVE_VERBS: [&str; 16] = [
+    "hata",
+    "hatao",
+    "hataen",
+    "hatayen",
+    "nikal",
+    "nikalo",
+    "nikaal",
+    "remove",
+    "delete",
+    "mita",
+    "ہٹا",
+    "ہٹاؤ",
+    "ہٹائیں",
+    "نکال",
+    "نکالو",
+    "مٹا",
+];
+const REMOVE_FILLERS: [&str; 17] = [
+    "do", "dein", "den", "dijiye", "karo", "kar", "ise", "isko", "ko", "line", "row", "please",
+    "دو", "دیں", "کرو", "کو", "سطر",
+];
+
+/// "faraz wali hata do", "teesri line nikal do": the row it names goes off the open list (plan 114
+/// L9). `None` when the words take nothing off, or name no single open row.
+fn remove_row(
+    run: &Run<'_>,
+    list: &mut ListState,
+    tokens: &[hear::Token],
+) -> Result<Option<Finished>, ServiceError> {
+    let is = |t: &hear::Token, words: &[&str]| words.iter().any(|w| hear::key(w) == t.key);
+    // "arshad wali se 500 hata do" takes 500 off: no line goes. Only a line's place may be a number,
+    // in any digits or in words ("paanch sau"); "do" is the command here, not two.
+    let rest = tokens
+        .iter()
+        .enumerate()
+        .filter(|(i, t)| {
+            !is(t, &REMOVE_FILLERS)
+                && ordinal(&t.raw).is_none()
+                && !i
+                    .checked_sub(1)
+                    .and_then(|b| tokens.get(b))
+                    .is_some_and(|b| {
+                        matches!(
+                            b.key.as_str(),
+                            "number" | "row" | "line" | "nambar" | "سطر" | "نمبر"
+                        )
+                    })
+        })
+        .map(|(_, t)| t.raw.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let amount_said = rest.chars().any(char::is_numeric)
+        || hear::says_money(tokens)
+        || !mandi_services::figures::question_numbers(&hear::money_words(&rest)).is_empty();
+    if amount_said || !tokens.iter().any(|t| is(t, &REMOVE_VERBS)) {
+        return Ok(None);
+    }
+    let naming: Vec<hear::Token> = tokens
+        .iter()
+        .filter(|t| !is(t, &REMOVE_VERBS) && !is(t, &REMOVE_FILLERS))
+        .cloned()
+        .collect();
+    let Some(index) = row_named(run, list, &naming, true) else {
+        return Ok(None);
+    };
+    let Some(draft_id) = list.rows.get(index).map(|row| row.draft_id.clone()) else {
+        return Ok(None);
+    };
+    // A row that was saved is a saved entry: nothing here takes it back.
+    let open =
+        assistant_drafts::get(run.d.ctx, &draft_id)?.is_some_and(|draft| draft.outcome == "open");
+    if !open {
+        return Ok(None);
+    }
+    engine::end(run, &draft_id, DraftOutcome::Left);
+    list.rows.remove(index);
+    let finished = reply_of(shown(run, list)?);
+    run.d.runtime.put_list(list.clone());
+    Ok(Some(finished))
+}
+
 /// A correction of a row by chat. `None` when the message names no single row or changes nothing.
 fn correct(
     run: &Run<'_>,
@@ -959,6 +1466,9 @@ fn correct(
         return Ok(None);
     }
     let tokens = hear::tokens(text);
+    if let Some(finished) = remove_row(run, list, &tokens)? {
+        return Ok(Some(finished));
+    }
     // "X ki jagah Y": X names the row, Y is the new value.
     let split = tokens.iter().position(|t| {
         matches!(
@@ -1003,10 +1513,13 @@ fn correct(
             })
             .map_or_else(
                 || {
+                    // The words that name the line are no new value: "line 2" is not 2 rupees.
                     tokens
                         .iter()
                         .position(|t| ordinal(&t.raw).is_some())
-                        .map_or(0, |at| at.saturating_add(1))
+                        .map(|at| at.saturating_add(1))
+                        .or_else(|| place_number(&tokens).map(|(end, _)| end))
+                        .unwrap_or_default()
                 },
                 |at| at.saturating_add(1),
             );
@@ -1017,6 +1530,9 @@ fn correct(
             .collect::<Vec<_>>()
             .join(" ")
     };
+    if said.trim().is_empty() {
+        return Ok(None);
+    }
     let Some(row) = list.rows.get_mut(index) else {
         return Ok(None);
     };
@@ -1060,60 +1576,158 @@ fn correct(
 /// True when a typed text may answer the box a row asks: a bare number for the amount, words with no
 /// number for a record. "arshad 2500" answers no box: it names another row.
 fn fits_box(key: &str, text: &str) -> bool {
-    let has_number = text.chars().any(|c| c.is_ascii_digit());
     if key == "amount" {
-        hear::strip_numbers(text).is_empty()
-    } else {
-        !has_number
+        // "2 wali", "2 ko", "2 number" name a line: they are no 2 rupees.
+        let names_line = text.split_whitespace().count() > 1
+            && said_line(text)
+                .is_some_and(|n| usize::try_from(n).is_ok_and(|n| n <= MAX_LIST_ROWS));
+        return !names_line && hear::strip_numbers(text).is_empty();
     }
+    // No name has a number in any digits, and a message that takes something off a line ("۵۰۰ ہٹا
+    // دو") is no name either: it never overwrites the name a line still waits for.
+    !text.chars().any(char::is_numeric)
+        && !hear::tokens(text)
+            .iter()
+            .any(|t| REMOVE_VERBS.iter().any(|w| hear::key(w) == t.key))
 }
 
-/// A short answer typed in the chat: it answers the first row that asks (rule W15). `None` when no
-/// row asks or the words are no answer to it.
+/// The line a short message names: "2", "۲", "line 2", "2 number", "دوسری والی". `None` when it
+/// says anything else. `Some(0)` is "the last one", which names none by itself.
+fn said_line(text: &str) -> Option<u32> {
+    const AROUND: &[&str] = &[
+        "line", "number", "wali", "wala", "ko", "لائن", "نمبر", "والی", "والا", "کو",
+    ];
+    let digits = hear::ascii_digits(text);
+    let mut said = digits
+        .split_whitespace()
+        .map(|word| word.trim_matches(['.', ',', '،', '۔']))
+        .filter(|word| !AROUND.iter().any(|a| hear::key(a) == hear::key(word)));
+    let word = said.next()?;
+    if said.next().is_some() {
+        return None;
+    }
+    word.parse()
+        .ok()
+        .or_else(|| ordinal(word).and_then(|place| u32::try_from(place).ok()))
+}
+
+/// A short answer typed in the chat goes to the row it answers (rule W15, plan 114 L8): the row
+/// whose box the words fill by themselves ("anas lahore wala" for the row that asks which انس).
+/// When two rows could take the words, none takes them: both keep their buttons, nothing is
+/// guessed. When no row is filled by them, the first row that asks with no buttons takes them. `None`
+/// when no row asks or the words are no answer to any.
 fn answer_first(
     run: &Run<'_>,
     list: &mut ListState,
     text: &str,
 ) -> Result<Option<Finished>, ServiceError> {
+    // "which line?" was asked: "2", "۲", "line 2" or "دوسری والی" names it. While it is asked, a
+    // number no higher than the last line is a line, never an amount ("۲" is not 2 rupees). Any
+    // other message ends the question.
+    if let Some(pending) = list.which_line.take() {
+        let last = list
+            .rows
+            .iter()
+            .map(|row| row.number)
+            .max()
+            .unwrap_or_default();
+        if let Some(number) = said_line(text).filter(|number| *number <= last) {
+            if let Some(finished) = give_to_line(run, list, &pending, number)? {
+                return Ok(Some(finished));
+            }
+            list.which_line = Some(pending);
+            let finished = reply_of(shown(run, list)?);
+            run.d.runtime.put_list(list.clone());
+            return Ok(Some(finished));
+        }
+        run.d.runtime.put_list(list.clone());
+    }
     if hear::reads_like_a_question(text) || text.split_whitespace().count() > 6 {
         return Ok(None);
     }
-    for row in &mut list.rows {
-        let Some(mut card) = row.card.take() else {
+    // The rows that wait, with the box each asks, and the rows the words fill by themselves.
+    let mut waiting: Vec<(usize, String)> = Vec::new();
+    let mut filled: Vec<usize> = Vec::new();
+    for (index, row) in list.rows.iter().enumerate() {
+        let Some(card) = &row.card else {
             continue;
         };
-        let asks = assistant_drafts::get(run.d.ctx, &row.draft_id)?
-            .is_some_and(|d| d.outcome == "open")
-            && card.offered.is_none()
-            && !card.missing().is_empty();
-        if !asks {
-            row.card = Some(card);
+        let open =
+            assistant_drafts::get(run.d.ctx, &row.draft_id)?.is_some_and(|d| d.outcome == "open");
+        let Some(key) = card.missing().into_iter().next() else {
+            continue;
+        };
+        if !open || card.either.is_some() || !fits_box(&key, text) {
             continue;
         }
-        let key = card.missing().into_iter().next().unwrap_or_default();
-        if !fits_box(&key, text) {
-            row.card = Some(card);
-            return Ok(None);
+        let mut trial = card.clone();
+        if matches!(
+            engine::read_into(run, &mut trial, &key, text)?,
+            engine::Read::Filled
+        ) {
+            filled.push(index);
         }
-        let read = engine::read_into(run, &mut card, &key, text)?;
-        row.card = Some(card);
-        return match read {
-            engine::Read::Unreadable => Ok(None),
-            engine::Read::NotFound => {
-                row.unknown = Some(hear::strip_numbers(text));
-                let finished = reply_of(shown(run, list)?);
-                run.d.runtime.put_list(list.clone());
-                Ok(Some(finished))
-            }
-            _ => {
-                row.unknown = None;
-                let finished = reply_of(shown(run, list)?);
-                run.d.runtime.put_list(list.clone());
-                Ok(Some(finished))
-            }
-        };
+        waiting.push((index, key));
     }
-    Ok(None)
+    let chosen = match filled.as_slice() {
+        [only] => Some(*only),
+        [] => waiting.iter().map(|(index, _)| *index).find(|index| {
+            list.rows
+                .get(*index)
+                .and_then(|r| r.card.as_ref())
+                .is_some_and(|c| c.offered.is_none())
+        }),
+        // Two rows could take it: neither is filled, and he is asked which (L8).
+        _ => {
+            list.which_line = Some(WhichLine {
+                text: text.to_owned(),
+                lines: filled
+                    .iter()
+                    .filter_map(|index| {
+                        let number = list.rows.get(*index)?.number;
+                        let (_, key) = waiting.iter().find(|(i, _)| i == index)?;
+                        Some((number, key.clone()))
+                    })
+                    .collect(),
+            });
+            let finished = reply_of(shown(run, list)?);
+            run.d.runtime.put_list(list.clone());
+            return Ok(Some(finished));
+        }
+    };
+    let Some(index) = chosen else {
+        return Ok(None);
+    };
+    let Some(key) = waiting
+        .iter()
+        .find(|(i, _)| *i == index)
+        .map(|(_, k)| k.clone())
+    else {
+        return Ok(None);
+    };
+    let Some(row) = list.rows.get_mut(index) else {
+        return Ok(None);
+    };
+    let Some(mut card) = row.card.take() else {
+        return Ok(None);
+    };
+    let read = engine::read_into(run, &mut card, &key, text)?;
+    row.card = Some(card);
+    match read {
+        engine::Read::Unreadable => Ok(None),
+        engine::Read::NotFound => {
+            row.unknown = Some(hear::strip_numbers(text));
+            let finished = reply_of(shown(run, list)?);
+            run.d.runtime.put_list(list.clone());
+            Ok(Some(finished))
+        }
+        _ => {
+            row.unknown = None;
+            let finished = reply_of(shown(run, list)?);
+            run.d.runtime.put_list(list.clone());
+            Ok(Some(finished))
+        }
+    }
 }
 
 /// A correction of a row of the list on screen, read before the editor of saved entries (a row not
@@ -1126,6 +1740,13 @@ pub(crate) fn try_correct(
     conv: &Conversation,
     text: &str,
 ) -> Result<Option<Finished>, ServiceError> {
+    // "line 2" or "دوسری والی" answers "which line?": it is no correction, edit or new entry.
+    if said_line(text).is_some()
+        && let Some(mut list) = on_screen(run, &conv.id)
+        && list.which_line.is_some()
+    {
+        return answer_first(run, &mut list, text);
+    }
     if hear::hear(text).is_some() {
         return Ok(None);
     }
@@ -1184,6 +1805,9 @@ pub(crate) fn answer(
     let Some(mut list) = d.runtime.list_with(&input.conversation_id, &input.draft_id) else {
         return Ok(None);
     };
+    if input.key == LINE_KEY {
+        return answer_line(d, list, input).map(Some);
+    }
     let Some(row) = list.rows.iter_mut().find(|r| r.draft_id == input.draft_id) else {
         return Ok(None);
     };
@@ -1209,7 +1833,9 @@ pub(crate) fn answer(
     }
     let outcome = result.and_then(|mut reply| {
         let run = Run::new(d)?;
-        reply.draft = None;
+        // The row's own card is shown in the list. Another card is the saved entry its "change"
+        // opened, and goes with the list.
+        reply.draft = reply.draft.take().filter(|card| card.draft_id != draft_id);
         reply.outcome = AskOutcome::Draft;
         reply.list = Some(shown(&run, &mut list)?);
         Ok(reply)
@@ -1254,6 +1880,19 @@ pub fn refresh(d: &Deps<'_>, input: &AssistantListRefreshInput) -> Result<AskRep
 
 #[cfg(test)]
 mod tests {
+
+    /// "or" is Roman for "aur" and also English: before a number it is no line break (money agent).
+    #[test]
+    fn or_before_a_number_is_no_connector() {
+        assert_eq!(
+            super::parts_of("akram 5000 or 6000"),
+            vec!["akram 5000 or 6000"]
+        );
+        assert_eq!(
+            super::parts_of("haroon 10k or ans 20k or mani 50k"),
+            vec!["haroon 10k", "ans 20k", "mani 50k"]
+        );
+    }
     use super::*;
 
     #[test]

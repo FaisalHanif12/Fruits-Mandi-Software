@@ -601,9 +601,14 @@ fn points_at_saved(toks: &[Token]) -> (bool, bool) {
             || (i >= 2 && entry_noun(noun) && any_label(i))
             || (i >= 2 && venture_noun(noun) && header_label(i))
     });
-    // "5000 wali qist": the wali stands before the entry it picks.
+    // "5000 wali qist": the wali stands before the entry it picks. "shahpur wale bagh ki qist" and
+    // "bagh wala maal" say which garden, and "lahore wali dukan" which shop: none picks an entry.
     let wali = toks.iter().enumerate().any(|(i, (_, k))| {
-        wali_words().contains(k) && (i.saturating_add(1)..toks.len()).any(entry_noun)
+        wali_words().contains(k)
+            && !venture_noun(i.saturating_add(1))
+            && !is(toks, i.saturating_add(1), shop_words())
+            && !i.checked_sub(1).is_some_and(venture_noun)
+            && (i.saturating_add(1)..toks.len()).any(entry_noun)
     }) && !has(toks, write_words());
     let numbers = toks
         .iter()

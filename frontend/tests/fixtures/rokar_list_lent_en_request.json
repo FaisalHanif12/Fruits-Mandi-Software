@@ -11,7 +11,10 @@
     "sort": null,
     "to": "10-10-2026",
     "voucher_type": null,
-    "voucher_types": ["money_lent", "money_lent_return"]
+    "voucher_types": [
+      "money_lent",
+      "money_lent_return"
+    ]
   },
   "paper": null
 }

@@ -21,7 +21,7 @@ use serde_json::json;
 
 use super::engine::{Found, answer_name, found_of, has_urdu, plain_option};
 use super::keys::FieldKind;
-use crate::answer::AnswerOption;
+use crate::answer::{AnswerOption, OptionRole};
 use crate::fill;
 use crate::results::Node;
 use crate::run::Run;
@@ -70,7 +70,9 @@ pub(super) fn find_account_by_role(
 fn account_option(hit: &AccountHit) -> AnswerOption {
     let mut name = answer_name(&hit.name_ur, &hit.name_en, Some(&hit.code));
     name.tag.clone_from(&hit.tag);
-    plain_option(format!("a{}", hit.id), name)
+    let mut option = plain_option(format!("a{}", hit.id), name);
+    option.role = Some(OptionRole::of_account(hit.account_type));
+    option
 }
 
 /// The accounts of a scope of the account search that `keep` accepts. A name typed whole that is
@@ -137,6 +139,14 @@ pub(super) fn find_any_account(run: &Run<'_>, words: &str) -> Result<Found, Serv
 /// A payable khata (PRD FR-16.15): کرایہ, مزدوری, منشیانہ, کرایہ سٹور. The Roman word of the glossary
 /// is tried as its English name when the typed word itself finds nothing.
 pub(super) fn find_payable_khata(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
+    let found = find_payable_khata_once(run, words)?;
+    match without_decor(words) {
+        Some(short) if matches!(found, Found::Nothing) => find_payable_khata_once(run, &short),
+        _ => Ok(found),
+    }
+}
+
+fn find_payable_khata_once(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
     let query = words.trim();
     let read = |text: &str| -> Result<Vec<AnswerOption>, ServiceError> {
         let found = vouchers::payable_khatas(
@@ -149,10 +159,12 @@ pub(super) fn find_payable_khata(run: &Run<'_>, words: &str) -> Result<Found, Se
             .rows
             .into_iter()
             .map(|k| {
-                plain_option(
+                let mut option = plain_option(
                     format!("a{}", k.account_id),
                     answer_name(&k.name_ur, &k.name_en, Some(&k.code)),
-                )
+                );
+                option.role = Some(OptionRole::Khata);
+                option
             })
             .collect())
     };
@@ -199,10 +211,12 @@ pub(super) fn payable_khata_options(run: &Run<'_>) -> Vec<AnswerOption> {
                 .rows
                 .into_iter()
                 .map(|k| {
-                    plain_option(
+                    let mut option = plain_option(
                         format!("a{}", k.account_id),
                         answer_name(&k.name_ur, &k.name_en, Some(&k.code)),
-                    )
+                    );
+                    option.role = Some(OptionRole::Khata);
+                    option
                 })
                 .collect()
         })
@@ -218,12 +232,77 @@ pub(super) fn find_in_scope(
     prefix: char,
     words: &str,
 ) -> Result<Found, ServiceError> {
+    let found = find_in_scope_once(run, scope, prefix, words)?;
+    match without_decor(words) {
+        Some(short) if matches!(found, Found::Nothing) => {
+            find_in_scope_once(run, scope, prefix, &short)
+        }
+        _ => Ok(found),
+    }
+}
+
+/// Words that only decorate a name: "bijli bill", "freight wale", "adnan beopari", "ehsan bhai".
+/// They are dropped only when the whole words find nothing.
+const DECOR: [&str; 24] = [
+    "bill",
+    "bil",
+    "بل",
+    "wala",
+    "wale",
+    "wali",
+    "walon",
+    "walay",
+    "والا",
+    "والے",
+    "والی",
+    "والوں",
+    "beopari",
+    "byopari",
+    "بیوپاری",
+    "gahak",
+    "gahaq",
+    "گاہک",
+    "sahab",
+    "sahib",
+    "صاحب",
+    "bhai",
+    "بھائی",
+    "khata",
+];
+
+/// The words without their decoration, when some was there and some name is left.
+pub(super) fn without_decor(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let kept: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|w| !DECOR.contains(&w.to_lowercase().as_str()))
+        .collect();
+    (!kept.is_empty() && kept.len() < all.len()).then(|| kept.join(" "))
+}
+
+fn find_in_scope_once(
+    run: &Run<'_>,
+    scope: SearchScope,
+    prefix: char,
+    words: &str,
+) -> Result<Found, ServiceError> {
     let query = words.trim();
     if query.is_empty() {
         return Ok(Found::Nothing);
     }
     let mut hits = search::search(&run.snap, run.d.actor, scope, query, ASK)?;
-    if hits.is_empty() && query.chars().any(|c| c.is_ascii_alphabetic()) && !has_urdu(query) {
+    // A roman word that is no whole word of any name found ("aam" finds "Amrood" by its sound) is
+    // tried as its Urdu spelling too: "آم" is Mango, and no part of "امرود" (RU-G05).
+    let typed = super::engine::name_words(query);
+    let holds = |h: &mandi_services::core::search::SearchHit| {
+        let mut own = super::engine::name_words(&h.name_en);
+        own.extend(super::engine::name_words(&h.name_ur));
+        own.extend(super::engine::name_words(&h.code));
+        !typed.is_empty() && typed.iter().all(|word| own.contains(word))
+    };
+    if !hits.iter().any(holds) && query.chars().any(|c| c.is_ascii_alphabetic()) && !has_urdu(query)
+    {
         let suggestions =
             translit::suggest(&run.snap, query, Direction::ToUrdu).unwrap_or_default();
         for suggestion in suggestions {
@@ -231,7 +310,12 @@ pub(super) fn find_in_scope(
             let again = search::search(&run.snap, run.d.actor, scope, &suggestion.text, ASK)?;
             let again: Vec<_> = again
                 .into_iter()
-                .filter(|h| text::search_ur(&h.name_ur).contains(&wanted))
+                // Each word of the spelling is a whole word of the name: "آم" is no part of "امرود".
+                .filter(|h| {
+                    let own = text::search_ur(&h.name_ur);
+                    let own: Vec<&str> = own.split_whitespace().collect();
+                    wanted.split_whitespace().all(|w| own.contains(&w))
+                })
                 .collect();
             if !again.is_empty() {
                 hits = again;

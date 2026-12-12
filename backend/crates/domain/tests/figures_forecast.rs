@@ -583,6 +583,16 @@ fn nothing_overflows_silently() {
 
 // ---- question_numbers ---------------------------------------------------------------------------
 
+/// A new line starts another line of a list: its number never joins the one above (plan 114 L6).
+#[test]
+fn an_amount_is_never_joined_across_a_new_line() {
+    let numbers: Vec<i64> = question_numbers("akram 3 lakh\n50 hazar arshad")
+        .iter()
+        .map(|n| n.number)
+        .collect();
+    assert_eq!(numbers, [300_000, 50_000]);
+}
+
 fn numbers(text: &str) -> Vec<(i64, NumberUnit)> {
     question_numbers(text)
         .iter()
@@ -655,10 +665,11 @@ fn digits_of_every_script_are_read() {
 
 #[test]
 fn what_is_not_a_number_is_not_read() {
-    // A plain decimal, a number word, a number too long, and a lakh that does not come out whole.
+    // A plain decimal, a number word with no scale word, a number too long, and a lakh that does not
+    // come out whole. A number word before lakh or hazar is read ("تین لاکھ" is 300,000, plan 114 C1).
     assert!(question_numbers("2.5").is_empty());
     assert!(question_numbers("teen mahine").is_empty());
-    assert!(question_numbers("تین لاکھ").is_empty());
+    assert_eq!(numbers("تین لاکھ"), vec![(300_000, NumberUnit::Amount)]);
     assert!(question_numbers("1234567890123456789012").is_empty());
     assert!(question_numbers("0.0000001 lakh").is_empty());
     assert!(question_numbers("").is_empty());
@@ -670,7 +681,7 @@ fn what_is_not_a_number_is_not_read() {
 }
 
 #[test]
-fn a_date_gives_its_parts_and_at_most_twenty_numbers_are_read() {
+fn a_date_gives_its_parts_and_at_most_sixty_numbers_are_read() {
     assert_eq!(
         numbers("10-10-2026"),
         vec![
@@ -679,7 +690,7 @@ fn a_date_gives_its_parts_and_at_most_twenty_numbers_are_read() {
             (2_026, NumberUnit::Plain)
         ]
     );
-    let many = (1..=50)
+    let many = (1..=70)
         .map(|n| n.to_string())
         .collect::<Vec<_>>()
         .join(" ");
@@ -718,24 +729,188 @@ fn amounts_next_to_each_other_are_one_amount() {
 
 #[test]
 fn multiplier_words_the_app_does_not_read_skip_the_number() {
-    // "3 thousand" must never become a plain 3 (a target 1,000 times too small).
-    for text in [
-        "3 thousand",
-        "50k",
-        "50 K",
-        "2 million",
-        "5 sau",
-        "1 billion",
-        "3 hundred",
-        "٣ ارب",
-    ] {
+    // "3 million" must never become a plain 3 (a target 1,000,000 times too small).
+    for text in ["2 million", "1 billion", "٣ ارب"] {
         assert!(question_numbers(text).is_empty(), "{text}");
     }
     // The numbers around it are still read.
     assert_eq!(
-        numbers("3 thousand aur 6 mahine"),
+        numbers("3 million aur 6 mahine"),
         vec![(6, NumberUnit::Months)]
     );
+}
+
+/// Plan 114 C1 (PRD FR-7.94, S3): every form of an amount the Owner types is read as whole rupees.
+#[test]
+fn the_amount_forms_the_owner_types_are_read() {
+    use NumberUnit::{Amount, Plain};
+    for (text, rupees, unit) in [
+        ("10k", 10_000, Amount),
+        ("10K", 10_000, Amount),
+        ("1.5k", 1_500, Amount),
+        ("3 thousand", 3_000, Amount),
+        ("10 hazar", 10_000, Amount),
+        ("das hazar", 10_000, Amount),
+        ("DAS HAZAR", 10_000, Amount),
+        ("دس ہزار", 10_000, Amount),
+        ("1.5 lakh", 150_000, Amount),
+        ("dedh lakh", 150_000, Amount),
+        ("ڈیڑھ لاکھ", 150_000, Amount),
+        ("dhai hazar", 2_500, Amount),
+        ("sawa lakh", 125_000, Amount),
+        ("do lakh", 200_000, Amount),
+        ("ek lakh pachas hazar", 150_000, Amount),
+        ("teen sau", 300, Amount),
+        ("5 sau", 500, Amount),
+        ("3 hundred", 300, Amount),
+        ("5 hazar 3 sau", 5_300, Amount),
+        ("3 lakh 50k", 350_000, Amount),
+        ("haroon ki wasooli 10k add krdo", 10_000, Amount),
+        ("10,000", 10_000, Plain),
+        ("3,00,000", 300_000, Plain),
+        ("10000/-", 10_000, Plain),
+        ("۱۰۰۰۰", 10_000, Plain),
+        ("١٠٠٠٠", 10_000, Plain),
+    ] {
+        assert_eq!(numbers(text), vec![(rupees, unit)], "{text}");
+    }
+}
+
+/// Plan 114 Section 18.5 (live gate RU-K04): the number words as a keyboard spells them. "pandra sau"
+/// is 1,500. A number word with no scale word after it stays a word ("pandra tareekh").
+#[test]
+fn spoken_numbers_are_read_in_the_spellings_the_keyboard_gives() {
+    use NumberUnit::Amount;
+    for (text, rupees) in [
+        ("pandra sau", 1_500),
+        ("pandrah sau", 1_500),
+        ("pachis sau", 2_500),
+        ("pandra hazar", 15_000),
+        ("pandra lakh", 1_500_000),
+        ("gyara hazar", 11_000),
+        ("sola sau", 1_600),
+        ("bis hazar", 20_000),
+        ("dedh sau", 150),
+        ("dhai sau", 250),
+        ("sawa sau", 125),
+        ("paune do sau", 175),
+        ("saadhe teen sau", 350),
+    ] {
+        assert_eq!(numbers(text), vec![(rupees, Amount)], "{text}");
+    }
+    // The line the live gate lost: the amount is in it.
+    assert_eq!(
+        numbers("bijli ka kharcha pandra sau"),
+        vec![(1_500, Amount)]
+    );
+    // No scale word after it: not a number.
+    // "bara" (big) and "tera" (your) are not number words: a wrong amount is worse than asking.
+    for text in [
+        "pandra tareekh ko",
+        "bara bagh",
+        "tera naam",
+        "tera hazaro ka nuqsan hua",
+        "bara hazaro ka maal",
+        "tera lakh lakh shukar",
+    ] {
+        assert!(question_numbers(text).is_empty(), "{text}");
+    }
+}
+
+/// Money agent review of plan 114 C1: a "k" that stands apart from its number is the Roman "ke" or
+/// "ki", never a thousand. It would make an amount 1,000 times too big.
+#[test]
+fn a_k_apart_from_its_number_is_not_a_thousand() {
+    for text in [
+        "akram se 3000 k hisab se wasooli",
+        "bijli 3000 k bill ka kharcha",
+        "5000 k aam",
+        "akram ki adaigi kar do k usne manga hai",
+        "das k note",
+        "50 K",
+    ] {
+        assert!(question_numbers(text).is_empty(), "{text}");
+    }
+    assert_eq!(
+        numbers("likh do k haroon ne 5000 diye"),
+        vec![(5_000, NumberUnit::Plain)]
+    );
+    // Touching the digits it is a thousand.
+    assert_eq!(numbers("10k"), vec![(10_000, NumberUnit::Amount)]);
+}
+
+/// "saadhe", "paune" and "sawa" before a number change it by a half or a quarter: reading only the
+/// number would make 3,500 into 3,000 and 1,75,000 into 2,00,000.
+#[test]
+fn half_and_quarter_words_before_a_number_are_read_exactly() {
+    use NumberUnit::Amount;
+    for (text, rupees) in [
+        ("saadhe teen hazar", 3_500),
+        ("saadhe 3 hazar", 3_500),
+        ("paune do lakh", 175_000),
+        ("sawa do lakh", 225_000),
+        ("sawa lakh", 125_000),
+        ("ساڑھے تین ہزار", 3_500),
+        ("پونے دو لاکھ", 175_000),
+        ("saadhe teen sau", 350),
+    ] {
+        assert_eq!(numbers(text), vec![(rupees, Amount)], "{text}");
+    }
+}
+
+/// A spoken number the app cannot place next to an amount makes the amount unreadable, so the line
+/// asks it: reading only "1 lakh" of "ek lakh pachpanx hazar" would be 55,000 short.
+#[test]
+fn an_unplaced_number_word_next_to_an_amount_is_not_guessed() {
+    use NumberUnit::Amount;
+    for text in [
+        "ek lakh pachpanx hazar",
+        "do hazar paintees",
+        "teen hazar chhattees",
+    ] {
+        assert!(question_numbers(text).is_empty(), "{text}");
+    }
+    assert_eq!(numbers("ek lakh pachpan hazar"), vec![(155_000, Amount)]);
+    assert_eq!(numbers("teen hazar chhe sau"), vec![(3_600, Amount)]);
+    assert_eq!(numbers("ek hazar char sau"), vec![(1_400, Amount)]);
+}
+
+/// Money agent, plan 114 round 4: a word the number table lacks between a crore and a lakh never
+/// reads as a small amount, the Urdu numbers 11 to 99 are in the table, and "do" or "saath" right
+/// after an amount stay words ("akram ko 5 hazar do" is "give").
+#[test]
+fn a_missing_number_word_between_crore_and_lakh_is_never_fifty_rupees() {
+    use NumberUnit::Amount;
+    // A spelling the table lacks ("pachhees"); "pachis" is in it since plan 114 18.5.
+    for text in ["ek crore pachhees lakh", "ایک کروڑ پنجیس لاکھ"] {
+        assert!(question_numbers(text).is_empty(), "{text}");
+    }
+    assert_eq!(numbers("ایک کروڑ پچیس لاکھ"), vec![(12_500_000, Amount)]);
+    assert_eq!(numbers("دو کروڑ بارہ لاکھ"), vec![(21_200_000, Amount)]);
+    assert_eq!(numbers("ek crore pachees lakh"), vec![(12_500_000, Amount)]);
+    assert_eq!(numbers("ek crore pachis lakh"), vec![(12_500_000, Amount)]);
+    assert_eq!(numbers("akram ko 5 hazar do"), vec![(5_000, Amount)]);
+    assert_eq!(numbers("10 hazar saath le gaya"), vec![(10_000, Amount)]);
+    assert_eq!(numbers("5 lakh do hazar"), vec![(502_000, Amount)]);
+    assert!(mandi_domain::figures::number_after_scale(
+        "do hazar paintees"
+    ));
+    assert!(!mandi_domain::figures::number_after_scale(
+        "akram ko 5 hazar do"
+    ));
+}
+
+/// An amount that is not whole rupees is not read at all (plan 114 S4).
+#[test]
+fn an_amount_that_is_not_whole_rupees_is_not_read() {
+    for text in ["1.2345k", "2.5 sau 1", "0.0005 lakh"] {
+        let found = question_numbers(text);
+        assert!(found.iter().all(|n| n.number != 1_234), "{text}: {found:?}");
+    }
+    assert!(question_numbers("1.2345k").is_empty());
+    // A number word with no scale word after it is no number ("do" is also "give").
+    assert!(question_numbers("kar do").is_empty());
+    assert!(question_numbers("das aadmi").is_empty());
 }
 
 #[test]
@@ -768,8 +943,6 @@ fn an_amount_followed_by_a_bare_number_is_not_read_at_all() {
     for text in [
         "3 lakh 50 ka target",
         "3 lakh 50",
-        "5 hazar 3 sau",
-        "3 lakh50k",
         "3 lakh 2.5",
         "3 lakh 5,000 se zyada",
     ] {
@@ -1065,7 +1238,7 @@ proptest! {
         }
     }
 
-    /// Reading numbers never panics, on any text, and reads at most twenty.
+    /// Reading numbers never panics, on any text, and reads at most sixty.
     #[test]
     fn question_numbers_never_panic(text in ".*") {
         prop_assert!(question_numbers(&text).len() <= MAX_QUESTION_NUMBERS);
@@ -1847,4 +2020,27 @@ proptest! {
         let e = to_year_end(&h, ym(2026, current_month), None);
         prop_assert_eq!(year_total(&e, Method::SameGrowth), Some(12 * a + 66 * b));
     }
+}
+
+/// Lead ruling on BK-V02: "25 hazar 500" is one amount, 25,500. Only a whole count of hundreds right
+/// after a hazar joins, and not when a word of a count follows.
+#[test]
+fn hundreds_right_after_a_hazar_are_one_amount() {
+    let n = question_numbers("haroon ke khate mein 25 hazar 500 jama karo");
+    assert_eq!(
+        n.iter().map(|q| (q.number, q.unit)).collect::<Vec<_>>(),
+        vec![(25_500, NumberUnit::Amount)]
+    );
+    assert_eq!(n[0].text, "25 hazar 500");
+    assert_eq!(numbers("3 hazar 900"), vec![(3_900, NumberUnit::Amount)]);
+    // A count of boxes, a part that is not whole hundreds, or a lakh is not joined.
+    assert!(question_numbers("5 hazar 200 peti").is_empty());
+    assert!(question_numbers("25 hazar 5").is_empty());
+    assert!(question_numbers("25 hazar 250").is_empty());
+    assert!(question_numbers("3 lakh 500").is_empty());
+    // Urdu and spoken words of a count, a unit stuck to the number, and a fraction of hazar.
+    assert!(question_numbers("5 ہزار 200 پیٹی").is_empty());
+    assert!(question_numbers("5 hazar 200 nag").is_empty());
+    assert!(question_numbers("5 hazar 200peti").is_empty());
+    assert!(question_numbers("2.5 hazar 500").is_empty());
 }

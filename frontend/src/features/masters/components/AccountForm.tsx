@@ -26,6 +26,8 @@ import {
 import { displayName, useLanguage } from '../../../shared/i18n';
 import { SHORTCUTS, useEscape, useFormNavigation, useShortcut } from '../../../shared/keyboard';
 import type { SearchHit } from '../../../shared/search';
+import { withFill } from '../../../shared/navigation';
+import type { NewAccountSearch } from '../account-search';
 import {
   AccountPicker,
   Button,
@@ -107,6 +109,8 @@ interface AccountFormProps {
   today: string;
   /** Set when the form is opened above another screen instead of being a screen of its own. */
   embedded?: EmbeddedAccount | undefined;
+  /** What a new account starts with from the address (the assistant's "مکمل فارم", plan 114 U2). */
+  seed?: NewAccountSearch | undefined;
 }
 
 const URDU_LETTER = /[؀-ۿ]/;
@@ -149,14 +153,16 @@ const FIELD_PATHS = [
   'note',
 ];
 
-export function AccountForm({ account, today, embedded }: AccountFormProps) {
+export function AccountForm({ account, today, embedded, seed }: AccountFormProps) {
   const { l10n } = useLocalization();
   const language = useLanguage();
   const grouping = useGrouping();
   const navigate = useNavigate();
   const isNew = account === null;
   const controls = useCoaControls();
-  const [type, setType] = useState<AccountType>(account?.account_type ?? embedded?.type ?? 'buyer');
+  const [type, setType] = useState<AccountType>(
+    account?.account_type ?? embedded?.type ?? seed?.type ?? 'buyer',
+  );
   const kind: AccountKind = type;
   const [controlId, setControlId] = useState<number | null>(account?.control.id ?? null);
   const nextCode = useAccountNextCode(
@@ -168,8 +174,14 @@ export function AccountForm({ account, today, embedded }: AccountFormProps) {
   // The form starts from the account that was read, once.
   const [initial] = useState(() => {
     if (account !== null) return accountValuesOf(account, grouping);
-    const fresh = newAccountValues(embedded?.type ?? 'buyer', null, '', today);
-    return embedded === undefined ? fresh : { ...fresh, names: namesOfText(embedded.text) };
+    const fresh = newAccountValues(embedded?.type ?? seed?.type ?? 'buyer', null, '', today);
+    if (embedded !== undefined) return { ...fresh, names: namesOfText(embedded.text) };
+    if (seed === undefined) return fresh;
+    const filled = withFill(fresh, seed);
+    return {
+      ...filled,
+      names: { urdu: seed.nameUr ?? '', english: seed.nameEn ?? '' },
+    };
   });
   const [values, setValues] = useState<AccountFormValues>(initial);
   const [baseline, setBaseline] = useState<AccountFormValues>(initial);

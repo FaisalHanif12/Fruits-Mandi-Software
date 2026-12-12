@@ -282,11 +282,7 @@ export function ExpenseCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <>
                 {type === 'shop_expense' ? (
                   <ShareAmounts
@@ -322,7 +318,7 @@ export function ExpenseCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={EXPENSE_PATHS[type]} />
+            <SaveRefusal error={problems} fieldsShown={EXPENSE_PATHS[type]} />
           </CardPart>
         }
       />

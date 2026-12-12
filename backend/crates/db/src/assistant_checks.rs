@@ -144,18 +144,58 @@ pub fn same_venture_entry_today(
     .optional()
 }
 
-/// The date `months` months before `date` (`YYYY-MM-DD`), by the calendar of SQLite.
-///
-/// # Errors
-/// Any SQLite error; `None` for a date SQLite cannot read.
-pub fn months_before(
-    conn: &Connection,
-    date: &str,
-    months: u32,
-) -> rusqlite::Result<Option<String>> {
+/// The largest amount ever posted on either of two accounts (give one account twice), 0 with none.
+/// A reversed entry, its reversal and a month close are no entry of the party (plan 114 17.6).
+pub fn largest_on_accounts(conn: &Connection, first: i64, second: i64) -> rusqlite::Result<i64> {
     conn.query_row(
-        "SELECT date(?1, ?2)",
-        params![date, format!("-{months} months")],
+        "SELECT COALESCE(MAX(l.dr_paisa + l.cr_paisa), 0)
+           FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+          WHERE l.account_id IN (?1, ?2) AND e.status = 'posted'
+            AND e.reverses_entry_id IS NULL AND e.posting_type <> 'month_close'
+            AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id)",
+        params![first, second],
+        |r| r.get(0),
+    )
+}
+
+/// The largest amount of a saved voucher of an expense head, 0 with none.
+pub fn largest_on_head(conn: &Connection, head_id: i64) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(amount_paisa), 0) FROM vouchers
+          WHERE expense_head_id = ?1 AND status = 'saved'",
+        [head_id],
+        |r| r.get(0),
+    )
+}
+
+/// The capital and drawings accounts of a partner.
+pub fn partner_accounts(
+    conn: &Connection,
+    partner_id: i64,
+) -> rusqlite::Result<Option<(i64, i64)>> {
+    conn.query_row(
+        "SELECT capital_account_id, drawings_account_id FROM partners WHERE id = ?1",
+        [partner_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+}
+
+/// The id of the newest journal entry, 0 with none.
+pub fn last_journal_entry(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(id), 0) FROM journal_entries",
+        [],
+        |r| r.get(0),
+    )
+}
+
+/// The largest total of the entries made after `after`, reversals left out, 0 with none.
+pub fn largest_total_after(conn: &Connection, after: i64) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(total_paisa), 0) FROM journal_entries
+          WHERE id > ?1 AND reverses_entry_id IS NULL",
+        [after],
         |r| r.get(0),
     )
 }

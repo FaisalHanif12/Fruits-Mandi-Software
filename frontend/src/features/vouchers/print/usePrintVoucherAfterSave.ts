@@ -16,6 +16,15 @@ import { PRINTING_KEY, settingsGetPrinting } from '../../settings';
 
 /** Returns the function that prints the slip of a voucher that was just saved, if it is ticked. */
 export function usePrintVoucherAfterSave(): (voucherId: number) => void {
+  return useSlipPrint(true);
+}
+
+/** Returns the function that prints a voucher's slip now: the Owner pressed پرنٹ (PRD FR-7.97). */
+export function usePrintVoucher(): (voucherId: number) => void {
+  return useSlipPrint(false);
+}
+
+function useSlipPrint(onlyIfTicked: boolean): (voucherId: number) => void {
   const queryClient = useQueryClient();
   const language = useLanguage();
   const errorText = useErrorText();
@@ -25,12 +34,14 @@ export function usePrintVoucherAfterSave(): (voucherId: number) => void {
     void (async () => {
       const { language: printLanguage, errorText: say, l10n: words } = latest();
       try {
-        const settings = await queryClient.query({
-          queryKey: PRINTING_KEY,
-          queryFn: settingsGetPrinting,
-          staleTime: Infinity,
-        });
-        if (!settings.print_after_save.includes('receipt_slip')) return;
+        if (onlyIfTicked) {
+          const settings = await queryClient.query({
+            queryKey: PRINTING_KEY,
+            queryFn: settingsGetPrinting,
+            staleTime: Infinity,
+          });
+          if (!settings.print_after_save.includes('receipt_slip')) return;
+        }
         const outcome = await reportsPrintVoucher({
           voucher_id: voucherId,
           language: printLanguage,

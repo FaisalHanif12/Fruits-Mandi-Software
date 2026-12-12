@@ -120,6 +120,7 @@ pub(super) fn refused(error: FieldError, entry: Option<DraftEntryRef>) -> Finish
     finished.entry_route = entry.as_ref().map(|e| EntryRoute {
         screen: phase_b::route_of(e.action),
         party: None,
+        start: None,
     });
     finished.edit_refusal = Some(EditRefusal { error, entry });
     finished
@@ -938,7 +939,9 @@ impl Named {
     fn take(&mut self, found: Found) {
         let keys: Vec<String> = match found {
             Found::One(key) => vec![key],
-            Found::Many(options) => options.into_iter().map(|o| o.key).collect(),
+            Found::Many(options) | Found::TooMany(options) => {
+                options.into_iter().map(|o| o.key).collect()
+            }
             Found::Nothing => Vec::new(),
         };
         for key in keys {
@@ -1005,6 +1008,24 @@ fn open_entries(
     {
         return Ok(locked(*first, typed));
     }
+    let found = saved_entries(run, kinds, request)?;
+    offer(run, conversation_id, found, &request.said)
+}
+
+/// True when the request names a saved entry that is there: the same lookup an edit makes.
+pub(super) fn exists(run: &Run<'_>, request: &EditRequest) -> Result<bool, ServiceError> {
+    let Target::Entries(kinds) = &request.target else {
+        return Ok(false);
+    };
+    Ok(!saved_entries(run, kinds, request)?.is_empty())
+}
+
+/// The saved entries of these kinds that the words name, newest first.
+fn saved_entries(
+    run: &Run<'_>,
+    kinds: &[DraftAction],
+    request: &EditRequest,
+) -> Result<Vec<DraftEntryRef>, ServiceError> {
     // A جنرل has no party of its own.
     let words = if kinds == [DraftAction::General] {
         String::new()
@@ -1014,11 +1035,11 @@ fn open_entries(
     let named = named(run, kinds, &words)?;
     // A name that is in no book, with no number to go by, finds nothing: never someone else's.
     if !words.is_empty() && named.is_empty() && request.number.is_none() {
-        return Ok(no_such_entry());
+        return Ok(Vec::new());
     }
     let date = request.day.and_then(|day| date_of(run, day));
     if request.day.is_some() && date.is_none() {
-        return Ok(no_such_entry());
+        return Ok(Vec::new());
     }
     let base = EntryQuery {
         actions: kinds.to_vec(),
@@ -1054,7 +1075,7 @@ fn open_entries(
         }
     }
     found.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
-    offer(run, conversation_id, found, &request.said)
+    Ok(found)
 }
 
 fn record_ref(action: DraftAction, id: i64, name: Option<AnswerName>) -> DraftEntryRef {
@@ -1091,7 +1112,9 @@ fn open_account(
     for (action, hit) in searches {
         let keys: Vec<(String, Option<AnswerName>)> = match hit {
             Found::One(key) => vec![(key, None)],
-            Found::Many(options) => options.into_iter().map(|o| (o.key, Some(o.name))).collect(),
+            Found::Many(options) | Found::TooMany(options) => {
+                options.into_iter().map(|o| (o.key, Some(o.name))).collect()
+            }
             Found::Nothing => Vec::new(),
         };
         for (key, name) in keys {
@@ -1190,7 +1213,9 @@ fn by_spelling(
     let prefix = prefix_of(action).chars().next().unwrap_or('i');
     let options = match resolve::find_in_scope(run, scope, prefix, words)? {
         Found::One(key) => vec![(key, None)],
-        Found::Many(options) => options.into_iter().map(|o| (o.key, Some(o.name))).collect(),
+        Found::Many(options) | Found::TooMany(options) => {
+            options.into_iter().map(|o| (o.key, Some(o.name))).collect()
+        }
         Found::Nothing => Vec::new(),
     };
     Ok(options

@@ -169,7 +169,7 @@ export function TripCardForm({
             <SourceEffect rows={mode === null ? [] : rows} />
             <WarningNotes warnings={noted} />
             <SaveRefusal
-              error={error}
+              error={problems}
               fieldsShown={[
                 ...TRIP_FIELD_PATHS.filter((path) => path !== 'partners'),
                 ...rows.flatMap((_, index) => [

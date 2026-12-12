@@ -275,15 +275,11 @@ export function TripSaleCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview?.numbers == null ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview?.numbers == null ? null : (
               <OtherSaleNumbersCard numbers={preview.numbers} empty={false} />
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={SALE_FIELD_PATHS} />
+            <SaveRefusal error={problems} fieldsShown={SALE_FIELD_PATHS} />
           </CardPart>
         }
       />

@@ -14,8 +14,6 @@ assistant-draft-form-part-effect = What this does
 ## The effect part. Every figure is the backend's.
 
 # review: pending
-assistant-draft-form-effect-wait = Fill the required boxes to see what this does.
-# review: pending
 assistant-draft-form-extra-credit = This amount is more than he owes. The extra stays as his { -jama }:
 # review: pending
 assistant-draft-form-cash-line = { -rokar } before <num>{ $before }</num>, after <num>{ $after }</num>

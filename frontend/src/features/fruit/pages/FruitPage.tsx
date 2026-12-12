@@ -22,6 +22,7 @@ import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
 import { useGrouping } from '../../../shared/format';
 import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
+import { fillKey, parseEntryFill, withFill, type EntryFill } from '../../../shared/navigation';
 import {
   finishFixSession,
   useEditReview,
@@ -70,17 +71,24 @@ interface FruitEditorProps {
   entry: FruitSearch['entry'];
   /** The partner a new entry is for, from the address (plan 49, PRD FR-7.79). */
   party?: FruitSearch['party'];
+  /** The boxes the address fills (the assistant's "مکمل فارم", plan 114 U2); nothing is saved by it. */
+  fill?: EntryFill;
 }
 
-function FruitEditor({ today, entry: openEntry, party }: FruitEditorProps) {
+function FruitEditor({ today, entry: openEntry, party, fill }: FruitEditorProps) {
   const navigate = useNavigate();
   const { l10n } = useLocalization();
   const grouping = useGrouping();
   const formRef = useFocusFirstField<HTMLFormElement>();
-  const [draft, setDraft] = useState<FruitDraft>(() => ({
-    ...newFruitDraft(today),
-    ...(party === undefined ? {} : { forWhom: String(party.id) }),
-  }));
+  const [draft, setDraft] = useState<FruitDraft>(() =>
+    withFill(
+      {
+        ...newFruitDraft(today),
+        ...(party === undefined ? {} : { forWhom: String(party.id) }),
+      },
+      fill ?? {},
+    ),
+  );
   const [editing, setEditing] = useState<EditingFruit | null>(null);
   // What earlier edits changed on the entry open for edit: "Before ..." on its fields (PRD FR-7.71).
   const marks = useEntryMarks('fruit_take', editing?.id ?? null, editing?.edited != null);
@@ -321,6 +329,7 @@ export function FruitPage() {
   const day = useDayStatus();
   const rawSearch: Record<string, unknown> = useSearch({ strict: false });
   const search = parseFruitSearch(rawSearch);
+  const fill = parseEntryFill(rawSearch);
   if (day.isPending) return <LoadingState />;
   if (day.isError) {
     return (
@@ -335,10 +344,11 @@ export function FruitPage() {
   }
   return (
     <FruitEditor
-      key={search.party === undefined ? 'new' : `new-${String(search.party.id)}`}
+      key={`${search.party === undefined ? 'new' : `new-${String(search.party.id)}`}-${fillKey(fill)}`}
       today={day.data.today}
       entry={search.entry}
       party={search.party}
+      fill={fill}
     />
   );
 }

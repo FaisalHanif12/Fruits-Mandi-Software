@@ -12,7 +12,7 @@ import type { AssistantFailure } from '../../../bindings/AssistantFailure';
 import type { AssistantLogRow } from '../../../bindings/AssistantLogRow';
 import type { AssistantStatus } from '../../../bindings/AssistantStatus';
 import { uiErrorOf } from '../../../shared/api';
-import { utcToLocalDisplay } from '../../../shared/format';
+import { formatPaisaValue, useGrouping, utcToLocalDisplay } from '../../../shared/format';
 import { Pager } from '../../../shared/grid';
 import {
   Button,
@@ -23,6 +23,7 @@ import {
   ErrorState,
   Field,
   LoadingState,
+  MoneyInput,
   Notice,
   PasswordInput,
   RUNNING_NUMBER,
@@ -247,6 +248,37 @@ function ModelSection({ status }: { status: AssistantStatus }) {
           }}
         >
           <Localized id="assistant-settings-model-save" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The largest amount of one entry through the assistant (plan 114 17.6): above it the entry gets no card. */
+function EntryLimitSection({ status }: { status: AssistantStatus }) {
+  const set = useSetAssistant();
+  const grouping = useGrouping();
+  const saved = formatPaisaValue(status.entry_limit_paisa, { grouping, plain: true });
+  const [limit, setLimit] = useState(saved);
+  const error = set.error === null ? null : uiErrorOf(set.error);
+  return (
+    <div className="flex max-w-dialog flex-col gap-3">
+      <Field
+        label={<Localized id="assistant-settings-entry-limit" />}
+        hint={<Localized id="assistant-settings-entry-limit-help" />}
+        error={fieldError(error, 'entry_limit')}
+      >
+        {(control) => <MoneyInput {...control} value={limit} onChange={setLimit} />}
+      </Field>
+      <div>
+        <Button
+          busy={set.isPending}
+          disabled={limit.trim() === '' || limit.trim() === saved}
+          onClick={() => {
+            set.mutate({ enabled: status.enabled, model: status.model, entry_limit: limit.trim() });
+          }}
+        >
+          <Localized id="assistant-settings-entry-limit-save" />
         </Button>
       </div>
     </div>
@@ -505,6 +537,7 @@ export function AssistantSettings() {
         </div>
         <KeySection status={data} />
         <ModelSection key={data.model} status={data} />
+        <EntryLimitSection key={data.entry_limit_paisa} status={data} />
         <TestSection keySaved={data.key_saved} />
         <div className="flex flex-col gap-1">
           <Localized

@@ -103,6 +103,13 @@ pub enum DraftAction {
     TripOtherSale,
     /// A write-off of trip goods (`purchases_write_off`).
     TripWriteOff,
+
+    // ---- plan 114 ----
+    /// An entry whose type is asked (S11, S12): the Owner named a party and an amount but no word
+    /// that says وصولی, ادائیگی or پیشگی, or his words disagree. It is the card of nothing: never
+    /// ready and never saved. Answering `type` makes it the card of that action and keeps the other
+    /// boxes. The model never names it, so it is not in [`DraftAction::ALL`].
+    Entry,
 }
 
 impl DraftAction {
@@ -196,6 +203,7 @@ impl DraftAction {
             DraftAction::TripCost => "trip_cost",
             DraftAction::TripOtherSale => "trip_other_sale",
             DraftAction::TripWriteOff => "trip_write_off",
+            DraftAction::Entry => "entry",
         }
     }
 }
@@ -263,6 +271,7 @@ mod tests {
             DraftAction::TripCost => 37,
             DraftAction::TripOtherSale => 38,
             DraftAction::TripWriteOff => 39,
+            DraftAction::Entry => 40,
         }
     }
 

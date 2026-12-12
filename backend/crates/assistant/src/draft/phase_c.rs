@@ -61,7 +61,7 @@ pub(super) fn is_venture(action: DraftAction) -> bool {
     )
 }
 
-fn is_new(action: DraftAction) -> bool {
+pub(super) fn is_new(action: DraftAction) -> bool {
     matches!(action, DraftAction::GardenNew | DraftAction::TripNew)
 }
 
@@ -116,7 +116,7 @@ pub(super) struct Venture {
     partners: Vec<VenturePartnerRow>,
 }
 
-fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceError> {
+pub(super) fn open_ventures(run: &Run<'_>, garden: bool) -> Result<Vec<Venture>, ServiceError> {
     ventures(run, garden, Some(VentureStatus::Open))
 }
 
@@ -426,6 +426,30 @@ fn apply_shares(run: &Run<'_>, card: &mut CardState, value: &str) -> Result<(), 
         }
     }
     Ok(())
+}
+
+/// "aadha aadha" with no partner named: the firm's two partners, 50 and 50, when it has only two
+/// (PRD FR-12.29). With more than two, nothing is made up: the card asks.
+fn halves_of(
+    run: &Run<'_>,
+    card: &CardState,
+    said: &VentureWords,
+) -> Result<Vec<PartnerWords>, ServiceError> {
+    if !said.halves || !said.partners.is_empty() {
+        return Ok(Vec::new());
+    }
+    let firm = default_partners(run, card.action)?;
+    Ok(match firm.as_slice() {
+        [a, b] => [a, b]
+            .into_iter()
+            .map(|row| PartnerWords {
+                key: format!("s{}", row.partner.id),
+                share: Some("50".to_owned()),
+                source: None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// Keeps the sources the words gave for partners; a later word for the same partner replaces it.
@@ -795,16 +819,94 @@ pub(super) fn chat(run: &Run<'_>, card: &mut CardState, text: &str) -> Option<Re
         return None;
     }
     let said = hear::parse_ventures(text, card.action, &partner_of(run));
-    if said.partners.is_empty() {
+    // "aadha aadha" typed on an open card, with no partner named, is the firm's two.
+    let halves = if is_new(card.action) {
+        halves_of(run, card, &said).ok()?
+    } else {
+        Vec::new()
+    };
+    if said.partners.is_empty() && halves.is_empty() {
         return None;
     }
     if is_new(card.action) {
-        apply_partner_words(card, &said.partners);
+        if halves.is_empty() {
+            apply_partner_words(card, &said.partners);
+        } else {
+            apply_partner_words(card, &halves);
+        }
     } else {
         remember_sources(card, &said.partners);
         apply_sources(card);
     }
     Some(Read::Filled)
+}
+
+/// A new garden is called "<name> باغ" when the words do not say باغ already.
+pub(super) fn garden_name(name: &str) -> String {
+    if name_words(name).iter().any(|w| hear::is_venture_noun(w)) {
+        return name.to_owned();
+    }
+    let noun = if has_urdu(name) { "باغ" } else { "bagh" };
+    format!("{name} {noun}")
+}
+
+/// Plan 114 W1 and W2 for the cards of باغات and مارکیٹ سفر: the app's own reader takes the message
+/// only when its names are open gardens or trips and its items are items of the books. A new garden's
+/// or trip's name is never made from the words left over.
+pub(super) fn explains(run: &Run<'_>, request: &Request) -> Result<bool, ServiceError> {
+    let Intent::Direct(action) = request.intent else {
+        return Ok(true);
+    };
+    let said = hear::parse_ventures(typed_of(request), action, &partner_of(run));
+    if matches!(action, DraftAction::GardenNew | DraftAction::TripNew) {
+        return Ok(said.names.is_empty());
+    }
+    // The words of the open gardens and trips, whole and in one piece ("shahpur"), and their codes.
+    let mut own: Vec<String> = Vec::new();
+    for venture in open_ventures(run, true)?
+        .iter()
+        .chain(open_ventures(run, false)?.iter())
+    {
+        for name in [&venture.name_ur, &venture.name_en] {
+            let words: Vec<String> = name_words(name)
+                .into_iter()
+                .filter(|w| !hear::is_venture_noun(w))
+                .collect();
+            own.push(words.concat());
+            own.extend(words);
+        }
+        own.push(venture.code.clone());
+    }
+    // The words of the lines of a خریداری or of مال آیا are items.
+    let uses_lines = matches!(
+        action,
+        DraftAction::TripPurchase | DraftAction::GardenArrival
+    );
+    let items: Vec<&String> = said
+        .lines
+        .iter()
+        .filter(|_| uses_lines)
+        .flat_map(|line| &line.names)
+        .filter(|word| !hear::says_nothing(word))
+        .collect();
+    let of_items: Vec<String> = items.iter().flat_map(|name| name_words(name)).collect();
+    let placed = |word: &String| own.contains(word) || of_items.contains(word);
+    if said
+        .names
+        .iter()
+        .any(|name| !hear::says_nothing(name) && !name_words(name).iter().all(&placed))
+    {
+        return Ok(false);
+    }
+    for word in items {
+        if matches!(
+            resolve::find_in_scope(run, SearchScope::Item, 'i', word)?,
+            Found::Nothing
+        ) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// False for words that say "qist" about someone who is no garden ("akram ne qist 5000 di" is not
@@ -924,6 +1026,33 @@ fn choose_venture(
     Ok(rest)
 }
 
+/// A name the Owner gave that is no open garden or trip: the box is left empty and asks. The only
+/// open one is never taken for it (plan 114 W8). "باغ" alone is no name.
+pub(super) fn unknown_venture(
+    run: &Run<'_>,
+    card: &mut CardState,
+    key: &str,
+    typed: &str,
+) -> Result<(), ServiceError> {
+    let names_one = name_words(&hear::strip_numbers(typed))
+        .iter()
+        .any(|w| !hear::is_venture_noun(w));
+    if venture_box(card.action) != Some(key) || !names_one {
+        return Ok(());
+    }
+    let garden = key == "garden";
+    let options: Vec<AnswerOption> = open_ventures(run, garden)?
+        .iter()
+        .take(5)
+        .map(|v| venture_option(garden, v))
+        .collect();
+    card.set(key, "", FieldSource::Card);
+    if !options.is_empty() {
+        card.offered = Some((key.to_owned(), options));
+    }
+    on_venture(run, card)
+}
+
 /// True when a word beside "باغ" or "سفر" is no item: it names a garden or a trip, so one that
 /// matches none must not be replaced by the only open one.
 fn names_another(run: &Run<'_>, said: &VentureWords) -> Result<bool, ServiceError> {
@@ -999,9 +1128,7 @@ pub(super) fn fill(
         DraftAction::GardenNew => {
             prepare(run, card)?;
             if !said.names.is_empty() {
-                let name = said.names.join(" ");
-                let noun = if has_urdu(&name) { "باغ" } else { "bagh" };
-                set_name(run, card, &format!("{name} {noun}"));
+                set_name(run, card, &garden_name(&said.names.join(" ")));
             }
             say(
                 card,
@@ -1049,7 +1176,10 @@ pub(super) fn fill(
         _ => {}
     }
     if is_new(card.action) {
-        if said.partners.is_empty() {
+        let halves = halves_of(run, card, &said)?;
+        if !halves.is_empty() {
+            apply_partner_words(card, &halves);
+        } else if said.partners.is_empty() {
             if let Some(word) = said.shares {
                 apply_choice(run, card, "shares", word);
                 card.set("shares", word, FieldSource::Question);

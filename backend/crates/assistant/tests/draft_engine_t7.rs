@@ -9,6 +9,8 @@
 mod common;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/told.rs"]
+mod told;
 #[path = "support/worked.rs"]
 mod worked;
 #[allow(dead_code)]
@@ -17,16 +19,48 @@ mod world;
 
 use harness::Harness;
 use mandi_assistant::ask::{AskOutcome, AskReply};
-use mandi_assistant::draft::{DraftAction, DraftCard, DraftMode, FieldSource};
+use mandi_assistant::client::RecordedClient;
+use mandi_assistant::draft::engine;
+use mandi_assistant::draft::{
+    AssistantDraftAnswerInput, DraftAction, DraftCard, DraftMode, FieldSource,
+};
+use mandi_assistant::step::AssistantStep;
 use mandi_services::assistant;
 use mandi_services::core::error::{ErrorCode, ErrorValue};
+use mandi_services::core::expenses::ShopExpenseInput;
 use mandi_services::core::lent::LentPersonCreateInput;
-use mandi_services::{ServiceError, lent};
+use mandi_services::core::origin::Origin;
+use mandi_services::core::vouchers::{DayReopenInput, VoucherCancelInput};
+use mandi_services::{ServiceError, lent, origin, vouchers as voucher_saves};
 use serde_json::{Value, json};
+use told::told;
+
+/// The books opened again from 2025, so that a past day read from the words gets its card: a
+/// closed day gets none (plan 114 17.6).
+fn open_books(h: &Harness) {
+    mandi_services::day::reopen(
+        &h.world.env.ctx,
+        &h.world.owner,
+        &DayReopenInput {
+            date: "01-01-2025".to_owned(),
+            reason: "test".to_owned(),
+            sign: "adnan".to_owned(),
+        },
+    )
+    .unwrap();
+}
+
+/// The reason of a day after today: no card (plan 114 17.6).
+fn future_day(reply: &AskReply) {
+    assert!(reply.draft.is_none(), "{reply:#?}");
+    let code = reply.edit_refusal.as_ref().map(|r| r.error.code);
+    assert_eq!(code, Some(ErrorCode::ErrDateInFuture), "{reply:#?}");
+}
 
 /// The app's own reader is on, as in the app: it reads first, and the model gets what it misses.
 fn ready() -> Harness {
     let h = Harness::day();
+    open_books(&h);
     h.runtime.set_local(true);
     h
 }
@@ -60,11 +94,7 @@ fn change_request(screen: &str) -> Value {
 }
 
 fn entry(action: &str, fields: &[(&str, &str)]) -> Value {
-    let fields: Vec<Value> = fields
-        .iter()
-        .map(|(key, value)| json!({"key": key, "value": value}))
-        .collect();
-    json!({"action": action, "fields": fields})
+    told::frame(action, fields)
 }
 
 fn prepare_many(entries: &[Value]) -> Value {
@@ -95,6 +125,114 @@ fn vouchers(h: &Harness) -> i64 {
         .unwrap()
 }
 
+/// Plan 114 D8: a card with several boxes open carries a question for each, in the order of
+/// `missing`. A later one may be answered first: it is filled and the earlier ones stay.
+#[test]
+fn every_open_box_has_its_question_and_they_are_answered_in_any_order() {
+    let h = ready();
+    let reply = say(&h, "wasooli add krdo");
+    let card = card_of(&reply);
+    let keys = |card: &DraftCard| -> Vec<String> {
+        card.questions.iter().map(|q| q.key.clone()).collect()
+    };
+    assert_eq!(card.missing, ["party", "amount"], "{card:#?}");
+    assert_eq!(keys(card), card.missing);
+    assert_eq!(card.questions.first(), card.question.as_ref());
+    let asks: Vec<&str> = card.questions.iter().map(|q| q.ask.as_str()).collect();
+    assert_eq!(asks, ["assistant-ask-party", "assistant-ask-amount"]);
+
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let answered = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: reply.conversation_id.clone(),
+            draft_id: card.draft_id.clone(),
+            key: "amount".to_owned(),
+            text: Some("5000".to_owned()),
+            choice: None,
+        },
+    )
+    .unwrap();
+    let card = card_of(&answered);
+    assert_eq!(boxed(card, "amount").0, "5000");
+    assert_eq!(card.missing, ["party"], "the earlier question stays");
+    assert_eq!(keys(card), ["party"]);
+}
+
+/// Plan 114 E6 and E7: "edit" on an entry that can no longer be changed (cancelled after the
+/// question) keeps the asking card, with the reason: it is never dead, and nothing is saved.
+#[test]
+fn an_edit_that_is_refused_keeps_the_card_asking_with_the_reason() {
+    let h = ready();
+    let reply = say(&h, "bijli ka kharcha 1200 kar do");
+    let asking = card_of(&reply).draft_id.clone();
+    let w = &h.world;
+    let (id, version): (i64, i64) = common::raw(&w.dir)
+        .query_row(
+            "SELECT id, version FROM vouchers WHERE type = 'shop_expense' AND amount_paisa = 300000",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    voucher_saves::cancel(
+        &w.env.ctx,
+        &w.owner,
+        &VoucherCancelInput {
+            id,
+            version,
+            reason: "غلط".to_owned(),
+            confirm_cash_below_zero: true,
+        },
+    )
+    .unwrap();
+    let refused = press(&h, &reply, "mode", "edit");
+    let card = card_of(&refused);
+    assert_eq!(card.draft_id, asking, "the same card");
+    assert_eq!(card.missing, ["mode"], "it still asks");
+    assert!(refused.edit_refusal.is_some(), "{refused:#?}");
+    let chosen = press(&h, &refused, "mode", "new");
+    assert!(card_of(&chosen).missing.is_empty(), "{chosen:#?}");
+}
+
+/// The save of the card's own screen, as F10 on a شاپ خرچہ card sends it.
+fn save_expense_of(h: &Harness, card: &DraftCard) -> Result<(), ErrorCode> {
+    let w = &h.world;
+    let code = |e: ServiceError| match e {
+        ServiceError::Rejected(items) => items[0].code,
+        other => panic!("{other:?}"),
+    };
+    let head = boxed(card, "head")
+        .0
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>();
+    let _scope = origin::enter(
+        &w.env.ctx,
+        Some(Origin::Assistant {
+            draft_id: card.draft_id.clone(),
+            reason: None,
+            sign: None,
+            code: None,
+        }),
+    )
+    .map_err(code)?;
+    voucher_saves::save_shop_expense(
+        &w.env.ctx,
+        &w.owner,
+        &ShopExpenseInput {
+            date: "10-10-2026".to_owned(),
+            expense_head_id: head.parse().ok(),
+            amount: boxed(card, "amount").0.to_owned(),
+            paid_to: None,
+            narration: None,
+            confirm_cash_below_zero: false,
+        },
+    )
+    .map(|_| ())
+    .map_err(code)
+}
+
 /// The tools the question log kept for the newest question.
 fn logged_tools(h: &Harness) -> String {
     let (rows, _, _) = assistant::list_questions(&h.world.env.ctx, 0, 100).unwrap();
@@ -102,6 +240,218 @@ fn logged_tools(h: &Harness) -> String {
         .max_by_key(|r| r.id)
         .unwrap()
         .tool_calls_json
+}
+
+/// Plan 114 S19: a read question and a write in one message give both, the figure that was read
+/// and the line. A write alone shows no figure beside its card, even when the books were read.
+#[test]
+fn a_question_and_an_entry_in_one_message_give_the_answer_and_the_line() {
+    let turns = || {
+        vec![
+            call("find", &json!({"text": "akram", "role": "any_party"})),
+            call("party_card", &json!({"party": "r1.matches.0"})),
+            prepare("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+        ]
+    };
+    let h = ready();
+    let before = vouchers(&h);
+    let (reply, requests) = h.ask(
+        "akram ka bakaya batao aur 5000 wasooli likh do",
+        None,
+        turns(),
+    );
+    assert_eq!(requests.len(), 3, "the model found, read and prepared");
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt);
+    assert_eq!(boxed(card, "amount").0, "5000");
+    let answer = reply.answer.as_ref().expect("the figure beside the line");
+    assert!(!answer.sources.is_empty(), "{answer:#?}");
+    assert!(
+        !answer.parts.is_empty() || !answer.tables.is_empty(),
+        "{answer:#?}"
+    );
+    assert_eq!(vouchers(&h), before, "a card saves nothing");
+
+    // A write alone, in words only the model reads: the same reads, and no figure beside the card.
+    let h = ready();
+    let (reply, requests) = h.ask("akram ne 5000 diye the wo likh lo", None, turns());
+    assert_eq!(requests.len(), 3, "the model found, read and prepared");
+    assert_eq!(reply.outcome, AskOutcome::Draft, "{reply:#?}");
+    assert!(reply.answer.is_none(), "{reply:#?}");
+}
+
+/// Plan 114 S18: an amount beside words the app cannot place ("das" may be ten) is never answered
+/// "not found" by the app itself. The model reads the message.
+#[test]
+fn an_amount_beside_an_unclear_name_goes_to_the_model_not_to_not_found() {
+    let h = ready();
+    let (reply, requests) = h.ask(
+        "10 hazar das bagh ko adaigi",
+        None,
+        vec![prepare(
+            "payment",
+            &[("party", "das bagh"), ("amount", "q.n1")],
+        )],
+    );
+    assert_eq!(requests.len(), 1, "the model was asked: {reply:#?}");
+    assert_ne!(reply.outcome, AskOutcome::NotFound, "{reply:#?}");
+}
+
+/// Answers one box of a card by a typed text or a button, and gives the card that comes back.
+fn answer_box(
+    h: &Harness,
+    conversation_id: &str,
+    draft_id: &str,
+    key: &str,
+    text: Option<&str>,
+    choice: Option<&str>,
+) -> DraftCard {
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let reply = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: conversation_id.to_owned(),
+            draft_id: draft_id.to_owned(),
+            key: key.to_owned(),
+            text: text.map(str::to_owned),
+            choice: choice.map(str::to_owned),
+        },
+    )
+    .unwrap();
+    card_of(&reply).clone()
+}
+
+/// Plan 114 W4, W6, W7 (Umar's test): "khata add krdo" offers the three types, asks the name
+/// once, and after بنام asks how much with that side. No question is a general one.
+#[test]
+fn a_new_account_asks_each_thing_once_and_by_name() {
+    let h = ready();
+    let asks = |card: &DraftCard| -> Vec<(String, String)> {
+        card.questions
+            .iter()
+            .map(|q| (q.key.clone(), q.ask.clone()))
+            .collect()
+    };
+    // Nothing said about an opening balance: it is not asked (plan 114 18.4).
+    let (plain, _) = h.ask("khata add krdo", None, vec![]);
+    assert_eq!(
+        asks(&plain.draft.expect("a new account card")),
+        [
+            ("kind", "assistant-ask-account-type"),
+            ("name_ur", "assistant-ask-name"),
+        ]
+        .map(|(k, a)| (k.to_owned(), a.to_owned()))
+    );
+    let (first, _) = h.ask("khata add krdo opening", None, vec![]);
+    let conv = first.conversation_id.clone();
+    let card = first.draft.expect("a new account card");
+    assert_eq!(
+        asks(&card),
+        [
+            ("kind", "assistant-ask-account-type"),
+            ("name_ur", "assistant-ask-name"),
+            ("opening_side", "assistant-ask-opening-side"),
+        ]
+        .map(|(k, a)| (k.to_owned(), a.to_owned()))
+    );
+    let values = |card: &DraftCard, key: &str| -> Vec<String> {
+        card.questions
+            .iter()
+            .find(|q| q.key == key)
+            .expect("asked")
+            .choices
+            .iter()
+            .map(|c| c.value.clone())
+            .collect()
+    };
+    assert_eq!(values(&card, "kind"), ["seller", "buyer", "khata"]);
+    assert_eq!(values(&card, "opening_side"), ["none", "dr", "cr"]);
+    let answer = |key: &str, text: Option<&str>, choice: Option<&str>| {
+        answer_box(&h, &conv, &card.draft_id, key, text, choice)
+    };
+    answer("kind", None, Some("buyer"));
+    answer("name_ur", Some("Boon"), None);
+    let card = answer("opening_side", None, Some("dr"));
+    assert_eq!(
+        asks(&card),
+        [(
+            "opening_amount".to_owned(),
+            "assistant-ask-opening-dr".to_owned()
+        )]
+    );
+    let ready = answer_box(
+        &h,
+        &conv,
+        &card.draft_id,
+        "opening_amount",
+        Some("20k"),
+        None,
+    );
+    assert!(ready.missing.is_empty(), "{ready:#?}");
+}
+
+/// Plan 114 W7: an opening amount that was given is filled, and the one question left is its side,
+/// with no "no opening balance" button. The side is never guessed.
+#[test]
+fn a_new_account_with_an_amount_asks_only_its_side() {
+    let h = ready();
+    let (reply, _) = h.ask(
+        "Boon naam ka naya gahak khata banao 20000",
+        None,
+        vec![prepare(
+            "account",
+            &[
+                ("kind", "buyer"),
+                ("name_en", "Boon"),
+                ("opening_amount", "q.n1"),
+            ],
+        )],
+    );
+    let card = reply.draft.as_ref().expect("a new account card");
+    assert_eq!(boxed(card, "kind").0, "buyer", "{card:#?}");
+    assert_eq!(boxed(card, "name_en").0, "Boon", "{card:#?}");
+    assert_eq!(boxed(card, "opening_amount").0, "20000", "{card:#?}");
+    assert_eq!(boxed(card, "opening_side").0, "", "{card:#?}");
+    let questions: Vec<(&str, &str)> = card
+        .questions
+        .iter()
+        .map(|q| (q.key.as_str(), q.ask.as_str()))
+        .collect();
+    assert_eq!(questions, [("opening_side", "assistant-ask-opening-side")]);
+    let values: Vec<&str> = card.questions[0]
+        .choices
+        .iter()
+        .map(|c| c.value.as_str())
+        .collect();
+    assert_eq!(values, ["dr", "cr"]);
+    // "koi nahi" would throw the 20,000 away: it is no answer, and nothing changes.
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let refused = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: reply.conversation_id.clone(),
+            draft_id: card.draft_id.clone(),
+            key: "opening_side".to_owned(),
+            text: Some("koi nahi".to_owned()),
+            choice: None,
+        },
+    );
+    assert!(
+        matches!(refused, Err(ServiceError::Rejected(_))),
+        "{refused:?}"
+    );
+    let card_after = answer_box(
+        &h,
+        &reply.conversation_id,
+        &card.draft_id,
+        "opening_side",
+        None,
+        Some("dr"),
+    );
+    assert_eq!(boxed(&card_after, "opening_amount").0, "20000");
+    assert!(card_after.missing.is_empty(), "{:?}", card_after.missing);
 }
 
 #[test]
@@ -125,7 +475,8 @@ fn a_write_the_app_reader_misses_gets_a_card() {
     assert!(boxed(card, "party").0.starts_with('a'), "{card:#?}");
     assert_eq!(boxed(card, "date"), ("2026-10-09", FieldSource::Question));
     assert!(card.missing.is_empty(), "{card:#?}");
-    assert_eq!(reply.count_today, 1);
+    // A write is not one of the day's 40 questions (plan 114 17.5).
+    assert_eq!(reply.count_today, 0);
     assert_eq!(vouchers(&h), before, "a card saves nothing");
     let row = logged_tools(&h);
     assert!(row.contains("prepare_entry"), "{row}");
@@ -149,10 +500,16 @@ fn a_value_the_model_made_up_never_reaches_a_box() {
         );
         assert_eq!(requests.len(), 1, "the model was asked");
         let card = card_of(&reply);
-        assert_eq!(boxed(card, "amount").0, "", "{amount}: {card:#?}");
+        // "5000" is the message's own number, so it is taken even without its q.n name.
+        let taken = if amount == "5000" { "5000" } else { "" };
+        assert_eq!(boxed(card, "amount").0, taken, "{amount}: {card:#?}");
         assert_eq!(boxed(card, "party").0, "", "a name he did not type");
         assert_eq!(boxed(card, "narration").0, "", "words he did not type");
-        assert!(card.missing.iter().any(|k| k == "amount"), "{card:#?}");
+        assert_eq!(
+            card.missing.iter().any(|k| k == "amount"),
+            taken.is_empty(),
+            "{card:#?}"
+        );
     }
 }
 
@@ -193,20 +550,19 @@ fn a_day_the_app_cannot_read_is_left_for_the_owner() {
 }
 
 #[test]
-fn a_wrong_box_is_told_to_the_model_once() {
+fn a_box_the_entry_lacks_is_left_out_and_the_card_asks() {
     let h = ready();
     let (reply, requests) = h.ask(
         "akram ne kal 5000 diye the wo likh lo",
         None,
-        vec![
-            prepare("receipt", &[("customer", "akram")]),
-            prepare("receipt", &[("party", "akram"), ("amount", "q.n1")]),
-        ],
+        vec![prepare("receipt", &[("customer", "akram")])],
     );
-    assert_eq!(requests.len(), 2);
-    let sent = requests[1].to_string();
-    assert!(sent.contains("ERR_FORMAT_INVALID"), "{sent}");
-    assert_eq!(boxed(card_of(&reply), "amount").0, "5000");
+    assert_eq!(requests.len(), 1, "a key the app does not know is no error");
+    assert_eq!(boxed(card_of(&reply), "amount").0, "");
+    assert!(
+        card_of(&reply).missing.iter().any(|k| k == "amount"),
+        "{reply:#?}"
+    );
 }
 
 #[test]
@@ -281,6 +637,7 @@ fn an_edit_needs_a_search_of_this_question() {
 #[test]
 fn a_typed_date_and_a_percent_are_read_from_the_owners_words() {
     let h = Harness::day();
+    open_books(&h);
     let (reply, _) = h.ask(
         "05-10-2026 ko akram se 5000 aaye",
         None,
@@ -327,8 +684,17 @@ fn a_name_that_is_not_in_the_books_is_said_not_drafted() {
             &[("party", "zulfiqar"), ("amount", "q.n1")],
         )],
     );
-    assert_eq!(reply.outcome, AskOutcome::NotFound, "{reply:#?}");
-    assert!(reply.draft.is_none());
+    // Plan 114 S9, U4: the line is kept with its amount; the party box asks "not found" with the
+    // close names; no new account is offered and nothing is made.
+    assert_eq!(reply.outcome, AskOutcome::Draft, "{reply:#?}");
+    assert!(reply.entry_route.is_none());
+    let card = card_of(&reply);
+    assert_eq!(boxed(card, "party").0, "", "{card:#?}");
+    assert_eq!(boxed(card, "amount").0, "5000", "{card:#?}");
+    let question = card.question.as_ref().expect("a question");
+    assert_eq!(question.key, "party");
+    assert_eq!(question.ask, "assistant-ask-not-found");
+    assert_eq!(question.typed.as_deref(), Some("zulfiqar"));
 }
 
 #[test]
@@ -434,6 +800,7 @@ fn the_model_ticks_no_box_and_total_is_not_taken_for_yesterday() {
 /// Asks the model path with one recorded call and returns the card.
 fn prepared(question: &str, action: &str, fields: &[(&str, &str)]) -> DraftCard {
     let h = Harness::day();
+    open_books(&h);
     let (reply, _) = h.ask(question, None, vec![prepare(action, fields)]);
     card_of(&reply).clone()
 }
@@ -491,15 +858,16 @@ fn a_number_beside_a_name_is_not_the_amount() {
 
 #[test]
 fn a_range_or_a_total_is_never_read_as_a_day() {
-    for question in [
-        "akram se 2-3 din pehle 5000 aaye the",
-        "اکرم کا کل بقایا 5000 وصول ہوا",
-        "اکرم نے کل حساب کے 5000 دیے",
-        "akram se 3 din pehle 5000 aaye",
-        "akram se 1 se 15 October tak 5000 aaye",
-        "akram se 15 October se 5000 aaye",
+    for (question, amount) in [
+        ("akram se 2-3 din pehle 5000 aaye the", "q.n1"),
+        ("اکرم کا کل بقایا 5000 وصول ہوا", "q.n1"),
+        ("اکرم نے کل حساب کے 5000 دیے", "q.n1"),
+        ("akram se 3 din pehle 5000 aaye", "q.n1"),
+        // The days of the range are numbers of the message: the amount is the last one.
+        ("akram se 1 se 15 October tak 5000 aaye", "q.n3"),
+        ("akram se 15 October se 5000 aaye", "q.n2"),
     ] {
-        let card = prepared(question, "receipt", &[("amount", "q.n1")]);
+        let card = prepared(question, "receipt", &[("amount", amount)]);
         assert_eq!(boxed(&card, "date"), ("", FieldSource::Card), "{question}");
     }
     let card = prepared("کل اکرم سے 5000 آئے", "receipt", &[("amount", "q.n1")]);
@@ -515,7 +883,6 @@ fn a_day_in_words_is_read() {
         ("akram se 5000 aaye october 5 ko", "2026-10-05", "q.n1"),
         ("5 oct 2025 ko akram se 5000 aaye", "2025-10-05", "q.n3"),
         ("5 اکتوبر کو اکرم سے 5000 آئے", "2026-10-05", "q.n2"),
-        ("اکرم سے 5000 آئے 15 دسمبر کو", "2026-12-15", "q.n1"),
     ] {
         let card = prepared(question, "receipt", &[("amount", amount)]);
         assert_eq!(
@@ -525,6 +892,14 @@ fn a_day_in_words_is_read() {
         );
         assert_eq!(boxed(&card, "amount").0, "5000", "{question}");
     }
+    // A day still to come is read, and stops the card.
+    let h = Harness::day();
+    let (reply, _) = h.ask(
+        "اکرم سے 5000 آئے 15 دسمبر کو",
+        None,
+        vec![prepare("receipt", &[("amount", "q.n1")])],
+    );
+    future_day(&reply);
     // No day of the calendar: the box is left for the Owner.
     let card = prepared(
         "31 november ko akram se 5000 aaye",
@@ -546,8 +921,6 @@ fn a_day_in_words_is_read() {
 fn the_app_reader_reads_a_day_in_words() {
     for (question, date) in [
         ("3 اکتوبر کو اکرم سے 1000 وصولی", "2026-10-03"),
-        ("15 december ko akram se 5000 wasooli", "2026-12-15"),
-        ("akram se 5000 wasooli 15 dec ko", "2026-12-15"),
         ("kal akram se 5000 wasooli", "2026-10-09"),
         ("5-10-2026 ko akram se 5000 wasooli", "2026-10-05"),
     ] {
@@ -573,6 +946,15 @@ fn the_app_reader_reads_a_day_in_words() {
         assert!(boxed(card, "party").0.starts_with('a'), "{question}");
     }
     // A day the app cannot read goes to the model; the box is not guessed.
+    for question in [
+        "15 december ko akram se 5000 wasooli",
+        "akram se 5000 wasooli 15 dec ko",
+    ] {
+        let h = ready();
+        let (reply, requests) = h.ask(question, None, Vec::new());
+        assert!(requests.is_empty(), "the model was called for {question:?}");
+        future_day(&reply);
+    }
     let h = ready();
     let (_, requests) = h.ask("parson akram se 5000 wasooli", None, Vec::new());
     assert_eq!(requests.len(), 1, "the model reads a day the app cannot");
@@ -605,8 +987,9 @@ fn search(kind: Value, number: Value, amount: Value) -> Value {
     )
 }
 
+/// Plan 114 18.3: a change keeps the found entry's own kind, whatever the model calls it.
 #[test]
-fn an_edit_opens_only_an_entry_of_its_own_kind() {
+fn a_change_keeps_the_kind_of_the_entry_found() {
     let h = Harness::day();
     let (reply, requests) = h.ask(
         "10000 wali raqam asal mein 9000 thi",
@@ -614,12 +997,12 @@ fn an_edit_opens_only_an_entry_of_its_own_kind() {
         vec![
             search(Value::Null, Value::Null, json!("q.n1")),
             prepare("payment", &[("entry", "r1"), ("amount", "q.n2")]),
-            change_request("wasooli"),
         ],
     );
-    assert_eq!(requests.len(), 3);
-    assert!(requests[2].to_string().contains("another kind"));
-    assert!(reply.draft.is_none(), "{reply:#?}");
+    assert_eq!(requests.len(), 2);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+    assert_eq!(boxed(card, "amount").0, "9000", "{card:#?}");
 }
 
 #[test]
@@ -657,9 +1040,9 @@ fn an_entry_number_given_as_a_number_is_not_the_new_amount() {
 #[test]
 fn a_box_of_a_weight_or_a_code_takes_no_date_and_no_amount() {
     let card = prepared(
-        "12-10 ko ghar ke liye 10 peti aam 120 rate",
+        "02-10 ko ghar ke liye 10 peti aam 120 rate",
         "fruit",
-        &[("weight", "12-10")],
+        &[("weight", "02-10")],
     );
     assert_eq!(boxed(&card, "weight").0, "", "{card:#?}");
     let card = prepared(
@@ -702,9 +1085,11 @@ fn money_the_words_send_out_is_not_entered_as_received() {
             prepare("payment", &[("party", "akram"), ("amount", "q.n1")]),
         ],
     );
-    assert_eq!(requests.len(), 2);
-    assert!(requests[1].to_string().contains("the other way"));
-    assert_eq!(card_of(&reply).action, DraftAction::Payment);
+    // His words say it went out, and the app's reading wins over the model's "receipt": no second
+    // call is needed. He did not say ادائیگی, so the books decide: money given to a buyer is a
+    // پیشگی.
+    assert_eq!(requests.len(), 1);
+    assert_eq!(card_of(&reply).action, DraftAction::Advance);
 }
 
 #[test]
@@ -718,21 +1103,24 @@ fn a_message_handed_to_the_model_leaves_the_open_card_open() {
         Some(&first.conversation_id),
         vec![change_request("peshgi")],
     );
-    assert_eq!(requests.len(), 1, "the model was asked");
+    // A write the model answers in text is asked once more, with the tool forced (plan 114 18.5).
+    assert_eq!(requests.len(), 2, "the model was asked twice");
     let live = h.runtime.card_of_conversation(&first.conversation_id);
     assert_eq!(live.map(|c| c.draft_id), Some(open));
 }
 
 #[test]
 fn plain_money_words_are_not_turned_against_themselves() {
+    let mut wrong = Vec::new();
     for (question, action, expected) in [
         (
             "rahim ne dukan se 20000 peshgi liye",
             "advance",
             DraftAction::Advance,
         ),
-        ("ہم نے 5000 دیے", "payment", DraftAction::Payment),
-        ("rahim ko 5000 mile", "payment", DraftAction::Payment),
+        // No name and no word of ادائیگی: the books cannot pick, so the type is asked.
+        ("ہم نے 5000 دیے", "payment", DraftAction::Entry),
+        ("rahim ko 5000 mile", "payment", DraftAction::Entry),
         ("akram payment 5000", "receipt", DraftAction::Receipt),
         (
             "rahim ko 5000 diye the wo wapas aa gaye",
@@ -741,8 +1129,11 @@ fn plain_money_words_are_not_turned_against_themselves() {
         ),
     ] {
         let card = prepared(question, action, &[("amount", "q.n1")]);
-        assert_eq!(card.action, expected, "{question}");
+        if card.action != expected {
+            wrong.push((question, card.action));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 // One card on screen (plan 113 Section 6), and several entries of one message (FR-7.101).
@@ -810,7 +1201,7 @@ fn several_entries_are_one_call_and_a_change_goes_alone() {
         entry("receipt", &[("entry", "r1"), ("amount", "q.n1")]),
         entry("receipt", &[("party", "akram"), ("amount", "q.n1")]),
     ];
-    let too_many: Vec<Value> = (0..31).map(|_| entry("receipt", &[])).collect();
+    let too_many: Vec<Value> = (0..51).map(|_| entry("receipt", &[])).collect();
     let (reply, requests) = h.ask(
         "5000 wali dono theek karo",
         None,
@@ -822,7 +1213,7 @@ fn several_entries_are_one_call_and_a_change_goes_alone() {
     );
     assert_eq!(requests.len(), 3);
     assert!(requests[1].to_string().contains("goes alone"));
-    assert!(requests[2].to_string().contains("1 to 30 entries"));
+    assert!(requests[2].to_string().contains("1 to 50 entries"));
     assert!(reply.draft.is_none());
 }
 
@@ -847,7 +1238,12 @@ fn the_second_money_check_cases() {
             "personal_expense",
         ),
     ] {
-        let card = prepared(question, action, &[]);
+        let fields: &[(&str, &str)] = if action == "payment" {
+            &[("party", "karim")]
+        } else {
+            &[]
+        };
+        let card = prepared(question, action, fields);
         assert_eq!(card.action.word(), action, "{question}");
     }
     // "usko 5000 lena hai" is what we owe him: the side is asked, never بنام.
@@ -919,15 +1315,131 @@ fn a_zaati_kharcha_set_with_ko_is_an_edit_of_the_saved_one() {
     );
 }
 
-/// A new expense is still a new one: "ko" and "kar do" alone make no edit.
+/// A new expense is still a new one: an amount with no "kar do" makes no edit.
 #[test]
 fn a_new_kharcha_is_not_taken_for_an_edit() {
-    for question in ["bijli ka kharcha 1200", "bijli ka kharcha 1200 kar do"] {
+    for question in ["bijli ka kharcha 1200", "chai ka kharcha 1200 kar do"] {
         let h = ready();
-        let reply = say(&h, question);
+        // "chai" is no head of the books, so the model reads that one (plan 114 17.5).
+        let reply = if question.starts_with("chai") {
+            told(&h, question, None, "shop_expense", &[("amount", "q.n1")])
+        } else {
+            say(&h, question)
+        };
         let card = card_of(&reply);
         assert_eq!(card.mode, DraftMode::New, "{question}");
         assert_eq!(boxed(card, "amount").0, "1200", "{question}");
+    }
+}
+
+/// The Owner presses a button of the card's question.
+fn press(h: &Harness, reply: &AskReply, key: &str, choice: &str) -> AskReply {
+    let card = card_of(reply);
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: reply.conversation_id.clone(),
+            draft_id: card.draft_id.clone(),
+            key: key.to_owned(),
+            text: None,
+            choice: Some(choice.to_owned()),
+        },
+    )
+    .unwrap()
+}
+
+/// Plan 114 E6: "bijli ka kharcha 1200 kar do" is two-way, a new expense or the saved one set to
+/// 1200. With a saved bijli expense today (3000) the card asks which, with two buttons: it is a
+/// new line with the amount kept, it is not ready, and nothing is saved. "new" makes the new line,
+/// "edit" opens the edit card of the saved one (old and new side by side), never a second expense
+/// that would post the money twice. With none saved ("chai") it is a new line and no question.
+#[test]
+fn a_kharcha_said_with_ka_and_kar_do_asks_new_or_edit_when_one_is_saved() {
+    let h = ready();
+    let before = vouchers(&h);
+    let reply = say(&h, "bijli ka kharcha 1200 kar do");
+    let card = card_of(&reply);
+    assert_eq!(
+        (card.action, card.mode),
+        (DraftAction::ShopExpense, DraftMode::New),
+        "{card:#?}"
+    );
+    assert_eq!(boxed(card, "amount").0, "1200");
+    assert_eq!(card.missing, ["mode"], "not ready while it asks");
+    let question = card.question.as_ref().expect("the question");
+    assert_eq!(question.key, "mode");
+    assert_eq!(question.ask, "assistant-ask-new-or-edit");
+    let values: Vec<&str> = question.choices.iter().map(|c| c.value.as_str()).collect();
+    assert_eq!(values, ["new", "edit"]);
+    assert_eq!(vouchers(&h), before, "nothing is saved");
+    // F10 on the asking card saves nothing: it would be a second expense beside the saved one.
+    let refused = save_expense_of(&h, card);
+    assert_eq!(refused, Err(ErrorCode::ErrDraftNotOpen));
+    assert_eq!(vouchers(&h), before, "nothing is saved");
+
+    // "edit": the saved expense opens as an edit, 1200 beside the old 3000.
+    let edited = press(&h, &reply, "mode", "edit");
+    let card = card_of(&edited);
+    assert_eq!(
+        (card.action, card.mode),
+        (DraftAction::ShopExpense, DraftMode::Edit),
+        "{card:#?}"
+    );
+    assert_eq!(pair(card, "amount"), ("1200", "3000"));
+    assert_eq!(vouchers(&h), before, "nothing is saved before the press");
+
+    // "new": the new line stays with its amount, and the question is gone.
+    let h = ready();
+    let reply = say(&h, "bijli ka kharcha 1200 kar do");
+    let chosen = press(&h, &reply, "mode", "new");
+    let card = card_of(&chosen);
+    assert_eq!(card.mode, DraftMode::New, "{card:#?}");
+    assert_eq!(boxed(card, "amount").0, "1200");
+    assert!(!card.missing.iter().any(|key| key == "mode"), "{card:#?}");
+    assert_eq!(save_expense_of(&h, card), Ok(()), "{card:#?}");
+    assert_eq!(vouchers(&h), before + 1, "the new expense is saved once");
+
+    // Any other button is no button of this question.
+    let h = ready();
+    let reply = say(&h, "bijli ka kharcha 1200 kar do");
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let refused = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: reply.conversation_id.clone(),
+            draft_id: card_of(&reply).draft_id.clone(),
+            key: "mode".to_owned(),
+            text: None,
+            choice: Some("both".to_owned()),
+        },
+    );
+    assert!(refused.is_err());
+}
+
+/// Plan 114 S2 (WP006, WP084, WP088, WP092): a name, "se" or "ko" and the kind with no amount is a
+/// line that asks "کتنی؟", never a read.
+#[test]
+fn a_name_and_a_kind_with_no_amount_is_a_line_that_asks_the_amount() {
+    for (question, action) in [
+        ("arshad se wasooli", DraftAction::Receipt),
+        ("rahim ko adaigi", DraftAction::Payment),
+        ("karim ko peshgi", DraftAction::Advance),
+        ("اکرم سے وصولی", DraftAction::Receipt),
+    ] {
+        let h = ready();
+        let reply = say(&h, question);
+        let card = card_of(&reply);
+        assert_eq!(card.action, action, "{question}: {card:#?}");
+        assert_ne!(boxed(card, "party").0, "", "{question}: {card:#?}");
+        assert_eq!(boxed(card, "amount").0, "", "{question}");
+        let ask = card.question.as_ref().expect("a question");
+        assert_eq!(
+            (ask.key.as_str(), ask.ask.as_str()),
+            ("amount", "assistant-ask-amount")
+        );
     }
 }
 
@@ -992,7 +1504,13 @@ fn a_rule_set_with_kar_do_is_an_edit() {
 #[test]
 fn a_new_adda_in_a_city_is_an_adda_card() {
     let h = ready();
-    let reply = say(&h, "naya adda Bhatti Adda, Kasur shehar mein");
+    let reply = told(
+        &h,
+        "naya adda Bhatti Adda, Kasur shehar mein",
+        None,
+        "adda",
+        &[("name_en", "Bhatti Adda"), ("city", "Kasur")],
+    );
     let card = card_of(&reply);
     assert_eq!(
         (card.action, card.mode),
@@ -1002,7 +1520,13 @@ fn a_new_adda_in_a_city_is_an_adda_card() {
     assert!(!boxed(card, "name_en").0.contains("Kasur"), "{card:#?}");
     // A city with no other noun is still a new city.
     let h = ready();
-    let reply = say(&h, "city add karo lahore");
+    let reply = told(
+        &h,
+        "city add karo lahore",
+        None,
+        "city",
+        &[("name_en", "lahore")],
+    );
     assert_eq!(card_of(&reply).action, DraftAction::City);
 }
 
@@ -1010,9 +1534,15 @@ fn a_new_adda_in_a_city_is_an_adda_card() {
 #[test]
 fn a_new_agent_shop_is_not_a_fruit_card() {
     let h = ready();
-    let reply = say(
+    let reply = told(
         &h,
         "nayi aarhti dukan Madina Fruit Company, phone 03007654321",
+        None,
+        "agent_shop",
+        &[
+            ("name_en", "Madina Fruit Company"),
+            ("phone", "03007654321"),
+        ],
     );
     let card = card_of(&reply);
     assert_eq!(
@@ -1061,7 +1591,7 @@ fn the_sides_of_a_general_entry_are_the_ones_the_words_say() {
     );
     assert_eq!(boxed(&card, "l1_side"), ("dr", FieldSource::Question));
     assert_eq!(boxed(&card, "l2_side"), ("cr", FieldSource::Question));
-    // The model swaps the sides: the words win, and the wrong ones are not filled.
+    // The model swaps the sides: the words win, and the sides are the ones the words say.
     let card = prepared(
         question,
         "general",
@@ -1074,8 +1604,8 @@ fn the_sides_of_a_general_entry_are_the_ones_the_words_say() {
             ("l2_amount", "q.n2"),
         ],
     );
-    assert_eq!(boxed(&card, "l1_side").0, "");
-    assert_eq!(boxed(&card, "l2_side").0, "");
+    assert_eq!(boxed(&card, "l1_side"), ("dr", FieldSource::Question));
+    assert_eq!(boxed(&card, "l2_side"), ("cr", FieldSource::Question));
     // Urdu words: بنام is debit, جمع is credit.
     let card = prepared(
         "جنرل اندراج: رحیم 500 بنام، کریم 500 جمع",
@@ -1180,6 +1710,34 @@ fn a_day_count_a_day_number_or_a_phone_tail_is_never_an_amount() {
             &[("amount", number)],
         );
         assert_eq!(boxed(&card, "amount").0, "", "{number}: {card:#?}");
+    }
+}
+
+/// Plan 114 E6 (WP110, WP114, WP118): the kind of a saved entry and "N kar do" change an entry. The
+/// app never opens a new account, general or capital card for it: the model finds the entry.
+#[test]
+fn a_kind_ko_amount_kar_do_never_opens_a_new_card_of_any_kind() {
+    for question in [
+        "family khata ki entry ko 12000 kar do",
+        "general entry ko 900 kar do",
+        "partner A ka sarmaya 120000 kar do",
+    ] {
+        let h = ready();
+        let before = vouchers(&h);
+        let (reply, requests) = h.ask(question, None, Vec::new());
+        assert_eq!(
+            requests.len(),
+            1,
+            "the model reads it: {question}: {reply:#?}"
+        );
+        assert!(
+            reply
+                .draft
+                .as_ref()
+                .is_none_or(|card| card.mode == DraftMode::Edit),
+            "{question}: {reply:#?}"
+        );
+        assert_eq!(vouchers(&h), before, "{question}");
     }
 }
 

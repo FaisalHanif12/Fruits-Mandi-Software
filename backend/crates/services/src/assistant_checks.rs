@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | `ERR_DATE_NOT_TODAY` | X8 | The date typed is not today. |
 //! | `ERR_SAME_ENTRY_TODAY` | X6 | The same type, party and amount was already saved today. |
-//! | `ERR_AMOUNT_FAR_ABOVE_USUAL` | X5, A102 | 10 times or more the largest of at least 3 earlier entries of the same type for that party or head in the last 12 months. |
+//! | `ERR_AMOUNT_FAR_ABOVE_USUAL` | X5, A102 | 10 times or more the largest entry of the same type that party or head ever had, even one. |
 //! | `ERR_RECEIPT_ABOVE_DUES` | X3 | A وصولی from a buyer above what he owes. |
 //! | `ERR_CREDIT_LIMIT_EXCEEDED` | X10 | Cash lent to a buyer (an ادائیگی or a پیشگی to him) takes him above his credit limit. |
 //! | `ERR_SIMILAR_NAME` | X12 | A new seller or buyer with a like name or the same phone. |
@@ -35,7 +35,7 @@ use mandi_db::accounts as account_repo;
 use mandi_db::assistant_checks::{self as repo, PartyColumn};
 use mandi_db::rules::{self as rule_repo, NewRule};
 use mandi_db::rusqlite::Connection;
-use mandi_domain::amount_checks::{FAR_ABOVE_MONTHS, amount_over, is_far_above_usual};
+use mandi_domain::amount_checks::{amount_over, is_far_above_usual};
 use mandi_domain::core::accounts::{
     AccountsSimilarInput, BUYER_CONTROL, BalanceSide, NAQDI_MANDI_CODE,
 };
@@ -241,6 +241,44 @@ fn typed_date(input: &WarningsInput, today: BusinessDate) -> Result<BusinessDate
     validate::date("date", typed, today)
 }
 
+/// The first day a history is read from: all of it.
+const EVER: &str = "0000-01-01";
+
+/// Whose history the "is this amount right?" check reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedParty {
+    /// An account: a buyer, a seller, a staff member, a person of ادھار رقم or a الگ کھاتہ.
+    Account(i64),
+    /// A partner: his capital and drawings accounts together.
+    Partner(i64),
+    /// An expense head.
+    Head(i64),
+}
+
+/// True when the amount is ten times the largest entry that party or head ever had, or more, so the
+/// card asks once before it is ready (plan 114 17.6, PRD FR-7.99).
+///
+/// # Errors
+/// `ServiceError::Db`.
+pub fn asks_if_right(
+    ctx: &Context,
+    party: CheckedParty,
+    amount: Paisa,
+) -> Result<bool, ServiceError> {
+    let largest = ctx.db.read(|conn| {
+        let accounts = match party {
+            CheckedParty::Account(id) => Some((id, id)),
+            CheckedParty::Partner(id) => repo::partner_accounts(conn, id)?,
+            CheckedParty::Head(id) => return Ok(repo::largest_on_head(conn, id)?),
+        };
+        let Some((first, second)) = accounts else {
+            return Ok::<_, ServiceError>(0);
+        };
+        Ok(repo::largest_on_accounts(conn, first, second)?)
+    })?;
+    Ok(is_far_above_usual(amount, money(largest)?))
+}
+
 fn money(paisa: i64) -> Result<Paisa, ServiceError> {
     Paisa::try_from_paisa(paisa).map_err(money_error)
 }
@@ -298,24 +336,22 @@ fn books_checks(
         );
     }
 
-    // X5: ten times the largest of at least three earlier entries in the last 12 months.
-    if let Some(from) = repo::months_before(conn, &today_iso, FAR_ABOVE_MONTHS)? {
-        let (count, largest) = repo::earlier_amounts(
-            conn,
-            voucher_type,
-            column,
-            party_id,
-            (&from, &today_iso),
-            input.exclude_voucher_id,
-        )?;
-        let largest = money(largest)?;
-        if is_far_above_usual(amount, largest, count) {
-            out.push(
-                FieldError::new(ErrorCode::ErrAmountFarAboveUsual, "amount")
-                    .with("usual_paisa", ErrorValue::Number(largest.as_paisa()))
-                    .with("count", ErrorValue::Number(count)),
-            );
-        }
+    // X5: ten times the largest earlier entry, however old and even if it is the only one.
+    let (count, largest) = repo::earlier_amounts(
+        conn,
+        voucher_type,
+        column,
+        party_id,
+        (EVER, &today_iso),
+        input.exclude_voucher_id,
+    )?;
+    let largest = money(largest)?;
+    if is_far_above_usual(amount, largest) {
+        out.push(
+            FieldError::new(ErrorCode::ErrAmountFarAboveUsual, "amount")
+                .with("usual_paisa", ErrorValue::Number(largest.as_paisa()))
+                .with("count", ErrorValue::Number(count)),
+        );
     }
 
     // X3 and X10 look at a buyer's balance.
@@ -403,17 +439,15 @@ fn venture_checks(
                 .with("time", ErrorValue::Text(time)),
         );
     }
-    if let Some(from) = repo::months_before(conn, &today_iso, FAR_ABOVE_MONTHS)? {
-        let (count, largest) =
-            repo::earlier_venture_amounts(conn, venture_id, entry, (&from, &today_iso), own)?;
-        let largest = money(largest)?;
-        if is_far_above_usual(amount, largest, count) {
-            out.push(
-                FieldError::new(ErrorCode::ErrAmountFarAboveUsual, "amount")
-                    .with("usual_paisa", ErrorValue::Number(largest.as_paisa()))
-                    .with("count", ErrorValue::Number(count)),
-            );
-        }
+    let (count, largest) =
+        repo::earlier_venture_amounts(conn, venture_id, entry, (EVER, &today_iso), own)?;
+    let largest = money(largest)?;
+    if is_far_above_usual(amount, largest) {
+        out.push(
+            FieldError::new(ErrorCode::ErrAmountFarAboveUsual, "amount")
+                .with("usual_paisa", ErrorValue::Number(largest.as_paisa()))
+                .with("count", ErrorValue::Number(count)),
+        );
     }
     Ok(())
 }

@@ -3,6 +3,8 @@
 
 import type { DraftCard } from '../../../bindings/DraftCard';
 import type { DraftField } from '../../../bindings/DraftField';
+import type { DraftFormState } from './forms/types';
+import { AMOUNT_CHECK } from './model';
 
 /** The card with one box's text changed and marked as typed on the card. A box the card lacks is added. */
 export function withField(card: DraftCard, key: string, text: string): DraftCard {
@@ -48,6 +50,40 @@ export function mergedCard(
       .filter((field) => !changed(field.key) || (mode === 'sync' && field.key !== 'method'))
       .reduce((next, field) => withField(next, field.key, field.text), reply)
   );
+}
+
+/**
+ * What the Owner said "ہاں، پھر بھی" to (plan 114 Section 5.4): the text of every box. A change of any box takes his yes
+ * back, because the warning it was about may be a different one now.
+ */
+export function signatureOf(card: DraftCard): string {
+  return JSON.stringify(card.fields.map((field) => [field.key, field.text]));
+}
+
+/** True when the Owner's yes (`yes`, the signature he said it to) still holds for the card as it is. */
+export function isConfirmed(yes: string | null, card: DraftCard): boolean {
+  return yes !== null && yes === signatureOf(card);
+}
+
+/** True while the card still asks "is this amount right?" and its one yes also answers the warnings on screen. */
+export function checkCovers(card: DraftCard, form: DraftFormState | null): boolean {
+  return card.missing.includes(AMOUNT_CHECK) && form?.onlyAboutAmount === true;
+}
+
+/**
+ * The Owner's yes after the card's next reading (plan 114 17.6): when he answered the amount check with yes (its box
+ * and every other box unchanged), that one press is also his yes to the warnings about the amount he had on screen.
+ */
+export function yesAfterCheck(
+  was: { card: DraftCard; form: DraftFormState | null; yes: string | null },
+  next: DraftCard,
+): string | null {
+  const answered =
+    checkCovers(was.card, was.form) &&
+    was.form?.needsConfirm === true &&
+    !next.missing.includes(AMOUNT_CHECK) &&
+    signatureOf(was.card) === signatureOf(next);
+  return answered ? signatureOf(next) : was.yes;
 }
 
 /** The boxes the app reads again when the Owner types in a card, so its warnings follow what is on it. */

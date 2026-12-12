@@ -1237,7 +1237,7 @@
   "type": "function",
   "function": {
    "name": "prepare_entry",
-   "description": "Open the entry card or cards that the Owner checks and saves. It saves nothing. For what he asks to add or change, never for a cancel, a delete or a بکری.",
+   "description": "Opens the entry cards the Owner checks and saves. Saves nothing. Never for a cancel, delete or بکری.",
    "strict": true,
    "parameters": {
     "type": "object",
@@ -1248,21 +1248,57 @@
     "properties": {
      "entries": {
       "type": "array",
-      "description": "One for each entry he asks for, in his order, at most 30",
+      "description": "One per entry, in his order, at most 50",
       "items": {
        "type": "object",
        "additionalProperties": false,
        "required": [
-        "action",
-        "fields"
+        "who",
+        "amount",
+        "direction",
+        "kind",
+        "step",
+        "role",
+        "date",
+        "entry",
+        "words"
        ],
        "properties": {
-        "action": {
+        "who": {
+         "type": "string",
+         "description": "Name as typed, or \"\""
+        },
+        "amount": {
+         "type": "string",
+         "description": "q.n1, pura (full balance or oldest bill) or \"\""
+        },
+        "direction": {
          "type": "string",
          "enum": [
+          "took",
+          "gave",
+          "add",
+          "none"
+         ],
+         "description": "took: money came from who; gave: went to him; add: to his khata"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "",
+          "wasooli",
+          "adaigi",
+          "peshgi",
+          "kharcha",
+          "udhar",
+          "alag_khata",
+          "sarmaya",
+          "bagh",
+          "safar",
+          "phal",
+          "jornal",
           "account",
-          "money_lent_person",
-          "khata",
+          "udhar_person",
           "item",
           "packing",
           "city",
@@ -1273,36 +1309,43 @@
           "narration",
           "staff",
           "commission_rule",
-          "agent_shop",
-          "receipt",
-          "payment",
-          "advance",
-          "shop_expense",
-          "personal_expense",
-          "personal_return",
-          "payable_khata_payment",
-          "money_lent",
-          "money_lent_return",
-          "khata_out",
-          "khata_in",
-          "general",
-          "fruit",
-          "capital_in",
-          "capital_out",
-          "garden_new",
-          "garden_installment",
-          "garden_cost",
-          "garden_other_sale",
-          "garden_arrival",
-          "garden_close",
-          "trip_new",
-          "trip_purchase",
-          "trip_cost",
-          "trip_other_sale",
-          "trip_write_off"
+          "agent_shop"
+         ],
+         "description": "Only when he names it"
+        },
+        "step": {
+         "type": "string",
+         "enum": [
+          "",
+          "new",
+          "qist",
+          "cost",
+          "sale",
+          "arrival",
+          "purchase",
+          "loss",
+          "close"
+         ],
+         "description": "Of a bagh or safar"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "",
+          "buyer",
+          "seller",
+          "khata"
          ]
         },
-        "fields": {
+        "date": {
+         "type": "string",
+         "description": "His words for a named day"
+        },
+        "entry": {
+         "type": "string",
+         "description": "A change: find_entry id r1, or the record's name"
+        },
+        "words": {
          "type": "array",
          "items": {
           "type": "object",
@@ -1317,7 +1360,7 @@
            },
            "value": {
             "type": "string",
-            "description": "A number as q.n1; pura for the full balance or the oldest bill; else his own words or the box's fixed word"
+            "description": "q.n1 for a number, else his or a fixed word"
            }
           }
          }

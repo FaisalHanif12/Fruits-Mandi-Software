@@ -14,14 +14,17 @@
 
 use chrono::{FixedOffset, SecondsFormat};
 use mandi_db::assistant::{self as log, NewQuestion, QuestionRow};
+use mandi_db::rusqlite::Connection;
 use mandi_domain::core::auth::Language;
-use mandi_domain::core::error::ErrorCode;
+use mandi_domain::core::error::{ErrorCode, ErrorValue, FieldError};
+use mandi_domain::core::money::Paisa;
+use mandi_domain::core::validate;
 use serde_json::json;
 
 use crate::audit::Event;
 use crate::auth::{Actor, prove_owner};
 use crate::context::Context;
-use crate::error::ServiceError;
+use crate::error::{ServiceError, money_error};
 use crate::partner_code;
 use crate::secret::Secret;
 use crate::store;
@@ -30,6 +33,10 @@ use crate::store;
 pub const KEY_ENABLED: &str = "assistant_enabled";
 /// The setting that holds the model name.
 pub const KEY_MODEL: &str = "assistant_model";
+/// The setting that holds the largest amount of one entry through the assistant, in paisa.
+pub const KEY_ENTRY_LIMIT: &str = "assistant_entry_limit_paisa";
+/// Rs 1,00,00,000 (1 crore), until the Owner changes it (plan 114 17.6).
+pub const DEFAULT_ENTRY_LIMIT_PAISA: i64 = 1_000_000_000;
 /// The preference that holds the app language (PRD FR-7.30).
 const PREF_LANGUAGE: &str = "language";
 /// Pakistan is UTC+5 all year (no daylight saving).
@@ -39,13 +46,24 @@ const MAX_MODEL_CHARS: usize = 100;
 /// Most rows of one page of the log (Code Standards B31).
 pub const MAX_LOG_PAGE: i64 = 100;
 
-/// The two settings of the assistant.
+/// The settings of the assistant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     /// True when the assistant is switched on. It starts off.
     pub enabled: bool,
     /// The model name, or `None` before the Owner chooses one (the caller then uses its default).
     pub model: Option<String>,
+    /// The largest amount of one entry through the assistant (plan 114 17.6).
+    pub entry_limit: Paisa,
+}
+
+/// The largest amount of one entry through the assistant: the Owner's setting, else 1 crore.
+///
+/// # Errors
+/// `ServiceError::Db`; `ServiceError::Data` for a stored value that is no amount.
+pub(crate) fn entry_limit_of(conn: &Connection) -> Result<Paisa, ServiceError> {
+    let stored = store::setting(conn, KEY_ENTRY_LIMIT)?.and_then(|v| v.as_i64());
+    Paisa::try_from_paisa(stored.unwrap_or(DEFAULT_ENTRY_LIMIT_PAISA)).map_err(money_error)
 }
 
 /// A question to write to the log. The services fill the time and the Pakistan day.
@@ -109,7 +127,12 @@ pub fn config(ctx: &Context) -> Result<Config, ServiceError> {
         let model = store::setting(conn, KEY_MODEL)?
             .and_then(|v| v.as_str().map(str::to_owned))
             .filter(|m| !m.is_empty());
-        Ok(Config { enabled, model })
+        let entry_limit = entry_limit_of(conn)?;
+        Ok(Config {
+            enabled,
+            model,
+            entry_limit,
+        })
     })
 }
 
@@ -174,7 +197,53 @@ pub fn set_config(
         Ok(Config {
             enabled,
             model: Some(model.to_owned()),
+            entry_limit: entry_limit_of(tx)?,
         })
+    })
+}
+
+/// The refusal of an amount above the limit, with both figures. `reason` "named" tells the screen
+/// the figures are there; the refusal of a save that found it in the books has none.
+#[must_use]
+pub fn above_limit(field: &str, amount: Paisa, limit: Paisa) -> FieldError {
+    FieldError::new(ErrorCode::ErrAssistantAmountAboveLimit, field)
+        .with("amount_paisa", ErrorValue::Number(amount.as_paisa()))
+        .with("limit_paisa", ErrorValue::Number(limit.as_paisa()))
+        .with("reason", ErrorValue::Text("named".to_owned()))
+}
+
+/// Sets the largest amount of one entry through the assistant, as the Owner typed it, with an audit
+/// row of the change (plan 114 17.6).
+///
+/// # Errors
+/// The money rules' code or `ERR_MUST_BE_MORE_THAN_ZERO` on `entry_limit`; `ServiceError::Db`.
+pub fn set_entry_limit(ctx: &Context, actor: &Actor, typed: &str) -> Result<(), ServiceError> {
+    let limit = validate::money("entry_limit", typed)
+        .map_err(|e| ServiceError::reject_field(e.code, "entry_limit"))?;
+    if limit <= Paisa::ZERO {
+        return Err(ServiceError::reject_field(
+            ErrorCode::ErrMustBeMoreThanZero,
+            "entry_limit",
+        ));
+    }
+    ctx.db.write(|tx| {
+        let was = entry_limit_of(tx)?;
+        if limit != was {
+            store::set_setting(
+                tx,
+                KEY_ENTRY_LIMIT,
+                &json!(limit.as_paisa()),
+                Some(actor.user_id),
+            )?;
+            ctx.db.auditor().write(
+                tx,
+                &Event::new(Some(actor.user_id), "edit", "settings")
+                    .old(json!({ KEY_ENTRY_LIMIT: was.as_paisa() }))
+                    .new_value(json!({ KEY_ENTRY_LIMIT: limit.as_paisa() }))
+                    .into_entry(),
+            )?;
+        }
+        Ok(())
     })
 }
 

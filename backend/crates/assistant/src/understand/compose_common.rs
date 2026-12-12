@@ -500,6 +500,7 @@ pub(super) fn route_of(name: &str) -> Option<EntryRoute> {
     entry_screen(name).map(|screen| EntryRoute {
         screen,
         party: None,
+        start: None,
     })
 }
 

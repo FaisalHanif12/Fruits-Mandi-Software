@@ -47,6 +47,7 @@ export function cardOf(action: DraftAction, fields: Record<string, Spec>): Draft
     fields: list,
     missing: list.filter((field) => field.required && field.text === '').map((field) => field.key),
     question: null,
+    questions: [],
   };
 }
 

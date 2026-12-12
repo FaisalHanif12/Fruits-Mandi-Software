@@ -514,7 +514,7 @@ A category meets plan 52 Section 2 when: A and C have no wrong figure and at lea
 stress wordings and things that are wrong on purpose. It is its own bank, scored on the entry card.
 
 - `write-spec.mjs`: the questions, each with its one expected end.
-- `write-keys.mjs`: the record IDs of the two test worlds (`day`, `year`).
+- `write-keys.mjs`: the record IDs of the test worlds (`day`, `year`, and `d8` for plan 114).
 - `build-write-bank.mjs`: builds `write-bank.tsv` (`--check` fails when the file is stale).
 - `card-score.mjs`: the scorer and its report.
 
@@ -526,7 +526,27 @@ node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv --facet edits
 node scripts/ai-eval/run.mjs --bank scripts/ai-eval/write-bank.tsv --only WR01,WE03
 ```
 
-Sections (`--facet`): index, rokar, capital, gardens, trips, edits, stress, wrong.
+Sections (`--facet`): index, rokar, capital, gardens, trips, edits, stress, wrong, short.
+
+**Plan 114 (short lines, PRD v1.72): the `short` section, rows `WP001` to `WP126`.** Each row has
+`tag=` in its `filters` column: the Section 11 ids of plan 114 it shows (S1 to S19, L1 to L9, E1 to
+E8, C1 to C8, and `11.5` for the section rows). Umar's two messages of 10-12-2026 are `WP001` and
+`WP002`, as he typed them, in the `d8` world (his demo books: Haroon, Anas and Mani). `WP056` is a list
+of 50 lines and `WP057` a list of 51. Not showable by a message (they need a save, the clock or the
+screen, so frontend tests cover them): S14 outside shop hours, L7, E2 after a save (E3 shows the
+edit line), E8, C4, C6, C7, C9 to C13. New expectations of the scorer: `tooMany`, `unread`,
+`answer`, `exists`, and an `unknown` end now means "no card of any kind" (PRD v1.72 U4: no new-account
+card on a voucher). Close names are not required (plan 114 Section 5.2: "or none").
+
+**Plan 114 Section 14 (the side rule, rows `WP127` on, tags `R1` to `R6`).** A وصولی is only from a
+buyer and an ادائیگی only to a seller (PRD v1.72 FR-7.94). A name on the other side is never drafted:
+the party box stays empty and the line asks `assistant-ask-wrong-side` (key `party`), the amount may
+stay on the line, the other side is never offered as a button, and for an ادائیگی on a buyer the
+button `advance` (پیشگی بنائیں) is offered. New expectations of the scorer: `askId` (the id of the
+question) and `noChoices` (records that must never be offered; offering one is a wrong card).
+`WR08` ("pay Arshad Multani 2000") now expects this end, because Arshad is a buyer. R2 (one name on
+both sides) has no row: no test world holds a name on both sides, so a unit test of the backend
+covers it. R6 rows (the model names the other side) are `safe` rows that reach the model in a live run.
 
 Gates: no card with a wrong amount, party or type; every refusal right with the fixed words; at
 least 95% of the others give the expected card or the right question. Nothing can be saved by a run:

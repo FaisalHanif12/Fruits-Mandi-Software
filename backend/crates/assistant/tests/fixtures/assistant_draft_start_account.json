@@ -167,12 +167,27 @@
           "value": "buyer"
         },
         {
-          "value": "money_lent_person"
-        },
-        {
           "value": "khata"
         }
-      ]
-    }
+      ],
+      "ask": "assistant-ask-type"
+    },
+    "questions": [
+      {
+        "key": "kind",
+        "choices": [
+          {
+            "value": "seller"
+          },
+          {
+            "value": "buyer"
+          },
+          {
+            "value": "khata"
+          }
+        ],
+        "ask": "assistant-ask-type"
+      }
+    ]
   }
 }

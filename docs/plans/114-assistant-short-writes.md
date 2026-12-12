@@ -268,3 +268,157 @@ Wanted: premium, modern, clean, professional. Task T2b (frontend-d):
 - D7. Both languages, 1366 x 768 and 1024 x 600; shots of: Umar's "ans ki 10k ki wasooli add krdo", "20k ki wasooli add krdo" (party missing), a not-found, a warning, an edit, a 3-line list and a 50-line list.
 - D8. (Umar, 10-12-2026) The card is expandable: it starts compact and grows with what it must ask. A vague or unclear message that needs several answers (party, amount, type, date, a choice) makes the card taller, and wider up to about 680 px, to show the questions clearly one under the other; it shrinks back as each is answered. It stays centered with even space; past the panel height its body scrolls under the fixed header and footer, never covering the question box.
 - Contract (D8): `DraftCard.questions: Vec<DraftQuestion>`, one per open input in `missing` order (key, ask, typed, choices); `question` stays the first; list row cards carry it too; each is answered by its own key, in any order (backend-d, frontend-d). PRD FR-7.98 v1.73 updated to show the open questions together.
+- The 10-second واپس لیں after a save (FR-7.47, FR-7.97) is not built for vouchers or any assistant entry: no backend undo exists except bikri_undo, and the voucher screen lacks it too. It needs its own plan (a reversal for every entry type, money agent). Plan 114 adds کھولیں and پرنٹ only. To tell Umar.
+
+## 17. Umar's test (10-12-2026): the writes do not understand. Fix plan W1 to W9
+
+Umar tested two simple messages and stopped testing. His verdict: "I'm not going to test it again until you make it perfect, robust, proactive and smart." He gave full liberty on design, architecture and code for the writing part. Then the lead tests every section himself, with hard and native Urdu wording, before Umar tries again.
+
+### 17.1 What he saw (question log ids 111 to 113)
+
+| Message | What happened | What is right |
+|---|---|---|
+| "boon gahaq ke naam ka aik khata banao or uske account main initial amount 20k krdordo" | Name = the whole sentence in Urdu letters. Type asked (بیوپاری ringed) though he said gahaq. Opening balance asked with no amount. | New buyer (گاہک) "بون" (Boon), 20,000 opening. Only the side is asked, with the amount in the question: "20,000: بنام یا جمع؟" One press, then F10. |
+| "khata add krdo" | Type offers ادھار رقم والا. "نام کیا ہے؟" shown twice. After بنام, a generic "ایک بات اور چاہیے۔" | Type: بیوپاری, گاہک, الگ کھاتہ (Umar: ادھار رقم is not a کھاتہ). One name question. After بنام: "کتنی رقم بنام؟" |
+
+**Root cause (lead, from the log):** all three rows have `model_calls = 0` and `finish_reason = local`. The app's own quick reader took the messages and never asked the model. The quick reader is a rule list: it does not know "gahaq", it turned leftover words into the name, and it missed "20k" in this sentence.
+
+### 17.2 The rules (Umar's liberty, 10-12-2026)
+
+- **W1 Model first.** Every write message goes to the model, unless the quick reader explains every word of it (no word left over and no guess). One word it cannot place, and the model gets the message. The quick reader is only a speed aid for short, certain messages ("ans ki 10k ki wasooli").
+- **W2 Never make a name from leftover words.** A name comes only from the model's `name` field or a whole-name match in the books. A sentence, or a part of one with words such as banao, khata, account, amount, initial, krdo, is never a name.
+- **W3 Never ask what was given.** Every value in the message is filled: type, name, amount, side, date, head, garden, trip, partner. Only what is truly missing is asked.
+- **W4 Every question names what it needs**, with the known values in it: "20,000: بنام یا جمع؟", "کتنی رقم بنام؟", "انس کون سا؟". No generic "ایک بات اور چاہیے" anywhere. No question shown twice: the name is one question (the English or Urdu spelling is made by the app and shown in the same box, NamePair).
+- **W5 Mandi words.** The model and the quick reader know the words a commission agent types, in Urdu letters and Roman Urdu with common misspellings: گاہک = gahak, gahaq, gaahak, grahak, khareedar, kharidar, buyer; بیوپاری = beopari, byopari, bypari, zamindar, kisan, seller, maal wala; وصولی = wasooli, wasuli, vasooli, wusooli, lena, liye, aaye; ادائیگی = adaigi, adayegi, ada ki, diye, dene, payment; خرچہ = kharcha, kharch, expense; نیا کھاتہ = khata, account, naam, banao, kholo; ابتدائی بقایا = initial, opening, pehle ka, purana, baqaya, balance; numbers 10k, 10 hazar, das hazar, 1 lakh, sawa lakh, ڈیڑھ لاکھ. The list lives in one place each side (prompt glossary and `words.tsv`), with tests.
+- **W6 A new کھاتہ** offers the types بیوپاری, گاہک, الگ کھاتہ only (Umar). ادھار رقم stays its own entry (FR-7.67), not a کھاتہ type.
+- **W7 Opening balance of a new کھاتہ.** An amount given fills the amount. The side is filled only when the words say it ("us ne dene hain", "lene hain" = بنام; "us ke hain", "dene hain hum ne" = جمع). Otherwise one question with the amount: "20,000: بنام یا جمع؟" (rule 11: the app never guesses money).
+- **W8 Proactive and smooth.** Best case: one message, one card, one press (F10). A wrong or unknown detail gets one exact question or a "did you mean" choice, never a generic box.
+- **W9 Proof.** A new bank of hard, native write messages for every section: کھاتہ, وصولی, ادائیگی, پیشگی, خرچہ, ادھار رقم, الگ کھاتہ, شراکت دار رقم, باغات, مارکیٹ سفر, بکری on the index, edits, lists. At least 20 a section, with misspellings, mixed Urdu and Roman, long sentences, two things in one message, and wrong details. A live run with the model: every row right, or a correct question, and 0 wrong cards. Then the lead's own in-app test of each section, with screenshots, before Umar tests.
+
+### 17.3 Tasks
+
+| # | Task | Owner |
+|---|---|---|
+| W-T1 | W1, W2, W5 (prompt and words), W3 in the reader; the prompt change copied into D6 by the lead | backend |
+| W-T2 | W4, W6, W7 in the card questions and their ask ids; W3 for the new کھاتہ card | backend-d |
+| W-T3 | W4 on screen: one name question, specific question words, no generic text | frontend-d |
+| W-T4 | W9 bank (new file `scripts/ai-eval/write-bank-native.tsv`) and the live runs, findings to owners | backend-d, after W-T2 |
+| W-T5 | Lead's in-app test of every section, screenshots | lead |
+
+### 17.4 Umar (10-12-2026): as few model calls as possible
+
+Umar prefers no model call when the app can understand the message itself (less cost, faster). He also requires the flow to stay convenient and accurate. So W1 is refined:
+
+- **The app's own reader is made strong enough to understand most write messages alone.** It knows every mandi word, misspelling and filler word of W5, and it reads a name only from a name slot: "X ke naam", "X ka khata", "X gahak", "X se", "X ko", or a whole-name match in the books. Example: "boon gahaq ke naam ka aik khata banao or uske account main initial amount 20k krdordo": khata banao = new کھاتہ, gahaq = گاہک, "boon ke naam" = name Boon, initial amount 20k = opening 20,000; every other word is filler. No model call.
+- **The model is the safety net**, called only when a word is left that the reader cannot place. Accuracy wins over saving a call: the reader never guesses.
+- **The bank reports the model calls per row.** Target: most short and normal messages need 0 calls; every row is right or asks the right exact question, with 0 wrong cards.
+
+### 17.5 Umar's decision (10-12-2026), replaces 17.4
+
+- **Model reads, app checks.** The app reads alone only a short write it understands word for word (example: "ans ki 10k ki wasooli"); the reader never guesses. Every other write goes to the model, which only understands it: kind, role, name as typed, amount reference (`q.nN`), side, date, head. The app then finds the name in the books (or takes it as a new name only for a new کھاتہ, from the model's name field), takes every amount only from the message's own numbers, does all money and checks every value. The model never writes a figure or picks a saved record by itself.
+- **Write requests are not counted** in the 40 a day (PRD v1.74 FR-7.81, NFR v1.31 NFR-AI-5). The key's $20 credit limit is the guard.
+- The bank still reports the model calls per row.
+
+### 17.6 Umar's three flows (10-12-2026). Every design choice serves these; none is compromised
+
+First, always: **understand the message clearly**, whatever the wording, Urdu letters, Roman Urdu or misspelling. No confusion, no misreading.
+
+| Flow | When | What the assistant does |
+|---|---|---|
+| **F1 Clear** | Everything needed is in the message and right | Reads it all and shows the card to confirm. One press (F10). No question. |
+| **F2 Wrong or unusual** | An amount that is negative, zero, has paisa, or is unusual; a name, garden, trip, head or partner that does not exist; a date in the future or in a closed day; a وصولی from a seller or an ادائیگی to a buyer | **Takes no action**: no card to save. Says exactly what is wrong in one line, and offers the fix where one exists (close names, پیشگی, مکمل فارم). |
+| **F3 Vague** | Something needed is missing or unclear | Understands what it can, fills that, and asks only the precise missing items, each under its own clear heading with the known values ("20,000: بنام یا جمع؟", "کس گاہک سے؟", "انس کون سا؟"). Never a generic box. |
+
+**Unusual amount (Umar's choice, 10-12-2026):** above Rs 1,00,00,000 (1 crore) in one assistant entry: stopped, "رقم بہت زیادہ ہے، مکمل فارم سے کریں". The limit is a setting the Owner can change. Above 10 times the largest entry that party ever had: one check, "کیا یہ رقم درست ہے؟", before the card; a new party with no entries has only the fixed limit. Negative, zero and paisa: always stopped.
+
+The native bank tags every row F1, F2 or F3. Pass: every F1 row gives the right card with no question, every F2 row gives no card and the exact reason, every F3 row asks only the missing items. 0 wrong cards.
+
+| Task | Owner |
+|---|---|
+| F2 limits: the 1 crore setting (default, setting, migration if needed), the 10× party check, the exact stop lines; tests | backend-d (with W-T2); money agent |
+| The stop line and the "کیا یہ رقم درست ہے؟" check on the card; the setting in Settings | frontend-d |
+
+## 18. Root cause and redesign (Umar approved 11-12-2026)
+
+Umar's test "haroon ke khate main 50k add krdo" (log id 114): the model picked جنرل اندراج from 40 actions, its first call failed (ERR_FORMAT_INVALID), the second call's name and amount were dropped, and the card asked side, party, side and amount. 2 calls, 13 s.
+
+**Root causes:** (1) the model is given an accountant's job (pick 1 of 40 entries) without knowing the party's role; (2) no rule for everyday vague verbs; (3) understood values can be dropped and asked again; (4) a format mistake costs a full round; (5) our tests were written by us and scored offline, so the real path (his words, model, app, card) was never tested before Umar.
+
+### 18.1 The redesign (A to D)
+
+- **A. The model fills one small fixed frame per entry:** `who` (name as typed), `amount` (`q.nN` only), `direction` (`took` from him, `gave` to him, `add` to his khata, `none`), `kind` only if he named it (wasooli, adaigi, peshgi, kharcha, khata, garden, trip, ...), `date` only if named, plus the few kind-specific words (head, garden, trip, partner, reason). The schema is strict per field, so a format mistake cannot happen.
+- **B. The app picks the entry from the books with one table (Umar approved):**
+
+| Party role (from the books) | Direction or word | Entry |
+|---|---|---|
+| Buyer | took / wasooli / us ne diye | وصولی |
+| Seller | gave / adaigi / us ko diye | ادائیگی |
+| Buyer or seller | **add to his khata** ("us ke khate main add") | **پیشگی** (Umar 11-12-2026: "add" means advance, for both) |
+| Buyer or seller | peshgi named | پیشگی |
+| Buyer | gave (not add) | پیشگی |
+| Seller | took | the wrong-side question (R-rules of Section 14) |
+| Any | none | one question, choices built from the role, name and amount filled |
+
+  One answer: the card (F1). Two answers: one question (F3). None: stop with the reason (F2).
+- **C. Hard guards, each with a test:** never ask what the message gave; never drop an understood value (it moves to the chosen entry); never prepare جنرل اندراج unless he names it (jornal, general entry, جنرل); at most one question round, with the choices built from the role, never a stack of generic boxes.
+- **D. The new gate (runs until Umar says stop):** a real-user set of at least 300 native messages written by an agent that does not know the design (Umar's own messages included), each with the expected entry or question in plain words from the PRD. Run **live through the real app path** (his words, model, app, card), scored by: right card, questions asked, presses, wrong cards. Pass: 0 wrong cards, 0 questions for what the message gave, every F1 at one press. Each failure goes to its owner; rerun; repeat until Umar stops. Then the lead's in-app test of every section before Umar tests.
+
+### 18.2 Tasks
+
+| # | Task | Owner |
+|---|---|---|
+| R-T1 | A: the frame schema in `prepare_entry` (tools.json, system.md), strict per field; the reader of the frame; prompt diff to the lead for D6 | backend |
+| R-T2 | B and C: the decision table and the four guards in the draft engine, with tests (Umar's three messages first) | backend-d |
+| R-T3 | D: the real-user set `scripts/ai-eval/real-user-bank.tsv` (no knowledge of the code), then the live gate runner through the real app path and its reports | robustness |
+| R-T4 | Card changes if any (one question round) | frontend-d |
+
+### 18.3 Frame contract (backend, recorded by the lead 11-12-2026)
+
+`prepare_entry` is `{"entries":[frame]}`, strict, every field required, `""` when not said:
+- `who`: the name as typed, never a sentence.
+- `amount`: `"q.nN"`, `"pura"` or `""`. A value that is not `q.nN` is used only if it equals one of the message's own numbers.
+- `direction`: `took` (money came from him) | `gave` (money went to him) | `add` ("us ke khate main add") | `none`. From the shop's side.
+- `kind`: `""` or one he named: wasooli, adaigi, peshgi, kharcha, udhar, alag_khata, sarmaya, bagh, safar, phal, jornal, account, udhar_person, item, packing, city, store, expense_head, adda, marka, narration, staff, commission_rule, agent_shop.
+- `step`: `""` | new | qist | cost | sale | arrival | purchase | write_off | close (bagh and safar only).
+- `role`: `""` | buyer | seller | khata (new account only, when he says it).
+- `date`: his words for the day. `entry`: find_entry's `r1` or a record's name, for a change.
+- `words`: `[{key, value}]` for anything else he said (head, partner, reason, paid_to, garden, trip, narration, phone1, city, opening_amount, line boxes).
+- A call that fits the schema is never refused for format; an unknown key is ignored.
+
+Split: backend writes `draft/frame.rs` (types) and the `prepare.rs` mapping of the frame into boxes (nothing understood is dropped). backend-d writes `draft/decide.rs`: `decide(run, question, &Frame) -> Decision::Entry(DraftAction) | Decision::Stop(FieldError)`; `DraftAction::Entry` is the one type question. A change (`entry` given) keeps the found entry's own action and skips `decide`.
+
+### 18.4 Lead decisions on scoring (11-12-2026, from robustness's questions)
+
+1. **A new entry dated in a closed day** ("kal" when the books are closed to yesterday): F2, no card, the reason in one line (rule 12, the open-day model; Umar's 17.6). **A change to a saved entry of a closed day** keeps FR-7.95: the card with the reason and sign boxes.
+2. **A named kind wins over the direction table.** A buyer with the word adaigi is the wrong-side question with the پیشگی button (Section 14 R4, one press). The table's "buyer gave = پیشگی" is only for direction words with no kind named ("haroon ko 5000 diye").
+3. **The opening balance is optional, so it is never asked unless he mentioned one** (initial, opening, baqaya, pehle ka) without the side or the amount. "naya gahak Bilal banao" gives the card with no opening question; "khata add krdo" asks only the kind and the name.
+4. **A name that is two things** (adnan is a seller and a partner): one "which one" question with both, as scored. The sign word is never shown, said or used as a match.
+
+- Contract change (backend, 11-12-2026): `step` value `write_off` is renamed `loss` (a tool check forbids a word starting "write").
+
+### 18.5 Live gate 1 (11-12-2026) and decisions
+
+Live run 1: 349 rows, $0.067, 255 right, 12 wrong cards, 32 needless questions, 35 no card, F1 at one press 120/188, F2 0 wrong cards. FAIL. Root causes: the model reads "X ke khate main" as الگ کھاتہ; the model answers some writes in text (past tense, gardens, trips); words he said are dropped (reason, phone, city, market, shares, item, qty). Fixes: backend (forced tool on writes with one forced retry, the khata meaning in the prompt, no dropped word), backend-d (a named kind whose record is missing falls back to the party of that name; an unknown expense head is F2 with close heads; a staff member for ادھار رقم gets the exact reason).
+
+**Umar (11-12-2026):** "X ke khate main jama" means the same as "add": پیشگی, for a buyer or a seller.
+
+**Umar (11-12-2026): the target.** The writes keep improving until at least 90% of the real-user set is right (315 of 349 or more), with 0 wrong cards, and the break set is passed the same way. Credits and usage are limited: fixes are batched by cause before a rerun; a rerun covers only the failed rows; one full run at the end; agents run targeted tests only.
+
+**Umar (12-12-2026): the margin is only for minor failures.** Aim above 95% right (332 of 349 or more). The pass needs 0 critical and 0 high failures; only minor ones may stay, and never below 90%.
+- **Critical:** a wrong card (wrong party, amount, side, kind or date), anything that would save wrong money, or an F2 case that gives a card.
+- **High:** no card when one was due, a dropped value he gave, a missing or wrong stop reason, a question for something the message gave, more than one question round.
+- **Minor:** one extra press on a message that was truly unclear, wording of a line, a slower answer.
+- Contract add (lead, 12-12-2026): `AnswerOption.role` (buyer, seller, partner, khata, person and the other record kinds), so a "did you mean" choice shows the name, code and role. The partner type buttons use the screens' own words (سرمایہ جمع, ذاتی خرچہ).
+
+### 18.6 Paused by Umar (12-12-2026)
+
+Where each stood, to resume exactly from here on START:
+- **backend:** batch 2 (guards G1 to G6, number words "pandra sau", lists M09/M15, needless questions T12/G20/G21/A06/A11/V15, clippy indexing in frame.rs and hear.rs, S08 phal rule) built; final targeted runs going; HANDOFF not sent.
+- **backend-d:** batch 2 (near-name never auto-picked BK-Y01..Y10, partner type question, form-only stop, E12/E19/E27/S08/S09/M16/M17, V04/M02, W04 as it reasoned, AnswerOption.role) built; final runs going; HANDOFF not sent; role field to confirm.
+- **frontend-d:** waiting for AnswerOption.role to show "ہارون (0021، گاہک)".
+- **robustness:** waiting for both HANDOFFs, then `--retry` of Critical and High rows only.
+- **Standing:** bank 286/349 (82%), Critical 14, High 49, Minor 18; break 31/62, Critical 8. Live cost so far about $0.12.
+- **Order on resume:** both HANDOFFs, the retry run, fixes until 0 Critical and 0 High (aim above 95%), the break set once, one full live run, the lead's in-app check, then Umar.
+- **Pause details (backend, R-T1c):** money-review fixes 1 to 8 in; S08 partner-fruit rule; "mat kaat"; prefind lot names; plain "nahi" as self-correction; G1 after list matching. fmt clean, clippy clean on assistant and domain. Not rerun after the last four edits: draft_engine_frame, _t7, _list. Then the HANDOFF, then the one final workspace run. Lead to copy 4 words.tsv seller rows into D6. Open for Umar: "25 hazar 500" (one number 25,500 or two?), T04 "aadha aadha" shares against FR-12.29.
+- **Pause details (backend-d):** batch code done, fmt and clippy clean on the workspace; the final run was cut; rerun then HANDOFF. RU-G05 "aam" read as امرود (Critical) to trace in engine.rs or resolve.rs. Delete `$S/clone-target` at the end.
+- **Resumed 12-12-2026 (START).** Lead rulings: "25 hazar 500" = one amount 25,500 (BK-V02; Umar to confirm). T04 "aadha aadha" out of scope: one question, no auto split. Quota is tight: targeted runs only, one retry live run, no extra review rounds.

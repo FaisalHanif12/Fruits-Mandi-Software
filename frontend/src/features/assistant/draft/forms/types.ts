@@ -18,6 +18,8 @@ export interface DraftFormState {
   warnings: string[];
   /** The save needs the Owner's yes: a warning, or cash in hand going below zero (PRD FR-6.7). */
   needsConfirm: boolean;
+  /** Every yes it needs is about the size of the amount, so the amount check's yes gives it (plan 114 17.6). */
+  onlyAboutAmount?: boolean;
   /** A save is on its way: nothing else can be pressed. */
   saving: boolean;
 }

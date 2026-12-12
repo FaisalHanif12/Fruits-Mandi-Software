@@ -3,11 +3,13 @@
 // from the screen so the router can read the address without loading it (Code Standards F36). A value that
 // is not valid is left out, and the screen starts as it always did.
 
+import { parseEntryFill, type EntryFill } from '../../shared/navigation';
+
 /** The types of the entry form of a trip an address can choose. */
 export const TRIP_OPEN_TYPES = ['purchase', 'cost', 'other_sale'] as const;
 export type TripOpenType = (typeof TRIP_OPEN_TYPES)[number];
 
-export interface TripSearch {
+export interface TripSearch extends EntryFill {
   purchase?: number;
   type?: TripOpenType;
 }
@@ -24,5 +26,6 @@ export function parseTripSearch(search: Record<string, unknown>): TripSearch {
   return {
     ...(purchase === undefined ? {} : { purchase }),
     ...(type === undefined ? {} : { type }),
+    ...parseEntryFill(search),
   };
 }

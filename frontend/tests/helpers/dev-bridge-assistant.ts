@@ -14,6 +14,7 @@
 //   lang=en|ur      the language the `instant` reply writes its sentences in (default: the page's)
 
 import type { AskReply } from '../../src/bindings/AskReply';
+import type { DraftCard } from '../../src/bindings/DraftCard';
 import type { DraftAction } from '../../src/bindings/DraftAction';
 import { DEV_CARDS } from './dev-assistant-cards';
 import { dashboardHandlers, inputOf, refusal, type Input } from './dev-bridge-dashboard';
@@ -37,6 +38,8 @@ import { paisaForTest } from './paisa';
 import { voucherRow } from './voucher-books';
 import draftReady from '../fixtures/assistant_reply_draft_ready.json';
 import draftClosed from '../fixtures/assistant_draft_close.json';
+import askParty from '../fixtures/assistant_reply_draft_asks_party.json';
+import { ANS, CLOSE } from './dev-assistant-list';
 import generalBalanced from '../fixtures/general_preview_balanced.json';
 import { bundles } from '../../src/i18n';
 import { useLanguageStore } from '../../src/shared/i18n';
@@ -90,6 +93,7 @@ function receiptEditDraft(): AskReply {
       ],
       missing: [],
       question: null,
+      questions: [],
       edit: {
         entry: {
           key: 'vo501',
@@ -147,6 +151,7 @@ function cardReply(action: string, boxes: Record<string, [string, boolean]>): As
       fields,
       missing: [],
       question: null,
+      questions: [],
     },
   };
 }
@@ -199,6 +204,83 @@ const DEV_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   '30000': ['تیس ہزار روپے', 'Thirty thousand rupees only'],
 };
 
+/**
+ * The states of plan 114 Section 16 D7, for the pictures: Umar's "ans ki 10k ki wasooli add krdo" (two accounts have the
+ * name), "20k ki wasooli add krdo" (no party) and a name that matches no account.
+ */
+function askingParty(amount: string, ask: string, typed: string | undefined, near: typeof ANS) {
+  const reply = askParty as unknown as AskReply;
+  if (reply.draft === undefined) return reply;
+  const party = {
+    key: 'party',
+    ask,
+    ...(typed === undefined ? {} : { typed }),
+    choices: near.map(({ key, name, city, balance, role }) => ({
+      value: key,
+      option: {
+        key,
+        name,
+        city,
+        balance,
+        ...(role === undefined ? {} : { role }),
+        checked: false,
+        dead: false,
+      },
+    })),
+  };
+  // With no amount said, the amount is a second open question under the first (plan 114 D8), as the engine sends it.
+  const rest = amount === '' ? [{ key: 'amount', ask: 'assistant-ask-amount', choices: [] }] : [];
+  return {
+    ...reply,
+    draft: {
+      ...reply.draft,
+      fields: reply.draft.fields.map((field) =>
+        field.key === 'amount' ? { ...field, text: amount, source: 'question' as const } : field,
+      ),
+      missing: ['party', ...rest.map((q) => q.key)],
+      question: party,
+      questions: [party, ...rest],
+    } as DraftCard,
+  };
+}
+
+/** A question of a card as the engine sends it (plan 114 Section 17): the id, the box and its buttons. */
+function asks(key: string, ask: string, values: readonly string[] = []) {
+  return { key, ask, choices: values.map((value) => ({ value })) };
+}
+
+/** The new کھاتہ card of plan 114 Section 17: what is known, and what is asked. */
+function khataCard(boxes: Record<string, string>, questions: ReturnType<typeof asks>[]): AskReply {
+  const keys = ['kind', 'name_ur', 'name_en', 'opening_side', 'opening_amount'];
+  const reply = cardReply(
+    'account',
+    Object.fromEntries(keys.map((key) => [key, [boxes[key] ?? '', true]])),
+  );
+  if (reply.draft === undefined) return reply;
+  const missing = questions.map((question) => question.key);
+  return {
+    ...reply,
+    draft: { ...reply.draft, missing, question: questions[0] ?? null, questions },
+  };
+}
+
+const BOON = { kind: 'buyer', name_ur: 'بون', name_en: 'Boon', opening_amount: '20000' };
+
+/** A receipt of 5,00,000 from a party whose entries are small: "is this amount right?" before the card. */
+function amountCheck(): AskReply {
+  const reply = cardReply('receipt', {
+    party: ['a21', true],
+    amount: ['500000', true],
+    date: ['2026-10-10', true],
+  });
+  if (reply.draft === undefined) return reply;
+  const check = asks('amount_check', 'assistant-ask-amount-check', ['yes', 'no']);
+  return {
+    ...reply,
+    draft: { ...reply.draft, missing: ['amount_check'], question: check, questions: [check] },
+  };
+}
+
 /** The replies a page can ask for with `reply=<key>`. */
 export const REPLIES: Readonly<Record<string, AskReply>> = {
   answered: real.REPLY_ANSWERED,
@@ -240,6 +322,49 @@ export const REPLIES: Readonly<Record<string, AskReply>> = {
   time_limit: real.REPLY_TIME_LIMIT,
   // An entry card (plan 113): the receipt of the backend's fixture, with Akram's account of the dev books.
   draft: receiptDraft(),
+  ans: askingParty('10000', 'assistant-ask-which', 'ans', ANS),
+  // Vague messages that leave two questions open (plan 114 D8): "wasooli likh do", and "ans se wasooli".
+  vague: askingParty('', 'assistant-ask-party', undefined, []),
+  vague_which: askingParty('', 'assistant-ask-which', 'ans', ANS),
+  // "khata add krdo": the kind, the name once, and the side.
+  khata: khataCard({}, [
+    asks('kind', 'assistant-ask-account-type', ['seller', 'buyer', 'khata']),
+    asks('name_ur', 'assistant-ask-name'),
+    asks('opening_side', 'assistant-ask-opening-side', ['none', 'dr', 'cr']),
+  ]),
+  // The same after بنام: how much.
+  khata_dr: khataCard({ ...BOON, opening_amount: '', opening_side: 'dr' }, [
+    asks('opening_amount', 'assistant-ask-opening-dr'),
+  ]),
+  // Umar's "boon gahaq ke naam ka ... initial amount 20k": only the side is asked, with the amount in the question.
+  boon: khataCard(BOON, [asks('opening_side', 'assistant-ask-opening-side', ['dr', 'cr'])]),
+  boon_ready: khataCard({ ...BOON, opening_side: 'dr' }, []),
+  // Plan 114 17.6: an amount above the limit gets no card, and an unusual one is checked first.
+  too_big: {
+    ...real.REPLY_CHANGE_REFUSED,
+    edit_refusal: {
+      error: {
+        code: 'ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT',
+        field: 'amount',
+        values: { reason: 'named', amount_paisa: 2000000000, limit_paisa: 1000000000 },
+      },
+      entry: null,
+    },
+  } as unknown as AskReply,
+  sure: amountCheck(),
+  // Plan 114 18: no open trip, so one button makes the new one.
+  no_trip: {
+    ...real.REPLY_CHANGE_REFUSED,
+    entry_route: { screen: 'market_trips', party: null, start: 'trip_new' },
+    edit_refusal: {
+      error: { code: 'ERR_ASSISTANT_NO_OPEN_TRIP', field: null, values: {} },
+      entry: null,
+    },
+  } as unknown as AskReply,
+  no_party: askingParty('20000', 'assistant-ask-party', undefined, []),
+  wrong_name: askingParty('50000', 'assistant-ask-not-found', 'مانی', CLOSE),
+  // Plan 114 S18: "did you mean?" with up to four close names, the closest first and the main button.
+  meant3: askingParty('5000', 'assistant-ask-meant', 'مانے', CLOSE),
   // A change of a saved receipt (plan 113 D4).
   edit: receiptEditDraft(),
   // A new garden, a purchase of a market trip and a new trip with no shares chosen yet (plan 113 T5).
@@ -342,20 +467,61 @@ function instantTwoLines(): AskReply {
  */
 function anyCard(action: DraftAction): AskReply {
   const reply = cardReply(action, DEV_CARDS[action]);
-  if (reply.draft === undefined || devValue('asking') === null) return reply;
+  if (reply.draft === undefined) return reply;
+  // `&warn`: the books' warning of plan 114 Section 5.4 ("much more than usual"), so its line can be measured.
+  const warned =
+    devValue('warn') === null
+      ? {}
+      : {
+          warnings: [
+            { code: 'ERR_AMOUNT_FAR_ABOVE_USUAL', field: 'amount', values: { usual: '3,000' } },
+          ],
+        };
+  // `&answered`: one message that asked and wrote (plan 114 S19), so the answer and the line are measured together.
+  const asked = devValue('answered') === null ? {} : { answer: real.REPLY_ANSWERED.answer };
+  if (devValue('asking') === null) {
+    return { ...reply, ...asked, draft: { ...reply.draft, ...warned } as DraftCard };
+  }
   const key = Object.keys(DEV_CARDS[action])[0] ?? 'amount';
-  const words = key === 'kind' ? ['seller', 'buyer', 'money_lent_person', 'khata'] : [];
+  const words =
+    key === 'kind'
+      ? ['seller', 'buyer', 'money_lent_person', 'khata']
+      : key === 'type'
+        ? ['receipt', 'payment', 'advance']
+        : [];
   return {
     ...reply,
     draft: {
       ...reply.draft,
+      ...warned,
       // The box asked about is empty, as it is while the app asks for it.
       fields: reply.draft.fields.map((field) =>
         field.key === key ? { ...field, text: '' } : field,
       ),
       missing: [key],
-      question: { key, choices: words.map((value) => ({ value })) },
-    },
+      question: {
+        key,
+        ask:
+          words.length > 0
+            ? 'assistant-ask-type'
+            : key === 'amount'
+              ? 'assistant-ask-amount'
+              : 'assistant-ask-field',
+        choices: words.map((value) => ({ value })),
+      },
+      questions: [
+        {
+          key,
+          ask:
+            words.length > 0
+              ? 'assistant-ask-type'
+              : key === 'amount'
+                ? 'assistant-ask-amount'
+                : 'assistant-ask-field',
+          choices: words.map((value) => ({ value })),
+        },
+      ],
+    } as DraftCard,
   };
 }
 

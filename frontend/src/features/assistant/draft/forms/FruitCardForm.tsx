@@ -336,11 +336,7 @@ export function FruitCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {numbers === null || preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {numbers === null || preview === undefined ? null : (
               <>
                 <dl className="grid grid-cols-3 gap-3">
                   <Fact stat label={<Localized id="fruit-numbers-value" />}>

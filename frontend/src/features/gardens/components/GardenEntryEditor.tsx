@@ -36,6 +36,7 @@ import {
   useRefusalIntoView,
 } from '../../../shared/hooks';
 import { SHORTCUTS, useEscape, useFormNavigation, useShortcut } from '../../../shared/keyboard';
+import { withFill, type EntryFill } from '../../../shared/navigation';
 import {
   Button,
   CashConfirmDialog,
@@ -103,6 +104,8 @@ interface GardenEntryEditorProps {
   today: string;
   /** The type the form starts on, when the address names one (PRD FR-7.79); else the first. */
   initialType?: EntryType | undefined;
+  /** The boxes the address fills (the assistant's "مکمل فارم", plan 114 U2): the amount, the day, the reason ... */
+  initialFill?: EntryFill | undefined;
   /** A goods arrived entry was saved: the ids of the new entries, so the list shows them first (plan 96). */
   onArrivalsSaved?: ((ids: readonly number[]) => void) | undefined;
 }
@@ -111,13 +114,14 @@ export function GardenEntryEditor({
   garden,
   today,
   initialType,
+  initialFill,
   onArrivalsSaved,
 }: GardenEntryEditorProps) {
   const { l10n } = useLocalization();
   const navigate = useNavigate();
   const errorText = useErrorText();
   const [draft, setDraft] = useState<EntryDraft>(() =>
-    newEntryDraft(initialType ?? 'installment', today),
+    withFill(newEntryDraft(initialType ?? 'installment', today), initialFill ?? {}),
   );
   // The item lines of a goods arrived entry, kept above the grid so a language switch loses
   // nothing.

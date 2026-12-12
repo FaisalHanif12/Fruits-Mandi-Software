@@ -54,8 +54,9 @@ use thiserror::Error;
 
 /// Most inputs one calculation takes (a table of 100 rows at most is summed in the tool).
 pub const MAX_INPUTS: usize = 1_000;
-/// Most numbers read from one question.
-pub const MAX_QUESTION_NUMBERS: usize = 20;
+/// Most numbers read from one question (60 since plan 114, lead decision 10-12-2026: a message of 50
+/// lines has 50 amounts and some days; 20 before).
+pub const MAX_QUESTION_NUMBERS: usize = 60;
 /// Most digits of one number read from a question (so it always fits an `i64`).
 const MAX_DIGITS: usize = 18;
 /// Most decimals read after a number that has a lakh, hazar or crore after it.
@@ -623,24 +624,17 @@ const PERCENT_WORDS: &[&str] = &["percent", "fisad", "فیصد"];
 const LAKH_WORDS: &[&str] = &["lakh", "lakhs", "lac", "lacs", "لاکھ"];
 const HAZAR_WORDS: &[&str] = &["hazar", "hazaar", "hazaro", "hajar", "ہزار"];
 const CRORE_WORDS: &[&str] = &["crore", "crores", "karor", "karore", "کروڑ"];
-/// Multiplier words the app does not read (PRD FR-7.76 lists lakh, hazar and crore only). A number
-/// followed by one of them is **not** read at all: "3 thousand" must never become a plain 3, which
-/// would make a target 1,000 times too small.
+/// The other words for a thousand and a hundred (plan 114 C1: "10k", "5 sau"). They multiply like
+/// lakh, hazar and crore.
+const THOUSAND_WORDS: &[&str] = &["k", "thousand", "thousands"];
+const SAU_WORDS: &[&str] = &["sau", "hundred", "hundreds", "سو"];
+/// What `read_unit_word` returns for a "k" that stands apart from its number. It has a space, so no
+/// word the Owner types can be it.
+const SEPARATE_K: &str = " k";
+/// Multiplier words the app does not read. A number followed by one of them is **not** read at all:
+/// "3 million" must never become a plain 3, which would make a target 1,000,000 times too small.
 const UNREAD_MULTIPLIER_WORDS: &[&str] = &[
-    "k",
-    "thousand",
-    "thousands",
-    "million",
-    "millions",
-    "billion",
-    "billions",
-    "hundred",
-    "hundreds",
-    "sau",
-    "arab",
-    "arabs",
-    "ارب",
-    "سو",
+    "million", "millions", "billion", "billions", "arab", "arabs", "ارب",
 ];
 /// A word that begins like a multiplier but is not one the app knows ("laakh", "lak", "hazr"): the
 /// number before it is **not** read, because reading it as plain would make an amount 1,00,000 times
@@ -651,6 +645,7 @@ const MULTIPLIER_PREFIXES: &[&str] = &[
 const LAKH: i128 = 100_000;
 const HAZAR: i128 = 1_000;
 const CRORE: i128 = 10_000_000;
+const SAU: i128 = 100;
 
 /// One digit of any script a keyboard gives: ASCII, Arabic-Indic, Urdu and full-width.
 fn digit_value(c: char) -> Option<u32> {
@@ -790,6 +785,11 @@ fn read_unit_word(scan: &mut Scan) -> Option<String> {
         end = end.saturating_add(1);
     }
     scan.pos = scan.pos.saturating_add(end);
+    // A "k" apart from the digits is the Roman word "ke" or "ki" ("3000 k hisab se"), never a
+    // thousand: only "10k", touching the digits, is.
+    if ahead > 0 && word == "k" {
+        return Some(SEPARATE_K.to_owned());
+    }
     Some(word)
 }
 
@@ -828,8 +828,10 @@ fn in_words(words: &[&str], word: &str) -> bool {
 /// number is multiplied; amounts next to each other with smaller words after bigger ones are one
 /// amount: "3 lakh 50 hazar" is 350,000); anything else is plain. A plain decimal ("2.5") is not
 /// a number, and neither is a number of more than 18 digits or one that does not fit, or one with
-/// a thousand, million or `k` after it (those words are not read). Number words ("teen", "ایک")
-/// are not read. A minus sign is never read: "10-20" is two numbers. It never panics, on any text.
+/// a million or a billion after it (those words are not read). `k`, "thousand", "sau" and "hundred"
+/// multiply like hazar ("10k" is 10,000, "1.5k" is 1,500), and a spoken number before a scale word
+/// is read ([`spell_numbers`]: "das hazar", "dedh lakh"). A minus sign is never read: "10-20" is two
+/// numbers. It never panics, on any text.
 ///
 /// ```
 /// use mandi_domain::figures::{NumberUnit, question_numbers};
@@ -841,6 +843,7 @@ fn in_words(words: &[&str], word: &str) -> bool {
 /// assert_eq!((n[0].number, n[0].bps), (10, Some(1000)));
 /// ```
 pub fn question_numbers(text: &str) -> Vec<QuestionNumber> {
+    let text = spell_numbers(text);
     let mut scan = Scan {
         chars: text.chars().collect(),
         pos: 0,
@@ -900,6 +903,25 @@ pub fn question_numbers(text: &str) -> Vec<QuestionNumber> {
                     scan.pos = saved;
                     break;
                 }
+                // "25 hazar 500": hundreds right after thousands are one amount (25,500). Only a
+                // whole count of hundreds under a hazar joins, and only when no word of a count
+                // follows ("5 hazar 200 peti" is not 5,200). "3 lakh 50" and "25 hazar 5" stay
+                // unread: the app cannot tell what they say.
+                Some((more, None))
+                    if bigger == HAZAR
+                        && !number.text.contains('.')
+                        && (100..1000).contains(&more.number)
+                        && more.number % 100 == 0
+                        && !is_counted(&scan.chars, saved, scan.pos) =>
+                {
+                    let Some(joined) = number.number.checked_add(more.number) else {
+                        ambiguous = true;
+                        break;
+                    };
+                    number.number = joined;
+                    number.text = format!("{} {}", number.text, more.text);
+                    multiplier = None;
+                }
                 Some((_, None)) | None => {
                     ambiguous = true;
                     break;
@@ -916,9 +938,468 @@ pub fn question_numbers(text: &str) -> Vec<QuestionNumber> {
     found
 }
 
-/// Skips spaces; true if the next character is a digit.
+/// Words that say what a bare number counts: "200 peti" is a count, never rupees.
+const COUNT_WORDS: &[&str] = &[
+    "peti",
+    "petiyan",
+    "petian",
+    "petti",
+    "peeti",
+    "kilo",
+    "kilos",
+    "kg",
+    "kgs",
+    "maan",
+    "dabba",
+    "dabbe",
+    "crate",
+    "tokri",
+    "bori",
+    "bag",
+    "bags",
+    "piece",
+    "pieces",
+    "pcs",
+    "dozen",
+    "darjan",
+    "log",
+    "baar",
+    "bar",
+    "ghante",
+    "nag",
+    "nug",
+    "gram",
+    "grams",
+    "پیٹی",
+    "پیٹیاں",
+    "پیٹیوں",
+    "نگ",
+    "کلو",
+    "من",
+    "ڈبہ",
+    "ڈبے",
+    "کریٹ",
+    "ٹوکری",
+    "بوری",
+    "درجن",
+    "لوگ",
+    "بار",
+];
+
+/// True when the word counts something ("peti", "kilo", "نگ"): a bare number before it is a count.
+#[must_use]
+pub fn is_count_word(word: &str) -> bool {
+    in_words(COUNT_WORDS, &word.to_lowercase())
+}
+
+/// True when the word that follows the number read between `from` and `to` counts something.
+fn is_counted(chars: &[char], from: usize, to: usize) -> bool {
+    let read: Vec<char> = chars.get(from..to).unwrap_or_default().to_vec();
+    let mut word: Vec<char> = read
+        .iter()
+        .rev()
+        .take_while(|c| c.is_alphabetic())
+        .copied()
+        .collect();
+    word.reverse();
+    let word: String = word.into_iter().collect();
+    !word.is_empty() && is_count_word(&word)
+}
+
+/// Spoken numbers before a scale word, as digits (plan 114 C1): "das hazar" is `10 hazar`, "dedh lakh"
+/// is `1.5 lakh`, "teen sau" is `3 sau`, "saadhe teen hazar" is `3.5 hazar` (3,500) and "paune do lakh"
+/// is `1.75 lakh`. A number word that no scale word follows is left as it is ("do" is also "give").
+/// A word that is no number word between two scale words ("ek lakh pachpan hazar") makes the amount
+/// before it unreadable, because the app cannot tell what it says. A "k" apart from its number is no
+/// scale word. Spaces, new lines and punctuation stay where they were.
+///
+/// ```
+/// use mandi_domain::figures::spell_numbers;
+/// assert_eq!(spell_numbers("haroon das hazar, dedh lakh"), "haroon 10 hazar, 1.5 lakh");
+/// assert_eq!(spell_numbers("saadhe teen hazar"), "3.5 hazar");
+/// assert_eq!(spell_numbers("do kar do"), "do kar do");
+/// ```
+#[must_use]
+pub fn spell_numbers(text: &str) -> String {
+    spell(text).0
+}
+
+/// True when a number word stands right after an amount ("do hazar paintees"), so the spelling wrote
+/// it as a bare number and the amount is not read. The words of such a message may hold a name that
+/// is also a number word ("10 hazar das bagh"): the app's own reader leaves it to the model.
+#[must_use]
+pub fn number_after_scale(text: &str) -> bool {
+    spell(text).1
+}
+
+fn spell(text: &str) -> (String, bool) {
+    const NUMBERS: &[(&str, &str)] = &[
+        ("ek", "1"),
+        ("aik", "1"),
+        ("do", "2"),
+        ("teen", "3"),
+        ("char", "4"),
+        ("chaar", "4"),
+        ("panch", "5"),
+        ("paanch", "5"),
+        ("chhe", "6"),
+        ("chay", "6"),
+        ("saat", "7"),
+        ("aath", "8"),
+        ("nau", "9"),
+        ("das", "10"),
+        ("gyarah", "11"),
+        ("barah", "12"),
+        ("terah", "13"),
+        ("chaudah", "14"),
+        ("pandrah", "15"),
+        ("solah", "16"),
+        ("satrah", "17"),
+        ("atharah", "18"),
+        ("unnees", "19"),
+        ("bees", "20"),
+        ("ikkees", "21"),
+        ("baees", "22"),
+        ("teis", "23"),
+        ("chaubees", "24"),
+        ("pachees", "25"),
+        ("chhabbees", "26"),
+        ("sattaees", "27"),
+        ("atthaees", "28"),
+        ("unatees", "29"),
+        ("tees", "30"),
+        ("ikatees", "31"),
+        ("battees", "32"),
+        ("taintees", "33"),
+        ("chauntees", "34"),
+        ("paintees", "35"),
+        ("chhattees", "36"),
+        ("saintees", "37"),
+        ("artees", "38"),
+        ("unchalees", "39"),
+        ("chalees", "40"),
+        ("chalis", "40"),
+        ("iktalees", "41"),
+        ("bayalees", "42"),
+        ("tentalees", "43"),
+        ("chauwalees", "44"),
+        ("paintalees", "45"),
+        ("chhiyalees", "46"),
+        ("saintalees", "47"),
+        ("artalees", "48"),
+        ("unchaas", "49"),
+        ("pachas", "50"),
+        ("ikyawan", "51"),
+        ("bawan", "52"),
+        ("tirpan", "53"),
+        ("chauwan", "54"),
+        ("pachpan", "55"),
+        ("chhappan", "56"),
+        ("sattawan", "57"),
+        ("atthawan", "58"),
+        ("unsath", "59"),
+        ("saath", "60"),
+        ("iksath", "61"),
+        ("baasath", "62"),
+        ("tirsath", "63"),
+        ("chausath", "64"),
+        ("painsath", "65"),
+        ("chhiyasath", "66"),
+        ("sarsath", "67"),
+        ("arsath", "68"),
+        ("unhattar", "69"),
+        ("sattar", "70"),
+        ("ikhattar", "71"),
+        ("bahattar", "72"),
+        ("tihattar", "73"),
+        ("chauhattar", "74"),
+        ("pachhattar", "75"),
+        ("chhihattar", "76"),
+        ("satattar", "77"),
+        ("athattar", "78"),
+        ("unasi", "79"),
+        ("assi", "80"),
+        ("ikyasi", "81"),
+        ("bayasi", "82"),
+        ("tirasi", "83"),
+        ("chaurasi", "84"),
+        ("pachasi", "85"),
+        ("chhiyasi", "86"),
+        ("satasi", "87"),
+        ("athasi", "88"),
+        ("nawasi", "89"),
+        ("nabbe", "90"),
+        ("ikyanwe", "91"),
+        ("bayanwe", "92"),
+        ("tiranwe", "93"),
+        ("chauranwe", "94"),
+        ("pachanwe", "95"),
+        ("chhiyanwe", "96"),
+        ("sattanwe", "97"),
+        ("atthanwe", "98"),
+        ("ninnanwe", "99"),
+        ("dedh", "1.5"),
+        ("dhai", "2.5"),
+        ("sawa", "1.25"),
+        // Other ways a keyboard spells them (plan 114 Section 18.5): "pandra sau" is 1,500.
+        // Not "bara" and not "tera": they are also "big" and "your" ("tera hazaro ka nuqsan").
+        ("dus", "10"),
+        ("chheh", "6"),
+        ("gyara", "11"),
+        ("giyara", "11"),
+        ("chauda", "14"),
+        ("pandra", "15"),
+        ("sola", "16"),
+        ("satra", "17"),
+        ("athara", "18"),
+        ("unnis", "19"),
+        ("bis", "20"),
+        ("ikkis", "21"),
+        ("pachis", "25"),
+        ("pachaas", "50"),
+        ("nabbay", "90"),
+        ("derh", "1.5"),
+        ("dhaai", "2.5"),
+        ("ایک", "1"),
+        ("دو", "2"),
+        ("تین", "3"),
+        ("چار", "4"),
+        ("پانچ", "5"),
+        ("چھ", "6"),
+        ("سات", "7"),
+        ("آٹھ", "8"),
+        ("نو", "9"),
+        ("دس", "10"),
+        ("بیس", "20"),
+        ("تیس", "30"),
+        ("چالیس", "40"),
+        ("پچاس", "50"),
+        ("ساٹھ", "60"),
+        ("ڈیڑھ", "1.5"),
+        ("ڈھائی", "2.5"),
+        ("سوا", "1.25"),
+        ("گیارہ", "11"),
+        ("بارہ", "12"),
+        ("تیرہ", "13"),
+        ("چودہ", "14"),
+        ("پندرہ", "15"),
+        ("سولہ", "16"),
+        ("سترہ", "17"),
+        ("اٹھارہ", "18"),
+        ("انیس", "19"),
+        ("اکیس", "21"),
+        ("بائیس", "22"),
+        ("تیئس", "23"),
+        ("چوبیس", "24"),
+        ("پچیس", "25"),
+        ("چھبیس", "26"),
+        ("ستائیس", "27"),
+        ("اٹھائیس", "28"),
+        ("انتیس", "29"),
+        ("اکتیس", "31"),
+        ("بتیس", "32"),
+        ("تینتیس", "33"),
+        ("چونتیس", "34"),
+        ("پینتیس", "35"),
+        ("چھتیس", "36"),
+        ("سینتیس", "37"),
+        ("اڑتیس", "38"),
+        ("انتالیس", "39"),
+        ("اکتالیس", "41"),
+        ("بیالیس", "42"),
+        ("تینتالیس", "43"),
+        ("چوالیس", "44"),
+        ("پینتالیس", "45"),
+        ("چھیالیس", "46"),
+        ("سینتالیس", "47"),
+        ("اڑتالیس", "48"),
+        ("انچاس", "49"),
+        ("اکاون", "51"),
+        ("باون", "52"),
+        ("ترپن", "53"),
+        ("چون", "54"),
+        ("پچپن", "55"),
+        ("چھپن", "56"),
+        ("ستاون", "57"),
+        ("اٹھاون", "58"),
+        ("انسٹھ", "59"),
+        ("اکسٹھ", "61"),
+        ("باسٹھ", "62"),
+        ("تریسٹھ", "63"),
+        ("چونسٹھ", "64"),
+        ("پینسٹھ", "65"),
+        ("چھیاسٹھ", "66"),
+        ("سڑسٹھ", "67"),
+        ("اڑسٹھ", "68"),
+        ("انہتر", "69"),
+        ("ستر", "70"),
+        ("اکہتر", "71"),
+        ("بہتر", "72"),
+        ("تہتر", "73"),
+        ("چوہتر", "74"),
+        ("پچھتر", "75"),
+        ("چھہتر", "76"),
+        ("ستتر", "77"),
+        ("اٹھہتر", "78"),
+        ("اناسی", "79"),
+        ("اسی", "80"),
+        ("اکیاسی", "81"),
+        ("بیاسی", "82"),
+        ("تراسی", "83"),
+        ("چوراسی", "84"),
+        ("پچاسی", "85"),
+        ("چھیاسی", "86"),
+        ("ستاسی", "87"),
+        ("اٹھاسی", "88"),
+        ("نواسی", "89"),
+        ("نوے", "90"),
+        ("اکانوے", "91"),
+        ("بانوے", "92"),
+        ("ترانوے", "93"),
+        ("چورانوے", "94"),
+        ("پچانوے", "95"),
+        ("چھیانوے", "96"),
+        ("ستانوے", "97"),
+        ("اٹھانوے", "98"),
+        ("ننانوے", "99"),
+    ];
+    // "saadhe 3 hazar" is 3,500, "paune 2 lakh" is 1,75,000, "sawa 2 lakh" is 2,25,000.
+    const FRACTIONS: &[(&str, &str)] = &[
+        ("saadhe", ".5"),
+        ("sadhe", ".5"),
+        ("saade", ".5"),
+        ("ساڑھے", ".5"),
+        ("sawa", ".25"),
+        ("سوا", ".25"),
+        ("paune", ".75"),
+        ("pone", ".75"),
+        ("پونے", ".75"),
+    ];
+    // A scale word. A "k" apart from its number is not one ("do k" is "give that").
+    let scale = |word: &str| {
+        in_words(LAKH_WORDS, word)
+            || in_words(HAZAR_WORDS, word)
+            || in_words(CRORE_WORDS, word)
+            || (in_words(THOUSAND_WORDS, word) && word != "k")
+            || in_words(SAU_WORDS, word)
+    };
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut start: Option<usize> = None;
+    for (at, c) in text.char_indices() {
+        if c.is_whitespace() {
+            if let Some(from) = start.take() {
+                spans.push((from, at));
+            }
+        } else if start.is_none() {
+            start = Some(at);
+        }
+    }
+    if let Some(from) = start {
+        spans.push((from, text.len()));
+    }
+    let raw: Vec<String> = spans
+        .iter()
+        .map(|(from, to)| text.get(*from..*to).unwrap_or_default().to_lowercase())
+        .collect();
+    let clean = |at: usize| -> &str {
+        raw.get(at)
+            .map_or("", |w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+    };
+    let spoken = |at: usize| -> Option<&'static str> {
+        let word = raw.get(at)?;
+        word.chars().all(char::is_alphabetic).then_some(())?;
+        NUMBERS
+            .iter()
+            .find(|(spoken, _)| *spoken == word.as_str())
+            .map(|(_, digits)| *digits)
+    };
+    // The whole number a word or digits say, for "saadhe 3" and "paune do".
+    let whole = |at: usize| -> Option<u32> {
+        let word = raw.get(at)?;
+        if !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()) {
+            return word.parse::<u32>().ok();
+        }
+        spoken(at)?.parse::<u32>().ok()
+    };
+    // (from, to, text) edits in order.
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut after_amount = false;
+    let mut at = 0_usize;
+    while at < spans.len() {
+        let here = clean(at);
+        let after = at.saturating_add(1);
+        let span_of = |i: usize| spans.get(i).copied();
+        // "saadhe teen hazar": the fraction, the number and the scale word.
+        if let Some((_, fraction)) = FRACTIONS.iter().find(|(word, _)| *word == here)
+            && scale(clean(at.saturating_add(2)))
+            && let Some(number) = whole(after)
+            && let Some((from, _)) = span_of(at)
+            && let Some((_, to)) = span_of(after)
+        {
+            let base = if *fraction == ".75" {
+                number.checked_sub(1)
+            } else {
+                Some(number)
+            };
+            if let Some(base) = base {
+                edits.push((from, to, format!("{base}{fraction}")));
+                at = at.saturating_add(2);
+                continue;
+            }
+        }
+        // "das hazar": a number word right before a scale word. A number word right after one
+        // ("do hazar paintees") is written as digits too: an amount followed by a bare number is
+        // not read at all, so the line asks.
+        // "do" and "saath" right after an amount stay words: "akram ko 5 hazar do" is "give", and
+        // "10 hazar saath le gaya" is "with" (unless a scale word follows: "5 lakh do hazar").
+        let after_amount_word = at.checked_sub(1).is_some_and(|before| scale(clean(before)))
+            && !matches!(here, "do" | "دو" | "saath");
+        if let Some(digits) = spoken(at)
+            && raw
+                .get(at)
+                .is_some_and(|w| w.chars().all(char::is_alphabetic))
+            && (scale(clean(after)) || after_amount_word)
+            && let Some((from, to)) = span_of(at)
+        {
+            if !scale(clean(after)) {
+                after_amount = true;
+            }
+            edits.push((from, to, digits.to_owned()));
+        }
+        // "ek lakh pachpan hazar": a word that is no number word between two scale words. The amount
+        // is not read, so the line asks it. `0.0000001` has more decimals than a scaled number may have
+        // (`MAX_DECIMALS`), so it is never whole rupees after any scale word, lakh and crore included.
+        if scale(here)
+            && !clean(after).is_empty()
+            && spoken(after).is_none()
+            && !scale(clean(after))
+            && clean(after).chars().all(char::is_alphabetic)
+            && scale(clean(at.saturating_add(2)))
+            && let Some((from, to)) = span_of(after)
+        {
+            edits.push((from, to, "0.0000001".to_owned()));
+            at = at.saturating_add(2);
+            continue;
+        }
+        at = at.saturating_add(1);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0_usize;
+    for (from, to, replacement) in edits {
+        if let Some(before) = text.get(copied..from) {
+            out.push_str(before);
+            out.push_str(&replacement);
+            copied = to;
+        }
+    }
+    out.push_str(text.get(copied..).unwrap_or_default());
+    (out, after_amount)
+}
+
+/// Skips spaces; true if the next character is a digit. A new line is not skipped: it starts
+/// another line of a list, so "3 lakh" and "50 hazar" under it are two amounts.
 fn skip_spaces(scan: &mut Scan) -> bool {
-    while scan.peek().is_some_and(char::is_whitespace) {
+    while scan.peek().is_some_and(|c| c.is_whitespace() && c != '\n') {
         scan.bump();
     }
     scan.peek().and_then(digit_value).is_some()
@@ -951,14 +1432,20 @@ fn number_with_unit(token: &Token, word: Option<&str>) -> Option<(QuestionNumber
         Some((
             QuestionNumber {
                 number: scaled(token, multiplier)?,
-                text: format!("{} {}", token.text, word),
+                // "10k" stays "10k": the text is read again by the cards, and a "k" apart from its
+                // number is no thousand.
+                text: if word == "k" {
+                    format!("{}{}", token.text, word)
+                } else {
+                    format!("{} {}", token.text, word)
+                },
                 unit: NumberUnit::Amount,
                 bps: None,
             },
             Some(multiplier),
         ))
     };
-    if in_words(UNREAD_MULTIPLIER_WORDS, word) {
+    if word == SEPARATE_K || in_words(UNREAD_MULTIPLIER_WORDS, word) {
         return None;
     }
     if word == "%" || in_words(PERCENT_WORDS, word) {
@@ -979,8 +1466,11 @@ fn number_with_unit(token: &Token, word: Option<&str>) -> Option<(QuestionNumber
     if in_words(LAKH_WORDS, word) {
         return amount(LAKH);
     }
-    if in_words(HAZAR_WORDS, word) {
+    if in_words(HAZAR_WORDS, word) || in_words(THOUSAND_WORDS, word) {
         return amount(HAZAR);
+    }
+    if in_words(SAU_WORDS, word) {
+        return amount(SAU);
     }
     if in_words(CRORE_WORDS, word) {
         return amount(CRORE);

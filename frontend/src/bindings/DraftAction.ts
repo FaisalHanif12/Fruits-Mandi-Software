@@ -43,4 +43,5 @@ export type DraftAction =
   | 'trip_purchase'
   | 'trip_cost'
   | 'trip_other_sale'
-  | 'trip_write_off';
+  | 'trip_write_off'
+  | 'entry';

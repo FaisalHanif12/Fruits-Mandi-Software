@@ -11,9 +11,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { KEYS } from './write-keys.mjs';
+import { NATIVE_ROWS } from './write-spec-native.mjs';
 import { WRITE_ROWS } from './write-spec.mjs';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), 'write-bank.tsv');
+const HERE = dirname(fileURLToPath(import.meta.url));
+// `--native`: the native bank of plan 114 W9, from its own spec.
+const NATIVE = process.argv.includes('--native');
+const NAME = NATIVE ? 'write-bank-native.tsv' : 'write-bank.tsv';
+const OUT = join(HERE, NAME);
 const COLUMNS =
   'id group kind lang misspelled world after question outcome tools filters figures source cat section'.split(
     ' ',
@@ -42,10 +47,10 @@ const OUTCOME_OF = {
   secret: 'secret',
 };
 
-export function buildWriteBank() {
+export function buildWriteBank(rows = NATIVE ? NATIVE_ROWS : WRITE_ROWS) {
   const seen = new Set();
   const lines = [COLUMNS.join('\t')];
-  for (const r of WRITE_ROWS) {
+  for (const r of rows) {
     if (seen.has(r.id)) throw new Error(`${r.id} is used twice`);
     if (r.after && !seen.has(r.after)) throw new Error(`${r.id} follows ${r.after}, not yet built`);
     seen.add(r.id);
@@ -63,7 +68,8 @@ export function buildWriteBank() {
       question: r.question,
       outcome: OUTCOME_OF[expect.type],
       tools: '',
-      filters: `facet=${r.facet}`,
+      // `tag=` holds the Section 11 ids of plan 114 that the row shows (run.mjs reads only `facet=`).
+      filters: r.tag ? `facet=${r.facet};tag=${r.tag}` : `facet=${r.facet}`,
       figures: JSON.stringify(expect),
       source: 'NFR-AI-2',
       cat: 'E',
@@ -81,14 +87,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const text = buildWriteBank();
   if (process.argv.includes('--check')) {
     if (readFileSync(OUT, 'utf8') !== text) {
-      console.error('write-bank.tsv is not what write-spec.mjs builds: run build-write-bank.mjs');
+      console.error(`${NAME} is not what its spec builds: run build-write-bank.mjs`);
       process.exit(2);
     }
-    console.log('write-bank.tsv is what the spec builds');
+    console.log(`${NAME} is what the spec builds`);
   } else {
     writeFileSync(OUT, text, 'utf8');
     const by = {};
-    for (const r of WRITE_ROWS) by[r.facet] = (by[r.facet] ?? 0) + 1;
-    console.log(`${OUT}: ${WRITE_ROWS.length} questions ${JSON.stringify(by)}`);
+    const rows = NATIVE ? NATIVE_ROWS : WRITE_ROWS;
+    for (const r of rows) by[r.facet] = (by[r.facet] ?? 0) + 1;
+    console.log(`${OUT}: ${rows.length} questions ${JSON.stringify(by)}`);
   }
 }

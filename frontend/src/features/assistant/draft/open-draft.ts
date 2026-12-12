@@ -5,6 +5,7 @@
 
 import { useCardStore } from './card-store';
 import type { AskReply } from '../../../bindings/AskReply';
+import type { DraftCard } from '../../../bindings/DraftCard';
 import type { DraftList } from '../../../bindings/DraftList';
 import { isPicking } from './edit/model';
 import { closeOnBackend, leaveOpenCard } from './hooks';
@@ -14,6 +15,33 @@ import { useListStore, type OpenList } from './list/list-store';
 function listIsLive(): boolean {
   const { open } = useListStore.getState();
   return open !== null && open.ended === null && open.rows.some((view) => view.saved === null);
+}
+
+/**
+ * A row asked "new, or change the saved one?" and he chose to change it (plan 114 E6): the row leaves the list and the
+ * saved entry comes as a card of its own. It waits while the list still has lines to save; with none left it takes the
+ * list's place.
+ */
+export function openCardFromList(entryId: number, card: DraftCard): void {
+  const cards = useCardStore.getState();
+  if (listIsLive()) {
+    cards.wait(entryId, card);
+    return;
+  }
+  useListStore.getState().close();
+  cards.openCard(entryId, card, Date.now());
+}
+
+/** True while the first card or list still has something that is not saved (reactive, for the waiting notice). */
+export function useFirstUnsaved(): boolean {
+  const list = useListStore(
+    (state) =>
+      state.open !== null &&
+      state.open.ended === null &&
+      state.open.rows.some((view) => view.saved === null),
+  );
+  const card = useCardStore((state) => state.open?.stage === 'open' && !isPicking(state.open.card));
+  return list || card;
 }
 
 /** A card with boxes the Owner may have filled. A "which one?" card holds nothing of his. */

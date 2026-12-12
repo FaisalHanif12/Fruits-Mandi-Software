@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use mandi_services::core::error::FieldError;
 
 use super::edit::EditState;
+use super::hear::EditRequest;
 use super::keys::{self, FieldSpec};
 use super::{
     DraftAction, DraftCard, DraftChoice, DraftField, DraftMode, DraftQuestion, FieldSource,
@@ -26,10 +27,35 @@ pub const DRAFT_LIFETIME: Duration = Duration::from_secs(30 * 60);
 /// types share the date, the amount and the narration; the new-account kinds share the names.
 const SHARED_KEYS: [&str; 6] = ["date", "amount", "narration", "name_ur", "name_en", "note"];
 
+/// The key of the question "new or change?" (no box of the card) and its two buttons.
+pub(super) const EITHER_KEY: &str = "mode";
+pub(super) const EITHER_NEW: &str = "new";
+pub(super) const EITHER_EDIT: &str = "edit";
+
 /// The default word of a `date` box.
 const TODAY: &str = "today";
+
+/// True for the English box of a name whose Urdu box is also empty: one question asks for both.
+fn second_spelling(key: &str, missing: &[String]) -> bool {
+    let first = match key {
+        "name_en" => "name_ur",
+        "text_en" => "text_ur",
+        _ => return false,
+    };
+    missing.iter().any(|k| k == first)
+}
 /// The default word of the code box of a new account.
 const NEXT_FREE_CODE: &str = "next_free_code";
+
+/// "bijli ka kharcha 1200 kar do" with a saved bijli expense: the request that finds it and the
+/// Owner's own words, kept while the card asks which of the two he means (plan 114 E6).
+#[derive(Debug, Clone)]
+pub struct TwoWay {
+    /// The change it would be.
+    pub request: EditRequest,
+    /// His message.
+    pub text: String,
+}
 
 /// The boxes of one open draft.
 #[derive(Debug, Clone)]
@@ -58,6 +84,34 @@ pub struct CardState {
     /// The sources the Owner said for partners (`s4`, `pocket`), kept until the garden or trip is
     /// chosen, so its partners' rows take them.
     pub sources: Vec<(String, &'static str)>,
+    /// A name the Owner typed for a box that is in no record: the box and his words (plan 114 S9).
+    /// The card asks "not found" with the close names as buttons.
+    pub not_found: Option<(String, String)>,
+    /// A name that matched more than 5 records: the box and his words (S8). The card asks for a
+    /// little more of the name, typed.
+    pub narrow: Option<(String, String)>,
+    /// A name that matched 2 to 5 accounts: the box and his words, told back in "which one?".
+    pub which: Option<(String, String)>,
+    /// A name that is only on the other side of the books (a وصولی from a seller, an ادائیگی to a
+    /// buyer): the box and his words. Nothing is drafted on it (plan 114 R3, R4).
+    pub wrong_side: Option<(String, String)>,
+    /// The Owner's words for the party of a voucher, kept so an entry whose type is asked can say
+    /// them again when the type he picks does not take that side.
+    pub party_words: Option<String>,
+    /// The numbers of the message when it holds two or more and none is said to be the amount
+    /// (S5): the card asks which one is the amount.
+    pub amounts: Vec<String>,
+    /// The amount the Owner said is right after the card asked (plan 114 17.6). Another amount is
+    /// asked about again.
+    pub amount_checked: Option<String>,
+    /// The types a card that asks the type offers: those that fit who the name is (plan 114 18.1).
+    pub types: &'static [&'static str],
+    /// The entry a partner's button makes when a name is both an account and a partner
+    /// (plan 114 18.4).
+    pub partner_action: Option<DraftAction>,
+    /// A new entry or a change of a saved one: the card asks "new or change?" and is not ready
+    /// until he says.
+    pub either: Option<Box<TwoWay>>,
     /// Only on an edit card: the saved entry, or the entries he is asked to choose between.
     pub edit: Option<Box<EditState>>,
     /// When the Owner last touched the card.
@@ -144,6 +198,16 @@ impl CardState {
             offered: None,
             then: None,
             sources: Vec::new(),
+            not_found: None,
+            narrow: None,
+            which: None,
+            wrong_side: None,
+            party_words: None,
+            amounts: Vec::new(),
+            amount_checked: None,
+            types: super::decide::ANY_TYPES,
+            partner_action: None,
+            either: None,
             edit: None,
             touched: Instant::now(),
             opened: Instant::now(),
@@ -175,6 +239,15 @@ impl CardState {
     /// have is never made, plan 113 Section 13). Returns whether the box was there.
     pub fn set(&mut self, key: &str, text: &str, source: FieldSource) -> bool {
         self.touched = Instant::now();
+        // "No opening balance", the app's or his, gives way to an amount he gives later: the card
+        // asks the side again and the amount is never dropped.
+        if key == "opening_amount"
+            && !text.trim().is_empty()
+            && let Some(side) = self.fields.iter_mut().find(|f| f.key == "opening_side")
+            && side.text == "none"
+        {
+            side.text.clear();
+        }
         match self.fields.iter_mut().find(|f| f.key == key) {
             Some(field) => {
                 field.text = text.to_owned();
@@ -230,6 +303,10 @@ impl CardState {
     /// once a side is chosen, the salary head of a return by salary.
     #[must_use]
     pub fn missing(&self) -> Vec<String> {
+        // "نیا خرچہ یا پچھلا بدلنا ہے؟" comes before any box: nothing is ready until he says.
+        if self.either.is_some() {
+            return vec![EITHER_KEY.to_owned()];
+        }
         self.fields
             .iter()
             .filter(|f| {
@@ -261,7 +338,7 @@ impl CardState {
         } else {
             vec!["entry".to_owned()]
         };
-        let question = missing.first().map(|key| {
+        let asked = |key: &String| {
             let choices = if offered.is_empty() {
                 self.choices_for(key, partners, khatas)
             } else {
@@ -274,11 +351,22 @@ impl CardState {
                     })
                     .collect()
             };
+            let (ask, typed) = self.ask_of(key, !offered.is_empty());
             DraftQuestion {
                 key: key.clone(),
                 choices,
+                ask: ask.to_owned(),
+                typed,
             }
-        });
+        };
+        // Every open box has its question, so the panel can show them together (plan 114 D8). A
+        // name is one question for its two spellings: the app writes the other one (W4).
+        let questions: Vec<DraftQuestion> = missing
+            .iter()
+            .filter(|key| !second_spelling(key, &missing))
+            .map(asked)
+            .collect();
+        let question = questions.first().cloned();
         DraftCard {
             draft_id: self.draft_id.clone(),
             action: self.action,
@@ -287,10 +375,64 @@ impl CardState {
             fields: self.fields_shown(),
             missing,
             question,
+            questions,
+            name: None,
             warnings: (!warnings.is_empty()).then_some(warnings),
             then: self.then,
             edit: self.edit.as_ref().map(|e| e.shown.clone()),
         }
+    }
+
+    /// The short question about a box, as the id of a Fluent message, and the words the Owner typed
+    /// when the question is about them (plan 114 C2). `entries` is true for "کون سا؟" about saved
+    /// entries.
+    fn ask_of(&self, key: &str, entries: bool) -> (&'static str, Option<String>) {
+        let typed_for = |slot: &Option<(String, String)>| {
+            slot.as_ref()
+                .filter(|(typed_key, _)| typed_key == key)
+                .map(|(_, words)| words.clone())
+        };
+        if entries {
+            return ("assistant-ask-which", None);
+        }
+        if key == EITHER_KEY && self.either.is_some() {
+            return ("assistant-ask-new-or-edit", None);
+        }
+        if let Some(words) = typed_for(&self.narrow) {
+            return ("assistant-ask-narrow", Some(words));
+        }
+        if let Some(words) = typed_for(&self.wrong_side) {
+            return ("assistant-ask-wrong-side", Some(words));
+        }
+        if let Some(words) = typed_for(&self.not_found) {
+            // A close name is a question of its own: "کیا آپ کا مطلب ... ہے؟", the closest first and
+            // the others beside it (plan 114 S18, Umar 12-12-2026).
+            let any_close = self
+                .offered
+                .as_ref()
+                .is_some_and(|(k, options)| k == key && !options.is_empty());
+            return if any_close {
+                ("assistant-ask-meant", Some(words))
+            } else if key == "head" {
+                ("assistant-ask-not-found-head", Some(words))
+            } else {
+                ("assistant-ask-not-found", Some(words))
+            };
+        }
+        if self.offered.as_ref().is_some_and(|(k, _)| k == key) {
+            return ("assistant-ask-which", typed_for(&self.which));
+        }
+        // Every question names what it needs (plan 114 W4): there is no "one more thing".
+        let ask = match key {
+            "amount" if !self.amounts.is_empty() => "assistant-ask-which-amount",
+            "kind" if self.spec(key).is_some_and(|s| s.input == "account_type") => {
+                "assistant-ask-account-type"
+            }
+            "opening_amount" if self.text("opening_side") == "cr" => "assistant-ask-opening-cr",
+            // The panel writes the card's amount into the opening side: "20,000: بنام یا جمع؟".
+            _ => keys::ask_id_of(key).unwrap_or("assistant-ask-box"),
+        };
+        (ask, None)
     }
 
     /// The boxes as the card shows them: a box with a condition is compulsory only while it holds.
@@ -307,6 +449,17 @@ impl CardState {
             .collect()
     }
 
+    /// True when a choice would throw away an opening amount the Owner gave: "no opening balance",
+    /// or a type that has none (a الگ کھاتہ, a person of ادھار رقم). Neither is a button or an
+    /// answer while the card holds one.
+    pub(super) fn drops_the_opening(&self, key: &str, value: &str) -> bool {
+        !self.text("opening_amount").trim().is_empty()
+            && matches!(
+                (key, value),
+                ("opening_side", "none") | ("kind", "khata" | "money_lent_person")
+            )
+    }
+
     /// The buttons of the question about a box: the fixed words of a choice box, the records that
     /// matched a name ("کون سا؟"), or a button for each partner.
     fn choices_for(
@@ -315,14 +468,54 @@ impl CardState {
         partners: &[AnswerOption],
         khatas: &[AnswerOption],
     ) -> Vec<DraftChoice> {
+        if key == EITHER_KEY && self.either.is_some() {
+            return [EITHER_NEW, EITHER_EDIT]
+                .into_iter()
+                .map(|value| DraftChoice {
+                    value: value.to_owned(),
+                    option: None,
+                    entry: None,
+                })
+                .collect();
+        }
+        // A name of the other side: the close names of the right side, and for an ادائیگی the
+        // پیشگی instead (cash lent to a buyer, PRD FR-15.11), plan 114 R3, R4.
+        let wrong_side = self.wrong_side.as_ref().is_some_and(|(k, _)| k == key);
         if let Some((offered_key, options)) = &self.offered
             && offered_key == key
         {
-            return options
+            let mut buttons: Vec<DraftChoice> = options
                 .iter()
                 .map(|o| DraftChoice {
                     value: o.key.clone(),
                     option: Some(o.clone()),
+                    entry: None,
+                })
+                .collect();
+            if wrong_side && self.action == DraftAction::Payment && self.edit.is_none() {
+                buttons.push(DraftChoice {
+                    value: "advance".to_owned(),
+                    option: None,
+                    entry: None,
+                });
+            }
+            return buttons;
+        }
+        if wrong_side && self.action == DraftAction::Payment && self.edit.is_none() {
+            return vec![DraftChoice {
+                value: "advance".to_owned(),
+                option: None,
+                entry: None,
+            }];
+        }
+        // Two numbers and none said to be the amount: each number is a button (plan 114 S5).
+        if key == "amount" && !self.amounts.is_empty() {
+            return self
+                .amounts
+                .iter()
+                .map(|number| DraftChoice {
+                    value: number.clone(),
+                    option: None,
                     entry: None,
                 })
                 .collect();
@@ -331,6 +524,12 @@ impl CardState {
             Some(spec) if !spec.choices.is_empty() => spec
                 .choices
                 .iter()
+                // With an opening amount given, "no opening balance" and a type with none are no
+                // buttons: they would drop it.
+                .filter(|word| !self.drops_the_opening(key, word))
+                .filter(|word| {
+                    key != "type" || self.action != DraftAction::Entry || self.types.contains(word)
+                })
                 .map(|word| DraftChoice {
                     value: (*word).to_owned(),
                     option: None,
@@ -376,8 +575,17 @@ impl CardState {
     pub fn switch_action(&mut self, action: DraftAction, today: &str) {
         let mut fresh = blank_fields(action, today, None);
         for field in &mut fresh {
-            if SHARED_KEYS.contains(&field.key.as_str())
-                && let Some(old) = self.fields.iter().find(|f| f.key == field.key)
+            // The card of an entry whose type is asked keeps its party too (plan 114 S11), in the
+            // box the new type has for it. An ادائیگی that becomes a پیشگی keeps its reason (R4).
+            let named =
+                self.action == DraftAction::Entry && field.key == super::list::named_box(action);
+            let from = if named { "party" } else { field.key.as_str() };
+            if (SHARED_KEYS.contains(&field.key.as_str())
+                || named
+                || (self.action == DraftAction::Payment
+                    && action == DraftAction::Advance
+                    && field.key == "reason"))
+                && let Some(old) = self.fields.iter().find(|f| f.key == from)
             {
                 field.text.clone_from(&old.text);
                 field.source = old.source;
@@ -386,6 +594,11 @@ impl CardState {
         self.action = action;
         self.fields = fresh;
         self.offered = None;
+        self.not_found = None;
+        self.narrow = None;
+        self.which = None;
+        self.wrong_side = None;
+        self.amounts.clear();
         self.touched = Instant::now();
     }
 }

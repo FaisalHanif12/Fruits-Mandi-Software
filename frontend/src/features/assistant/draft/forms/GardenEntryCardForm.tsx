@@ -325,11 +325,7 @@ export function GardenEntryCardForm({
         boxes={sale ? saleBoxes : paymentBoxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview?.numbers == null ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview?.numbers == null ? null : (
               <>
                 {preview.numbers.parts === null ? null : (
                   <EntryPartsCard
@@ -343,7 +339,7 @@ export function GardenEntryCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={ENTRY_FIELD_PATHS[kind]} />
+            <SaveRefusal error={problems} fieldsShown={ENTRY_FIELD_PATHS[kind]} />
           </CardPart>
         }
       />

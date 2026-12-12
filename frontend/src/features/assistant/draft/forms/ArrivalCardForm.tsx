@@ -211,7 +211,7 @@ export function ArrivalCardForm({
               </ul>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={ENTRY_FIELD_PATHS.arrival} />
+            <SaveRefusal error={problems} fieldsShown={ENTRY_FIELD_PATHS.arrival} />
           </CardPart>
         }
       />

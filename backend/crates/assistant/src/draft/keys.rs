@@ -287,12 +287,26 @@ const CAPITAL: &[FieldSpec] = &[
 ];
 
 /// The kind box of the three new-account cards (PRD FR-7.67: one screen, a type list).
-const ACCOUNT_KIND: FieldSpec = choice(
-    "kind",
-    true,
-    "account_type",
-    &["seller", "buyer", "money_lent_person", "khata"],
-);
+/// The question id of a box that has words of its own (plan 114 W4). `None` is `assistant-ask-box`:
+/// the panel's words for that box, which it has for every compulsory one.
+#[must_use]
+pub fn ask_id_of(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "amount" => "assistant-ask-amount",
+        "party" => "assistant-ask-party",
+        "date" => "assistant-ask-date",
+        "type" | "kind" => "assistant-ask-type",
+        "head" => "assistant-ask-head",
+        "name_ur" | "name_en" | "text_ur" | "text_en" => "assistant-ask-name",
+        "opening_side" => "assistant-ask-opening-side",
+        "opening_amount" => "assistant-ask-opening-dr",
+        _ => return None,
+    })
+}
+
+/// A new account is a بیوپاری, a گاہک or a الگ کھاتہ. ادھار رقم is its own entry, not a type of
+/// account (plan 114 W6, PRD FR-7.67).
+const ACCOUNT_KIND: FieldSpec = choice("kind", true, "account_type", &["seller", "buyer", "khata"]);
 
 const ACCOUNT: &[FieldSpec] = &[
     // The kind picks the action too: `money_lent_person` and `khata` are the cards of those two.
@@ -1125,12 +1139,43 @@ pub const PHASE_C: [ActionSpec; 11] = [
 /// The spec of an action. Every action of the catalogue has one.
 #[must_use]
 pub fn spec_of(action: DraftAction) -> Option<&'static ActionSpec> {
+    if action == DraftAction::Entry {
+        return Some(&ENTRY_SPEC);
+    }
     PHASE_A
         .iter()
         .chain(PHASE_B.iter())
         .chain(PHASE_C.iter())
         .find(|spec| spec.action == action)
 }
+
+/// The boxes of an entry whose type is asked (plan 114 S11, S12): the type first, then the party, the
+/// amount and the day. The types that fit a party and an amount.
+const ENTRY: &[FieldSpec] = &[
+    // Only the types that fit who the name is are offered (`decide::types_for`).
+    choice(
+        "type",
+        true,
+        "type",
+        &[
+            "receipt",
+            "payment",
+            "advance",
+            "money_lent",
+            "money_lent_return",
+            "khata_out",
+            "khata_in",
+            "capital_in",
+            "personal_expense",
+        ],
+    ),
+    field("party", true, FieldKind::Account, "account_id"),
+    AMOUNT,
+    DATE,
+];
+
+/// The spec of [`DraftAction::Entry`]: it saves nothing, so it names no command.
+const ENTRY_SPEC: ActionSpec = spec(DraftAction::Entry, "", None, None, ENTRY);
 
 /// The boxes of an action, compulsory ones first.
 #[must_use]

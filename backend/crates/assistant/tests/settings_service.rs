@@ -94,6 +94,7 @@ fn the_key_is_in_no_table_of_the_data_file() {
         &AssistantSettingsSetInput {
             enabled: true,
             model: DEFAULT_MODEL.to_owned(),
+            entry_limit: None,
         },
     )
     .unwrap();
@@ -138,6 +139,7 @@ fn it_can_be_switched_on_only_with_a_key_and_removing_the_key_switches_it_off() 
     let on = AssistantSettingsSetInput {
         enabled: true,
         model: DEFAULT_MODEL.to_owned(),
+        entry_limit: None,
     };
     let error = service::settings_set(&env.ctx, &rt, &owner, &on).unwrap_err();
     assert_eq!(
@@ -154,6 +156,7 @@ fn it_can_be_switched_on_only_with_a_key_and_removing_the_key_switches_it_off() 
     let other = AssistantSettingsSetInput {
         enabled: true,
         model: "openai/other-model".to_owned(),
+        entry_limit: None,
     };
     assert_eq!(
         service::settings_set(&env.ctx, &rt, &owner, &other)

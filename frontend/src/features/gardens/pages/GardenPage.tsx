@@ -24,6 +24,7 @@ import { uiErrorOf } from '../../../shared/api';
 import { isoToDisplayDate } from '../../../shared/format';
 import { Button, ErrorState, LoadingState, Notice } from '../../../shared/ui';
 import type { PagerState } from '../../../shared/hooks';
+import { fillKey, parseEntryFill } from '../../../shared/navigation';
 import { CloseGardenCard } from '../components/CloseGardenCard';
 import { GardenArrivalEdit } from '../components/GardenArrivalEdit';
 import { GardenArrivalsSection, type AddedArrivals } from '../components/GardenArrivalsSection';
@@ -56,6 +57,8 @@ function GardenBody({
   // What the address asks the screen to open on (PRD FR-7.79): an entry type, or the closing.
   const rawSearch: Record<string, unknown> = useSearch({ strict: false });
   const openType = parseGardenSearch(rawSearch).type;
+  // The boxes the assistant's "مکمل فارم" fills (plan 114 U2); nothing is saved by it.
+  const fill = parseEntryFill(rawSearch);
   const [reopening, setReopening] = useState(false);
   // The entry open for edit (plan 44): the form of a new entry gives way to its edit form.
   const [editing, setEditing] = useState<GardenHistoryRow | null>(null);
@@ -115,9 +118,11 @@ function GardenBody({
         />
       ) : open ? (
         <GardenEntryEditor
+          key={fillKey(fill)}
           garden={garden}
           today={today}
           initialType={openType === undefined || openType === 'close' ? undefined : openType}
+          initialFill={fill}
           onArrivalsSaved={(ids) => {
             setAdded((previous) => ({ ids, token: (previous?.token ?? 0) + 1 }));
           }}

@@ -340,16 +340,17 @@ fn two_matches_ask_which_one_and_none_says_so() {
     assert_eq!(drafts(&h, &asking).1, "left");
     assert_ne!(card.entity_id, Some(second.voucher_id));
 
-    for words in ["wasooli 99 ki raqam 9000", "zzqx wali wasooli 9000"] {
-        let reply = say(&h, words, None);
-        assert_eq!(reply.outcome, AskOutcome::NotFound, "{words}: {reply:#?}");
-        assert!(reply.draft.is_none(), "{words}");
-        assert_eq!(
-            reply.edit_refusal.map(|r| r.error.code),
-            Some(ErrorCode::ErrNotFound),
-            "{words}"
-        );
-    }
+    // A name that is in no book is the model's to read; the app opens nothing for it.
+    let (unknown, requests) = h.ask("zzqx wali wasooli 9000", None, Vec::new());
+    assert_eq!(requests.len(), 1, "{unknown:#?}");
+    assert!(unknown.draft.is_none());
+    let reply = say(&h, "wasooli 99 ki raqam 9000", None);
+    assert_eq!(reply.outcome, AskOutcome::NotFound, "{reply:#?}");
+    assert!(reply.draft.is_none());
+    assert_eq!(
+        reply.edit_refusal.map(|r| r.error.code),
+        Some(ErrorCode::ErrNotFound)
+    );
 }
 
 #[test]
