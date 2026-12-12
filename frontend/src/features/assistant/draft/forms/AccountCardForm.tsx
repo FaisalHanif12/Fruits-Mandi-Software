@@ -20,6 +20,7 @@ import { formNavigationProps } from '../../../../shared/keyboard';
 import { assistantOrigin, cashAfterOfRefusal } from '../../../../shared/api';
 import { todayText } from '../../../../shared/format';
 import { useSpellingFlow } from '../../../../shared/hooks';
+import { useNameMarks } from '../name-marks';
 import {
   Code,
   Field,
@@ -335,8 +336,8 @@ export function AccountCardForm({
   const type: AccountKind = v['kind'] === 'seller' ? 'seller' : 'buyer';
   const side = sideOf(v['opening_side']);
   const hasOpening = side === 'debit' || side === 'credit';
-  // The marks of the spelling check live here beside the text of the names, so they are not lost by a redraw.
-  const [marks, setMarks] = useState<NamePairValue['spelling']>(undefined);
+  // The marks of the spelling check live beside the text of the names, by card: the name question sets them too.
+  const [marks, setMarks] = useNameMarks(card.draft_id);
   const names: NamePairValue = {
     urdu: v['name_ur'] ?? '',
     english: v['name_en'] ?? '',
@@ -453,7 +454,8 @@ export function AccountCardForm({
           <CardPart titleId="assistant-draft-form-part-effect">
             {/* The code and the note share a line when there is room. */}
             <div className="flex flex-wrap items-baseline gap-x-4">
-              {nextCode.data === undefined ? null : (
+              {/* Each kind of account has its own codes, so none is shown before the kind is known. */}
+              {nextCode.data === undefined || isEmpty(v['kind']) ? null : (
                 <Localized
                   id="assistant-draft-form-new-code"
                   vars={{ code: nextCode.data }}

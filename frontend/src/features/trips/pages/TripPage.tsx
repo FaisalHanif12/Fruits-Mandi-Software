@@ -16,6 +16,7 @@ import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
 import { ErrorState, LoadingState, Notice, PartnerLockedBox } from '../../../shared/ui';
 import type { PagerState } from '../../../shared/hooks';
+import { parseEntryFill, type EntryFill } from '../../../shared/navigation';
 import { TripEntriesSection } from '../components/TripEntriesSection';
 import { TripEntryEdit } from '../components/TripEntryEdit';
 import { TripHeaderEdit } from '../components/TripHeaderEdit';
@@ -39,6 +40,7 @@ function TripBody({
   today,
   initialPurchase,
   initialType,
+  initialFill,
   pager,
 }: {
   view: TripView;
@@ -46,6 +48,8 @@ function TripBody({
   initialPurchase: number | null;
   /** The type of the entry form the address asks for (PRD FR-7.79), or none. */
   initialType: TripOpenType | undefined;
+  /** The boxes the address fills (the assistant's "مکمل فارم", plan 114 U2). */
+  initialFill: EntryFill | undefined;
   pager: PagerState;
 }) {
   const { detail } = view;
@@ -110,6 +114,7 @@ function TripBody({
           today={today}
           onPurchaseSaved={setSelectedPurchase}
           initialType={initialType}
+          initialFill={initialFill}
         />
       ) : (
         <Notice tone="info">
@@ -147,7 +152,12 @@ export function TripPage() {
   const rawSearch: Record<string, unknown> = useSearch({ strict: false });
   const search = parseTripSearch(rawSearch);
   return (
-    <TripScreen id={positiveId(rawId)} purchase={search.purchase ?? null} entryType={search.type} />
+    <TripScreen
+      id={positiveId(rawId)}
+      purchase={search.purchase ?? null}
+      entryType={search.type}
+      entryFill={parseEntryFill(rawSearch)}
+    />
   );
 }
 
@@ -156,10 +166,12 @@ export function TripScreen({
   id,
   purchase,
   entryType,
+  entryFill,
 }: {
   id: number | null;
   purchase: number | null;
   entryType?: TripOpenType | undefined;
+  entryFill?: EntryFill | undefined;
 }) {
   const day = useDayStatus();
   const trip = useTrip(id);
@@ -185,6 +197,7 @@ export function TripScreen({
       today={day.data.today}
       initialPurchase={purchase}
       initialType={entryType}
+      initialFill={entryFill}
       pager={trip.pager}
     />
   );

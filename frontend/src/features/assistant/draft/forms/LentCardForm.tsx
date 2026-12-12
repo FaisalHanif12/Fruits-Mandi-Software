@@ -3,7 +3,6 @@
 // `saveMoneyLent` or `saveMoneyLentReturn` with the origin `assistant`. His loans keep the link they have (null link,
 // as the screen does when the Owner chose none). Nothing here works out money (CLAUDE.md rule 1).
 
-import { Localized } from '@fluent/react';
 import type { ReactNode } from 'react';
 import type { DraftCard } from '../../../../bindings/DraftCard';
 import { formNavigationProps } from '../../../../shared/keyboard';
@@ -224,11 +223,7 @@ export function LentCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <BalanceEffect
                 now={preview.current_balance}
                 after={preview.new_balance}

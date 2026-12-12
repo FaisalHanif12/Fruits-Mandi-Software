@@ -541,6 +541,11 @@ pub struct EntryRoute {
     /// A record of the other kind is never sent: the party is then null and the screen opens with
     /// nothing chosen.
     pub party: Option<AnswerRecord>,
+    /// The card its fix button opens with `assistant_draft_start`: `trip_new` when there is no
+    /// open trip, `garden_new` when there is no open garden. Left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start: Option<crate::draft::DraftAction>,
 }
 
 /// An answer (PRD FR-7.74). The order on the screen is: the parts, the tables and charts, the
@@ -622,6 +627,56 @@ pub struct HowStep {
     pub args: Vec<MessageArg>,
 }
 
+/// What a record offered as a button is, so "کیا مطلب ہارون (0021، گاہک)؟" tells a buyer from a
+/// الگ کھاتہ or a partner of the same name (plan 114, lead 12-12-2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionRole {
+    /// گاہک.
+    Buyer,
+    /// بیوپاری.
+    Seller,
+    /// A walk-in buyer of چکتا کھاتہ.
+    Chukta,
+    /// A person of ادھار رقم.
+    MoneyLent,
+    /// An الگ کھاتہ.
+    Khata,
+    /// A partner.
+    Partner,
+}
+
+impl OptionRole {
+    /// The role of an account of this type.
+    #[must_use]
+    pub fn of_account(account_type: mandi_services::core::accounts::AccountType) -> Self {
+        use mandi_services::core::accounts::AccountType as T;
+        match account_type {
+            T::Buyer => Self::Buyer,
+            T::Seller => Self::Seller,
+            T::MoneyLent => Self::MoneyLent,
+            T::Other => Self::Khata,
+        }
+    }
+
+    /// The role a `find` match names with its `type` word (`buyer`, `seller`, `money_lent`,
+    /// `other`, `chukta`); a key of a partner is `s...`.
+    #[must_use]
+    pub fn of_match(key: &str, type_word: Option<&str>) -> Option<Self> {
+        if key.starts_with('s') {
+            return Some(Self::Partner);
+        }
+        match type_word? {
+            "buyer" => Some(Self::Buyer),
+            "seller" => Some(Self::Seller),
+            "money_lent" => Some(Self::MoneyLent),
+            "other" => Some(Self::Khata),
+            "chukta" => Some(Self::Chukta),
+            _ => None,
+        }
+    }
+}
+
 /// A record offered after "کون سا؟" or when a name is not found (PRD FR-7.77).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct AnswerOption {
@@ -646,4 +701,9 @@ pub struct AnswerOption {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(type = "number", optional)]
     pub qty: Option<i64>,
+    /// What the record is, for an account or a partner. Missing for a lot, a garden, a trip, an
+    /// item, an expense head and the like.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub role: Option<OptionRole>,
 }

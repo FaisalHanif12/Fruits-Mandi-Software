@@ -9,14 +9,19 @@ import { useRouter } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import type { AnswerSource } from '../../bindings/AnswerSource';
 import type { DayStatus } from '../../bindings/DayStatus';
+import type { DraftCard } from '../../bindings/DraftCard';
 import type { EntryRoute } from '../../bindings/EntryRoute';
 import type { EntryScreen } from '../../bindings/EntryScreen';
 import type { ScreenRoute } from '../../bindings/ScreenRoute';
 import type { GardenOpenType } from '../gardens';
+import { EXPENSE_TYPES, KHATA_TYPES, LENT_TYPES } from '../cashbook';
 import { commissionSearchOfSource } from '../dashboard';
+import { CAPITAL_TYPES } from '../partners';
 import { useOpenReport } from '../reports';
 import type { TripOpenType } from '../trips';
 import { analyticsSearchFromFilters, entryPartyOf, reportSearchFromFilters } from './addresses';
+import { noFill } from '../../shared/navigation';
+import { fullFormOf, type FullFill } from './draft/full-form';
 
 /**
  * The main screens a help answer points to (PRD FR-7.89) and the route each one opens. The screen opens
@@ -99,7 +104,9 @@ export interface AssistantNavigation {
   /** Opens the report or view a source was read from, with its filters. */
   openSource: (source: AnswerSource) => void;
   /** Opens the entry screen of a refused change request: the party chosen, every amount empty. */
-  openEntry: (route: EntryRoute) => void;
+  openEntry: (route: EntryRoute, fill?: FullFill) => void;
+  /** "مکمل فارم": the screen of a card's entry, filled with what the card knows (plan 114 U2). False: no screen. */
+  openCard: (card: DraftCard) => Promise<boolean>;
   /** Opens Settings on the questions tab. */
   openSettings: () => void;
 }
@@ -110,7 +117,7 @@ export function useAssistantNavigation(): AssistantNavigation | null {
   const queryClient = useQueryClient();
   return useMemo<AssistantNavigation | null>(() => {
     if (router === undefined) return null;
-    return {
+    const navigation: AssistantNavigation = {
       openSource: (source) => {
         switch (source.kind) {
           case 'report':
@@ -145,7 +152,13 @@ export function useAssistantNavigation(): AssistantNavigation | null {
             return;
         }
       },
-      openEntry: (route) => {
+      openEntry: (route, given = {}) => {
+        // The type, the head and the texts of the line (plan 114 U2): a screen takes what it has a box for.
+        const { type, head, ...fill } = given;
+        const typed = <T extends string>(types: readonly T[]) => {
+          const found = types.find((candidate) => candidate === type);
+          return found === undefined ? {} : { type: found };
+        };
         // The party goes into the screen's own address as a whole record; with none the screen
         // opens as it always did. Every amount stays empty and nothing is saved (FR-7.79).
         const screen = route.screen;
@@ -161,7 +174,7 @@ export function useAssistantNavigation(): AssistantNavigation | null {
             void router.navigate({
               to: '/gardens/$id',
               params: { id: String(route.party.id) },
-              search: { type: gardenType },
+              search: { type: gardenType, ...fill },
             });
           return;
         }
@@ -172,7 +185,7 @@ export function useAssistantNavigation(): AssistantNavigation | null {
             void router.navigate({
               to: '/trips/$id',
               params: { id: String(route.party.id) },
-              search: { type: tripType },
+              search: { type: tripType, ...fill },
             });
           return;
         }
@@ -191,39 +204,72 @@ export function useAssistantNavigation(): AssistantNavigation | null {
             void router.navigate({ to: '/bikri/book' });
             return;
           case 'wasooli':
-            void router.navigate({ to: '/bikri/voucher', search: { type: 'receipt', ...party } });
+            void router.navigate({
+              to: '/bikri/voucher',
+              search: { type: 'receipt', ...party, ...fill },
+            });
             return;
           case 'adaigi':
-            void router.navigate({ to: '/bikri/voucher', search: { type: 'payment', ...party } });
+            void router.navigate({
+              to: '/bikri/voucher',
+              search: { type: 'payment', ...party, ...fill },
+            });
             return;
           case 'peshgi':
-            void router.navigate({ to: '/bikri/voucher', search: { type: 'advance', ...party } });
+            void router.navigate({
+              to: '/bikri/voucher',
+              search: { type: 'advance', ...party, ...fill },
+            });
             return;
           case 'kharcha':
-            void router.navigate({ to: '/rokar/expense', search: party });
+            void router.navigate({
+              to: '/rokar/expense',
+              search: {
+                ...typed(EXPENSE_TYPES),
+                ...party,
+                ...(head === undefined ? {} : { head: entryPartyOf(head) }),
+                ...fill,
+              },
+            });
             return;
           case 'udhar_raqam':
-            void router.navigate({ to: '/rokar/lent', search: party });
+            void router.navigate({
+              to: '/rokar/lent',
+              search: { ...typed(LENT_TYPES), ...party, ...fill },
+            });
             return;
           case 'alag_khata':
-            void router.navigate({ to: '/rokar/khata', search: party });
+            void router.navigate({
+              to: '/rokar/khata',
+              search: { ...typed(KHATA_TYPES), ...party, ...fill },
+            });
             return;
           case 'sarmaya':
             // The capital screen knows a partner by his id; it reads a whole `party` the same way.
             void router.navigate({
               to: '/partners/capital',
-              search: route.party === null ? {} : { partner: route.party.id },
+              search: {
+                ...typed(CAPITAL_TYPES),
+                ...(route.party === null ? {} : { partner: route.party.id }),
+                ...fill,
+              },
             });
             return;
           case 'phal':
-            void router.navigate({ to: '/rokar/fruit', search: party });
+            void router.navigate({ to: '/rokar/fruit', search: { ...party, ...fill } });
             return;
           case 'general':
-            void router.navigate({ to: '/rokar/general', search: party });
+            void router.navigate({ to: '/rokar/general', search: { ...party, ...fill } });
             return;
           case 'account':
-            if (route.party === null) void router.navigate({ to: '/index/accounts' });
-            else
+            if (route.party === null) {
+              // A new account the line names opens its form with the line's values; a bare route opens the list.
+              const side = typed(['buyer', 'seller'] as const);
+              if (noFill(fill) && !('type' in side))
+                void router.navigate({ to: '/index/accounts' });
+              else
+                void router.navigate({ to: '/index/accounts/new', search: { ...side, ...fill } });
+            } else
               void router.navigate({
                 to: '/index/accounts/$id',
                 params: { id: String(route.party.id) },
@@ -231,9 +277,16 @@ export function useAssistantNavigation(): AssistantNavigation | null {
             return;
         }
       },
+      openCard: async (card) => {
+        const target = await fullFormOf(card);
+        if (target === null) return false;
+        navigation.openEntry(target.route, target.fill);
+        return true;
+      },
       openSettings: () => {
         void router.navigate({ to: '/settings', search: { tab: 'assistant' } });
       },
     };
+    return navigation;
   }, [router, openReport, queryClient]);
 }

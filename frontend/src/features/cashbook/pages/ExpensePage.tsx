@@ -37,6 +37,7 @@ import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
 import { displayName, useLanguage } from '../../../shared/i18n';
 import { Button, ErrorState, FormAside, LoadingState, Notice, showToast } from '../../../shared/ui';
 import { OpenOnItsScreen, finishFixSession } from '../../../shared/edit';
+import { fillKey, noFill, parseEntryFill, withFill } from '../../../shared/navigation';
 import { expensePreview } from '../api';
 import {
   ClosedCashEntry,
@@ -430,13 +431,19 @@ export function ExpensePage() {
   // A partner in the address (plan 49, PRD FR-7.79) starts a partner's own spending with him chosen,
   // unless the address names the shop expense, which has no partner. Every amount stays empty.
   const type = search.type ?? (search.party === undefined ? 'shop_expense' : 'personal_expense');
-  const initial =
+  const fill = parseEntryFill(rawSearch);
+  const started =
     search.party === undefined || type === 'shop_expense'
-      ? null
+      ? newExpenseDraft(type, day.data.today)
       : { ...newExpenseDraft(type, day.data.today), partnerId: String(search.party.id) };
+  // The head and the other boxes the assistant's "مکمل فارم" fills (plan 114 U2); nothing is saved by it.
+  const initial =
+    search.party === undefined && search.head === undefined && noFill(fill)
+      ? null
+      : withFill(search.head === undefined ? started : { ...started, head: search.head }, fill);
   return (
     <ExpenseEditor
-      key={search.party === undefined ? 'new' : `new-${String(search.party.id)}`}
+      key={`${search.party === undefined ? 'new' : `new-${String(search.party.id)}`}-${String(search.head?.id ?? '')}-${fillKey(fill)}`}
       today={day.data.today}
       urlType={type}
       initial={initial}

@@ -110,6 +110,8 @@ interface NamePairProps {
    * `onPick`, and the pair then treats both names as typed, so nothing overwrites them.
    */
   knownRecords?: readonly ListExtra[] | undefined;
+  /** Each label stands beside its box, so the two names take two lines (the assistant's name question). */
+  inline?: boolean | undefined;
 }
 
 const LATIN_WORD = /^[A-Za-z]+$/;
@@ -126,6 +128,7 @@ export function NamePair({
   fillOnOpen = false,
   onFilledOnOpen,
   knownRecords,
+  inline = false,
 }: NamePairProps) {
   const language = useLanguage();
   // What the pair holds, said to the speller with every word: a name unless the screen says otherwise.
@@ -311,14 +314,17 @@ export function NamePair({
 
   const urduField = (
     <Field
+      inline={inline}
       label={urduLabel}
       info={
-        <Localized
-          id={englishFirst ? 'translit-pair-urdu-hint-second' : 'translit-pair-urdu-hint'}
-          vars={{ key: SHORTCUTS.typingMode.label }}
-        >
-          <p />
-        </Localized>
+        inline ? undefined : (
+          <Localized
+            id={englishFirst ? 'translit-pair-urdu-hint-second' : 'translit-pair-urdu-hint'}
+            vars={{ key: SHORTCUTS.typingMode.label }}
+          >
+            <p />
+          </Localized>
+        )
       }
       error={urduError ?? (urduHintId === null ? undefined : <Localized id={urduHintId} />)}
     >
@@ -340,13 +346,16 @@ export function NamePair({
   );
   const englishField = (
     <Field
+      inline={inline}
       label={englishLabel}
       info={
-        <Localized
-          id={englishFirst ? 'translit-pair-english-hint-first' : 'translit-pair-english-hint'}
-        >
-          <p />
-        </Localized>
+        inline ? undefined : (
+          <Localized
+            id={englishFirst ? 'translit-pair-english-hint-first' : 'translit-pair-english-hint'}
+          >
+            <p />
+          </Localized>
+        )
       }
       error={
         englishError ?? (englishHintId === null ? undefined : <Localized id={englishHintId} />)

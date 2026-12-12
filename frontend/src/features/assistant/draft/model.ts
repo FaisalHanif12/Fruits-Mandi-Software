@@ -5,6 +5,7 @@
 
 import type { DraftAction } from '../../../bindings/DraftAction';
 import type { DraftCard } from '../../../bindings/DraftCard';
+import type { DraftQuestion } from '../../../bindings/DraftQuestion';
 
 /** The words of an entry's own screen for its kind, so the card and the screen call it the same (NFR-URD-29). */
 const TITLES: Partial<Record<DraftAction, string>> = {
@@ -73,6 +74,11 @@ const SAVED_RECORDS: Partial<Record<DraftAction, string>> = {
   commission_rule: 'assistant-draft-edit-kind-rule',
 };
 
+/** True for a new record (an account, an item, a garden), whose title already says "new". */
+export function isRecordAction(action: DraftAction): boolean {
+  return SAVED_RECORDS[action] !== undefined || action === 'garden_new' || action === 'trip_new';
+}
+
 /** The Fluent id of what a saved entry or record of the action is called, for everything an edit says. */
 export function savedTitleIdOf(action: DraftAction): string {
   return SAVED_RECORDS[action] ?? titleIdOf(action);
@@ -84,11 +90,62 @@ export function textOf(card: DraftCard, key: string): string {
 }
 
 /**
- * The question to show: the card's own, as long as the box it asks about is still empty. The Owner may
- * ignore it and type straight into the card (plan 113 Section 8.1); then it goes away.
+ * Every question the card asks now, one under the other (plan 114 Section 16 D8), each as long as the box it asks about
+ * is still empty or still missing: the Owner may type straight into a box, and its question then goes away (plan 113
+ * Section 8.1). A stopped box of a list line keeps what it holds and is asked again (plan 114 17.6).
  */
-export function openQuestionOf(card: DraftCard): DraftCard['question'] {
-  const { question } = card;
-  if (question === null) return null;
-  return textOf(card, question.key) === '' ? question : null;
+export function openQuestionsOf(card: DraftCard): DraftQuestion[] {
+  return card.questions.filter(
+    (question) => textOf(card, question.key) === '' || card.missing.includes(question.key),
+  );
+}
+
+/** The key of the one "is this amount right?" question (plan 114 17.6). */
+export const AMOUNT_CHECK = 'amount_check';
+
+/** The voucher form's own warning: a receipt above what the party owes (PRD FR-15.9). */
+export const EXTRA_CREDIT = 'extra_credit';
+
+/** The warnings about the size of the amount: the amount check's one "yes" answers them too (plan 114 17.6). */
+export const AMOUNT_WARNINGS: ReadonlySet<string> = new Set([
+  EXTRA_CREDIT,
+  'ERR_RECEIPT_ABOVE_DUES',
+  'ERR_AMOUNT_FAR_ABOVE_USUAL',
+]);
+
+const STOPS: ReadonlySet<string> = new Set([
+  'ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT',
+  'ERR_DATE_IN_FUTURE',
+  'ERR_DATE_CLOSED',
+]);
+
+/** True for a warning that stops the entry (plan 114 17.6 F2): the box must change, saying yes does not help. */
+export function isStop(code: string): boolean {
+  return STOPS.has(code);
+}
+
+/** The figure a question says: the amount it checks, or the opening amount of a new account. */
+export function figureOf(card: DraftCard, key: string): string {
+  const opening = textOf(card, 'opening_amount');
+  return key === 'amount_check' ? textOf(card, 'amount') || opening : opening;
+}
+
+/** The two boxes of a name are `<stem>_ur` and `<stem>_en`: of an account or a garden, and of a master's own text. */
+export type NameStem = 'name' | 'text';
+
+/** The stem of a name box, or null for any other box. */
+export function nameStemOf(key: string): NameStem | null {
+  const stem = /^(name|text)_(ur|en)$/.exec(key)?.[1];
+  return stem === 'name' || stem === 'text' ? stem : null;
+}
+
+/**
+ * The questions as the card draws them: a name is asked once, whichever of its two spellings is missing (plan 114
+ * Section 17 W4).
+ */
+export function drawnQuestions(questions: DraftQuestion[]): DraftQuestion[] {
+  const first = questions.findIndex((question) => nameStemOf(question.key) !== null);
+  return questions.filter(
+    (question, index) => nameStemOf(question.key) === null || index === first,
+  );
 }

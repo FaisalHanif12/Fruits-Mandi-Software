@@ -69,6 +69,15 @@ const WHICH: DraftCard = {
       { value: 'vo9', entry: ENTRY(9, 3) },
     ],
   },
+  questions: [
+    {
+      key: 'entry',
+      choices: [
+        { value: 'vo7', entry: ENTRY(7, 1) },
+        { value: 'vo9', entry: ENTRY(9, 3) },
+      ],
+    },
+  ],
   edit: { entry: null, version: 0, needs_reopen: false, needs_partner_code: false },
 };
 
@@ -86,6 +95,7 @@ const CARD: DraftCard = {
   ],
   missing: [],
   question: null,
+  questions: [],
   edit: { entry: ENTRY(7, 1), version: 3, needs_reopen: false, needs_partner_code: false },
 };
 

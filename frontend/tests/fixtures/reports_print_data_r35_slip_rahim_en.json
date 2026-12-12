@@ -105,7 +105,25 @@
       "cell": {
         "type": "money",
         "text": "9,316"
-      }
+      },
+      "entries": [
+        {
+          "type_id": "report-r35-entry-lot-cash",
+          "number": null,
+          "cell": {
+            "type": "money",
+            "text": "5,000"
+          }
+        },
+        {
+          "type_id": "report-doc-payment",
+          "number": "1",
+          "cell": {
+            "type": "money",
+            "text": "4,316"
+          }
+        }
+      ]
     },
     {
       "label_id": "report-r35-sale-rest",

@@ -27,6 +27,22 @@ err-negative-not-allowed = منفی نمبر نہیں لکھ سکتے۔ نمبر
 # $max: the largest amount in rupees.
 # review: pending
 err-amount-too-large = رقم بہت زیادہ ہے۔ زیادہ سے زیادہ { $max } روپے لکھ سکتے ہیں۔
+# review: pending
+err-assistant-amount-above-limit = { $reason ->
+    [named] { $amount }: رقم حد ({ $limit }) سے زیادہ ہے، مکمل فارم سے کریں۔
+   *[other] رقم بہت زیادہ ہے، مکمل فارم سے کریں۔
+}
+# No card: nothing to write it on yet (plan 114 18). A button beside it makes the new one.
+# review: pending
+err-assistant-no-open-trip = کوئی کھلا { -safar } نہیں ہے۔ پہلے نیا { -safar } بنائیں۔
+# review: pending
+err-assistant-no-open-garden = کوئی کھلا { -bagh } نہیں ہے۔ پہلے نیا { -bagh } بنائیں۔
+# No card: the name is a staff member, so no money lent can be written on it (plan 114 18).
+# review: pending
+err-assistant-staff-not-lent = ملازم ہے، { -adhar-raqam } والا نہیں۔
+# No card: a garden write-off, a trip close or money back on an expense head is made only on its own screen (plan 114 18).
+# review: pending
+err-assistant-form-only = یہ اندراج چیٹ سے نہیں ہوتا۔ مکمل فارم میں کریں۔
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending
@@ -808,6 +824,10 @@ err-amount-far-above-usual = یہ رقم معمول سے بہت زیادہ ہے 
 # PRD FR-7.99 (X6)۔ $number پہلے محفوظ ہونے والے اندراج کا نمبر ہے، $time اس کا وقت۔ یہ تنبیہ ہے، غلطی نہیں۔
 # review: pending
 err-same-entry-today = یہی اندراج، اسی کھاتے اور اسی رقم کا، آج { $time } پر درج ہو چکا ہے (نمبر { $number })۔
+
+# PRD FR-7.101 (plan 114 L4): ایک ہی فہرست میں ایک ہی قسم، نام اور رقم دو بار۔ $row پہلی لائن کا نمبر ہے۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-same-entry-in-list = لائن { $row } میں یہی نام اور یہی رقم ہے۔
 
 # PRD FR-7.99 (X8)۔ $date لکھی ہوئی تاریخ ہے۔ یہ تنبیہ ہے، غلطی نہیں۔
 # review: pending

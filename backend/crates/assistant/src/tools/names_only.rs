@@ -30,7 +30,7 @@ fn words(s: &str) -> Vec<String> {
 }
 
 /// The edit distance of two words, a swap of two neighbours counted as one (optimal string alignment).
-fn distance(a: &str, b: &str) -> usize {
+pub fn distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     let width = b.len().saturating_add(1);

@@ -127,7 +127,11 @@ export function EditFrame(props: EditFrameProps) {
   ];
 
   return (
-    <div ref={root} {...formNavigationProps} className="flex shrink-0 flex-col gap-2">
+    <div
+      ref={root}
+      {...formNavigationProps}
+      className="flex shrink-0 flex-col gap-2 shortest:gap-0"
+    >
       {props.read ? null : (
         <Localized id="assistant-draft-edit-reading">
           <p className="type-body text-ink-muted" />

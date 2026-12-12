@@ -1,42 +1,61 @@
-// The entry card of the question panel (plan 113 Section 6 and 7, PRD FR-7.94, FR-7.97): the assistant has
-// prepared an entry and the Owner checks it here and saves it with one press. This is the shell: its header,
-// the question when a compulsory input is missing, the small form of the action (`forms/`, with its boxes and
-// its effect), the buttons, and the states after it (saved, left, expired).
+// The entry of the question panel as one short line (plan 114 Section 5, PRD FR-7.94, FR-7.97, FR-7.98): the assistant
+// has prepared an entry and the Owner checks it here and saves it with one press. The panel never shows the entry's
+// form. The line says what it is (its kind, who it is about, the amount, the date when it is not today, what else the
+// app read), the next line what it does (the balance before and after, cash), and a question stands alone under it when
+// something is missing. "مکمل فارم" opens the entry's own screen filled in. An edit shows its old and new values and only
+// the reason and the masked sign (FR-7.100).
 //
-// - The card is pinned above the question box, which never moves (FR-7.73): in a short window the conversation gives
-//   its room to the card (the dock hides it), and the card grows to fill it, so the box stays at the bottom.
-// - The buttons (Never mind, Save) are in the card's header row, which never scrolls. Only the body under it does, when
-//   a card with share rows or goods lines is taller than the window (PRD FR-7.97). The panel takes its form size while
-//   a card is open (`data-size='form'`, see AssistantDock).
-// - Keys: `Enter` moves between boxes (the form), `F10` saves, `Esc` leaves (asks first if something was typed).
-//   Backspace and Delete only delete (FR-7.91). The window never calls its own key handlers on the screen under it.
-// - The focus starts on the first missing compulsory box, or on the Save button when nothing is missing; when
-//   the save needs a yes (a warning, cash below zero) it starts on "Go back" (FR-6.7).
-// - The card holds nothing the backend did not send or the Owner did not type (CLAUDE.md rule 11), and it
-//   works out no money (rule 1). A language switch keeps every box (F39): the text is in the card store.
+// - The form of the action stays mounted, in its short mode: it runs the screen's own preview and save, and draws only
+//   the effect, the warnings and what a save refused (`forms/short.tsx`).
+// - The card is pinned above the question box, which never moves (FR-7.73). The line and its buttons never scroll away:
+//   only the body between them scrolls, when an effect is long.
+// - Keys: `F10` saves, `Esc` leaves. Backspace and Delete only delete (FR-7.91). The window never calls its own key
+//   handlers on the screen under it.
+// - A warned entry is saved only after the Owner's own "ہاں، پھر بھی" (FR-7.99), on the line of the warning.
+// - The card holds nothing the backend did not send or the Owner did not type (CLAUDE.md rule 11), and it works out no
+//   money (rule 1). A language switch keeps everything (F39): the text is in the card store.
 
 import { Localized, useLocalization } from '@fluent/react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { AskReply } from '../../../bindings/AskReply';
 import type { UiError } from '../../../bindings/UiError';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../shared/keyboard';
-import { Button, Notice } from '../../../shared/ui';
+import { useSmoothHeight } from '../../../shared/hooks';
+import { Button, LinkButton, Notice } from '../../../shared/ui';
 import { useAssistantRunner } from '../hooks';
+import { useAssistantNavigation } from '../navigation';
 import { ReplyBody } from '../components/ReplyBody';
 import { useCardStore, type OpenCard } from './card-store';
+import { checkCovers, isConfirmed } from './card-fields';
 import { useLanguage } from '../../../shared/i18n';
 import { ActionForm } from './ActionForm';
 import { headingOf } from './edit/heading';
 import { isPicking } from './edit/model';
+import { OpenEntry } from './edit/OpenEntry';
 import { hasForm } from './form-of';
 import { DraftQuestion } from './DraftQuestion';
 import { shareRowOf } from './choice-words';
-import { DraftSavedLine } from './DraftSavedLine';
+import { DraftSavedLine, SavedLinks } from './DraftSavedLine';
+import { ShortProvider } from './forms/short';
 import type { DraftSaveFn } from './forms/types';
-import type { AskReply } from '../../../bindings/AskReply';
 import { useCardExpiry, useCardRunner, useCardSync } from './hooks';
-import { openQuestionOf, textOf } from './model';
+import { EntryLine } from './line/EntryLine';
+import { Yes } from './line/Yes';
+import {
+  AMOUNT_CHECK,
+  drawnQuestions,
+  figureOf,
+  isRecordAction,
+  nameStemOf,
+  openQuestionsOf,
+  textOf,
+  titleIdOf,
+} from './model';
+import { answerName } from './answer-in-turn';
+import { NameQuestion } from './NameQuestion';
 
-/** The first compulsory box that is still empty, for the form to put the cursor in. */
+/** The first compulsory box that is still empty, for the question to know what is missing. */
 function firstMissingKey(open: OpenCard): string | null {
   const [named] = open.card.missing;
   if (named !== undefined) return named;
@@ -44,12 +63,50 @@ function firstMissingKey(open: OpenCard): string | null {
   return empty?.key ?? null;
 }
 
-/** Something the Owner typed or chose in a box: leaving then asks first (plan 113 Section 7.3). */
-function hasTyping(open: OpenCard): boolean {
-  return open.card.fields.some((field) => field.source === 'card' && field.text !== '');
+/**
+ * A question no box on the card can answer ("نیا خرچہ یا پچھلا بدلنا ہے؟", the key `mode`): only its buttons do, so the
+ * entry is not ready to save whatever its form says (plan 114 E6). A missing key that has a box is the form's own to
+ * judge: a reason typed on an edit line does not come back from the backend.
+ */
+function waitsOnChoice(card: OpenCard['card']): boolean {
+  return card.missing.some((key) => !card.fields.some((field) => field.key === key));
 }
 
-/** The card as it is now, with its own small state (the leave question, the reply to a question). One per draft. */
+/** The button that opens the entry's own screen: filled in for a new entry, the saved entry for a change. */
+function FullFormButton({ open }: { open: OpenCard }) {
+  const navigation = useAssistantNavigation();
+  const [failed, setFailed] = useState(false);
+  const { card } = open;
+  // A kind that was not said has no screen yet: the question below it is the only way on (plan 114 S8).
+  if (navigation === null || isPicking(card) || card.action === 'entry') return null;
+  if (card.mode === 'edit') {
+    return card.entity_id === null ? null : (
+      <span className="ms-auto">
+        <OpenEntry quiet target={{ id: card.entity_id, action: card.action }} />
+      </span>
+    );
+  }
+  return (
+    <span className="ms-auto flex flex-col items-end gap-1">
+      <LinkButton
+        onClick={() => {
+          void navigation.openCard(card).then((opened) => {
+            setFailed(!opened);
+          });
+        }}
+      >
+        <Localized id="assistant-line-full-form" />
+      </LinkButton>
+      {failed ? (
+        <Localized id="assistant-line-open-failed">
+          <span className="type-label text-warn" />
+        </Localized>
+      ) : null}
+    </span>
+  );
+}
+
+/** The card as it is now, with its own small state (the reply to a question). One per draft. */
 function CardBody({ open }: { open: OpenCard }) {
   const { l10n } = useLocalization();
   const language = useLanguage();
@@ -60,7 +117,10 @@ function CardBody({ open }: { open: OpenCard }) {
   const comesBack = useRef(false);
   const saveFn = useRef<DraftSaveFn | null>(null);
   const root = useRef<HTMLElement>(null);
-  const [asking, setAsking] = useState(false);
+  useSmoothHeight(root);
+  // How many warning lines on the screen carry the "ہاں، پھر بھی" button themselves (none: the footer does).
+  const [claims, setClaims] = useState(0);
+  const inline = claims > 0;
   // What the last answer came back with besides the card: words (a name that matches nothing) or a refusal.
   const [other, setOther] = useState<{ reply: AskReply | null; error: UiError | null }>({
     reply: null,
@@ -68,7 +128,10 @@ function CardBody({ open }: { open: OpenCard }) {
   });
 
   const needsConfirm = open.form?.needsConfirm === true;
-  const ready = open.form?.ready === true;
+  const confirmed = isConfirmed(open.yes, open.card);
+  // "Is this amount right?" is on screen: its one yes is also the yes to the warnings about the amount.
+  const covered = checkCovers(open.card, open.form);
+  const ready = open.form?.ready === true && !waitsOnChoice(open.card);
   const saving = open.form?.saving === true;
   const { stage } = open;
   const then = open.card.then;
@@ -78,54 +141,109 @@ function CardBody({ open }: { open: OpenCard }) {
     chat.write(then, open.saved?.named);
   }, [stage, then, chat, open.saved]);
   const nothingMissing = firstMissingKey(open) === null;
+  const questions = useMemo(
+    () => (open.stage === 'open' ? drawnQuestions(openQuestionsOf(open.card)) : []),
+    [open.stage, open.card],
+  );
+  // The questions on the card now, as one string, so the focus goes to the first of them when one is answered.
+  const asked =
+    questions.length === 0
+      ? undefined
+      : questions.map((question) => `${question.key}:${question.ask}`).join(' ');
+  // The box last answered: "which one?" under the card answers that one again.
+  const answered = useRef<string | null>(null);
 
-  const askOrLeave = () => {
-    if (open.stage === 'open' && hasTyping(open)) setAsking(true);
-    else runner.leave();
-  };
-
-  // Esc leaves the card: it asks first when something was typed. It answers before the panel's own Esc, which
-  // would close the whole window (FR-7.18), because it registers later.
+  // Esc leaves the card (nothing is saved). It answers before the panel's own Esc, which would close the whole window
+  // (FR-7.18), because it registers later.
   useEscape(
     'overlay',
     () => {
-      const current = useCardStore.getState().open;
-      if (current === null) return;
-      if (current.stage !== 'open' || !hasTyping(current)) runner.leave();
-      else setAsking(true);
+      runner.leave();
     },
     () => root.current?.contains(document.activeElement) === true,
   );
 
-  // The focus: "Go back" when the save needs a yes, else the Save button once everything is filled.
+  // The focus: the "ہاں، پھر بھی" button when the entry has a warning, else the Save button once nothing is missing, so
+  // the one press (Enter or F10) is under the cursor the moment the line is ready (plan 114 item 10).
   useEffect(() => {
     if (stage !== 'open') return;
-    if (needsConfirm) root.current?.querySelector<HTMLElement>('[data-draft-back] button')?.focus();
-    else if (ready && nothingMissing) {
-      const active = document.activeElement;
-      // Never take the focus from a box the Owner is typing in.
-      if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
-        root.current?.querySelector<HTMLElement>('[data-draft-save] button')?.focus();
-      }
+    const active = document.activeElement;
+    // Never take the focus from a box the Owner is typing in. An empty box (the question box after his message was
+    // sent) is not typing: the focus goes to the button that is the one press, and a key he types goes to the
+    // question box again (the dock sends it there).
+    const typing =
+      (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+      active.value !== '';
+    if (typing) return;
+    // "No, the amount is not right": the amount to type again comes before anything else.
+    const retype =
+      answered.current === AMOUNT_CHECK
+        ? root.current?.querySelector<HTMLElement>('[data-draft-question="amount"]')
+        : null;
+    if (retype === null && needsConfirm && !confirmed && !covered) {
+      root.current?.querySelector<HTMLElement>('[data-yes] button')?.focus();
+    } else if (asked !== undefined) {
+      // The card asks something: its box, or its first button (plan 114 Section 16 D6).
+      const first = retype ?? root.current?.querySelector<HTMLElement>('[data-draft-question]');
+      (
+        first?.querySelector<HTMLElement>('input') ?? first?.querySelector<HTMLElement>('button')
+      )?.focus();
+    } else if (ready && nothingMissing) {
+      root.current?.querySelector<HTMLElement>('[data-draft-save] button')?.focus();
     }
     // The focus moves when the state changes, not on every typed letter.
-  }, [needsConfirm, ready, nothingMissing, stage]);
+  }, [needsConfirm, confirmed, covered, ready, nothingMissing, stage, asked]);
 
   // "which one?" is only its question: there is nothing to save until the entry is picked.
   const picking = isPicking(open.card);
+  // "Receipt, payment or advance?": a card with no form that only asks (plan 114 S8, the action `entry`).
+  const asksKind = open.card.action === 'entry';
   const canSave = !picking && hasForm(open.card);
-  const question = open.stage === 'open' ? openQuestionOf(open.card) : null;
-  const doSave = (confirmed: boolean) => {
-    void runner.save(saveFn.current, confirmed);
+  // A warned entry waits for his yes: the press that saves is then his second, and it is on the screen (FR-7.99).
+  const canPress = ready && (!needsConfirm || confirmed) && !saving;
+  const doSave = () => {
+    void runner.save(saveFn.current, needsConfirm);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // F10 saves this card. The screen under the panel has its own F10, which must not also fire.
     if (open.stage === 'open' && matchesShortcut(event.nativeEvent, SHORTCUTS.save)) {
       event.preventDefault();
       event.stopPropagation();
-      if (ready && !saving) doSave(needsConfirm);
+      if (canPress) doSave();
     }
   };
+  const yes = useMemo(
+    () =>
+      needsConfirm && !covered ? (
+        <Yes
+          given={confirmed}
+          onYes={() => {
+            useCardStore.getState().confirm();
+          }}
+        />
+      ) : null,
+    [needsConfirm, confirmed, covered],
+  );
+  const short = useMemo(
+    () => ({
+      yes,
+      claimYes: (delta: 1 | -1) => {
+        setClaims((now) => now + delta);
+      },
+    }),
+    [yes],
+  );
+
+  const title =
+    open.card.mode === 'edit' || picking ? (
+      headingOf(open.card, l10n, language)
+    ) : isRecordAction(open.card.action) || asksKind ? (
+      <Localized id={titleIdOf(open.card.action)} />
+    ) : (
+      l10n.getString('assistant-draft-title-new-entry', {
+        kind: l10n.getString(titleIdOf(open.card.action)),
+      })
+    );
 
   return (
     <section
@@ -133,92 +251,46 @@ function CardBody({ open }: { open: OpenCard }) {
       aria-label={l10n.getString('assistant-draft-label')}
       data-slot="assistant-draft"
       onKeyDown={onKeyDown}
-      className="flex min-h-0 shrink flex-col gap-2 border-t border-border bg-surface px-4 py-2 short:grow short:py-1 shortest:gap-1"
+      // Compact, and wider while it asks several things (plan 114 Section 16 D8).
+      className={`flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-4 border border-border bg-surface shadow-overlay transition-grow ${
+        questions.length > 1 ? 'max-w-entry-list' : 'max-w-dialog'
+      }`}
     >
-      {/* Fixed: only the body under it scrolls, so Save and Never mind are always in view (PRD FR-7.97). */}
-      <header className="flex shrink-0 items-center justify-between gap-3">
-        {/* A change reads in amber, as the band of an edit screen does. */}
-        <h2
-          className={open.card.mode === 'edit' ? 'type-lead text-warn' : 'type-lead text-ink'}
-          data-slot="assistant-draft-title"
-        >
-          {headingOf(open.card, l10n, language)}
-        </h2>
-        {open.stage === 'open' ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span>
-              <Button variant="secondary" onClick={askOrLeave}>
-                <Localized id="assistant-draft-leave" />
-              </Button>
-            </span>
-            {!canSave ? null : needsConfirm ? (
-              <span data-draft-back="">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    root.current?.querySelector<HTMLElement>('input')?.focus();
-                  }}
-                >
-                  <Localized id="assistant-draft-back" />
-                </Button>
-              </span>
-            ) : null}
-            {!canSave ? null : (
-              <span data-draft-save="">
-                <Button
-                  shortcut={SHORTCUTS.save}
-                  disabled={!ready}
-                  busy={saving}
-                  onClick={() => {
-                    doSave(needsConfirm);
-                  }}
-                >
-                  <Localized
-                    id={needsConfirm ? 'assistant-draft-save-anyway' : 'assistant-draft-save'}
-                  />
-                </Button>
-              </span>
-            )}
-          </div>
-        ) : (
-          <Button variant="secondary" onClick={askOrLeave}>
-            <Localized id="assistant-draft-close" />
+      {/* Fixed: what the card is and what it is about stay in view; only the body under them scrolls (FR-7.97). */}
+      <header className="flex shrink-0 flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-border py-2 ps-4 pe-2 short:py-1 shortest:py-0">
+          <h2
+            className={`type-label min-w-0 ${open.card.mode === 'edit' ? 'text-warn' : 'text-ink-muted'}`}
+            data-slot="assistant-draft-title"
+          >
+            {title}
+          </h2>
+          <Button
+            variant="ghost"
+            small
+            iconOnly
+            accessibleName={l10n.getString('assistant-draft-card-close')}
+            title={l10n.getString('assistant-draft-leave')}
+            onClick={runner.leave}
+          >
+            <X aria-hidden="true" className="size-icon-md" />
           </Button>
+        </div>
+        {open.card.mode === 'edit' || picking ? null : (
+          <div className="px-4 pt-3 short:pt-2 shortest:pt-1 empty:hidden">
+            <EntryLine card={open.card} />
+          </div>
         )}
       </header>
-      {/* Between the header and the body, so it is in view however far the body is scrolled. */}
-      {asking && open.stage === 'open' ? (
-        <Notice
-          tone="warn"
-          action={
-            <span className="flex gap-2">
-              <Button onClick={runner.leave}>
-                <Localized id="assistant-draft-leave-yes" />
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setAsking(false);
-                  // The focus goes back into the card, so Esc still answers here (FR-7.18).
-                  root.current?.querySelector<HTMLElement>('input')?.focus();
-                }}
-              >
-                <Localized id="assistant-draft-leave-no" />
-              </Button>
-            </span>
-          }
-        >
-          <Localized id="assistant-draft-leave-ask">
-            <span />
-          </Localized>
-        </Notice>
-      ) : null}
       <div
         data-slot="assistant-draft-body"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto shortest:gap-1"
+        // At 1024 x 600 an edit card has no pixel to spare; a new entry gets a little more under its last line.
+        className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 short:gap-2 short:py-2 shortest:gap-1 shortest:pt-1 ${
+          open.card.mode === 'edit' ? 'shortest:pb-1' : 'shortest:pb-2'
+        }`}
       >
         {open.stage === 'saved' && open.saved !== null ? (
-          <DraftSavedLine saved={open.saved} onAnother={runner.leave} />
+          <DraftSavedLine saved={open.saved} />
         ) : open.stage === 'ended' ? (
           <Notice tone="info">
             <Localized
@@ -227,7 +299,7 @@ function CardBody({ open }: { open: OpenCard }) {
               <span />
             </Localized>
           </Notice>
-        ) : !picking && !hasForm(open.card) ? (
+        ) : !picking && !asksKind && !hasForm(open.card) ? (
           <Notice tone="info">
             <Localized id="assistant-draft-unsupported">
               <span />
@@ -235,15 +307,52 @@ function CardBody({ open }: { open: OpenCard }) {
           </Notice>
         ) : (
           <>
-            {question === null ? null : (
-              <DraftQuestion
-                question={question}
-                partnerKey={textOf(open.card, `p${shareRowOf(question.key) ?? ''}_partner`)}
-                onAnswer={(key, answer) => {
-                  void runner.answer(key, answer).then(setOther);
-                }}
-              />
+            {picking ? null : (
+              <ShortProvider value={short}>
+                <ActionForm
+                  card={open.card}
+                  onChange={(key, text) => {
+                    useCardStore.getState().setField(key, text, Date.now());
+                  }}
+                  onState={useCardStore.getState().setForm}
+                  registerSave={(save) => {
+                    saveFn.current = save;
+                  }}
+                  autoFocusKey={null}
+                />
+              </ShortProvider>
             )}
+            {questions.map((question) => {
+              const stem = nameStemOf(question.key);
+              return stem === null ? (
+                <DraftQuestion
+                  key={question.key}
+                  // Several at once: each keeps its own heading, drawn tighter so they are all in view (plan 114 17.6).
+                  dense={questions.length > 1}
+                  question={question}
+                  about={{ name: open.card.name, action: open.card.action }}
+                  figure={figureOf(open.card, question.key)}
+                  partnerKey={textOf(open.card, `p${shareRowOf(question.key) ?? ''}_partner`)}
+                  onAnswer={(key, answer) => {
+                    answered.current = key;
+                    void runner.answer(key, answer).then(setOther);
+                  }}
+                />
+              ) : (
+                <NameQuestion
+                  key="names"
+                  card={open.card}
+                  stem={stem}
+                  onAnswer={(answers) => {
+                    void answerName(
+                      answers,
+                      runner.answer,
+                      () => useCardStore.getState().open?.card,
+                    ).then(setOther);
+                  }}
+                />
+              );
+            })}
             {other.reply === null && other.error === null ? null : (
               <ReplyBody
                 entry={{
@@ -260,28 +369,57 @@ function CardBody({ open }: { open: OpenCard }) {
                 onPick={(_entryId, choice) => {
                   if (choice.type !== 'match') return;
                   void runner
-                    .answer(question?.key ?? 'party', { choice: choice.key })
+                    .answer(answered.current ?? questions[0]?.key ?? 'party', {
+                      choice: choice.key,
+                    })
                     .then(setOther);
                 }}
                 busy={false}
               />
             )}
-            {picking ? null : (
-              <ActionForm
-                card={open.card}
-                onChange={(key, text) => {
-                  useCardStore.getState().setField(key, text, Date.now());
-                }}
-                onState={useCardStore.getState().setForm}
-                registerSave={(save) => {
-                  saveFn.current = save;
-                }}
-                autoFocusKey={firstMissingKey(open)}
-              />
-            )}
           </>
         )}
       </div>
+      {/* Fixed under the body: Save and Never mind are always in view, whatever the effect's length (plan 114 item 10). */}
+      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-2 shortest:py-1">
+        {open.stage !== 'open' ? (
+          <>
+            {open.stage === 'saved' ? (
+              <Button variant="primary" onClick={runner.leave}>
+                <Localized id="assistant-draft-another" />
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={runner.leave}>
+              <Localized id="assistant-draft-close" />
+            </Button>
+            {open.stage === 'saved' && open.saved !== null ? (
+              <SavedLinks saved={open.saved} />
+            ) : null}
+          </>
+        ) : (
+          <>
+            {/* A warning with no line of its own (cash below zero): the yes stands here. */}
+            {needsConfirm && !inline && canSave ? yes : null}
+            {canSave ? (
+              <span data-draft-save="">
+                <Button
+                  variant="primary"
+                  shortcut={SHORTCUTS.save}
+                  disabled={!ready || (needsConfirm && !confirmed)}
+                  busy={saving}
+                  onClick={doSave}
+                >
+                  <Localized id="assistant-draft-save" />
+                </Button>
+              </span>
+            ) : null}
+            <Button variant="secondary" onClick={runner.leave}>
+              <Localized id="assistant-draft-leave" />
+            </Button>
+            <FullFormButton open={open} />
+          </>
+        )}
+      </footer>
     </section>
   );
 }
@@ -291,6 +429,6 @@ export function DraftCardView() {
   useCardExpiry();
   // What the Owner types in a box the warnings depend on is told to the backend, so they follow the card.
   useCardSync();
-  // A new draft starts with no old question, no old leave-box and no old save: the key makes it a new body.
+  // A new draft starts with no old question and no old save: the key makes it a new body.
   return open === null ? null : <CardBody key={open.card.draft_id} open={open} />;
 }

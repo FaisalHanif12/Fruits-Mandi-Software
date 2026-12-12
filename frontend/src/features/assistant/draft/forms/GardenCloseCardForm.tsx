@@ -230,7 +230,7 @@ export function GardenCloseCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={['date', 'id']} />
+            <SaveRefusal error={problems} fieldsShown={['date', 'id']} />
           </CardPart>
         }
       />

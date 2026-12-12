@@ -11,6 +11,8 @@
 mod common;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/told.rs"]
+mod told;
 #[path = "support/worked.rs"]
 mod worked;
 #[allow(dead_code)]
@@ -39,6 +41,7 @@ use mandi_services::core::statement::PartnersStatementInput;
 use mandi_services::core::trips::{OtherSaleInput, TripCostInput, TripInput};
 use mandi_services::core::ventures::{EntryPartInput, MoneySource, VenturePartnerInput};
 use mandi_services::{ServiceError, cash, gardens, origin, partners, purchases, trips};
+use told::told;
 
 // ---- the panel -------------------------------------------------------------------------------
 
@@ -345,7 +348,13 @@ fn e2e_81_a_new_garden_with_a_first_installment() {
     let before = (total(&h, 0), total(&h, 1), total(&h, 2));
 
     // E11: the name and the rent are said; only the shares are asked.
-    let first = say(&h, "نیا باغ شاہ پور 50000 کا", None);
+    let first = told(
+        &h,
+        "نیا باغ شاہ پور 50000 کا",
+        None,
+        "garden_new",
+        &[("name_ur", "شاہ پور"), ("rent", "q.n1")],
+    );
     let card = card_of(&first);
     assert_eq!(card.action, DraftAction::GardenNew);
     assert_eq!(text(card, "name_ur"), "شاہ پور باغ");
@@ -475,9 +484,20 @@ fn two_open_gardens_are_asked_and_a_name_picks_one() {
 fn a_name_that_matches_no_garden_never_takes_the_only_one() {
     let h = ready();
     let garden = make_garden(&h, "شاہ پور باغ", "Shahpur Bagh");
-    for words in ["قصور باغ کی قسط 5000", "قصور باغ سے مال آیا 5 پیٹی کیلا"]
-    {
-        let reply = say(&h, words, None);
+    let replies = [
+        (
+            "قصور باغ کی قسط 5000",
+            "garden_installment",
+            &[("garden", "قصور"), ("amount", "q.n1")][..],
+        ),
+        (
+            "قصور باغ سے مال آیا 5 پیٹی کیلا",
+            "garden_arrival",
+            &[("garden", "قصور"), ("l1_item", "کیلا"), ("l1_qty", "q.n1")][..],
+        ),
+    ];
+    for (words, action, fields) in replies {
+        let reply = told(&h, words, None, action, fields);
         let card = card_of(&reply);
         assert_eq!(text(card, "garden"), "", "{words}");
         assert_eq!(buttons(card), vec![format!("g{garden}")], "{words}");
@@ -611,7 +631,7 @@ fn an_item_sold_by_weight_asks_the_weight() {
 #[test]
 fn a_new_trip_with_the_default_shares() {
     let h = ready();
-    let first = say(&h, "نیا سفر لاہور", None);
+    let first = told(&h, "نیا سفر لاہور", None, "trip_new", &[("market", "لاہور")]);
     let card = card_of(&first);
     assert_eq!(card.action, DraftAction::TripNew);
     assert_eq!(text(card, "market"), "لاہور");
@@ -763,14 +783,16 @@ fn the_write_chips_open_empty_cards_of_gardens_and_trips() {
     assert_eq!(text(card, "garden"), format!("g{garden}"));
     assert_eq!(card.missing, vec!["amount", "reason"]);
 
-    // No open trip: the card says so.
+    // No open trip: no card, the reason and the button that makes one (plan 114 17.6).
     let none = start(&h, DraftAction::TripPurchase);
-    let warnings = card_of(&none).warnings.clone().unwrap_or_default();
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.code == ErrorCode::ErrNotFound && w.field == "trip"),
-        "{warnings:?}"
+    assert!(none.draft.is_none(), "{none:#?}");
+    assert_eq!(
+        none.edit_refusal.map(|r| r.error.code),
+        Some(ErrorCode::ErrAssistantNoOpenTrip)
+    );
+    assert_eq!(
+        none.entry_route.and_then(|r| r.start),
+        Some(DraftAction::TripNew)
     );
 
     let new_trip = start(&h, DraftAction::TripNew);
@@ -837,4 +859,26 @@ fn qist_said_of_a_person_is_no_garden_card() {
         let card = say(&h, text_of, None);
         assert_eq!(card_of(&card).action, DraftAction::GardenInstallment, "{n}");
     }
+}
+
+/// Live gate RU-G05: the item, the pieces and the packing the model heard (as plain `item`, `qty`
+/// and `packing`) reach the first line of the card.
+#[test]
+fn the_item_quantity_and_packing_of_a_frame_reach_the_first_line() {
+    let h = ready();
+    let w = &h.world;
+    let garden = make_garden(&h, "شاہ پور باغ", "Shahpur Bagh");
+    let reply = told(
+        &h,
+        "shahpur bagh se 50 box banana aaye",
+        None,
+        "garden_arrival",
+        &[("item", "banana"), ("qty", "q.n1"), ("packing", "box")],
+    );
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::GardenArrival, "{card:#?}");
+    assert_eq!(text(card, "garden"), format!("g{garden}"));
+    assert_eq!(text(card, "l1_item"), format!("i{}", w.banana));
+    assert_eq!(text(card, "l1_packing"), format!("p{}", w.box_));
+    assert_eq!(text(card, "l1_qty"), "50");
 }

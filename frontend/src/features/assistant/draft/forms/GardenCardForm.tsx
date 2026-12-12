@@ -7,10 +7,11 @@
 
 import { Localized, useLocalization } from '@fluent/react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { pickedOf } from '../../../../shared/accounts';
 import { assistantOrigin } from '../../../../shared/api';
 import { usePreviewQuery, useSpellingFlow } from '../../../../shared/hooks';
+import { useNameMarks } from '../name-marks';
 import { formNavigationProps } from '../../../../shared/keyboard';
 import { findMaster } from '../../../../shared/search';
 import {
@@ -134,8 +135,8 @@ export function GardenCardForm({
   const queryClient = useQueryClient();
   const spelling = useSpellingFlow();
 
-  // Only the marks of the spelling check live here; the text of the names is in the card.
-  const [marks, setMarks] = useState<NamePairValue['spelling']>(undefined);
+  // The marks of the spelling check live beside the text of the names, by card: the name question sets them too.
+  const [marks, setMarks] = useNameMarks(card.draft_id);
   const names: NamePairValue = {
     urdu: v['name_ur'] ?? '',
     english: v['name_en'] ?? '',
@@ -353,7 +354,7 @@ export function GardenCardForm({
             )}
             <WarningNotes warnings={noted} />
             <SaveRefusal
-              error={error}
+              error={problems}
               fieldsShown={[
                 ...GARDEN_FIELD_PATHS.filter((path) => path !== 'partners'),
                 ...rows.flatMap((_, index) => [

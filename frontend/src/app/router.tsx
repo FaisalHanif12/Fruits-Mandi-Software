@@ -27,6 +27,7 @@ import {
   parseLentSearch,
 } from '../features/cashbook/screen-type';
 import { parseFruitSearch } from '../features/fruit/screen-search';
+import { parseNewAccountSearch } from '../features/masters/account-search';
 import { parsePastReturn, parsePastSearch, type PastReturn } from '../features/bikri/past-window';
 import { parseGardenSearch } from '../features/gardens/screen-type';
 import { isIsoDay } from '../shared/format';
@@ -115,6 +116,7 @@ const accountListRoute = createRoute({
 const accountNewRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/index/accounts/new',
+  validateSearch: parseNewAccountSearch,
   component: lazyRouteComponent(
     () => import('../features/masters/pages/AccountFormPage'),
     'AccountFormPage',

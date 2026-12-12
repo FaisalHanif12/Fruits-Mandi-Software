@@ -13,4 +13,24 @@ export type DraftQuestion = {
    * The buttons. Empty when the answer is typed text (an amount, a name, a reason).
    */
   choices: Array<DraftChoice>;
+  /**
+   * The short question the line shows, as the id of a Fluent message (plan 114 C2): the panel
+   * writes the words, the backend only says which one. One of `assistant-ask-amount`,
+   * `-which-amount` (more than one number, `choices` are the numbers), `-party` (a name is
+   * missing), `-which` (2 to 5 records or entries match, `choices`), `-narrow` (more than 5
+   * match, a typed answer), `-not-found` (the name is in no account, `choices` are the close
+   * names, up to 5), `-type` (the kind of entry or expense is asked), `-account-type` (a new
+   * account: بیوپاری, گاہک or الگ کھاتہ), `-date`, `-head` (the expense head), `-name` (one
+   * question for the two spellings), `-opening-side`
+   * (بنام or جمع, with the amount of `opening_amount` when it is given), `-opening-dr` and
+   * `-opening-cr` (the amount of that side), `-new-or-edit` (a new expense or the saved one
+   * changed: key `mode`, no box of the card, `choices` `new` and `edit`) and `-box` (any other
+   * box: the panel's words for the box `key`; there is no general question).
+   */
+  ask: string;
+  /**
+   * The words the Owner typed for a name that matched none or too many ("انس"), for the
+   * message of `-not-found` and `-narrow`. Missing on every other question.
+   */
+  typed?: string;
 };

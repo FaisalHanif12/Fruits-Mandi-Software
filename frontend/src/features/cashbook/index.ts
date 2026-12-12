@@ -37,3 +37,5 @@ export {
   saveShopExpense,
   vouchersPayableKhatas,
 } from './api';
+// The assistant's "مکمل فارم" opens a screen on the type of its entry (plan 114 U2).
+export { EXPENSE_TYPES, KHATA_TYPES, LENT_TYPES } from './screen-type';

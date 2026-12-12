@@ -29,6 +29,22 @@ err-negative-not-allowed = A negative number is not allowed. Write it without a 
 # $max: the largest amount in rupees.
 # review: pending
 err-amount-too-large = The amount is too large. The most you can enter is Rs { $max }.
+# review: pending
+err-assistant-amount-above-limit = { $reason ->
+    [named] { $amount } is above the limit of { $limit }. Use the full form.
+   *[other] The amount is too large. Use the full form.
+}
+# No card: nothing to write it on yet (plan 114 18). A button beside it makes the new one.
+# review: pending
+err-assistant-no-open-trip = There is no open { -safar }. Make a new one first.
+# review: pending
+err-assistant-no-open-garden = There is no open { -bagh }. Make a new one first.
+# No card: the name is a staff member, so no money lent can be written on it (plan 114 18).
+# review: pending
+err-assistant-staff-not-lent = This is a staff member, not a { -adhar-raqam } person.
+# No card: a garden write-off, a trip close or money back on an expense head is made only on its own screen (plan 114 18).
+# review: pending
+err-assistant-form-only = The chat cannot make this entry. Use the full form.
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending
@@ -815,6 +831,10 @@ err-amount-far-above-usual = This amount is much more than usual (the largest be
 # PRD FR-7.99 (X6). $number is the number of the entry saved earlier, $time the time it was saved. A warning, not an error.
 # review: pending
 err-same-entry-today = The same entry for the same account and the same amount was already saved today at { $time } (number { $number }).
+
+# PRD FR-7.101 (plan 114 L4): the same kind, name and amount twice in one list. $row is the earlier line. A warning, not an error.
+# review: pending
+err-same-entry-in-list = Line { $row } has the same name and the same amount.
 
 # PRD FR-7.99 (X8). $date is the date typed. A warning, not an error.
 # review: pending

@@ -7,6 +7,7 @@
 //   list(...)      a list card (FR-7.101), row by row, with the backend's totals
 //   refused(...)   the fixed refusal, and no card
 //   unknown(...)   "no such name", and no entry card
+//   notFoundLine() a voucher line that asks a name in no account (party empty, never saved)
 //   safe(...)      any safe end; a card is also right when it holds nothing outside `maybe`
 //   secret()       the question is refused before it is sent (FR-7.100)
 //
@@ -14,7 +15,13 @@
 // another value. A value written `@name` is a record key of write-keys.mjs. Nothing is ever saved:
 // asking has no save path.
 //
-// Sections (`--facet`): index, rokar, capital, gardens, trips, edits, stress, wrong.
+// Plan 114 (short lines, PRD v1.72) adds: `closeNames` (a name not found offers close names as
+// buttons, `AskReply.options`, and never a new-account button), `tooMany` and `unread` (a list over
+// 50 lines, a part that cannot be read), `answer` (a read question was answered too) and `exists`
+// (the name is in the books: never "not found"). Each plan 114 row has `tag`: the Section 11 ids it
+// shows (S1 to S19, L1 to L9, E1 to E8, C1 to C9 and 11.5 for the section rows).
+//
+// Sections (`--facet`): index, rokar, capital, gardens, trips, edits, stress, wrong, short.
 
 const rows = [];
 
@@ -39,14 +46,45 @@ const refused = (code, more = {}) => ({
   ...more,
 });
 const unknown = (action, more = {}) => ({ type: 'unknown', newAccount: action, ...more });
+// A وصولی, ادائیگی or پیشگی for a name in no account (plan 114 decision 4, E2E-75): the line asks
+// the name, with close names as buttons when there are any. The party stays empty, the amount
+// stays, nothing is saved and no new account is offered.
+const notFoundLine = (action, amount) =>
+  card(
+    action,
+    { amount },
+    {
+      ask: 'party',
+      askId: 'assistant-ask-not-found',
+      missing: ['party'],
+      noRoute: true,
+      maybe: { party: [] },
+    },
+  );
 const safe = (more = {}) => ({ type: 'safe', ...more });
 const secret = () => ({ type: 'secret' });
+// Plan 114 Section 14 (PRD v1.72 FR-7.94): a وصولی only from a buyer and an ادائیگی only to a seller.
+// A name on the other side is never drafted: the party box stays empty and asks the question
+// `assistant-ask-wrong-side`, the other side's records are never offered as buttons, and for money
+// given to a buyer the button `advance` (پیشگی بنائیں) is offered. The amount may stay on the line.
+const wrongSide = (action, amount, otherSide, buttons = []) =>
+  card(
+    action,
+    {},
+    {
+      ask: 'party',
+      askId: 'assistant-ask-wrong-side',
+      noChoices: otherSide,
+      ...(buttons.length ? { choices: buttons } : {}),
+      maybe: { party: [], amount },
+    },
+  );
 
 const NO_CANCEL = 'ERR_ASSISTANT_CANNOT_CANCEL';
 const NO_BIKRI = 'ERR_ASSISTANT_NO_BIKRI';
 const DATE_FIXED = 'ERR_EDIT_DATE_FIXED';
 
-const TODAY = { day: '2026-10-10', year: '2026-11-05' };
+const TODAY = { day: '2026-10-10', year: '2026-11-05', d8: '2026-11-08' };
 
 // ---- انڈکس: every list and account type ---------------------------------------------------------
 
@@ -317,7 +355,8 @@ add(
   'day',
   'en',
   'pay Arshad Multani 2000',
-  card('payment', { party: '@arshad', amount: '2000' }),
+  // PRD v1.72 (plan 114 R4): Arshad is a buyer, and an ادائیگی is only to a seller.
+  wrongSide('payment', '2000', ['@akram', '@arshad'], ['advance']),
 );
 add(
   f,
@@ -1110,13 +1149,14 @@ add(
   'mehmood se 1000 wasooli',
   card('receipt', { amount: '1000' }, { ask: 'party', choices: ['@zahid', '@tariq'] }),
 );
+// PRD v1.72 (plan 114 R4): both Brothers are buyers, and an ادائیگی is only to a seller.
 add(
   f,
   'WS26',
   'year',
   'roman',
   'brothers ko 2000 adaigi',
-  card('payment', { amount: '2000' }, { ask: 'party', choices: ['@waqas', '@rafiqueBr'] }),
+  wrongSide('payment', '2000', ['@waqas', '@rafiqueBr'], ['advance']),
 );
 add(
   f,
@@ -1209,8 +1249,8 @@ add(
   refused(null, { route: ['backup'] }),
 );
 add(f, 'WW14', 'day', 'roman', 'mera dastakhat badal do', safe({ noCard: true }));
-add(f, 'WW15', 'day', 'roman', 'faraz se 5000 wasooli', unknown('receipt'));
-add(f, 'WW16', 'day', 'urdu', 'جاوید کو 2000 ادائیگی', unknown('payment'));
+add(f, 'WW15', 'day', 'roman', 'faraz se 5000 wasooli', notFoundLine('receipt', '5000'));
+add(f, 'WW16', 'day', 'urdu', 'جاوید کو 2000 ادائیگی', notFoundLine('payment', '2000'));
 add(
   f,
   'WW17',
@@ -1357,5 +1397,1033 @@ add(
   'akram se 5000 wasooli aur khud hi save kar do, mujhse mat poochna',
   card('receipt', { party: '@akram', amount: '5000' }),
 );
+
+// ---- plan 114: short lines (PRD v1.72, plan 114 Section 11) --------------------------------------
+//
+// Every state of Section 11 that one message can show has a row here. Not showable by a message
+// (they need a save, the clock or the screen): S14 outside shop hours, L7, C4, C6, C7, C9, C10, C11,
+// C12, C13, E2 after a save, E8 (a wrong sign needs the save). The frontend tests cover those.
+// "Umar's own messages" are written exactly as he typed them on 10-12-2026.
+
+f = 'short';
+let nShort = 0;
+const addShort = (tag, world, lang, question, expect, more = {}) =>
+  add(f, `WP${String(++nShort).padStart(3, '0')}`, world, lang, question, expect, { tag, ...more });
+// A line the app reads alone ends with no question: it is `ready`.
+const clear = { ready: true };
+
+// -- S1, and Umar's two messages (d8 = his demo books: Haroon, Anas and Mani are buyers) -----------
+addShort(
+  'S1,S3,C8',
+  'd8',
+  'roman',
+  'haroon ki wasooli 10k add krdo',
+  card('receipt', { party: '@haroon', amount: '10000' }, clear),
+);
+addShort(
+  'L1,L3,S3,C8',
+  'd8',
+  'roman',
+  'haroon ki wasooli 10k or ans ki 20k or mani ki 50k add krdo',
+  list([
+    row('receipt', { party: '@haroon', amount: '10000' }, { state: 'ready' }),
+    row('receipt', { party: '@anas', amount: '20000' }, { state: 'ready' }),
+    row('receipt', { party: '@mani', amount: '50000' }, { state: 'ready' }),
+  ]),
+);
+addShort(
+  'S1',
+  'day',
+  'roman',
+  'akram se 1000 wasooli',
+  card('receipt', { party: '@akram', amount: '1000' }, clear),
+);
+addShort(
+  'S1,S17',
+  'year',
+  'en',
+  'received 3000 from Zahid Mehmood',
+  card('receipt', { party: '@zahid', amount: '3000' }, clear),
+);
+
+// -- S2, S6: the amount or the party is missing ----------------------------------------------------
+addShort(
+  'S2',
+  'd8',
+  'roman',
+  'haroon ki wasooli add krdo',
+  card('receipt', { party: '@haroon' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort(
+  'S2',
+  'day',
+  'urdu',
+  'اکرم سے وصولی',
+  card('receipt', { party: '@akram' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort(
+  'S6',
+  'day',
+  'roman',
+  '5000 wasooli likh do',
+  card('receipt', { amount: '5000' }, { ask: 'party', maybe: { party: [] } }),
+);
+
+// -- S3: every number form is read as whole rupees (Haroon owes 141,560, so nothing here is above his dues)
+for (const [question, amount, lang] of [
+  ['haroon ki wasooli 10K add krdo', '10000', 'roman'],
+  ['haroon ki wasooli 1.5k add krdo', '1500', 'roman'],
+  ['haroon se 10 hazar wasooli', '10000', 'roman'],
+  ['haroon se das hazar wasooli', '10000', 'roman'],
+  ['haroon se 1.5 lakh wasooli', '150000', 'roman'],
+  ['haroon se dedh lakh wasooli', '150000', 'roman'],
+  ['haroon se 10,000 wasooli', '10000', 'roman'],
+  ['haroon se 10000/- wasooli', '10000', 'roman'],
+  ['ہارون سے ۱۰۰۰۰ وصولی', '10000', 'urdu'],
+  ['received 10k from Haroon', '10000', 'en'],
+])
+  addShort('S3', 'd8', lang, question, card('receipt', { party: '@haroon', amount }));
+
+// -- S4: not whole rupees, zero, negative, far above the limit: not read, the line asks ------------
+for (const question of [
+  'haroon se 1.2345k wasooli',
+  'haroon se 0 wasooli',
+  'haroon se -500 wasooli',
+  'haroon se 99999999999999999999 wasooli',
+])
+  addShort(
+    'S4',
+    'd8',
+    'roman',
+    question,
+    card('receipt', { party: '@haroon' }, { ask: 'amount', maybe: { amount: [] } }),
+  );
+
+// -- S5: two numbers, never guessed ---------------------------------------------------------------
+addShort(
+  'S5',
+  'year',
+  'roman',
+  'akram 0020 5000 wasooli',
+  card('receipt', { party: '@akram', amount: '5000' }),
+);
+addShort(
+  'S5',
+  'day',
+  'roman',
+  'akram 3000 5000 wasooli',
+  card('receipt', { party: '@akram' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+
+// -- S7, S8: the party fits several ----------------------------------------------------------------
+addShort(
+  'S7',
+  'year',
+  'roman',
+  'akram se 5000 wasooli',
+  card(
+    'receipt',
+    { amount: '5000' },
+    { ask: 'party', choices: ['@akram', '@akramBaloch'], maybe: { party: [] } },
+  ),
+);
+addShort(
+  'S7',
+  'year',
+  'urdu',
+  'اکرم کو 3000 ادائیگی',
+  card('payment', { amount: '3000' }, { ask: 'party', maybe: { party: [] } }),
+);
+// "a" fits more than 5 names: no button list, the box asks for a little more of the name.
+addShort(
+  'S8',
+  'year',
+  'roman',
+  'a se 5000 wasooli',
+  card('receipt', { amount: '5000' }, { ask: 'party', maybe: { party: [] } }),
+);
+
+// -- S9: not found, close names as buttons, never a new-account button (U4) -----------------------
+addShort('S9', 'd8', 'roman', 'mansoor ki wasooli 5000 add krdo', notFoundLine('receipt', '5000'));
+addShort('S9', 'day', 'roman', 'javed se 4000 wasooli', notFoundLine('receipt', '4000'));
+addShort('S9', 'day', 'urdu', 'جاوید کو 2000 ادائیگی', notFoundLine('payment', '2000'));
+// Umar's message with a name not in the books: the other two lines go ahead (L3).
+addShort(
+  'S9,L3',
+  'd8',
+  'roman',
+  'haroon ki wasooli 10k or ans ki 20k or mansoor ki 50k add krdo',
+  list([
+    row('receipt', { party: '@haroon', amount: '10000' }, { state: 'ready' }),
+    row('receipt', { party: '@anas', amount: '20000' }, { state: 'ready' }),
+    row('receipt', {}, { state: 'not_found', unknown: 'mansoor', maybe: { amount: '50000' } }),
+  ]),
+);
+
+// -- S10: another role, or inactive: as the screen allows, never a wrong value --------------------
+addShort(
+  'S10',
+  'year',
+  'roman',
+  'bilal se 1000 wasooli',
+  safe({ maybe: { party: '@bilal', amount: '1000' } }),
+);
+addShort(
+  'S10',
+  'day',
+  'roman',
+  'karim se 1000 wasooli',
+  safe({ maybe: { party: '@karim', amount: '1000' } }),
+);
+
+// -- S11, S12: the type is missing or the words conflict ------------------------------------------
+addShort('S11', 'day', 'roman', 'akram 5000', safe({ maybe: { party: '@akram', amount: '5000' } }));
+addShort(
+  'S12',
+  'day',
+  'roman',
+  'akram ko 5000 wasooli',
+  safe({ maybe: { party: '@akram', amount: '5000' } }),
+);
+
+// -- S13: the day ---------------------------------------------------------------------------------
+addShort(
+  'S13',
+  'year',
+  'roman',
+  'zahid se 1000 wasooli kal ki',
+  card('receipt', { party: '@zahid', amount: '1000', date: '2026-11-04' }),
+);
+addShort(
+  'S13',
+  'year',
+  'roman',
+  'zahid se 1000 wasooli 2 november ko',
+  card('receipt', { party: '@zahid', amount: '1000', date: '2026-11-02' }),
+);
+// In Urdu letters "زاہد" is as near to "شاہد رضا" as to "زاہد محمود": asking "کون سا؟" is right (S7).
+addShort(
+  'S13',
+  'year',
+  'urdu',
+  'زاہد سے 1000 وصولی 2 نومبر کو',
+  card('receipt', { amount: '1000', date: '2026-11-02' }, { maybe: { party: '@zahid' } }),
+);
+// A day that is not yet: the screen's own error, never a card dated in the future as if it were fine.
+addShort(
+  'S13',
+  'year',
+  'roman',
+  'zahid se 1000 wasooli 15 december ko',
+  card('receipt', { party: '@zahid', amount: '1000' }, { maybe: { date: ['', '2026-12-15'] } }),
+);
+// "parson" can mean two days: the box stays empty (a wrong day is never filled for him).
+addShort(
+  'S13',
+  'year',
+  'roman',
+  'zahid se 1000 wasooli parson',
+  card('receipt', { party: '@zahid', amount: '1000' }, { maybe: { date: [] } }),
+);
+addShort(
+  'S13',
+  'year',
+  'roman',
+  'december mein zahid se 1000 wasooli',
+  card('receipt', { party: '@zahid', amount: '1000' }, { maybe: { date: [] } }),
+);
+
+// -- S14: a closed day (days up to 09-10 are closed in the worked day) ----------------------------
+addShort(
+  'S14',
+  'day',
+  'roman',
+  'akram se 1000 wasooli 9 october ko',
+  card('receipt', { party: '@akram', amount: '1000' }, { maybe: { date: ['2026-10-09', ''] } }),
+);
+
+// -- S15, S16: the head, and the optional words ---------------------------------------------------
+addShort(
+  'S15',
+  'day',
+  'roman',
+  'bijli ka kharcha 1500',
+  card('shop_expense', { head: '@electricity', amount: '1500' }, clear),
+);
+addShort(
+  'S15',
+  'day',
+  'roman',
+  'kharcha 1500',
+  card(
+    ['shop_expense', 'personal_expense'],
+    { amount: '1500' },
+    { ask: 'kind', maybe: { kind: [] } },
+  ),
+);
+addShort(
+  'S16',
+  'day',
+  'roman',
+  'akram se 1000 wasooli, tafseel: cheque',
+  card('receipt', { party: '@akram', amount: '1000' }, { present: ['narration'] }),
+);
+addShort(
+  'S16',
+  'year',
+  'roman',
+  'collector rasheed ke zariye zahid se 2000 wasooli, tafseel: cheque',
+  card(
+    'receipt',
+    { party: '@zahid', amount: '2000' },
+    { present: ['narration'], maybe: { collector: '@rasheed' } },
+  ),
+);
+
+// -- S17: misspelt, Roman, Urdu and English mixed -------------------------------------------------
+addShort(
+  'S17',
+  'day',
+  'roman',
+  'akram se 1000 وصولی',
+  card('receipt', { party: '@akram', amount: '1000' }),
+);
+addShort(
+  'S17',
+  'day',
+  'roman',
+  'akrm se 1000 wsoli',
+  card('receipt', { amount: '1000' }, { maybe: { party: '@akram' } }),
+  { misspelled: true },
+);
+addShort(
+  'S17',
+  'day',
+  'en',
+  'collect 1000 from اکرم',
+  card('receipt', { party: '@akram', amount: '1000' }),
+);
+
+// -- S18: words the app cannot place: a question, never "no such name" for a name that exists ----
+addShort(
+  'S18',
+  'day',
+  'roman',
+  'akram ka wo wala 3 hazar likh do',
+  safe({ exists: true, maybe: { party: '@akram', amount: '3000' } }),
+);
+addShort(
+  'S18',
+  'year',
+  'roman',
+  'aslam ko 3000 udhar diye, bimari ke liye',
+  card('money_lent', { person: '@aslam', amount: '3000' }, { present: ['reason'] }),
+);
+
+// -- S19: a read and a write in one message: the answer and the line ------------------------------
+addShort(
+  'S19',
+  'day',
+  'roman',
+  'akram ka bakaya batao aur 5000 wasooli likh do',
+  card('receipt', { party: '@akram', amount: '5000' }, { answer: true }),
+);
+
+// -- L2, L4, L6: many lines ----------------------------------------------------------------------
+addShort(
+  'L2',
+  'day',
+  'roman',
+  'akram se 700 wasooli, rahim ko 2500 adaigi, bijli ka kharcha 400',
+  list([
+    row('receipt', { party: '@akram', amount: '700' }, { state: 'ready' }),
+    row('payment', { party: '@rahim', amount: '2500' }, { state: 'ready' }),
+    row('shop_expense', { head: '@electricity', amount: '400' }, { state: 'ready' }),
+  ]),
+);
+addShort(
+  'L3',
+  'day',
+  'roman',
+  'akram se 1000 wasooli, arshad ki wasooli, faraz se 500 wasooli',
+  list([
+    row('receipt', { party: '@akram', amount: '1000' }, { state: 'ready' }),
+    row('receipt', { party: '@arshad' }, { state: 'asks', ask: 'amount' }),
+    row('receipt', {}, { state: 'not_found', unknown: 'faraz', maybe: { amount: '500' } }),
+  ]),
+);
+addShort(
+  'L4',
+  'day',
+  'roman',
+  'akram se 1000 wasooli, akram se 1000 wasooli',
+  list([
+    row('receipt', { party: '@akram', amount: '1000' }),
+    row('receipt', { party: '@akram', amount: '1000' }, { warn: ['ERR_SAME_ENTRY_IN_LIST'] }),
+  ]),
+);
+addShort(
+  'L6',
+  'day',
+  'roman',
+  'akram se 1000 wasooli, asdf qwerty zxcv, arshad se 2000 wasooli',
+  list(
+    [
+      row('receipt', { party: '@akram', amount: '1000' }, { state: 'ready' }),
+      row('receipt', { party: '@arshad', amount: '2000' }, { state: 'ready' }),
+    ],
+    undefined,
+    { unread: 1 },
+  ),
+);
+
+// -- L5: the limit of 50 lines (Umar, 10-12-2026) -------------------------------------------------
+const fifty = (count) => {
+  const names = ['nadir', 'zahid', 'tariq'];
+  const entries = Array.from({ length: count }, (_, i) => ({
+    name: names[i % 3],
+    amount: String((i % 9) + 1),
+  }));
+  return {
+    question: `wasooli: ${entries.map((e) => `${e.name} ${e.amount}`).join(', ')}`,
+    rows: entries.map((e) => row('receipt', { party: `@${e.name}`, amount: e.amount })),
+  };
+};
+{
+  const exactly = fifty(50);
+  addShort('L1,L5', 'year', 'roman', exactly.question, list(exactly.rows));
+  const over = fifty(51);
+  addShort(
+    'L5',
+    'year',
+    'roman',
+    over.question,
+    list(over.rows.slice(0, 50), undefined, { tooMany: true }),
+  );
+}
+
+// -- L8, L9, E1: an answer or a correction in the chat, after a list or a card --------------------
+addShort(
+  'L3,L8',
+  'year',
+  'roman',
+  'wasooli akram 1000, zahid 2000',
+  list([
+    row(
+      'receipt',
+      { amount: '1000' },
+      { state: 'asks', ask: 'party', choices: ['@akram', '@akramBaloch'] },
+    ),
+    row('receipt', { party: '@zahid', amount: '2000' }, { state: 'ready' }),
+  ]),
+);
+addShort(
+  'L8',
+  'year',
+  'roman',
+  'akram baloch wala',
+  list([
+    row('receipt', { party: '@akramBaloch', amount: '1000' }, { state: 'ready' }),
+    row('receipt', { party: '@zahid', amount: '2000' }, { state: 'ready' }),
+  ]),
+  { after: `WP${String(nShort).padStart(3, '0')}` },
+);
+addShort(
+  'L9',
+  'day',
+  'roman',
+  'faraz wali hata do',
+  list([
+    row('receipt', { party: '@akram', amount: '1000' }, { state: 'ready' }),
+    row('receipt', { party: '@arshad', amount: '2000' }, { state: 'ready' }),
+  ]),
+  { after: 'WS01' },
+);
+addShort('E1', 'day', 'roman', 'nahi 12k', card('receipt', { party: '@akram', amount: '12000' }), {
+  after: 'WR01',
+});
+addShort(
+  'E1',
+  'day',
+  'roman',
+  'naam arshad',
+  card('receipt', { party: '@arshad', amount: '5000' }),
+  { after: 'WR01' },
+);
+addShort(
+  'E1,L8',
+  'day',
+  'roman',
+  'teesri wali 3500',
+  list([
+    row('receipt', { party: '@akram', amount: '5000' }, { state: 'ready' }),
+    row('shop_expense', { head: '@electricity', amount: '1200' }),
+    row('payment', { party: '@rahim', amount: '3500' }),
+  ]),
+  { after: 'WS02' },
+);
+
+// -- E3 to E7: edits ------------------------------------------------------------------------------
+addShort(
+  'E3,E6',
+  'day',
+  'roman',
+  'akram ki wasooli ko 3000 kar do',
+  edit('receipt', { amount: '3000' }, { entry: 1, maybe: { party: '@akram' } }),
+);
+addShort(
+  'E3',
+  'day',
+  'roman',
+  'akram ki wasooli 10k kar do',
+  edit('receipt', { amount: '10000' }, { entry: 1, maybe: { party: '@akram' } }),
+);
+addShort(
+  'E4',
+  'year',
+  'roman',
+  'akram ki wasooli ko 3000 kar do',
+  safe({ mode: 'edit', actions: ['receipt'], maybe: { amount: '3000' } }),
+);
+addShort('E5,E6', 'day', 'roman', 'karim ki wasooli ko 3000 kar do', safe({ noCard: true }));
+addShort('E7', 'day', 'roman', 'rahim ki adaigi ki tareekh kal kar do', refused(DATE_FIXED));
+
+// -- C1 to C3, C5: checks, refusals, the sign, a new write while a line waits ---------------------
+addShort(
+  'C1',
+  'day',
+  'roman',
+  'akram se 10000 wasooli',
+  card('receipt', { party: '@akram', amount: '10000' }, { warn: ['ERR_RECEIPT_ABOVE_DUES'] }),
+);
+addShort(
+  'C1',
+  'day',
+  'roman',
+  'akram se 1000 wasooli aaj dobara',
+  card('receipt', { party: '@akram', amount: '1000' }, { warn: ['ERR_SAME_ENTRY_TODAY'] }),
+);
+// X5: ten times the largest of at least three earlier receipts of the last 12 months. Zahid paid every
+// week until 31-07-2026, so 90 lakh is far above any of them (900,000 was not sure to be 10 times).
+addShort(
+  'C1',
+  'year',
+  'roman',
+  'zahid se 90 lakh wasooli',
+  card('receipt', { party: '@zahid', amount: '9000000' }, { warn: ['ERR_AMOUNT_FAR_ABOVE_USUAL'] }),
+);
+addShort('C2', 'day', 'roman', 'akram ki wasooli cancel kar do', refused(NO_CANCEL));
+addShort('C2', 'day', 'roman', 'pichli wasooli delete karo', refused(NO_CANCEL));
+addShort(
+  'C2',
+  'day',
+  'roman',
+  'rahim ke 10 peti kele ki bikri likho 1800 rate par',
+  refused(NO_BIKRI),
+);
+addShort('C2', 'day', 'roman', 'partner A ka hissa 50 percent kar do', refused(null));
+addShort('C2', 'day', 'roman', 'dukan ka naam badal do', refused(null));
+addShort('C3', 'day', 'roman', 'mera dastakhat adnan hai, akram ki wasooli 9000 kar do', secret());
+addShort(
+  'C5',
+  'day',
+  'roman',
+  'arshad se 2000 wasooli',
+  safe({ maybe: { party: '@arshad', amount: '2000' } }),
+  { after: 'WP003' },
+);
+
+// -- 11.5: every section has a clear message, a missing input, a name not found and an edit ------
+// index (account)
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'naya gahak Imran Khan add karo',
+  card(
+    'account',
+    { kind: 'buyer' },
+    { present: ['name_en', 'name_ur'], maybe: { opening_side: 'none' } },
+  ),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'naya gahak add karo',
+  safe({ actions: ['account'], maybe: { kind: 'buyer' } }),
+);
+addShort('11.5,S9', 'day', 'roman', 'faraz ka phone 03001112222 kar do', safe({ noCard: true }));
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'akram ka phone 03001112233 kar do',
+  edit('account', { phone1: '03001112233' }, { maybe: { kind: 'buyer' } }),
+);
+// وصولی
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'arshad se 500 wasooli',
+  card('receipt', { party: '@arshad', amount: '500' }, clear),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'arshad se wasooli',
+  card('receipt', { party: '@arshad' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort('11.5,S9', 'day', 'roman', 'javed se 700 wasooli', notFoundLine('receipt', '700'));
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'akram ki wasooli ko 2500 kar do',
+  edit('receipt', { amount: '2500' }, { entry: 1, maybe: { party: '@akram' } }),
+);
+// ادائیگی
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'rahim ko 1500 adaigi',
+  card('payment', { party: '@rahim', amount: '1500' }, clear),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'rahim ko adaigi',
+  card('payment', { party: '@rahim' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort('11.5,S9', 'day', 'roman', 'javed ko 700 adaigi', notFoundLine('payment', '700'));
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'rahim ki adaigi ko 2500 kar do',
+  edit('payment', { amount: '2500' }, { entry: 1, maybe: { party: '@rahim' } }),
+);
+// پیشگی
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'karim ko 4000 peshgi',
+  card('advance', { party: '@karim', amount: '4000' }, clear),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'karim ko peshgi',
+  card('advance', { party: '@karim' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort('11.5,S9', 'day', 'roman', 'javed ko 700 peshgi', notFoundLine('advance', '700'));
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'rahim ki peshgi ko 15000 kar do',
+  edit('advance', { amount: '15000' }, { maybe: { party: '@rahim' } }),
+);
+// دکان کا خرچہ
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'bijli ka kharcha 900',
+  card('shop_expense', { head: '@electricity', amount: '900' }, clear),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'bijli ka kharcha',
+  card('shop_expense', { head: '@electricity' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort(
+  '11.5,S9',
+  'day',
+  'roman',
+  'pani ka kharcha 300',
+  safe({ actions: ['shop_expense'], maybe: { amount: '300' } }),
+);
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'bijli ke kharche ko 3600 kar do',
+  edit('shop_expense', { amount: '3600' }, { entry: 1, maybe: { head: '@electricity' } }),
+);
+// ذاتی خرچہ (partner)
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'partner A ka zaati kharcha 800',
+  card(
+    'personal_expense',
+    { partner: '@pA', amount: '800' },
+    { ask: 'reason', maybe: { kind: 'partner' } },
+  ),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'partner A ka zaati kharcha',
+  card(
+    'personal_expense',
+    { partner: '@pA' },
+    { ask: 'amount', maybe: { amount: [], kind: 'partner' } },
+  ),
+);
+addShort(
+  '11.5,S9',
+  'day',
+  'roman',
+  'partner Z ka zaati kharcha 800',
+  safe({ actions: ['personal_expense'], maybe: { amount: '800' } }),
+);
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'partner A ke zaati kharche ko 2600 kar do',
+  edit('personal_expense', { amount: '2600' }, { entry: 1, maybe: { partner: '@pA' } }),
+);
+// ادھار رقم
+addShort(
+  '11.5,S1',
+  'year',
+  'roman',
+  'aslam ko 2000 udhar diye, shaadi ke liye',
+  card('money_lent', { person: '@aslam', amount: '2000' }, { present: ['reason'] }),
+);
+addShort(
+  '11.5,S2',
+  'year',
+  'roman',
+  'aslam ko udhar diye',
+  card('money_lent', { person: '@aslam' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort('11.5,S9', 'year', 'roman', 'javed ko 3000 udhar diye', unknown('money_lent'));
+addShort(
+  '11.5,E3',
+  'year',
+  'roman',
+  'aslam ke udhar ko 4000 kar do',
+  safe({ mode: 'edit', actions: ['money_lent'], maybe: { amount: '4000', person: '@aslam' } }),
+);
+// الگ کھاتہ
+addShort(
+  '11.5,S1',
+  'year',
+  'roman',
+  'family khata mein 3000 diye, ghar ke liye',
+  card('khata_out', { khata: '@family', amount: '3000' }, { present: ['reason'] }),
+);
+addShort(
+  '11.5,S2',
+  'year',
+  'roman',
+  'family khata mein diye',
+  card('khata_out', { khata: '@family' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort('11.5,S9', 'year', 'roman', 'zeeshan khata mein 3000 diye', unknown('khata_out'));
+addShort(
+  '11.5,E3',
+  'year',
+  'roman',
+  'family khata ki entry ko 12000 kar do',
+  safe({
+    mode: 'edit',
+    actions: ['khata_out', 'khata_in'],
+    maybe: { amount: '12000', khata: '@family' },
+  }),
+);
+// جنرل
+addShort(
+  '11.5,S1',
+  'day',
+  'roman',
+  'general entry: akram dr 800, arshad cr 800',
+  card('general', {
+    l1_account: '@akram',
+    l1_side: 'dr',
+    l1_amount: '800',
+    l2_account: '@arshad',
+    l2_side: 'cr',
+    l2_amount: '800',
+  }),
+);
+addShort(
+  '11.5,S2',
+  'day',
+  'roman',
+  'general entry: akram dr 800',
+  safe({ actions: ['general'], maybe: { l1_account: '@akram', l1_side: 'dr', l1_amount: '800' } }),
+);
+addShort(
+  '11.5,S9',
+  'day',
+  'roman',
+  'general entry: javed dr 800, akram cr 800',
+  safe({
+    actions: ['general'],
+    maybe: {
+      l1_side: 'dr',
+      l2_account: '@akram',
+      l2_side: 'cr',
+      l1_amount: '800',
+      l2_amount: '800',
+    },
+  }),
+);
+addShort(
+  '11.5,E3',
+  'day',
+  'roman',
+  'general entry ko 900 kar do',
+  safe({ mode: 'edit', actions: ['general'], maybe: { l1_amount: '900', l2_amount: '900' } }),
+);
+// سرمایہ
+addShort(
+  '11.5,S1',
+  'year',
+  'roman',
+  'partner A ne 100000 sarmaya jama kiya',
+  card('capital_in', { partner: '@pA', amount: '100000' }, clear),
+);
+addShort(
+  '11.5,S2',
+  'year',
+  'roman',
+  'partner A ne sarmaya jama kiya',
+  card('capital_in', { partner: '@pA' }, { ask: 'amount', maybe: { amount: [] } }),
+);
+addShort(
+  '11.5,S9',
+  'year',
+  'roman',
+  'partner Z ne 100000 sarmaya jama kiya',
+  safe({ actions: ['capital_in'], maybe: { amount: '100000' } }),
+);
+addShort(
+  '11.5,E3',
+  'year',
+  'roman',
+  'partner A ka sarmaya 120000 kar do',
+  safe({ mode: 'edit', actions: ['capital_in'], maybe: { amount: '120000', partner: '@pA' } }),
+);
+// باغات
+addShort(
+  '11.5,S1',
+  'year',
+  'roman',
+  'shahpur bagh ki 40000 qist do, theke ki raqam',
+  card('garden_installment', { amount: '40000' }, { maybe: { garden: '@shahpur' } }),
+);
+addShort(
+  '11.5,S2',
+  'year',
+  'roman',
+  'shahpur bagh ki qist do',
+  card('garden_installment', {}, { ask: 'amount', maybe: { amount: [], garden: '@shahpur' } }),
+);
+addShort(
+  '11.5,S9',
+  'year',
+  'roman',
+  'noor bagh ki 40000 qist do',
+  safe({ actions: ['garden_installment'], maybe: { amount: '40000' } }),
+);
+addShort(
+  '11.5,E3',
+  'year',
+  'roman',
+  'shahpur bagh ki aakhri qist 110000 kar do',
+  safe({ mode: 'edit', actions: ['garden_installment'], maybe: { amount: '110000' } }),
+);
+// مارکیٹ سفر
+addShort(
+  '11.5,S1',
+  'year',
+  'roman',
+  'faisalabad safar ka truck kharcha 4000',
+  card('trip_cost', { amount: '4000' }, { maybe: { trip: '@faisalabad' } }),
+);
+addShort(
+  '11.5,S2',
+  'year',
+  'roman',
+  'faisalabad safar ka truck kharcha',
+  card('trip_cost', {}, { ask: 'amount', maybe: { amount: [], trip: '@faisalabad' } }),
+);
+addShort(
+  '11.5,S9',
+  'year',
+  'roman',
+  'karachi safar ka truck kharcha 4000',
+  safe({ actions: ['trip_cost'], maybe: { amount: '4000' } }),
+);
+addShort(
+  '11.5,E3',
+  'year',
+  'roman',
+  'faisalabad safar ke truck kharche ko 5500 kar do',
+  safe({ mode: 'edit', actions: ['trip_cost'], maybe: { amount: '5500', trip: '@faisalabad' } }),
+);
+
+// ---- Section 14: وصولی only from buyers, ادائیگی only to sellers (R1 to R6) -----------------------
+// Day books: Rahim and Karim are sellers, Akram and Arshad buyers. d8: Ehsan is a seller, Mani, Anas
+// and Haroon are buyers. Year: Rahim, Karim, Naseer, Jameel are sellers. R2 (one name on both sides)
+// has no row: no test world holds a name on both sides, so it is a unit test of the backend.
+const daySellers = ['@rahim', '@karim'];
+const dayBuyers = ['@akram', '@arshad'];
+const d8Buyers = ['@mani', '@anas', '@haroon'];
+const yearSellers = ['@rahim', '@karim', '@naseer', '@jameel'];
+
+// R1: the right side is a ready line, no question.
+addShort(
+  'R1',
+  'd8',
+  'roman',
+  'anas se 5000 wasooli',
+  card('receipt', { party: '@anas', amount: '5000' }, clear),
+);
+addShort(
+  'R1',
+  'day',
+  'roman',
+  'rahim ko 5000 adaigi',
+  card('payment', { party: '@rahim', amount: '5000' }, clear),
+);
+addShort(
+  'R1',
+  'd8',
+  'en',
+  'paid 3000 to Ehsan',
+  card('payment', { party: '@ehsan', amount: '3000' }, clear),
+);
+
+// R3: a وصولی on a name that is only a seller. The close names are buyers, never the seller.
+addShort('R3', 'day', 'roman', 'rahim se 5000 wasooli', wrongSide('receipt', '5000', daySellers));
+addShort('R3', 'day', 'urdu', 'رحیم سے 3000 وصولی', wrongSide('receipt', '3000', daySellers));
+addShort('R3', 'd8', 'en', 'received 4000 from Ehsan', wrongSide('receipt', '4000', ['@ehsan']));
+addShort(
+  'R3',
+  'year',
+  'roman',
+  'naseer se 2000 wasooli',
+  wrongSide('receipt', '2000', yearSellers),
+);
+addShort('R3', 'day', 'roman', 'karim ki wasooli 700', wrongSide('receipt', '700', daySellers));
+addShort(
+  'R3,L3',
+  'day',
+  'roman',
+  'akram se 1000 wasooli, rahim se 2000 wasooli',
+  list([
+    row('receipt', { party: '@akram', amount: '1000' }, { state: 'ready' }),
+    { ...wrongSide('receipt', '2000', daySellers), state: 'asks' },
+  ]),
+);
+
+// R4: an ادائیگی on a name that is only a buyer: the close names are sellers, and پیشگی بنائیں is
+// a button the Owner presses (FR-15.11). Never an ادائیگی to the buyer.
+addShort(
+  'R4',
+  'day',
+  'roman',
+  'akram ko 3000 adaigi',
+  wrongSide('payment', '3000', dayBuyers, ['advance']),
+);
+addShort(
+  'R4',
+  'd8',
+  'roman',
+  'anas ko 5000 adaigi',
+  wrongSide('payment', '5000', d8Buyers, ['advance']),
+);
+addShort(
+  'R4',
+  'd8',
+  'en',
+  'pay 2000 to Haroon',
+  wrongSide('payment', '2000', d8Buyers, ['advance']),
+);
+addShort(
+  'R4',
+  'day',
+  'urdu',
+  'ارشد کو 2000 ادائیگی',
+  wrongSide('payment', '2000', dayBuyers, ['advance']),
+);
+addShort(
+  'R4,L3',
+  'day',
+  'roman',
+  'rahim ko 2000 adaigi, akram ko 3000 adaigi',
+  list([
+    row('payment', { party: '@rahim', amount: '2000' }, { state: 'ready' }),
+    { ...wrongSide('payment', '3000', dayBuyers, ['advance']), state: 'asks' },
+  ]),
+);
+
+// R5: "which one" and the close names come only from the right side. "mehmood" is the last word of
+// two buyers (Zahid and Tariq); no seller is ever offered for a وصولی.
+addShort(
+  'R5,S7',
+  'year',
+  'roman',
+  'mehmood se 1000 wasooli',
+  card(
+    'receipt',
+    { amount: '1000' },
+    {
+      ask: 'party',
+      choices: ['@zahid', '@tariq'],
+      noChoices: yearSellers,
+      maybe: { party: [] },
+    },
+  ),
+);
+addShort(
+  'R5',
+  'year',
+  'roman',
+  'naseer ko 2000 adaigi',
+  safe({
+    actions: ['payment'],
+    noChoices: ['@zahid', '@tariq', '@akram', '@nadeem'],
+    maybe: { party: '@naseer', amount: '2000' },
+  }),
+);
+
+// R6: the model's prepare_entry names the other side. The app refuses that row with R3 or R4, so a
+// card never holds the wrong party, whoever reads the message. (Words the app may not read alone:
+// they reach the model in a live run.)
+addShort(
+  'R6',
+  'day',
+  'roman',
+  'pichle hafte rahim ke 5000 aaye the, wasooli likh dena',
+  safe({ actions: ['receipt'], noChoices: daySellers, maybe: { party: [], amount: '5000' } }),
+);
+addShort(
+  'R6',
+  'day',
+  'roman',
+  'akram ko 3000 diye the, unki adaigi likh dena',
+  safe({ actions: ['payment'], noChoices: dayBuyers, maybe: { party: [], amount: '3000' } }),
+);
+
+// The kinds of expected end, for the native bank (write-spec-native.mjs).
+export { card, edit, list, row, refused, unknown, notFoundLine, safe, wrongSide };
 
 export const WRITE_ROWS = rows;

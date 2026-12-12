@@ -652,6 +652,11 @@ pub(crate) fn write_parts(
     venture_entry_id: i64,
     parts: &[PaymentPart],
 ) -> Result<(), ServiceError> {
+    let mut total = Paisa::ZERO;
+    for part in parts {
+        total = total.checked_add(part.amount).map_err(money_error)?;
+    }
+    crate::origin::check_amount(tx, total)?;
     for part in parts {
         repo::insert_part(
             tx,

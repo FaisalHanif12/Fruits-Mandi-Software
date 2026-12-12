@@ -61,6 +61,7 @@ function receiptCard(change: Partial<DraftCard> = {}, amount = '5000', party = '
     ),
     missing: [],
     question: null,
+    questions: [],
     ...change,
   };
 }
@@ -243,7 +244,7 @@ describe.each(LANGUAGES)('a message of the chat that corrects the open card (%s)
     setLanguage(language);
   });
 
-  it('changes the card in place: what the backend changed wins, what the Owner typed elsewhere stays', async () => {
+  it('changes the card in place: the line shows what the backend changed, the same draft, no note in the chat', async () => {
     await renderShellRouted();
     vi.mocked(assistantApi.assistantAsk)
       .mockResolvedValueOnce(reply('draft', receiptCard()))
@@ -252,25 +253,17 @@ describe.each(LANGUAGES)('a message of the chat that corrects the open card (%s)
     press('F1');
     await user.type(boxOf(language), 'akram se 5000 wasooli{Enter}');
     const card = await cardOf(language);
-    // The Owner types a narration straight into the card.
-    const narration = await within(card).findByLabelText(
-      message(language, 'vouchers-field-narration'),
-    );
-    await user.type(narration, 'abc');
+    const line = () => card.querySelector('[data-slot="assistant-draft-line"]');
+    expect(visible(line()?.textContent)).toContain('5,000');
+    // No box of the entry is drawn: the Owner changes it with a message (plan 114 acceptance 3).
+    expect(within(card).queryByRole('textbox')).toBeNull();
     await user.type(boxOf(language), 'raqam 6000 karo{Enter}');
     await waitFor(() => {
-      expect(within(card).getByLabelText(message(language, 'vouchers-field-amount'))).toHaveValue(
-        '6,000',
-      );
+      expect(visible(line()?.textContent)).toContain('6,000');
     });
-    // The same card (one draft), his narration kept, and the chat says that the card was changed.
+    // The same card (one draft), and the chat adds no line about it (plan 114 D3).
     expect(useCardStore.getState().open?.card.draft_id).toBe('d-7a1f');
-    expect(within(card).getByLabelText(message(language, 'vouchers-field-narration'))).toHaveValue(
-      'abc',
-    );
-    expect(visible(panelOf(language).textContent)).toContain(
-      visible(message(language, 'assistant-draft-chat-updated')),
-    );
+    expect(panelOf(language).querySelector('[aria-live="polite"]')).toBeNull();
     expect(
       screen.getAllByRole('region', { name: message(language, 'assistant-draft-label') }),
     ).toHaveLength(1);
@@ -284,40 +277,40 @@ describe.each(LANGUAGES)(
       setLanguage(language);
     });
 
-    it('sends the amount after he stops typing, shows the warning that comes back, and asks for a yes', async () => {
+    // PRD FR-7.99, plan 114 Section 5.4 (C1): the warning is one short line, the yes is on that line, and the save
+    // waits for it. A box the Owner changes takes the yes back (tested in assistant-draft-shell).
+    it('shows the warning that comes back with the usual amount, and asks for the yes on that line', async () => {
       await renderShellRouted();
-      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', receiptCard()));
-      vi.mocked(assistantApi.assistantDraftAnswer).mockResolvedValue(
+      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(
         reply('draft', receiptCard({ warnings: [ABOVE_USUAL] }, '50000')),
       );
       const user = userEvent.setup();
       press('F1');
-      await user.type(boxOf(language), 'akram se 5000 wasooli{Enter}');
+      await user.type(boxOf(language), 'akram se 50000 wasooli{Enter}');
       const card = await cardOf(language);
-      const amount = await within(card).findByLabelText(message(language, 'vouchers-field-amount'));
-      await user.clear(amount);
-      await user.type(amount, '50000');
-      await waitFor(
-        () => {
-          expect(assistantApi.assistantDraftAnswer).toHaveBeenCalled();
-        },
-        { timeout: 3000 },
+      // The warning from the backend, with the usual amount in it.
+      const warning = (await within(card).findByText(new RegExp(visible('3,000')))).closest(
+        '[role="status"]',
       );
-      const calls = vi.mocked(assistantApi.assistantDraftAnswer).mock.calls.map(([input]) => input);
-      expect(calls.at(-1)).toMatchObject({ draft_id: 'd-7a1f', key: 'amount', choice: null });
-      expect(calls.at(-1)?.text).toMatch(/^50,?000$/);
-      // The warning from the backend, with the usual amount in it; the save then needs his yes.
-      expect(await within(card).findByText(new RegExp(visible('3,000')))).toBeInTheDocument();
+      expect(warning).not.toBeNull();
+      // The yes is on the warning's own line, and Save is not given until it is pressed.
+      const yes = within(warning as HTMLElement).getByRole('button', {
+        name: named(language, 'assistant-line-yes'),
+      });
       expect(
         within(card).getByRole('button', {
-          name: (name) =>
-            visible(name) === `${message(language, 'assistant-draft-save-anyway')}F10`,
+          name: (name) => visible(name) === `${message(language, 'assistant-draft-save')}F10`,
         }),
-      ).toBeInTheDocument();
-      // His own typing was not replaced by the backend's reading of it.
-      expect(within(card).getByLabelText(message(language, 'vouchers-field-amount'))).toHaveValue(
-        '50,000',
-      );
+      ).toBeDisabled();
+      await user.click(yes);
+      // The form's own preview comes back, and then the one press that saves is open.
+      await waitFor(() => {
+        expect(
+          within(card).getByRole('button', {
+            name: (name) => visible(name) === `${message(language, 'assistant-draft-save')}F10`,
+          }),
+        ).toBeEnabled();
+      });
     });
   },
 );
@@ -330,7 +323,11 @@ describe.each(LANGUAGES)('the question of the card, and what goes wrong (%s)', (
   it('keeps the card and says so when a typed name matches nothing', async () => {
     await renderShellRouted();
     const asking = receiptCard(
-      { missing: ['party'], question: { key: 'party', choices: [] } },
+      {
+        missing: ['party'],
+        question: { key: 'party', choices: [] },
+        questions: [{ key: 'party', choices: [] }],
+      },
       '5000',
       '',
     );
@@ -355,7 +352,11 @@ describe.each(LANGUAGES)('the question of the card, and what goes wrong (%s)', (
   it('says the card is over when the backend no longer knows it', async () => {
     await renderShellRouted();
     const asking = receiptCard(
-      { missing: ['party'], question: { key: 'party', choices: [] } },
+      {
+        missing: ['party'],
+        question: { key: 'party', choices: [] },
+        questions: [{ key: 'party', choices: [] }],
+      },
       '5000',
       '',
     );
@@ -479,9 +480,11 @@ describe.each(LANGUAGES)('the voucher that waited for a new account (%s)', (lang
     });
     const card = await cardOf(language);
     // The amount the Owner typed in the chat is on the card, and the new account is the party.
-    expect(
-      await within(card).findByLabelText(message(language, 'vouchers-field-amount')),
-    ).toHaveValue('5,000');
+    await waitFor(() => {
+      expect(
+        visible(card.querySelector('[data-slot="assistant-draft-line"]')?.textContent),
+      ).toContain('5,000');
+    });
     expect(useCardStore.getState().open?.stage).toBe('open');
     expect(assistantApi.assistantDraftStart).toHaveBeenCalledTimes(1);
     // The chat first says which account was made: its code and its name in the app language.

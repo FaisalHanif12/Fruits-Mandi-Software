@@ -2099,9 +2099,10 @@ fn attack_05_token_counts_at_the_edges_end_the_question_and_never_panic() {
         "the input limit of {} tokens",
         limits::MAX_INPUT_TOKENS
     );
-    // 4,000 output tokens: the same.
+    // 5,000 output tokens: the same.
+    // plan 114: limit raised for 50 lines (Umar, 10-12-2026)
     let mut big_out = tool_reply(&[find("ikram", "buyer")]);
-    big_out["usage"]["completion_tokens"] = json!(4_000);
+    big_out["usage"]["completion_tokens"] = json!(5_000);
     let (reply, requests) = ask(&h, "ikram", None, vec![big_out, final_reply(&good_akram())]);
     assert_eq!(reply.outcome, AskOutcome::NotUnderstood);
     assert_eq!(
@@ -2113,12 +2114,13 @@ fn attack_05_token_counts_at_the_edges_end_the_question_and_never_panic() {
     // Just under both limits still works for one more call, with the tokens that are left.
     let mut near = tool_reply(&[find("ikram", "buyer")]);
     near["usage"]["prompt_tokens"] = json!(89_999);
-    near["usage"]["completion_tokens"] = json!(3_999);
+    // plan 114: limit raised for 50 lines (Umar, 10-12-2026)
+    near["usage"]["completion_tokens"] = json!(4_999);
     let short = answer("answer", "{{r1.matches.0.name}} کا کھاتہ ملا۔");
     let (reply, requests) = ask(&h, "ikram", None, vec![near, final_reply(&short)]);
     assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
     assert_eq!(requests.len(), 2);
-    assert_eq!(requests[1]["max_completion_tokens"], 1, "4,000 less 3,999");
+    assert_eq!(requests[1]["max_completion_tokens"], 1, "5,000 less 4,999");
     assert_eq!(
         requests[0]["max_completion_tokens"],
         limits::MAX_CALL_OUTPUT_TOKENS

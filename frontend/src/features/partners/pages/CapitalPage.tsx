@@ -21,6 +21,7 @@ import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
 import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
 import { OpenOnItsScreen, finishFixSession } from '../../../shared/edit';
+import { fillKey, noFill, parseEntryFill, withFill } from '../../../shared/navigation';
 import { ErrorState, LoadingState, showToast, FormAside } from '../../../shared/ui';
 import {
   ClosedCashEntry,
@@ -283,12 +284,27 @@ function CapitalPageScreen() {
     );
   }
   if (search.id !== undefined) return <CapitalEdit id={search.id} today={day.data.today} />;
+  // The boxes the assistant's "مکمل فارم" fills (plan 114 U2); nothing is saved by it.
+  const fill = parseEntryFill(rawSearch);
+  const type = search.type ?? 'capital_in';
   return (
     <CapitalEditor
-      key="new"
+      key={`new-${fillKey(fill)}`}
       today={day.data.today}
-      urlType={search.type ?? 'capital_in'}
+      urlType={type}
       urlPartner={search.partner}
+      initial={
+        noFill(fill)
+          ? null
+          : withFill(
+              newCapitalDraft(
+                type,
+                day.data.today,
+                search.partner === undefined ? '' : String(search.partner),
+              ),
+              fill,
+            )
+      }
     />
   );
 }

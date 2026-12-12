@@ -14,4 +14,9 @@ export type AssistantSettingsSetInput = {
    * spaces: empty is `ERR_REQUIRED`, any other bad form is `ERR_FORMAT_INVALID`, on `model`.
    */
   model: string;
+  /**
+   * A new limit of one entry, in rupees as typed ("5000000"). Missing keeps it. The money
+   * rules' codes or `ERR_MUST_BE_MORE_THAN_ZERO` on `entry_limit`.
+   */
+  entry_limit?: string;
 };

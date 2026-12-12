@@ -57,6 +57,20 @@ pub enum WordKind {
     OwesShop,
     /// Words of "the shop owes him" (جمع), refused next to a بنام balance.
     ShopOwes,
+    /// Mandi words of a new entry, with their misspellings (plan 114 W5): a buyer.
+    Buyer,
+    /// A seller.
+    Seller,
+    /// وصولی.
+    Receipt,
+    /// ادائیگی.
+    Payment,
+    /// پیشگی.
+    Advance,
+    /// خرچہ.
+    Expense,
+    /// کھاتہ.
+    Account,
 }
 
 impl WordKind {
@@ -67,6 +81,13 @@ impl WordKind {
             "never" => Some(Self::Never),
             "owes_shop" => Some(Self::OwesShop),
             "shop_owes" => Some(Self::ShopOwes),
+            "buyer" => Some(Self::Buyer),
+            "seller" => Some(Self::Seller),
+            "receipt" => Some(Self::Receipt),
+            "payment" => Some(Self::Payment),
+            "advance" => Some(Self::Advance),
+            "expense" => Some(Self::Expense),
+            "account" => Some(Self::Account),
             _ => None,
         }
     }

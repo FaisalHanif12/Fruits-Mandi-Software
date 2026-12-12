@@ -4,10 +4,11 @@
 // entry was not found, the same words as an id the backend does not know.
 
 import { partyOfAddress } from '../../shared/accounts/address-party';
+import { parseEntryFill, type EntryFill } from '../../shared/navigation';
 import type { PickerValue } from '../../shared/ui';
 
 /** The search of the fruit address: no entry, a fruit entry id, or text that is not an id. */
-export interface FruitSearch {
+export interface FruitSearch extends EntryFill {
   entry?: number | 'bad';
   /**
    * The partner a new entry is for, as a whole picker value (plan 49, PRD FR-7.79). The quantity and the
@@ -18,7 +19,7 @@ export interface FruitSearch {
 
 export function parseFruitSearch(search: Record<string, unknown>): FruitSearch {
   const party = partyOfAddress(search['party']);
-  const partyPart = party === undefined ? {} : { party };
+  const partyPart = { ...(party === undefined ? {} : { party }), ...parseEntryFill(search) };
   const raw = search['entry'];
   if (raw === undefined || raw === null || raw === '') return partyPart;
   const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;

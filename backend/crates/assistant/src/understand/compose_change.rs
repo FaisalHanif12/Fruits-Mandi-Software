@@ -49,6 +49,7 @@ pub fn compose_change(u: &Understanding) -> Option<Composed> {
         entry_route: Some(EntryRoute {
             screen,
             party: party_for(u, screen),
+            start: None,
         }),
     })
 }

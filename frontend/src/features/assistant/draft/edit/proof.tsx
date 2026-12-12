@@ -95,6 +95,7 @@ export function proofBoxes(
   const code: BoxSpec = {
     key: 'edit_code',
     required: true,
+    proof: true,
     node: (
       <MaskedBox
         name="edit_code"
@@ -110,6 +111,7 @@ export function proofBoxes(
     {
       key: 'edit_reason',
       required: true,
+      proof: true,
       node: (
         <div className="min-w-0" data-box="edit_reason">
           <Field label={<Localized id="assistant-draft-edit-reason" />}>
@@ -123,6 +125,7 @@ export function proofBoxes(
     {
       key: 'edit_sign',
       required: true,
+      proof: true,
       node: (
         <MaskedBox
           name="edit_sign"

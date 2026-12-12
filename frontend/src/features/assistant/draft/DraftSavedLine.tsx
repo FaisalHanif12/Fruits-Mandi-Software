@@ -4,19 +4,44 @@
 // (CLAUDE.md rule 1).
 
 import { Localized, useLocalization } from '@fluent/react';
-import { Balance, Button, Notice, Num, RUNNING_NUMBER } from '../../../shared/ui';
+import { Balance, LinkButton, Notice, Num, RUNNING_NUMBER } from '../../../shared/ui';
+import { usePrintVoucher } from '../../vouchers';
+import { OpenEntry, voucherTypeOf } from './edit/OpenEntry';
 import type { DraftSaved } from './forms/types';
 import { savedTitleIdOf } from './model';
 
 interface DraftSavedLineProps {
   saved: DraftSaved;
-  onAnother: () => void;
 }
 
-export function DraftSavedLine({ saved, onAnother }: DraftSavedLineProps) {
+/**
+ * "کھولیں" and "پرنٹ" of the saved entry, in the card's footer (PRD FR-7.97, plan 113 Section S9). Only an entry of
+ * the cash book has a slip to print.
+ */
+export function SavedLinks({ saved }: DraftSavedLineProps) {
+  const print = usePrintVoucher();
+  const id = saved.entityId;
+  if (id === null) return null;
+  return (
+    <span className="ms-auto flex flex-wrap items-center justify-end gap-4">
+      <OpenEntry quiet labelId="assistant-draft-saved-open" target={{ id, action: saved.action }} />
+      {voucherTypeOf(saved.action) === null ? null : (
+        <LinkButton
+          onClick={() => {
+            print(id);
+          }}
+        >
+          <Localized id="assistant-print" />
+        </LinkButton>
+      )}
+    </span>
+  );
+}
+
+export function DraftSavedLine({ saved }: DraftSavedLineProps) {
   const { l10n } = useLocalization();
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 shortest:gap-1">
       <Notice tone="info">
         {/* One sentence for each kind of entry, with the right Urdu gender, is in the Fluent file (NFR-URD-6). */}
         {saved.edited === true ? (
@@ -59,11 +84,6 @@ export function DraftSavedLine({ saved, onAnother }: DraftSavedLineProps) {
           )}
         </p>
       )}
-      <div className="flex justify-end">
-        <Button onClick={onAnother}>
-          <Localized id="assistant-draft-another" />
-        </Button>
-      </div>
     </div>
   );
 }

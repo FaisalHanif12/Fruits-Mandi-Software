@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
 import { OpenOnItsScreen, finishFixSession } from '../../../shared/edit';
+import { fillKey, parseEntryFill } from '../../../shared/navigation';
 import { pickedOf } from '../../../shared/accounts';
 import { createEntryStore } from '../../../shared/grid';
 import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
@@ -105,6 +106,8 @@ function seededStore(seed: GeneralSeed) {
 
 interface EditorProps {
   initialDate: string;
+  /** The narration a new entry starts with (the assistant's "مکمل فارم", plan 114 U2). */
+  initialNarration?: string;
   /** Today, `YYYY-MM-DD`, for the list of saved entries. */
   today: string;
   /** The entry was saved or abandoned: a new, empty one starts, on the same day. */
@@ -119,6 +122,7 @@ interface EditorProps {
 
 function GeneralEditor({
   initialDate,
+  initialNarration = '',
   today,
   onFinished,
   editable = null,
@@ -133,7 +137,7 @@ function GeneralEditor({
   const rows = store((state) => state.rows);
   const focus = store((state) => state.focus);
   const [date, setDate] = useState(initialDate);
-  const [narration, setNarration] = useState(seed?.narration ?? '');
+  const [narration, setNarration] = useState(seed?.narration ?? initialNarration);
   const [tried, setTried] = useState(false);
   const [editorCard, setEditorCard] = useState<number | null>(null);
 
@@ -390,6 +394,8 @@ export function GeneralPage() {
   const rawSearch: Record<string, unknown> = useSearch({ strict: false });
   const search = parseGeneralSearch(rawSearch);
   const [entry, setEntry] = useState<{ n: number; date: string | null }>({ n: 0, date: null });
+  // The day and the narration the assistant's "مکمل فارم" fills (plan 114 U2); the lines are typed here.
+  const fill = parseEntryFill(rawSearch);
   if (day.isPending) return <LoadingState />;
   if (day.isError) {
     return (
@@ -405,10 +411,11 @@ export function GeneralPage() {
   if (search.id !== undefined) return <GeneralEdit id={search.id} today={day.data.today} />;
   return (
     <GeneralEditor
-      key={search.party === undefined ? entry.n : `${String(entry.n)}-${String(search.party.id)}`}
+      key={`${search.party === undefined ? String(entry.n) : `${String(entry.n)}-${String(search.party.id)}`}-${fillKey(fill)}`}
       party={search.party ?? null}
       today={day.data.today}
-      initialDate={entry.date ?? isoToDisplayDate(day.data.today)}
+      initialDate={entry.date ?? isoToDisplayDate(fill.date ?? day.data.today)}
+      initialNarration={fill.narration ?? ''}
       onFinished={(date) => {
         setEntry((previous) => ({ n: previous.n + 1, date }));
       }}

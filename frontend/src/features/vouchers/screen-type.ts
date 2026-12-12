@@ -4,6 +4,7 @@
 
 import type { VoucherType } from '../../bindings/VoucherType';
 import { partyOfAddress } from '../../shared/accounts/address-party';
+import { parseEntryFill } from '../../shared/navigation';
 import type { PickerValue } from '../../shared/ui';
 
 /** The types in the type list of the voucher screen, in the order of the list. */
@@ -33,15 +34,24 @@ export interface VoucherSearch {
    * stays empty and nothing is saved by it.
    */
   party?: PickerValue;
+  /**
+   * What the assistant's "مکمل فارم" button fills in besides the party (plan 114 U2): the amount as the Owner said it,
+   * and the day as `YYYY-MM-DD`. Nothing is saved by it, and the screen checks both as it always does.
+   */
+  amount?: string;
+  date?: string;
 }
 
 export function parseVoucherSearch(search: Record<string, unknown>): VoucherSearch {
   const type = asScreenType(search['type']);
   const id = Number(search['id']);
   const party = partyOfAddress(search['party']);
+  const { amount = '', date = '' } = parseEntryFill(search);
   return {
     ...(type === null ? {} : { type }),
     ...(Number.isSafeInteger(id) && id > 0 ? { id } : {}),
     ...(party === undefined ? {} : { party }),
+    ...(amount === '' ? {} : { amount }),
+    ...(date === '' ? {} : { date }),
   };
 }

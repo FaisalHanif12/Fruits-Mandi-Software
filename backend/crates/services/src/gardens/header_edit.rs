@@ -226,6 +226,10 @@ pub(crate) fn edit_in(
     };
     // PRD FR-12.51: a change of the rent always has a reason and the Owner's sign, also today.
     let rent_changed = rent.as_paisa() != garden.rent_paisa;
+    // The rent posts nothing: a new one through the assistant is held to its limit (plan 114 17.6).
+    if rent_changed {
+        crate::origin::check_amount(tx, rent)?;
+    }
     if rent_changed {
         // A closed garden is reopened (its closing undone) before its rent changes (PRD FR-12.51).
         if garden.status != "open" {

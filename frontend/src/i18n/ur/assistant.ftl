@@ -465,6 +465,12 @@ assistant-settings-count = آج کی گنتی: <num>{ $used }</num> / <num>{ $li
 # review: pending
 assistant-settings-limit-fixed = روزانہ حد طے شدہ ہے، ترتیب نہیں۔
 # review: pending
+assistant-settings-entry-limit = ایک اندراج کی زیادہ سے زیادہ رقم
+# review: pending
+assistant-settings-entry-limit-help = اسسٹنٹ سے اس سے بڑی رقم کا اندراج نہیں ہوتا؛ وہ مکمل فارم سے کریں۔
+# review: pending
+assistant-settings-entry-limit-save = رقم کی حد محفوظ کریں
+# review: pending
 assistant-settings-failed = سوال پوچھنے کی ترتیبات نہیں پڑھی جا سکیں
 # review: pending
 assistant-settings-save-failed = یہ تبدیلی محفوظ نہیں ہو سکی
@@ -939,9 +945,6 @@ assistant-draft-heading = نیا اندراج: { $kind }
 # review: pending
 assistant-draft-title-other = نیا اندراج
 # review: pending
-# The kind stands after the sentence, so a name such as "نیا کھاتہ" never needs its oblique form (NFR-URD-6).
-assistant-draft-chat-line = میں نے کارڈ کھول دیا ہے: { $kind }۔ دیکھ لیں اور محفوظ کریں دبائیں۔
-# review: pending
 assistant-draft-unsupported = یہ اندراج ابھی یہاں تیار نہیں ہو سکتا۔ اسے اس کی اسکرین پر درج کریں۔
 # review: pending
 assistant-draft-save = محفوظ کریں
@@ -1033,8 +1036,6 @@ assistant-draft-ask-partner = کون سا { -shirakat-dar }؟
 # review: pending
 assistant-draft-ask-head = کون سا { -kharcha }؟
 # review: pending
-assistant-draft-ask-other = ایک بات اور چاہیے۔
-# review: pending
 assistant-draft-answer-label = آپ کا جواب
 # review: pending
 assistant-draft-choice-kind-shop = { -dukan-kharcha }
@@ -1071,9 +1072,6 @@ assistant-write-chip-capital = { -sarmaya }
 # PRD FR-7.98 (X1): ایسا نام جو کسی کھاتے میں نہیں۔ بٹن نئے کھاتے کا کارڈ کھولتا ہے۔
 # review: pending
 assistant-not-found-new-account = نیا کھاتہ بنائیں
-# PRD FR-7.102: چیٹ کے پیغام نے پہلے سے کھلے کارڈ میں تبدیلی کی۔
-# review: pending
-assistant-draft-chat-updated = میں نے کارڈ میں تبدیلی کر دی۔ دیکھ لیں اور محفوظ کریں دبائیں۔
 
 # PRD FR-7.94 (X1): جس وصولی نے نئے کھاتے کا انتظار کیا وہ واپس آنے سے پہلے چیٹ میں یہ بتایا جاتا ہے۔
 # review: pending

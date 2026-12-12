@@ -126,6 +126,30 @@ describe.each(LANGUAGES)('the Settings group (%s)', (language) => {
     });
   });
 
+  // Plan 114 17.6: the largest amount of one entry through the assistant is the Owner's to change. It goes as typed.
+  it('shows the largest amount of one entry and saves a new one as he typed it', async () => {
+    vi.mocked(assistantApi.assistantSettingsSet).mockResolvedValue(real.STATUS_ON);
+    show(language);
+    const user = userEvent.setup();
+    const box = await screen.findByRole('textbox', {
+      name: message(language, 'assistant-settings-entry-limit'),
+    });
+    // 1 crore, in the grouping the app shows (international until the Owner picks lakh).
+    expect(box).toHaveValue('10,000,000');
+    const save = screen.getByRole('button', {
+      name: message(language, 'assistant-settings-entry-limit-save'),
+    });
+    expect(save).toBeDisabled();
+    await user.clear(box);
+    await user.type(box, '2500000');
+    await user.click(save);
+    expect(assistantApi.assistantSettingsSet).toHaveBeenCalledWith({
+      enabled: true,
+      model: 'openai/gpt-6-luna',
+      entry_limit: '2500000',
+    });
+  });
+
   describe('the key', () => {
     it('replacing it asks for the new key and the password, sends both, and then shows only the last 4', async () => {
       vi.mocked(assistantApi.assistantKeySave).mockResolvedValue({

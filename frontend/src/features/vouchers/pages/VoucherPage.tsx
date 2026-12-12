@@ -13,7 +13,7 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
-import { useGrouping } from '../../../shared/format';
+import { isoToDisplayDate, useGrouping } from '../../../shared/format';
 import { SHORTCUTS, useEscape } from '../../../shared/keyboard';
 import { OpenOnItsScreen, useFixDayFlow } from '../../../shared/edit';
 import { useAccount } from '../../../shared/accounts';
@@ -30,7 +30,7 @@ import { draftOfRow, fromSideOf, newDraft } from '../draft';
 import { VOUCHERS_KEY, useVoucher } from '../hooks';
 import { parseVoucherSearch, screenTypeOf, type ScreenType } from '../screen-type';
 import { useEditSeed } from '../useEditSeed';
-import type { VoucherRow } from '../types';
+import type { VoucherDraft, VoucherRow } from '../types';
 import { VoucherEditor } from './VoucherEditor';
 
 /**
@@ -143,6 +143,21 @@ function SavedVoucher({ row, today }: { row: VoucherRow; today: string }) {
   );
 }
 
+/** What the assistant's "مکمل فارم" button fills in besides the party (plan 114 U2): the amount and the day. */
+interface Fill {
+  amount: string | undefined;
+  date: string | undefined;
+}
+
+/** The blank voucher with what the address says: the amount as typed, the day as the boxes show it. */
+function filled(blank: VoucherDraft, fill: Fill): VoucherDraft {
+  return {
+    ...blank,
+    ...(fill.amount === undefined ? {} : { amount: fill.amount }),
+    ...(fill.date === undefined ? {} : { date: isoToDisplayDate(fill.date) }),
+  };
+}
+
 /**
  * A new voucher that starts with the account an address names (plan 49, PRD FR-7.79): the account is in
  * the picker with its card, and every amount stays empty. Nothing is saved. When the account cannot be
@@ -152,14 +167,16 @@ function NewVoucherForParty({
   party,
   type,
   today,
+  fill,
 }: {
   party: PickerValue;
   type: ScreenType;
   today: string;
+  fill: Fill;
 }) {
   const account = useAccount(party.id);
   if (account.isPending) return <LoadingState />;
-  const blank = newDraft(type, today);
+  const blank = filled(newDraft(type, today), fill);
   const accountType = account.data?.account_type ?? null;
   const initial =
     accountType === null
@@ -172,7 +189,7 @@ function NewVoucherForParty({
         };
   return (
     <VoucherEditor
-      key={`new-${String(party.id)}`}
+      key={`new-${String(party.id)}-${fill.amount ?? ''}-${fill.date ?? ''}`}
       today={today}
       initial={initial}
       editing={null}
@@ -215,14 +232,17 @@ export function VoucherPage() {
     if (saved.data !== undefined) return <SavedVoucher row={saved.data} today={day.data.today} />;
   }
   const type = search.type ?? 'receipt';
+  const fill: Fill = { amount: search.amount, date: search.date };
   if (search.party !== undefined) {
-    return <NewVoucherForParty party={search.party} type={type} today={day.data.today} />;
+    return (
+      <NewVoucherForParty party={search.party} type={type} today={day.data.today} fill={fill} />
+    );
   }
   return (
     <VoucherEditor
-      key="new"
+      key={`new-${fill.amount ?? ''}-${fill.date ?? ''}`}
       today={day.data.today}
-      initial={newDraft(type, day.data.today)}
+      initial={filled(newDraft(type, day.data.today), fill)}
       editing={null}
       urlType={type}
     />

@@ -7,7 +7,7 @@ import { useRouter } from '@tanstack/react-router';
 import type { DraftAction } from '../../../../bindings/DraftAction';
 import type { VoucherType } from '../../../../bindings/VoucherType';
 import { useOpenVoucher } from '../../../../shared/edit';
-import { Button } from '../../../../shared/ui';
+import { Button, LinkButton } from '../../../../shared/ui';
 
 /** The voucher type an action saves, or null when it is no voucher. A payable khata's payment is a payment. */
 export function voucherTypeOf(action: DraftAction): VoucherType | null {
@@ -76,26 +76,46 @@ interface Target {
   action: DraftAction;
 }
 
-export function OpenEntry({ target }: { target: Target }) {
-  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
-  return router === undefined ? null : <Routed target={target} />;
+interface OpenEntryProps {
+  target: Target;
+  /** Drawn as a link, in the footer of a card, where it stands for "مکمل فارم" (plan 114 Section 16 D4). */
+  quiet?: boolean;
+  /** Other words for it, as a Fluent id: "کھولیں" on a saved card. */
+  labelId?: string;
 }
 
-function Routed({ target }: { target: Target }) {
+export function OpenEntry({ target, quiet, labelId }: OpenEntryProps) {
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
+  if (router === undefined) return null;
+  return <Routed target={target} quiet={quiet === true} labelId={labelId} />;
+}
+
+function Routed({
+  target,
+  quiet,
+  labelId,
+}: {
+  target: Target;
+  quiet: boolean;
+  labelId: string | undefined;
+}) {
   const openVoucher = useOpenVoucher();
   const router = useRouter();
   const type = voucherTypeOf(target.action);
   const list = listOf(target.action);
   if (type === null && list === null) return null;
-  return (
-    <Button
-      variant="secondary"
-      onClick={() => {
-        if (type !== null) openVoucher({ id: target.id, voucher_type: type });
-        else if (list !== null) void router.navigate({ to: list });
-      }}
-    >
-      <Localized id={type === null ? 'assistant-open-screen' : 'assistant-open-entry'} />
+  const go = () => {
+    if (type !== null) openVoucher({ id: target.id, voucher_type: type });
+    else if (list !== null) void router.navigate({ to: list });
+  };
+  const label = (
+    <Localized id={labelId ?? (type === null ? 'assistant-open-screen' : 'assistant-open-entry')} />
+  );
+  return quiet ? (
+    <LinkButton onClick={go}>{label}</LinkButton>
+  ) : (
+    <Button variant="secondary" onClick={go}>
+      {label}
     </Button>
   );
 }

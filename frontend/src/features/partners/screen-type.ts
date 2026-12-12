@@ -8,12 +8,13 @@
 //   the same as `partner=<its id>`, and `partner` wins when both are given.
 
 import { partyOfAddress } from '../../shared/accounts/address-party';
+import { parseEntryFill, type EntryFill } from '../../shared/navigation';
 
 /** The types in the type list of the سرمایہ screen: invested and taken back (PRD 17.4). */
 export type CapitalType = 'capital_in' | 'capital_out';
 export const CAPITAL_TYPES: readonly CapitalType[] = ['capital_in', 'capital_out'];
 
-export interface CapitalSearch {
+export interface CapitalSearch extends EntryFill {
   type?: CapitalType;
   partner?: number;
   /** A saved entry open for edit (plan 44, PRD FR-7.70). */
@@ -34,6 +35,7 @@ export function parseCapitalSearch(search: Record<string, unknown>): CapitalSear
     ...(type === undefined ? {} : { type }),
     ...(partner === null ? {} : { partner }),
     ...(id === null ? {} : { id }),
+    ...parseEntryFill(search),
   };
 }
 

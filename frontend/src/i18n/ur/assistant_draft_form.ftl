@@ -14,8 +14,6 @@ assistant-draft-form-part-effect = اس کا اثر
 ## The effect part. Every figure is the backend's.
 
 # review: pending
-assistant-draft-form-effect-wait = اثر دیکھنے کے لیے ضروری خانے بھریں۔
-# review: pending
 assistant-draft-form-extra-credit = یہ رقم ان کے ذمے سے زیادہ ہے۔ زائد رقم ان کی { -jama } رہے گی:
 # review: pending
 assistant-draft-form-cash-line = { -rokar } پہلے <num>{ $before }</num>، بعد میں <num>{ $after }</num>

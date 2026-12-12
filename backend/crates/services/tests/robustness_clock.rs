@@ -5,6 +5,9 @@
 //! no later than today. In the tests the shop clock is Pakistan time, UTC+5. The edge cases are
 //! the two seconds around midnight there, the same two seconds in UTC (which must change
 //! nothing), the end of a month, and the leap day.
+//!
+//! Most of these seconds are outside the shop hours (PRD FR-21.5), so each save carries the
+//! Owner's reason and sign. The hours rule stays on: it must not change which day is "today".
 #![cfg(test)]
 
 mod common;
@@ -13,8 +16,9 @@ use chrono::{TimeZone, Utc};
 use common::*;
 use mandi_services::core::accounts::{AccountInput, AccountType};
 use mandi_services::core::error::ErrorCode;
+use mandi_services::core::hours::AfterHoursPass;
 use mandi_services::core::vouchers::AdvanceInput;
-use mandi_services::{accounts, auth, vouchers};
+use mandi_services::{accounts, auth, hours, vouchers};
 
 fn seller() -> AccountInput {
     AccountInput {
@@ -59,6 +63,14 @@ fn advance(to: i64, date: &str) -> AdvanceInput {
         expected_goods: String::new(),
         narration: String::new(),
         reason: None,
+    }
+}
+
+/// The Owner's reason and sign for one save. Inside the shop hours it is not read.
+fn late_pass() -> AfterHoursPass {
+    AfterHoursPass {
+        reason: "دیر سے اندراج".into(),
+        sign: "adnan".into(),
     }
 }
 
@@ -114,8 +126,11 @@ fn the_day_changes_at_midnight_on_the_shop_clock_and_not_at_midnight_utc() {
     // The clock only moves forward in this loop, so no earlier day is ever closed on the way.
     for (now, ok_date, future_date) in cases {
         env.clock.set(now);
-        let refused =
-            vouchers::save_advance(&env.ctx, &owner, &advance(rahim, future_date)).unwrap_err();
+        let save = |date: &str| {
+            let _pass = hours::enter(&env.ctx, Some(late_pass())).unwrap();
+            vouchers::save_advance(&env.ctx, &owner, &advance(rahim, date))
+        };
+        let refused = save(future_date).unwrap_err();
         assert!(
             refused.has_code(ErrorCode::ErrDateInFuture)
                 || refused.has_code(ErrorCode::ErrDateClosed),
@@ -124,7 +139,7 @@ fn the_day_changes_at_midnight_on_the_shop_clock_and_not_at_midnight_utc() {
         let before: i64 = raw(&dir)
             .query_row("SELECT COUNT(*) FROM vouchers", [], |r| r.get(0))
             .unwrap();
-        vouchers::save_advance(&env.ctx, &owner, &advance(rahim, ok_date))
+        save(ok_date)
             .unwrap_or_else(|e| panic!("{now}: {ok_date} must be today or earlier: {e:?}"));
         let after: i64 = raw(&dir)
             .query_row("SELECT COUNT(*) FROM vouchers", [], |r| r.get(0))

@@ -18,8 +18,10 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use mandi_services::core::text;
+use mandi_services::domain::figures;
 
 use super::DraftAction;
+use crate::prompt::WordKind;
 
 /// The type of a خرچہ, when the words say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,12 +143,18 @@ macro_rules! words {
 }
 
 mod edit;
+mod guards;
 mod more;
 mod ventures;
 
+pub use guards::{
+    asks_how_much, forbids_the_cut, role_after_take_back, says_fruit_taken, says_not_done,
+    taken_back, without_take_back,
+};
+
 pub use edit::{
     Day, EditRequest, Said, Target, asks_to_cancel, day_of_words, hear_edit, says_date_change,
-    says_edit, without_dates, without_day_words,
+    says_edit, two_way_expense, two_way_expense_line, without_dates, without_day_words,
 };
 
 pub(in crate::draft) use ventures::{
@@ -157,52 +165,30 @@ pub(in crate::draft) use ventures::{
 
 pub(in crate::draft) use more::{general_sides, percent_text};
 
-words!(
-    receipt_words,
-    [
-        "wasooli",
-        "wasuli",
-        "wasoli",
-        "wusooli",
-        "wasooly",
-        "wasool",
-        "وصولی",
-        "receipt",
-        "recovery"
-    ]
-);
-words!(
-    payment_words,
-    [
-        "adaigi",
-        "adayegi",
-        "adaegi",
-        "adayigi",
-        "adaygi",
-        "adagi",
-        "ادائیگی",
-        "payment"
-    ]
-);
-words!(
-    advance_words,
-    [
-        "peshgi",
-        "pishgi",
-        "pashgi",
-        "peshagi",
-        "paishgi",
-        "pesgi",
-        "پیشگی",
-        "advance"
-    ]
-);
-words!(
-    expense_words,
-    [
-        "kharcha", "kharch", "kharche", "kharchah", "خرچہ", "خرچ", "expense"
-    ]
-);
+/// The mandi words of one kind, with their misspellings, from the one list `prompt/words.tsv`
+/// (plan 114 W5).
+macro_rules! listed_words {
+    ($name:ident, $kind:ident) => {
+        fn $name() -> &'static HashSet<String> {
+            static CELL: OnceLock<HashSet<String>> = OnceLock::new();
+            CELL.get_or_init(|| {
+                crate::prompt::words()
+                    .both(WordKind::$kind)
+                    .map(|word| key(word))
+                    .collect()
+            })
+        }
+    };
+}
+
+listed_words!(receipt_words, Receipt);
+listed_words!(payment_words, Payment);
+listed_words!(advance_words, Advance);
+listed_words!(expense_words, Expense);
+listed_words!(account_nouns, Account);
+listed_words!(buyer_words, Buyer);
+listed_words!(seller_words, Seller);
+
 words!(
     capital_words,
     [
@@ -216,46 +202,16 @@ words!(
     ]
 );
 words!(
-    account_nouns,
-    [
-        "khata",
-        "khatay",
-        "khaata",
-        "account",
-        "ledger",
-        "کھاتہ",
-        "کھاتا"
-    ]
-);
-words!(
-    buyer_words,
-    [
-        "gahak",
-        "gahik",
-        "customer",
-        "buyer",
-        "khareedar",
-        "khuridar",
-        "گاہک",
-        "خریدار"
-    ]
-);
-words!(
-    seller_words,
-    [
-        "bepari",
-        "beopari",
-        "byopari",
-        "seller",
-        "zamindar",
-        "bezgar",
-        "بیوپاری",
-        "زمیندار"
-    ]
-);
-words!(
     command_words,
     [
+        "kardo",
+        "krdo",
+        "kr",
+        "kro",
+        "kardein",
+        "karden",
+        "krden",
+        "likhdo",
         "khol",
         "kholo",
         "kholein",
@@ -269,6 +225,14 @@ words!(
         "likh",
         "likho",
         "likhna",
+        "likhni",
+        "karni",
+        "karna",
+        "krni",
+        "krna",
+        "لکھنی",
+        "کرنی",
+        "کرنا",
         "darj",
         "enter",
         "banao",
@@ -296,9 +260,48 @@ words!(
         "نئے",
         "شامل",
         "دو",
-        "دیں"
+        "دیں",
+        // Common spellings and slips of the same asks (plan 114 W5).
+        "krdordo",
+        "krdoo",
+        "krdy",
+        "krde",
+        "krdein",
+        "krdain",
+        "kardain",
+        "kardiya",
+        "kardia",
+        "kardi",
+        "krdiya",
+        "krdia",
+        "krdi",
+        "kerdo",
+        "bnao",
+        "bnado",
+        "banado",
+        "banaen",
+        "banayen",
+        "banayein",
+        "banwao",
+        "banwa",
+        "kholdo",
+        "khulwao",
+        "daldo",
+        "likhdein",
+        "likhden",
+        "likhwao",
+        "chahiye",
+        "chahye",
+        "چاہیے",
+        "بنا",
+        "کھلواؤ",
+        "لکھ",
+        "ڈالو"
     ]
 );
+// The words that name a record: "boon ke naam".
+// "alag", "الگ": "عمارت کا الگ حساب کھولو" asks for a new account too.
+words!(name_nouns, ["naam", "name", "nam", "نام", "alag", "الگ"]);
 words!(
     filler_words,
     [
@@ -307,7 +310,7 @@ words!(
         "from", "please", "plz", "zara", "jee", "ji", "aaj", "today", "naam", "name", "wala",
         "wali", "ya", "aur", "and", "ab", "bhi", "liye", "liay", "lie", "لیے", "ye", "yeh", "is",
         "us", "my", "mera", "meri", "hamari", "hamara", "کا", "کی", "کے", "کو", "سے", "نے", "میں",
-        "پر", "ایک", "ہے", "ہیں", "ذرا", "آج", "نام", "اور", "بھی", "یہ"
+        "پر", "ایک", "ہے", "ہیں", "ذرا", "آج", "نام", "اور", "بھی", "یہ",
     ]
 );
 // A word that makes the text a question, a report or something other than a new entry.
@@ -422,6 +425,12 @@ words!(
         "والے"
     ]
 );
+words!(from_words, ["se", "سے"]);
+words!(inside_words, ["mein", "me", "main", "men", "میں"]);
+words!(
+    new_marks,
+    ["add", "naya", "nayi", "naye", "new", "نیا", "نئی", "نئے"]
+);
 words!(
     possessive_words,
     ["ki", "ka", "ke", "کی", "کا", "کے", "wali", "والی"]
@@ -455,12 +464,19 @@ words!(
 // "dena" is never بنام: "5000 dena" means we owe it (جمع), or it is only the end of a command.
 words!(
     debit_words,
-    ["banam", "bnam", "debit", "dr", "بنام", "lena"]
+    [
+        "banam", "bnam", "debit", "dr", "بنام", "lena", "zimme", "zimmay", "zime", "zimma", "ذمے",
+        "ذمہ"
+    ]
 );
 // The side of a جنرل line is only the book word: "ko dena" and "se lena" are asked.
 words!(line_debit_words, ["banam", "bnam", "debit", "dr", "بنام"]);
 words!(credit_words, ["jama", "jmaa", "credit", "cr", "جمع"]);
 words!(shop_words, ["dukan", "dukaan", "shop", "دکان", "dukan ka"]);
+words!(opening_words, ["initial", "opening", "ابتدائی", "اوپننگ"]);
+words!(limit_words, ["limit", "had", "حد", "لمٹ"]);
+words!(household_words, ["ghar", "gharelu", "گھر", "گھریلو"]);
+words!(collect_words, ["ugrahi", "ugraahi", "اگراہی"]);
 words!(
     partner_words,
     [
@@ -622,6 +638,7 @@ pub(super) fn parts_of(text: &str) -> Vec<&str> {
 fn number_end(
     is_unit: impl Fn(usize) -> bool,
     is_number: impl Fn(usize) -> bool,
+    joins_hundreds: impl Fn(usize) -> bool,
     at: usize,
 ) -> usize {
     let mut end = at.saturating_add(1);
@@ -631,11 +648,31 @@ fn number_end(
             after_unit = true;
         } else if after_unit && is_number(end) && is_unit(end.saturating_add(1)) {
             after_unit = false;
+        } else if after_unit && joins_hundreds(end) {
+            // "25 hazar 500" is one amount: the number reader joins it, and so must its span.
+            after_unit = false;
         } else {
             return end;
         }
         end = end.saturating_add(1);
     }
+}
+
+/// True when a number is whole hundreds right after "hazar" and no word of a count follows it:
+/// the "500" of "25 hazar 500". `number_before` is the number of the "hazar" as typed; a fraction
+/// there ("2.5 hazar 500") is no join. Words are the lowercase keys, `raw` is as typed.
+fn joins_hundreds(
+    number_before: Option<&str>,
+    unit: Option<&str>,
+    raw: &str,
+    next: Option<&str>,
+) -> bool {
+    unit.is_some_and(guards::is_hazar_word)
+        && number_before.is_some_and(|n| !n.contains('.'))
+        && raw
+            .parse::<u32>()
+            .is_ok_and(|n| (100..1000).contains(&n) && n % 100 == 0)
+        && !next.is_some_and(figures::is_count_word)
 }
 
 /// "2nd", "3ری": the place of a thing, not a count of rupees.
@@ -685,6 +722,12 @@ pub(super) fn has_digit(word: &str) -> bool {
 
 /// Urdu ۰-۹ and Arabic ٠-٩ as 0-9, so a number typed on an Urdu keyboard is read as one.
 fn western_digits(text: &str) -> String {
+    // "das hazar" is `10 hazar`, "dedh lakh" is `1.5 lakh` (plan 114 C1).
+    figures::spell_numbers(&ascii_digits(text))
+}
+
+/// Urdu ۰-۹ and Arabic ٠-٩ as 0-9, and nothing else changed.
+pub(super) fn ascii_digits(text: &str) -> String {
     const URDU: &str = "۰۱۲۳۴۵۶۷۸۹";
     const ARABIC: &str = "٠١٢٣٤٥٦٧٨٩";
     text.chars()
@@ -720,12 +763,746 @@ pub(super) fn any(words: &HashSet<String>, tokens: &[Token]) -> bool {
 /// Example: `hear("akram se 5000 wasooli")` is a receipt whose words are `["akram"]`.
 #[must_use]
 pub fn hear(input: &str) -> Option<Request> {
+    read_request(input, false)
+}
+
+/// The most words of a message, or of one line of a list, that the app's own reader takes
+/// (plan 114 W1): a longer one is the model's.
+pub const MAX_QUICK_WORDS: usize = 12;
+
+/// True when a message is too long for the app's own reader.
+#[must_use]
+pub fn is_long(input: &str) -> bool {
+    tokens(input).len() > MAX_QUICK_WORDS
+}
+
+/// False when the words cannot be a name (plan 114 W2): more than six words, or words that ask for
+/// something, such as "banao", "khata", "account", "amount", "initial" or "krdo". "kharcha" may
+/// stand in a name, because a head of expenses is often called by it.
+#[must_use]
+pub fn can_be_a_name(words: &str) -> bool {
+    const ASKING: [&str; 6] = ["amount", "initial", "opening", "balance", "naam", "name"];
+    let toks = tokens(words);
+    let asking = |word: &str| {
+        // "do" is also a number word and part of a name.
+        (command_words().contains(word) && word != key("do") && word != key("دو"))
+            || account_nouns().contains(word)
+            || receipt_words().contains(word)
+            || payment_words().contains(word)
+            || advance_words().contains(word)
+            || buyer_words().contains(word)
+            || seller_words().contains(word)
+            || ASKING.iter().any(|w| key(w) == word)
+    };
+    toks.len() <= 6 && !toks.iter().any(|t| asking(&t.key))
+}
+
+/// True when the message asks for an entry or a record to be written ("... gahak bana ke khata
+/// kholo"), whether or not the app can read it (plan 114 W1). Such a message that the reader cannot
+/// place is the model's, never a lookup's "not found".
+#[must_use]
+pub fn asks_to_write(input: &str) -> bool {
+    let toks = tokens(input);
+    if input.contains('?')
+        || input.contains('؟')
+        || toks
+            .iter()
+            .any(|t| read_words().contains(&t.key) && !happened_words().contains(&t.key))
+        || toks
+            .iter()
+            .any(|t| t.key == key("print") || t.key == key("پرنٹ"))
+    {
+        return false;
+    }
+    let command = toks
+        .iter()
+        .any(|t| command_words().contains(&t.key) && t.key != key("do") && t.key != key("دو"));
+    let kind = [
+        account_nouns(),
+        buyer_words(),
+        seller_words(),
+        receipt_words(),
+        payment_words(),
+        advance_words(),
+        expense_words(),
+        name_nouns(),
+    ]
+    .iter()
+    .any(|words| any(words, &toks));
+    // "adnan sarmaya jama": a partner's money in, with no amount yet.
+    let capital = any(capital_words(), &toks) && any(credit_words(), &toks);
+    (command && kind) || capital
+}
+
+/// True for a command or a filler word: it names nothing ("لکھ", "do", "please").
+pub(in crate::draft) fn says_nothing(word: &str) -> bool {
+    let word = key(word);
+    command_words().contains(&word) || filler_words().contains(&word)
+}
+
+/// True when the message may ask for an entry to be written (plan 114 17.5): no question, and a
+/// command word, or an amount beside a word of an entry or of money. A write is never stopped by
+/// the daily limit (PRD FR-7.81).
+#[must_use]
+pub fn may_write(input: &str) -> bool {
+    if asks_a_question(input) {
+        return false;
+    }
+    let toks = tokens(input);
+    let command = toks
+        .iter()
+        .any(|t| command_words().contains(&t.key) && t.key != key("do") && t.key != key("دو"));
+    command
+        || ((says_money_kind(&toks) || any(collect_words(), &toks))
+            && !figures::question_numbers(input).is_empty())
+}
+
+/// A word that says money moved, or the kind of its entry.
+fn says_money_kind(toks: &[Token]) -> bool {
+    [
+        receipt_words(),
+        payment_words(),
+        advance_words(),
+        expense_words(),
+        gave_words(),
+        came_words(),
+        took_words(),
+        capital_words(),
+        withdrew_words(),
+    ]
+    .iter()
+    .any(|words| any(words, toks))
+}
+
+/// True when the words plainly speak of an opening balance: "initial", "opening", or who owes
+/// whom. "pehle" and "baqi" alone do not.
+pub(super) fn says_an_opening(input: &str) -> bool {
+    any(opening_words(), &tokens(input)) || opening_side_of(input).is_some()
+}
+
+words!(separate_words, ["alag", "alg", "elag", "الگ", "separate"]);
+words!(
+    paying_words,
+    [
+        "ada",
+        "adaigi",
+        "adayegi",
+        "adai",
+        "ادا",
+        "ادائیگی",
+        "payment",
+        "pay",
+        "paid",
+        "bhugtan",
+        "بھگتان"
+    ]
+);
+words!(
+    title_words,
+    [
+        "bhai",
+        "bhaijan",
+        "sahab",
+        "sahib",
+        "saab",
+        "ji",
+        "بھائی",
+        "صاحب",
+        "جی"
+    ]
+);
+
+/// True when the message says الگ کھاتہ: "khate" alone is the party's own account.
+pub(super) fn says_separate(input: &str) -> bool {
+    any(separate_words(), &tokens(input))
+}
+
+/// True when the message calls someone a person of ادھار رقم: "udhar wala banda", "qarz wale".
+pub(super) fn says_udhar_person(input: &str) -> bool {
+    const LENT: [&str; 5] = [
+        "udhar",
+        "udhaar",
+        "udhari",
+        "qarz",
+        "\u{0627}\u{062f}\u{06be}\u{0627}\u{0631}",
+    ];
+    const WALA: [&str; 6] = [
+        "wala",
+        "wale",
+        "wali",
+        "\u{0648}\u{0627}\u{0644}\u{0627}",
+        "\u{0648}\u{0627}\u{0644}\u{06d2}",
+        "\u{0648}\u{0627}\u{0644}\u{06cc}",
+    ];
+    let toks = tokens(input);
+    toks.windows(2).any(|pair| {
+        matches!(pair, [first, second]
+            if LENT.iter().any(|word| first.key == key(word))
+                && WALA.iter().any(|word| second.key == key(word)))
+    })
+}
+
+/// True when the message says وصولی, money that came in.
+pub(super) fn says_receipt(input: &str) -> bool {
+    tokens(input).iter().any(|t| {
+        receipt_words().contains(&t.key)
+            // The plural: "wasooliyan".
+            || ["wasool", "wasul", "vasool", "\u{0648}\u{0635}\u{0648}\u{0644}"]
+                .iter()
+                .any(|stem| t.key.starts_with(stem))
+    })
+}
+
+/// True when the message says ادائیگی, a payment made.
+pub(super) fn says_payment(input: &str) -> bool {
+    any(paying_words(), &tokens(input))
+}
+
+/// The name without the titles he put after it: "ehsan bhai" is "ehsan". A name that is only a
+/// title stays as it is.
+pub(super) fn without_titles(name: &str) -> String {
+    let kept: Vec<&str> = name
+        .split_whitespace()
+        .filter(|part| !title_words().contains(&key(part)))
+        .collect();
+    if kept.is_empty() {
+        name.to_owned()
+    } else {
+        kept.join(" ")
+    }
+}
+
+// Words the app checks the kind of an entry against (plan 114 Section 18.5): a kind the model
+// names is kept only when the message has a word for it.
+words!(
+    lent_words,
+    [
+        "udhar",
+        "udhaar",
+        "udhari",
+        "qarz",
+        "qarza",
+        "loan",
+        "ادھار",
+        "قرض"
+    ]
+);
+words!(
+    garden_nouns,
+    [
+        "bagh",
+        "baagh",
+        "bag",
+        "garden",
+        "theka",
+        "thekah",
+        "theke",
+        "qist",
+        "qisat",
+        "باغ",
+        "ٹھیکہ",
+        "ٹھیکا",
+        "ٹھیکے",
+        "قسط"
+    ]
+);
+words!(trip_nouns, ["safar", "trip", "سفر"]);
+words!(
+    cut_words,
+    [
+        "kaat", "kat", "kato", "kaato", "katwa", "minha", "cut", "deduct", "کاٹ", "کاٹو", "کٹ",
+        "منہا"
+    ]
+);
+words!(
+    create_words,
+    [
+        "banao",
+        "bana",
+        "banado",
+        "banaiye",
+        "banayen",
+        "banain",
+        "banana",
+        "naya",
+        "nayi",
+        "naye",
+        "nai",
+        "new",
+        "بنائیں",
+        "بناؤ",
+        "بنا",
+        "بنانا",
+        "نیا",
+        "نئی",
+        "نئے"
+    ]
+);
+words!(
+    khata_nouns,
+    [
+        "khata",
+        "khate",
+        "khatay",
+        "khatah",
+        "account",
+        "کھاتہ",
+        "کھاتے",
+        "اکاؤنٹ"
+    ]
+);
+words!(
+    filler_names,
+    [
+        "jo", "wo", "woh", "ye", "yeh", "us", "un", "is", "in", "جو", "وہ", "یہ", "اس", "ان"
+    ]
+);
+words!(wala_words, ["wala", "wale", "wali", "والا", "والے", "والی"]);
+words!(
+    withdrew_words,
+    [
+        "nikale",
+        "nikala",
+        "nikali",
+        "nikalwaye",
+        "nikalwa",
+        "نکالے",
+        "نکالا"
+    ]
+);
+
+/// True when the message says پیشگی.
+pub(super) fn says_advance(input: &str) -> bool {
+    any(advance_words(), &tokens(input))
+}
+
+/// True when the message says خرچہ.
+pub(super) fn says_expense(input: &str) -> bool {
+    any(expense_words(), &tokens(input))
+}
+
+/// True when the message says سرمایہ.
+pub(super) fn says_capital(input: &str) -> bool {
+    any(capital_words(), &tokens(input))
+}
+
+/// True when the message says ادھار.
+pub(super) fn says_lent(input: &str) -> bool {
+    any(lent_words(), &tokens(input))
+}
+
+/// True when the message says باغ, or a word of one (ٹھیکہ, قسط).
+pub(super) fn says_garden(input: &str) -> bool {
+    any(garden_nouns(), &tokens(input))
+}
+
+/// True when the message says سفر.
+pub(super) fn says_trip(input: &str) -> bool {
+    any(trip_nouns(), &tokens(input))
+}
+
+/// True when the message says to cut an amount from what is owed: "baqaye se kaat lo".
+pub(super) fn says_cut(input: &str) -> bool {
+    any(cut_words(), &tokens(input))
+}
+
+/// True when the message asks to make something new ("banao", "naya").
+pub(super) fn says_create(input: &str) -> bool {
+    any(create_words(), &tokens(input))
+}
+
+/// The name without the words that name the book it is in ("khandan ka khata" is "khandan"). A name
+/// that is only such words stays as it is.
+pub(super) fn without_khata_words(name: &str) -> String {
+    let kept: Vec<&str> = name
+        .split_whitespace()
+        .filter(|part| !khata_nouns().contains(&key(part)))
+        .collect();
+    if kept.is_empty() {
+        name.to_owned()
+    } else {
+        kept.join(" ")
+    }
+}
+
+/// The name without the words before it that point at him ("jo mani" is "mani").
+pub(super) fn without_pointers(name: &str) -> String {
+    let parts: Vec<&str> = name.split_whitespace().collect();
+    let skip = parts
+        .iter()
+        .take_while(|part| filler_names().contains(&key(part)))
+        .count();
+    if skip == 0 || skip >= parts.len() {
+        name.to_owned()
+    } else {
+        parts
+            .iter()
+            .skip(skip)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// The name without what follows "wala" ("ans wale fasal" is "ans"), and what followed it, unless
+/// the name is that of a garden or a trip ("pomp wala bagh").
+pub(super) fn before_wala(name: &str) -> (String, String) {
+    let parts: Vec<&str> = name.split_whitespace().collect();
+    let Some(at) = parts
+        .iter()
+        .position(|part| wala_words().contains(&key(part)))
+    else {
+        return (name.to_owned(), String::new());
+    };
+    let names_a_place = parts
+        .iter()
+        .skip(at)
+        .any(|part| garden_nouns().contains(&key(part)) || trip_nouns().contains(&key(part)));
+    let rest = parts
+        .iter()
+        .skip(at.saturating_add(1))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // "chai wale" is the man who sells tea: with nothing after "wale" it is the name.
+    if at == 0 || names_a_place || rest.is_empty() {
+        return (name.to_owned(), String::new());
+    }
+    (
+        parts.iter().take(at).copied().collect::<Vec<_>>().join(" "),
+        rest,
+    )
+}
+
+/// The name without the word that says what he is ("boon gahaq" is "boon", a buyer; "sharif kisan"
+/// is "sharif", a seller). A name that is only such words stays as it is.
+pub(super) fn without_role_words(name: &str) -> (String, Option<&'static str>) {
+    let mut role = None;
+    let kept: Vec<&str> = name
+        .split_whitespace()
+        .filter(|part| {
+            let k = key(part);
+            if buyer_words().contains(&k) {
+                role = Some("buyer");
+                false
+            } else if seller_words().contains(&k) {
+                role = Some("seller");
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
+    if kept.is_empty() {
+        (name.to_owned(), None)
+    } else {
+        (kept.join(" "), role)
+    }
+}
+
+/// True when the message calls an account الگ کھاتہ: "alag" with a word for the book.
+pub(super) fn says_separate_book(input: &str) -> bool {
+    let toks = tokens(input);
+    any(separate_words(), &toks) && any(khata_nouns(), &toks)
+}
+
+/// True when the message says a bill or a head of expense by its bill word.
+pub(super) fn says_bill(input: &str) -> bool {
+    any(bill_words(), &tokens(input))
+}
+
+/// True when a word of a kind of entry stands before "mein" and a word that adds comes after it:
+/// "ans ki wasooli mein 2000 aur jor do" changes an entry that exists.
+pub(super) fn adds_into_an_entry(input: &str) -> bool {
+    let toks = tokens(&western_digits(input));
+    toks.iter().enumerate().any(|(at, t)| {
+        inside_words().contains(&t.key)
+            && (at.saturating_sub(2)..at)
+                .filter_map(|i| toks.get(i))
+                .any(|before| {
+                    receipt_words().contains(&before.key)
+                        || payment_words().contains(&before.key)
+                        || advance_words().contains(&before.key)
+                })
+            && toks.iter().skip(at.saturating_add(1)).take(5).any(|after| {
+                matches!(
+                    after.key.as_str(),
+                    "jor"
+                        | "jod"
+                        | "jodo"
+                        | "jorna"
+                        | "add"
+                        | "\u{062c}\u{0648}\u{0691}"
+                        | "\u{062c}\u{0648}\u{0691}\u{0648}"
+                )
+            })
+    })
+}
+
+words!(when_words, ["kal", "parson", "پرسوں", "کل"]);
+words!(told_bill_words, ["bill", "بل", "qist", "قسط"]);
+
+/// True for a question that really asks: a "?" or a word that asks. "kal" and "hui" only say when:
+/// "ehsan ko kal 5000 diye thay" asks nothing.
+pub(super) fn asks_for_real(input: &str) -> bool {
+    input.contains('?')
+        || input.contains('\u{061f}')
+        || tokens(input).iter().any(|t| {
+            read_words().contains(&t.key)
+                && !happened_words().contains(&t.key)
+                && !when_words().contains(&t.key)
+        })
+        || tokens(input)
+            .iter()
+            .any(|t| t.key == key("print") || t.key == key("\u{067e}\u{0631}\u{0646}\u{0679}"))
+}
+
+/// True when the message tells that money moved or a bill came, with an amount, and asks nothing:
+/// "ehsan ko kal 5000 diye thay", "bijli ka bill 3000". It is a write in any tense.
+pub(super) fn tells_money_with_amount(input: &str) -> bool {
+    let toks = tokens(input);
+    !asks_for_real(input)
+        && (says_money_kind(&toks) || any(told_bill_words(), &toks))
+        && !figures::question_numbers(&money_words(input)).is_empty()
+}
+
+words!(
+    venture_write_words,
+    [
+        "naya",
+        "nayi",
+        "naye",
+        "nai",
+        "نیا",
+        "نئی",
+        "نئے",
+        "shuru",
+        "شروع",
+        "qist",
+        "قسط",
+        "kharida",
+        "kharidi",
+        "kharide",
+        "خریدا",
+        "deni",
+        "dena",
+        "dene",
+        "دینی",
+        "دینا",
+        "kharcha",
+        "خرچہ",
+        "banao",
+        "bana",
+        "band",
+        "بنائیں",
+        "بنا",
+        "بند"
+    ]
+);
+
+/// True for a short line that is a name and a number and asks nothing ("saeed 5000", "usman ke
+/// 5000"), or a garden or trip with a word that starts or pays something ("naya safar lahore
+/// mandi", "bagh ki qist deni hai"). Nobody asks a question that way.
+pub(super) fn tells_a_short_write(input: &str) -> bool {
+    if asks_for_real(input) {
+        return false;
+    }
+    let toks = tokens(input);
+    let numbers = figures::question_numbers(&money_words(input)).len();
+    let words = toks.iter().filter(|t| !has_digit(&t.raw)).count();
+    // "rahim banana-2" names a lot: a word glued to its number with a dash is no amount.
+    let lot_name = toks.iter().any(|t| {
+        t.raw.contains('-')
+            && t.raw.chars().any(char::is_alphabetic)
+            && t.raw.chars().any(|c| c.is_ascii_digit())
+    });
+    (numbers == 1 && (1..=3).contains(&words) && !lot_name)
+        || (names_a_venture(input) && any(venture_write_words(), &toks))
+}
+
+/// True when the message speaks of a credit limit.
+pub(super) fn says_a_limit(input: &str) -> bool {
+    any(limit_words(), &tokens(input))
+}
+
+/// "haroon ka balance 50,000 likh do": a balance to set, and no money that moved. Nobody types a
+/// balance: the app refuses it.
+pub(super) fn sets_a_balance(input: &str) -> bool {
+    let toks = tokens(input);
+    // "5000 ka hisab likho" writes an entry: "hisab" alone is no balance.
+    let entry = [key("hisab"), key("hisaab"), key("حساب")];
+    toks.iter()
+        .any(|t| balance_words().contains(&t.key) && !entry.contains(&t.key))
+        && !says_money_kind(&toks)
+}
+
+/// True for a question or a request to print: neither asks to write. "paise aa gaye" is no question.
+pub(super) fn asks_a_question(input: &str) -> bool {
+    let toks = tokens(input);
+    input.contains('?')
+        || input.contains('؟')
+        || toks
+            .iter()
+            .any(|t| read_words().contains(&t.key) && !happened_words().contains(&t.key))
+        || toks
+            .iter()
+            .any(|t| t.key == key("print") || t.key == key("پرنٹ"))
+}
+
+/// Like [`hear`] for one line of a message that says it is new as a whole ("haroon ki wasooli 10k or
+/// ans ki 20k add krdo": the "add" is at the end, the "ki wasooli" at the start).
+#[must_use]
+pub fn hear_as_new(input: &str) -> Option<Request> {
+    read_request(input, true)
+}
+
+/// A name and one amount and no word that says what kind of entry it is ("akram 5000"): the card of
+/// an entry whose type is asked (plan 114 S11). `None` for anything the app reads as a request, as a
+/// change or as a question, or when it holds more than a short name. The caller checks that the name
+/// is one account.
+///
+/// Example: `hear_untyped("akram 5000")` has the words `["akram"]`; `hear_untyped("akram ka bakaya")`
+/// is `None`.
+#[must_use]
+pub fn hear_untyped(input: &str) -> Option<Request> {
     let western = western_digits(input);
     let typed = western.trim();
     if typed.is_empty() || typed.contains('?') || typed.contains('؟') {
         return None;
     }
+    if hear(typed).is_some() || says_edit(typed) || hear_edit(typed).is_some() {
+        return None;
+    }
     let toks = tokens(typed);
+    if toks.iter().any(|t| is_phone(&t.raw) || is_code(&t.raw)) {
+        return None;
+    }
+    let words: Vec<String> = strip_numbers(typed)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    if words.is_empty() || words.len() > 3 {
+        return None;
+    }
+    Some(Request {
+        intent: Intent::Receipt,
+        words,
+        numbers_text: money_words(typed),
+        phone: None,
+        opening_side: None,
+        extras: Vec::new(),
+        lines: Vec::new(),
+        day: None,
+    })
+}
+
+/// True when the words of a voucher disagree with its kind: "akram ko 5000 wasooli" (a receipt, but
+/// "ko" says the money goes to him) and "akram se 5000 adaigi" (a payment, but "se" says it comes from
+/// him). A verb ("diye", "aaye", "liye") settles the way, so such a message is not a conflict. The
+/// card then asks the type (plan 114 S12).
+#[must_use]
+pub fn type_conflicts(input: &str, intent: Intent) -> bool {
+    let toks = tokens(&western_digits(input));
+    if any(gave_words(), &toks) || any(came_words(), &toks) || any(took_words(), &toks) {
+        return false;
+    }
+    let before_number = |words: &HashSet<String>| {
+        toks.windows(2).any(|pair| match pair {
+            [word, number] => words.contains(&word.key) && has_digit(&number.raw),
+            _ => false,
+        })
+    };
+    match intent {
+        Intent::Receipt => before_number(to_words()),
+        Intent::Payment => before_number(from_words()),
+        _ => false,
+    }
+}
+
+/// True when the words say the entry is new: "haroon ki wasooli 10k add krdo" is a new voucher, where
+/// "akram ki wasooli ko 3000 kar do" and "akram ki wasooli mein 2000 add kar do" are changes. "add"
+/// counts unless "mein" is just before it; "naya" counts only right before the kind word ("nayi
+/// wasooli"), never before "amount". A "ko" right after the kind word is always a change.
+#[must_use]
+pub fn says_new(input: &str) -> bool {
+    new_mark_of(&tokens(&western_digits(input)))
+}
+
+/// True when the words of one part carry a mark of a change to a saved entry: "ko" right after the
+/// kind word ("akram ki wasooli ko 3000 kar do") or "mein" before "add" ("wasooli mein 2000 add").
+/// A list never reads such a part as a new entry, whatever its last part says (money agent, plan 114).
+#[must_use]
+pub fn has_edit_mark(input: &str) -> bool {
+    let toks = tokens(&western_digits(input));
+    kind_then_ko(&toks)
+        || toks.iter().enumerate().any(|(at, t)| {
+            t.key == "add"
+                && (at.saturating_sub(2)..at)
+                    .filter_map(|i| toks.get(i))
+                    .any(|before| inside_words().contains(&before.key))
+        })
+}
+
+fn new_mark_of(toks: &[Token]) -> bool {
+    if kind_then_ko(toks) {
+        return false;
+    }
+    toks.iter().enumerate().any(|(at, t)| {
+        if !new_marks().contains(&t.key) {
+            return false;
+        }
+        if t.key == "add" {
+            // "mein 2000 add kar do": a number added to a saved entry.
+            return !(at.saturating_sub(2)..at)
+                .filter_map(|i| toks.get(i))
+                .any(|before| inside_words().contains(&before.key));
+        }
+        toks.get(at.saturating_add(1)).is_some_and(|next| {
+            receipt_words().contains(&next.key)
+                || payment_words().contains(&next.key)
+                || advance_words().contains(&next.key)
+        })
+    })
+}
+
+/// "akram ki wasooli ko 3000": the "ko" right after the kind word names a saved entry to change.
+fn kind_then_ko(toks: &[Token]) -> bool {
+    toks.windows(2).any(|pair| {
+        pair.first().is_some_and(|kind| {
+            receipt_words().contains(&kind.key)
+                || payment_words().contains(&kind.key)
+                || advance_words().contains(&kind.key)
+        }) && pair
+            .get(1)
+            .is_some_and(|next| matches!(next.key.as_str(), "ko" | "کو"))
+    })
+}
+
+fn read_request(input: &str, as_new: bool) -> Option<Request> {
+    // "nahi diya", "mat kholna": nothing was done, so nothing is written (break run K04, N05).
+    if says_not_done(input) {
+        return None;
+    }
+    // A number word right after an amount ("10 hazar das bagh"): a name word may be taken as a
+    // number, so the app does not read the party. The model reads it (money agent, plan 114).
+    if figures::number_after_scale(&ascii_digits(input)) {
+        return None;
+    }
+    let western = western_digits(input);
+    let typed = western.trim();
+    if typed.is_empty() || typed.contains('?') || typed.contains('؟') {
+        return None;
+    }
+    let mut toks = tokens(typed);
+    // "do" is "give" and also "two" ("دو لاکھ"): a number word spelled as digits never takes the
+    // command away.
+    if !any(command_words(), &toks)
+        && let Some(command) = tokens(&ascii_digits(input))
+            .into_iter()
+            .find(|t| command_words().contains(&t.key))
+    {
+        toks.push(command);
+    }
     // "wala" is a word of an edit ("akram ki wali wasooli"), but "ادھار رقم والا" is a new person.
     // "hui", "gayi" say that a thing happened ("wasooli hui", "maal kharab ho gayi"): that is a
     // statement to write down (FR-7.94), not a question. A question has its own word or a mark.
@@ -781,10 +1558,11 @@ pub fn hear(input: &str) -> Option<Request> {
                 })?;
                 // "10000 ki wasooli likho" and "100 ki adaigi" are new vouchers: the amount stands
                 // before the possessive. Only a name before it ("akram ki wasooli") is an entry.
-                if at
-                    .checked_sub(1)
-                    .and_then(|before| toks.get(before))
-                    .is_some_and(|before| possessive_words().contains(&before.key))
+                if !((as_new && !kind_then_ko(&toks)) || new_mark_of(&toks))
+                    && at
+                        .checked_sub(1)
+                        .and_then(|before| toks.get(before))
+                        .is_some_and(|before| possessive_words().contains(&before.key))
                     && !at
                         .checked_sub(2)
                         .and_then(|number| toks.get(number))
@@ -792,7 +1570,17 @@ pub fn hear(input: &str) -> Option<Request> {
                 {
                     return None;
                 }
-                if !(has_number || has_command || button_of(typed).is_some()) {
+                // "arshad se wasooli", "rahim ko adaigi": a name, "se" or "ko" and the kind with
+                // nothing after it. It is a line with no amount, which asks "کتنی؟" (plan 114 S2).
+                let named_only = at.checked_add(1) == Some(toks.len())
+                    && at >= 2
+                    && at
+                        .checked_sub(1)
+                        .and_then(|before| toks.get(before))
+                        .is_some_and(|b| {
+                            from_words().contains(&b.key) || to_words().contains(&b.key)
+                        });
+                if !(has_number || has_command || named_only || button_of(typed).is_some()) {
                     return None;
                 }
                 match which {
@@ -802,7 +1590,9 @@ pub fn hear(input: &str) -> Option<Request> {
                 }
             }
             3 => {
-                if !(has_number || has_command) {
+                // "ghar ke kharch ke liye" is a partner's own expense, not the shop's: the model
+                // reads whose it is.
+                if !(has_number || has_command) || any(household_words(), &toks) {
                     return None;
                 }
                 let kind = if any(return_words(), &toks) && any(partner_words(), &toks) {
@@ -961,6 +1751,15 @@ pub(super) fn quoted(said: &str, wanted: &str) -> Option<String> {
         })
 }
 
+/// True when the words say money without a number ("hazar", "لاکھ", "sau"). A single "k" is left
+/// out: it may be a name's letter.
+pub(super) fn says_money(toks: &[Token]) -> bool {
+    toks.iter().any(|t| {
+        (t.key != "k" && unit_words().contains(&t.key))
+            || ["sau", "سو"].iter().any(|word| key(word) == t.key)
+    })
+}
+
 /// The words without their days, phones and codes, so none of their digits is read as money.
 pub(super) fn money_words(input: &str) -> String {
     let cleaned = without_day_words(input);
@@ -1035,44 +1834,9 @@ pub(super) enum MoneyWay {
     In,
 }
 
-/// Which way the amount went, only where the words leave no doubt: the amount stands between "ko",
-/// "ne" or "se" and its verb. "akram ko 5000 diye" is out; "akram ne 5000 diye" and "akram se 5000
-/// aaye" are in. Anything else, and money that came back, says nothing.
+/// Which way the amount went, only where the words leave no doubt (see `guards::money_way_of`).
 pub(super) fn money_way(input: &str) -> Option<MoneyWay> {
-    let toks = tokens(&western_digits(input));
-    if any(return_words(), &toks) {
-        return None;
-    }
-    // "akram ne" is another person; "ہم نے" is the shop itself.
-    let by_another = toks.windows(2).any(|pair| match pair {
-        [before, word] => by_words().contains(&word.key) && !we_words().contains(&before.key),
-        _ => false,
-    });
-    let has = |words| any(words, &toks);
-    toks.iter()
-        .enumerate()
-        .filter(|(_, t)| has_digit(&t.raw))
-        .find_map(|(at, _)| {
-            let before = at.checked_sub(1).and_then(|i| toks.get(i))?;
-            let verb = toks
-                .iter()
-                .skip(at.saturating_add(1))
-                .find(|t| !unit_words().contains(&t.key))?;
-            let gave = gave_words().contains(&verb.key);
-            let received = came_words().contains(&verb.key) || took_words().contains(&verb.key);
-            if gave && to_words().contains(&before.key) && !by_another {
-                Some(MoneyWay::Out)
-            } else if (gave && by_words().contains(&before.key) && by_another && !has(to_words()))
-                || (received
-                    && out_of_words().contains(&before.key)
-                    && !has(by_words())
-                    && !has(to_words()))
-            {
-                Some(MoneyWay::In)
-            } else {
-                None
-            }
-        })
+    guards::money_way_of(input)
 }
 
 // "usko 5000 lena hai" is money he is to get.
@@ -1094,9 +1858,119 @@ fn debit_at(toks: &[Token], at: usize) -> bool {
     })
 }
 
+/// The side of "us ne dene hain" and "lene hain" (بنام), and of "us ke hain" and "hum ne dene
+/// hain" (جمع). `None` when the words say neither, or both.
+fn owed_side(toks: &[Token]) -> Option<&'static str> {
+    let pair = |first: &[&str], second: &[&str]| {
+        toks.windows(2).any(|p| match p {
+            [a, b] => {
+                first.iter().any(|w| key(w) == a.key) && second.iter().any(|w| key(w) == b.key)
+            }
+            _ => false,
+        })
+    };
+    let one = |words: &[&str]| toks.iter().any(|t| words.iter().any(|w| key(w) == t.key));
+    let gives = one(&["dene", "دینے"]);
+    let takes = one(&["lene", "لینے"]);
+    // "lene dene" is dealings and says no side.
+    if gives == takes {
+        // "pehle ka baqaya dhai lakh unka dena hai": what we have to give him is his, whatever else
+        // the words say, unless a "se lena" says he owes us.
+        let to_give = one(&["dena", "deni", "دینا", "دینی"])
+            && one(&[
+                "unka", "uska", "inka", "iska", "unki", "uski", "unko", "usko", "inko", "isko",
+            ])
+            && !one(&["lena", "leni", "لینا", "لینی"])
+            && !(0..toks.len()).any(|at| debit_at(toks, at));
+        if to_give {
+            return Some("cr");
+        }
+        // "us ke 5000 hain" and "5000 us ke hain": the money is his. "us ke account main" is not.
+        let theirs = toks.iter().enumerate().any(|(at, t)| {
+            let his = ["uske", "unke"].iter().any(|w| key(w) == t.key)
+                || ((t.key == key("ke") || t.key == key("کے"))
+                    && at
+                        .checked_sub(1)
+                        .and_then(|b| toks.get(b))
+                        .is_some_and(|b| ["us", "uss", "اس"].iter().any(|w| key(w) == b.key)));
+            his && toks.get(at.saturating_add(1)).is_some_and(|next| {
+                has_digit(&next.raw)
+                    || ["hain", "hai", "ہیں", "ہے"]
+                        .iter()
+                        .any(|w| key(w) == next.key)
+            })
+        });
+        // "us ke 5000 baqaya hain", "udhaar", "zimme": that may be money he owes, so "us ke" alone
+        // does not make it his.
+        let owing = (0..toks.len()).any(|at| debit_at(toks, at))
+            || any(balance_words(), toks)
+            || one(&[
+                "udhaar",
+                "udhar",
+                "zimme",
+                "zimmay",
+                "zimma",
+                "ادھار",
+                "ذمے",
+                "ذمہ",
+            ]);
+        return (theirs && !gives && !owing && one(&["hain", "hai", "ہیں", "ہے"])).then_some("cr");
+    }
+    // Who "ne" speaks of: us ("hum ne", "hum dono ne"), or him. A name before it ("rahim ne") is
+    // him. "main" and "میں" also mean "in" ("khate main rahim ne"), so only the word right before
+    // "ne" is read, or the one before "dono", "log" or "sab".
+    let ours = ["hum", "ham", "main", "ہم", "میں"];
+    let together = [
+        "dono",
+        "log",
+        "logon",
+        "logo",
+        "sab",
+        "دونوں",
+        "لوگ",
+        "لوگوں",
+        "سب",
+    ];
+    let said_ne = |mine: bool| {
+        toks.iter().enumerate().any(|(at, t)| {
+            if !["ne", "نے"].iter().any(|w| key(w) == t.key) {
+                return false;
+            }
+            let word = |back: usize| at.checked_sub(back).and_then(|b| toks.get(b));
+            let Some(before) = word(1) else {
+                return false;
+            };
+            let subject = if together.iter().any(|w| key(w) == before.key) {
+                word(2)
+            } else {
+                Some(before)
+            };
+            subject.is_some_and(|s| ours.iter().any(|w| key(w) == s.key)) == mine
+        })
+    };
+    let he = said_ne(false) || one(&["usne", "unhone"]);
+    let we = said_ne(true) || one(&["humne", "maine"]);
+    // "akram ko 5000 lene hain": akram is to take it, so "lene" alone does not say it is ours.
+    let named_ko = one(&["ko", "کو"]);
+    let from_him = pair(&["us", "uss", "اس"], &["se", "سے"]);
+    let to_him = pair(&["us", "uss", "اس"], &["ko", "کو"]) || one(&["usko"]);
+    match (he, we) {
+        (true, false) => Some(if gives { "dr" } else { "cr" }),
+        (false, true) => Some(if gives { "cr" } else { "dr" }),
+        (false, false) if takes && !to_him && !named_ko => Some("dr"),
+        (false, false) if takes => None,
+        (false, false) if to_him && !from_him => Some("cr"),
+        _ => None,
+    }
+}
+
 /// "dr" or "cr", when the words say clearly which side an opening balance is on.
 pub(super) fn opening_side_of(input: &str) -> Option<&'static str> {
     let toks = tokens(input);
+    // "us ne dene hain": who owes is said by who must give or take (plan 114 W7).
+    if let Some(side) = owed_side(&toks) {
+        return Some(side);
+    }
     let debit = (0..toks.len()).any(|at| debit_at(&toks, at));
     match (debit, any(credit_words(), &toks)) {
         (true, false) => Some("dr"),
@@ -1184,7 +2058,7 @@ pub fn hear_correction(input: &str) -> Option<Correction> {
 /// a name to find.
 #[must_use]
 pub fn strip_numbers(input: &str) -> String {
-    tokens(input)
+    tokens(&western_digits(input))
         .into_iter()
         .filter(|t| {
             !has_digit(&t.raw)
@@ -1310,6 +2184,19 @@ mod tests {
     fn the_other_vouchers() {
         assert_eq!(heard("rahim ko 4000 adaigi").intent, Intent::Payment);
         assert_eq!(heard("rahim ko 4000 peshgi do").intent, Intent::Advance);
+        // No amount said: the line is still opened and asks it (plan 114 S2).
+        for (text, intent) in [
+            ("arshad se wasooli", Intent::Receipt),
+            ("rahim ko adaigi", Intent::Payment),
+            ("karim ko peshgi", Intent::Advance),
+            ("اکرم سے وصولی", Intent::Receipt),
+        ] {
+            assert_eq!(heard(text).intent, intent, "{text}");
+        }
+        // A question, or words after the kind, are no new line.
+        for text in ["arshad se wasooli ki detail", "kis se wasooli", "wasooli"] {
+            assert!(hear(text).is_none(), "{text}");
+        }
         assert_eq!(
             heard("kharcha add karo").intent,
             Intent::Expense(None),
@@ -1463,5 +2350,61 @@ mod tests {
         assert_eq!(choice_of("opening_side", "jama"), Some("cr"));
         assert_eq!(choice_of("opening_side", "koi nahi"), Some("none"));
         assert_eq!(choice_of("head", "bijli"), None);
+        // Plan 114 W5: every mandi word for a buyer and a seller answers the type.
+        for word in ["gahaq", "grahak", "kharidar", "گاہک"] {
+            assert_eq!(choice_of("kind", word), Some("buyer"), "{word}");
+        }
+        for word in ["byopari", "zamindar", "kisan", "بیوپاری"] {
+            assert_eq!(choice_of("kind", word), Some("seller"), "{word}");
+        }
+    }
+
+    // Plan 114 W7: the side of an opening balance only when the words say who owes.
+    #[test]
+    fn the_side_of_a_new_account_is_who_must_give() {
+        let dr = [
+            "us ne 5000 dene hain",
+            "us ne hamare 5000 dene hain",
+            "usne dene hain",
+            "5000 lene hain",
+            "hum ne us se 5000 lene hain",
+            "us se lene hain",
+            "اس نے 5000 دینے ہیں",
+            // A name before "ne" is him, and a word of owing beats "us ke".
+            "arshad ne 5000 dene hain",
+        ];
+        let cr = [
+            "us ke 5000 hain",
+            "uske hain 5000",
+            "hum ne dene hain 5000",
+            "hum ne us ke 5000 dene hain",
+            "us ko 5000 dene hain",
+            "5000 dene hain hum ne",
+            "ہم نے دینے ہیں",
+            "rahim ne 10000 lene hain",
+            "arshad ne lene hain 5000",
+            "hum dono ne 10000 dene hain",
+            "khate main rahim ne 10000 lene hain",
+            "کھاتے میں رحیم نے 10000 لینے ہیں",
+        ];
+        for words in dr {
+            assert_eq!(opening_side_of(words), Some("dr"), "{words}");
+        }
+        for words in cr {
+            assert_eq!(opening_side_of(words), Some("cr"), "{words}");
+        }
+        for words in [
+            "us ke sath lene dene ka hisab",
+            "us ke account main purana baqaya 20000 hai",
+            "uske khate mein 5000 hai",
+            "5000 ka khata",
+            "dene hain 5000",
+            // Akram is to take it, or we of him: the card asks.
+            "akram ko 5000 lene hain",
+            "us ke 5000 baqaya hain",
+            "us ke 5000 udhaar hain",
+        ] {
+            assert_eq!(opening_side_of(words), None, "{words}");
+        }
     }
 }

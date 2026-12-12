@@ -10,6 +10,8 @@
 mod common;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/told.rs"]
+mod told;
 #[path = "support/worked.rs"]
 mod worked;
 #[allow(dead_code)]
@@ -24,13 +26,14 @@ use mandi_assistant::draft::list::{
 };
 use mandi_assistant::draft::{
     AssistantDraftAnswerInput, AssistantDraftCloseInput, DraftAction, DraftCard, DraftCloseOutcome,
-    engine,
+    DraftMode, engine,
 };
 use mandi_assistant::step::AssistantStep;
-use mandi_services::core::error::ErrorCode;
+use mandi_services::core::error::{ErrorCode, ErrorValue};
 use mandi_services::core::origin::Origin;
 use mandi_services::{ServiceError, cash, origin, vouchers};
 use serde_json::{Value, json};
+use told::{told, told_many};
 
 fn ready() -> Harness {
     let h = Harness::day();
@@ -160,10 +163,15 @@ fn answer_row(
 fn e2e_82_three_receipts_make_a_list_two_are_saved_one_by_one_and_the_unknown_one_waits() {
     let h = ready();
     assert_eq!(cash_rupees(&h), 58_484);
-    let reply = say(
+    let reply = told_many(
         &h,
         "aaj ki wasooliyan: akram 1000, arshad 2000, faraz 500",
         None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n3")]),
+        ],
     );
     let rows = list_of(&reply);
     assert_eq!(rows.rows.len(), 3);
@@ -265,39 +273,199 @@ fn rows_of_other_kinds_are_listed_with_money_in_and_out_told_apart() {
 
 // ---- what is not a list ---------------------------------------------------------------------
 
+/// Plan 114 L6 and 17.5: a part the app does not read sends the message to the model. Chatter with
+/// no amount adds no line and nothing is asked.
 #[test]
-fn a_line_that_is_no_entry_drafts_nothing_and_is_given_back() {
+fn a_list_with_chatter_beside_it_is_read_by_the_model() {
     let h = ready();
-    let reply = say(
+    let reply = told_many(
         &h,
         "aaj ki wasooliyan: akram 5000, arshad 3000, baqi baad mein dekhenge",
         None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+        ],
     );
     let rows = list_of(&reply);
-    assert!(rows.rows.is_empty());
-    assert_eq!(rows.unread, ["baqi baad mein dekhenge"]);
-    assert_eq!(count(&h, "SELECT COUNT(*) FROM assistant_drafts"), 0);
+    assert_eq!(rows.rows.len(), 2);
+    assert_eq!(rows.rows[0].amount, Some(paisa(5_000)));
+    assert_eq!(rows.rows[1].amount, Some(paisa(3_000)));
+    assert!(rows.unread.is_empty(), "{rows:#?}");
 }
 
+/// F3: an amount that no line of the model took is given back with its words, never dropped.
 #[test]
-fn more_than_thirty_entries_draft_nothing() {
+fn a_line_the_model_leaves_unclear_is_given_back_to_the_owner() {
     let h = ready();
-    let parts: Vec<String> = (0..31).map(|n| format!("akram {}", 100 + n)).collect();
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 5000, arshad 3000, 500 wala hisab",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+        ],
+    );
+    let rows = list_of(&reply);
+    assert_eq!(rows.rows.len(), 2);
+    assert_eq!(rows.unread, ["500 wala hisab"]);
+    let saved = count(&h, "SELECT COUNT(*) FROM vouchers");
+    // With one line only too: a list of that line and the part left out, not a lone card.
+    let one = told(
+        &h,
+        "akram se 1000 wasooli, arshad ko 2000",
+        None,
+        "receipt",
+        &[("party", "akram"), ("amount", "q.n1")],
+    );
+    let rows = list_of(&one);
+    assert_eq!(rows.rows.len(), 1);
+    assert_eq!(rows.rows[0].amount, Some(paisa(1_000)));
+    assert_eq!(rows.unread, ["arshad ko 2000"]);
+    assert_eq!(count(&h, "SELECT COUNT(*) FROM vouchers"), saved);
+}
+
+/// Lines of one amount are told apart by their place, so the line given back is the one left out:
+/// naming another would have the Owner add a line twice.
+#[test]
+fn of_lines_with_one_amount_the_one_left_out_is_the_one_given_back() {
+    let h = ready();
+    let message = "aaj ki wasooliyan: akram 5000, arshad 5000, faraz 5000 wala hisab";
+    let reply = told_many(
+        &h,
+        message,
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n3")]),
+        ],
+    );
+    assert_eq!(list_of(&reply).unread, ["arshad 5000"]);
+    // The model naming one number for two lines of that amount leaves nothing out.
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 5000, arshad 5000 wala hisab",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n1")]),
+        ],
+    );
+    assert!(list_of(&reply).unread.is_empty());
+}
+
+/// A line of the message stands for one row. A model that names one line twice, or leaves a middle
+/// line out, never adds money twice or drops the line without a word (money check of plan 114).
+#[test]
+fn one_line_of_the_message_is_one_row_whatever_number_the_model_names() {
+    let h = ready();
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 5000, arshad 3000 wala hisab",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+        ],
+    );
+    let rows = list_of(&reply);
+    assert_eq!(rows.rows[0].amount, Some(paisa(5_000)));
+    assert_eq!(rows.rows[1].amount, None, "asked, not added twice");
+    assert_eq!(rows.unread, ["arshad 3000 wala hisab"]);
+    // The model takes the wrong numbers for the rows: the line without a row is still the one given
+    // back, by its party.
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 5000, arshad 5000, faraz 5000 wala hisab",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n2")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n1")]),
+        ],
+    );
+    assert_eq!(list_of(&reply).unread, ["arshad 5000"]);
+}
+
+/// Entries typed with no comma between them: a number goes to the name before it, and a model that
+/// swaps them leaves both rows asking.
+#[test]
+fn entries_with_no_comma_never_swap_their_amounts() {
+    let h = ready();
+    let message = "akram se 5000 arshad se 3000 wasooli";
+    let right = told_many(
+        &h,
+        message,
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+        ],
+    );
+    let rows = list_of(&right);
+    assert_eq!(rows.rows[0].amount, Some(paisa(5_000)), "{rows:#?}");
+    assert_eq!(rows.rows[1].amount, Some(paisa(3_000)), "{rows:#?}");
+    let swapped = told_many(
+        &h,
+        message,
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n2")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n1")]),
+        ],
+    );
+    let rows = list_of(&swapped);
+    assert_eq!(rows.rows[0].amount, None, "{rows:#?}");
+    assert_eq!(rows.rows[1].amount, None, "{rows:#?}");
+    assert_eq!(rows.totals.count, 0);
+}
+
+/// Two numbers in one line: which one is the money is the Owner's to say.
+#[test]
+fn a_count_in_a_line_is_never_taken_for_the_amount() {
+    let h = ready();
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 5000, arshad 12 peti 3000",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+        ],
+    );
+    let rows = list_of(&reply);
+    assert_eq!(rows.rows[0].amount, Some(paisa(5_000)));
+    assert_eq!(rows.rows[1].amount, None, "{rows:#?}");
+    assert_eq!(rows.totals.count, 1);
+}
+
+/// Plan 114 L5 (Umar, 10-12-2026): one message takes up to 50 lines. A 51st is not drafted: the
+/// first 50 are, and the list says the rest is to be sent in the next message (`too_many`).
+#[test]
+fn more_than_fifty_entries_draft_the_first_fifty() {
+    let h = ready();
+    let parts: Vec<String> = (0..51).map(|n| format!("akram {}", 100 + n)).collect();
     let reply = say(
         &h,
         &format!("aaj ki wasooliyan: {}", parts.join(", ")),
         None,
     );
     let rows = list_of(&reply);
-    assert!(rows.rows.is_empty() && rows.too_many);
-    assert_eq!(count(&h, "SELECT COUNT(*) FROM assistant_drafts"), 0);
-    // Thirty are a list.
-    let thirty = say(
+    assert_eq!(rows.rows.len(), 50, "{rows:#?}");
+    assert!(rows.too_many);
+    assert_eq!(count(&h, "SELECT COUNT(*) FROM assistant_drafts"), 50);
+    // The 50th line is the last one drafted: amount 149, not the 51st (150).
+    assert_eq!(rows.rows[49].amount, Some(paisa(149)));
+    // Fifty are a list with nothing left over.
+    let h = ready();
+    let fifty = say(
         &h,
-        &format!("aaj ki wasooliyan: {}", parts[..30].join(", ")),
+        &format!("aaj ki wasooliyan: {}", parts[..50].join(", ")),
         None,
     );
-    assert_eq!(list_of(&thirty).rows.len(), 30);
+    let rows = list_of(&fifty);
+    assert_eq!(rows.rows.len(), 50);
+    assert!(!rows.too_many);
 }
 
 #[test]
@@ -399,7 +567,15 @@ fn a_name_two_records_have_asks_on_its_row_only() {
 #[test]
 fn a_new_request_is_no_answer_to_a_row_and_leaves_the_list_as_it_was() {
     let h = ready();
-    let first = say(&h, "aaj ki wasooliyan: akram 1000, faraz 500", None);
+    let first = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 1000, faraz 500",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n2")]),
+        ],
+    );
     assert_eq!(
         states(list_of(&first)),
         [ListRowState::Ready, ListRowState::NotFound]
@@ -467,11 +643,7 @@ fn call(name: &str, args: &Value) -> Value {
 }
 
 fn entry(action: &str, fields: &[(&str, &str)]) -> Value {
-    let fields: Vec<Value> = fields
-        .iter()
-        .map(|(key, value)| json!({"key": key, "value": value}))
-        .collect();
-    json!({"action": action, "fields": fields})
+    told::frame(action, fields)
 }
 
 #[test]
@@ -537,7 +709,7 @@ fn an_entry_a_list_cannot_hold_is_told_to_the_model() {
     assert!(
         requests[1]
             .to_string()
-            .contains("a list holds only these entries")
+            .contains("only money entries go in one list")
     );
     assert!(reply.list.is_none());
 }
@@ -579,10 +751,314 @@ fn a_number_of_another_part_and_a_button_of_another_row_are_never_taken() {
 #[test]
 fn a_part_that_goes_against_the_kind_of_the_header_is_asked_not_filled() {
     let h = ready();
-    let reply = say(&h, "aaj ki wasooliyan: akram se 1000, arshad ko 2000", None);
+    // The model reads "ko" as money paid; ارشد is a buyer, so that line asks and is not saved.
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: akram se 1000, arshad ko 2000",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("payment", &[("party", "arshad"), ("amount", "q.n2")]),
+        ],
+    );
     let rows = list_of(&reply);
-    assert!(rows.rows.is_empty());
-    assert_eq!(rows.unread, ["arshad ko 2000"]);
+    assert_eq!(rows.rows.len(), 2);
+    assert_eq!(rows.rows[0].state, ListRowState::Ready, "{rows:#?}");
+    assert_ne!(rows.rows[1].state, ListRowState::Ready, "{rows:#?}");
+    assert_eq!(rows.totals.count, 1);
+}
+
+/// The money check of plan 114 L6: an unread part that holds a number or a name, or points back at
+/// a line, drafts nothing, so no line is ever saved at an amount the rest of the message changes.
+#[test]
+fn an_unread_part_that_may_change_a_line_drafts_nothing() {
+    let mut bad = Vec::new();
+    for question in [
+        "aaj ki wasooliyan: akram 5000, arshad 3000, 500 zyada",
+        "aaj ki wasooliyan: akram 5000, arshad 3000, -500",
+        "aaj ki wasooliyan: akram 15,0000, arshad 3000",
+        "aaj ki wasooliyan: akram 5000, arshad 3000, akram wala rehne do",
+        "aaj ki wasooliyan: akram aur arshad se 5000, arshad 3000",
+    ] {
+        let h = ready();
+        let (reply, _) = h.ask(question, None, Vec::new());
+        let ready_rows: Vec<_> = reply.list.as_ref().map_or_else(Vec::new, |list| {
+            list.rows
+                .iter()
+                .map(|r| (r.name.as_ref().map(|n| n.name_en.clone()), r.amount))
+                .collect()
+        });
+        let card = reply.draft.as_ref().map(|c| {
+            (
+                c.missing.clone(),
+                c.fields
+                    .iter()
+                    .find(|f| f.key == "amount")
+                    .map(|f| f.text.clone()),
+            )
+        });
+        if !ready_rows.is_empty() {
+            bad.push(format!("{question}: rows {ready_rows:?}"));
+        } else {
+            eprintln!("{question}: outcome {:?}, card {card:?}", reply.outcome);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Plan 114 L3 (WP053): a name and a kind with no amount is a line that asks it; the others are
+/// ready, and a name in no book is its own line.
+#[test]
+fn a_line_with_no_amount_asks_it_and_the_others_stay() {
+    let h = ready();
+    let reply = told_many(
+        &h,
+        "akram se 1000 wasooli, arshad ki wasooli, faraz se 500 wasooli",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n2")]),
+        ],
+    );
+    let rows = list_of(&reply);
+    assert_eq!(rows.rows.len(), 3, "{rows:#?}");
+    assert_eq!(rows.rows[0].amount, Some(paisa(1_000)));
+    assert_eq!(rows.rows[1].amount, None);
+    assert_eq!(rows.rows[1].card.missing, ["amount"]);
+    assert_eq!(rows.rows[2].unknown_name.as_deref(), Some("faraz"));
+
+    // A message with no amount at all and no header is no list.
+    let h = ready();
+    let (reply, requests) = h.ask("akram aur arshad ki wasooli", None, Vec::new());
+    assert!(reply.list.is_none(), "{reply:#?} {requests:?}");
+}
+
+/// Plan 114 L4 (WP054): the same line said twice. Both are kept, and the second is warned with the
+/// number of the first. A different amount or another name is no such line.
+#[test]
+fn a_line_said_twice_is_warned_with_the_first_ones_number() {
+    let warned = |question: &str| -> Vec<Option<i64>> {
+        let h = ready();
+        let reply = say(&h, question, None);
+        list_of(&reply)
+            .rows
+            .iter()
+            .map(|row| {
+                row.card
+                    .warnings
+                    .iter()
+                    .flatten()
+                    .find(|w| w.code == ErrorCode::ErrSameEntryInList)
+                    .map(|w| match w.values.get("row") {
+                        Some(ErrorValue::Number(n)) => *n,
+                        other => panic!("no row number: {other:?}"),
+                    })
+            })
+            .collect()
+    };
+    assert_eq!(
+        warned("akram se 1000 wasooli, akram se 1000 wasooli"),
+        [None, Some(1)]
+    );
+    assert_eq!(
+        warned("akram se 1000 wasooli, akram se 2000 wasooli, arshad se 1000 wasooli"),
+        [None, None, None]
+    );
+}
+
+/// Plan 114 E6 and L3: in a list, a line that may change a saved expense asks "new or change?" on
+/// its own row and the other lines are ready. "new" makes the line ready. "edit" takes it off the
+/// list and opens the saved expense, so no second expense is saved beside the first.
+#[test]
+fn a_line_that_may_change_a_saved_expense_asks_on_its_own_row() {
+    let action = |h: &Harness, draft_id: &str| -> String {
+        common::raw(&h.world.dir)
+            .query_row(
+                "SELECT action FROM assistant_drafts WHERE draft_id = ?1",
+                [draft_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let message = "bijli ka kharcha 1200 kar do, akram se 1000 wasooli";
+    let h = ready();
+    let reply = say(&h, message, None);
+    let rows = list_of(&reply);
+    assert_eq!(
+        states(rows),
+        [ListRowState::Asks, ListRowState::Ready],
+        "{rows:#?}"
+    );
+    let asking = &rows.rows[0].card;
+    assert_eq!(asking.missing, ["mode"]);
+    assert_eq!(
+        asking.question.as_ref().map(|q| q.ask.as_str()),
+        Some("assistant-ask-new-or-edit")
+    );
+    assert_eq!(action(&h, &asking.draft_id), "asking", "no save takes it");
+    assert_eq!(rows.totals.count, 1, "only the ready line is counted");
+    // A header that says خرچہ lends the word: the line still asks.
+    let lent = say(&ready(), "kharche: bijli ka 1200 kar do, bijli 500", None);
+    let lent = list_of(&lent);
+    assert_eq!(
+        lent.rows.first().map(|row| row.card.missing.clone()),
+        Some(vec!["mode".to_owned()]),
+        "{lent:#?}"
+    );
+
+    let new = answer_row(&h, &reply, 0, "mode", None, Some("new")).unwrap();
+    let rows = list_of(&new);
+    assert_eq!(
+        states(rows),
+        [ListRowState::Ready, ListRowState::Ready],
+        "{rows:#?}"
+    );
+    assert_eq!(text(&rows.rows[0].card, "amount"), "1200");
+    assert_eq!(action(&h, &rows.rows[0].card.draft_id), "shop_expense");
+
+    let h = ready();
+    let reply = say(&h, message, None);
+    let edit = answer_row(&h, &reply, 0, "mode", None, Some("edit")).unwrap();
+    // This one reply carries both: the list without that line, and the saved entry to change.
+    let left = edit.list.as_ref().expect("the list");
+    assert_eq!(states(left), [ListRowState::Ready], "{left:#?}");
+    assert_eq!(left.rows[0].number, 2);
+    let card = edit.draft.as_ref().expect("the saved expense, to change");
+    assert_eq!(card.mode, DraftMode::Edit, "{card:#?}");
+    assert_eq!(text(card, "amount"), "1200");
+    let gone = &list_of(&reply).rows[0].card.draft_id;
+    assert_eq!(draft_outcome(&h, gone), "left");
+}
+
+/// Plan 114 L8: "5000" typed while two lines ask the amount fills neither. The app asks which line
+/// and gives it to the one he names, by its button or by typing its number.
+#[test]
+fn an_answer_two_lines_could_take_asks_which_line() {
+    let message = "akram ki wasooli, arshad ki wasooli, faraz se 500 wasooli";
+    // The button, and the line's number as it may be typed (an Urdu keyboard writes "۲").
+    for typed in [
+        None,
+        Some("2"),
+        Some("۲"),
+        Some("line 2"),
+        Some("دوسری والی"),
+    ] {
+        let h = ready();
+        let first = told_many(
+            &h,
+            message,
+            None,
+            &[
+                ("receipt", &[("party", "akram")]),
+                ("receipt", &[("party", "arshad")]),
+                ("receipt", &[("party", "faraz"), ("amount", "q.n1")]),
+            ],
+        );
+        let asked = say(&h, "5000", Some(&first.conversation_id));
+        let rows = list_of(&asked);
+        assert!(
+            rows.rows.iter().take(2).all(|row| row.amount.is_none()),
+            "{rows:#?}"
+        );
+        let question = rows.rows[0].card.question.as_ref().expect("which line?");
+        assert_eq!(
+            (question.key.as_str(), question.ask.as_str()),
+            ("line", "assistant-ask-which-line")
+        );
+        let values: Vec<&str> = question.choices.iter().map(|c| c.value.as_str()).collect();
+        assert_eq!(values, ["1", "2"]);
+        // Line 3 is no line that waits: nothing is filled and the question stays.
+        let still = say(&h, "۳", Some(&first.conversation_id));
+        let rows = list_of(&still);
+        assert!(
+            rows.rows.iter().take(2).all(|row| row.amount.is_none()),
+            "{rows:#?}"
+        );
+        assert_eq!(
+            rows.rows[0].card.question.as_ref().map(|q| q.key.as_str()),
+            Some("line")
+        );
+        let done = match typed {
+            None => answer_row(&h, &asked, 0, "line", None, Some("2")).unwrap(),
+            Some(words) => say(&h, words, Some(&first.conversation_id)),
+        };
+        let rows = list_of(&done);
+        assert_eq!(rows.rows[1].amount, Some(paisa(5_000)), "typed {typed:?}");
+        assert_eq!(rows.rows[0].amount, None);
+        assert_ne!(
+            rows.rows[0].card.question.as_ref().map(|q| q.key.as_str()),
+            Some("line")
+        );
+    }
+}
+
+/// The words that name a line are never read as its new amount.
+#[test]
+fn naming_a_line_alone_changes_no_amount() {
+    let h = ready();
+    let first = say(&h, "akram se 1000 wasooli, arshad se 2000 wasooli", None);
+    for words in ["line 2", "دوسری والی", "number 2"] {
+        let (reply, _) = h.ask(words, Some(&first.conversation_id), vec![]);
+        if let Some(list) = reply.list {
+            assert_eq!(
+                list.rows[1].amount,
+                Some(paisa(2_000)),
+                "{words}: {list:#?}"
+            );
+        }
+    }
+    let waits = say(&h, "akram ki wasooli, arshad se 2000 wasooli", None);
+    for words in ["2 wali", "2 ko", "۲ number"] {
+        let (reply, _) = h.ask(words, Some(&waits.conversation_id), vec![]);
+        if let Some(list) = reply.list {
+            assert_eq!(list.rows[0].amount, None, "{words}: {list:#?}");
+        }
+    }
+    let changed = say(&h, "line 2 3500", Some(&first.conversation_id));
+    assert_eq!(list_of(&changed).rows[1].amount, Some(paisa(3_500)));
+}
+
+/// Plan 114 L9 (WP060): "faraz wali hata do" takes that line off the list.
+#[test]
+fn a_line_is_taken_off_the_list_by_its_name() {
+    let h = ready();
+    let first = told_many(
+        &h,
+        "aaj ki wasooliyan: akram 1000, arshad 2000, faraz 500",
+        None,
+        &[
+            ("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "arshad"), ("amount", "q.n2")]),
+            ("receipt", &[("party", "faraz"), ("amount", "q.n3")]),
+        ],
+    );
+    assert_eq!(list_of(&first).rows.len(), 3);
+    // "500 hata do" takes money off: no line goes and no amount is set to 500, in any digits or
+    // in words.
+    for question in [
+        "arshad wali se 500 hata do",
+        "ارشد والی سے ۵۰۰ ہٹا دو",
+        "arshad wali se paanch sau hata do",
+        "arshad wali se hazar hata do",
+    ] {
+        let (kept, _) = h.ask(question, Some(&first.conversation_id), Vec::new());
+        assert!(
+            kept.list.as_ref().is_none_or(
+                |list| list.rows.len() == 3 && list.rows[1].amount == Some(paisa(2_000))
+            ),
+            "{question}: {kept:#?}"
+        );
+    }
+    let reply = say(&h, "faraz wali hata do", Some(&first.conversation_id));
+    let rows = list_of(&reply);
+    assert_eq!(rows.rows.len(), 2, "{rows:#?}");
+    assert!(rows.rows.iter().all(|row| row.unknown_name.is_none()));
+    // The numbers of the lines that stay do not change.
+    assert_eq!(
+        rows.rows.iter().map(|row| row.number).collect::<Vec<_>>(),
+        [1, 2]
+    );
 }
 
 #[test]
@@ -605,4 +1081,113 @@ fn a_correction_with_a_kind_word_is_the_rows_and_a_request_of_its_own_never_wipe
     assert_eq!(row.state, ListRowState::Ready);
     assert_eq!(row.amount, Some(paisa(3_500)));
     assert!(row.name.is_some());
+}
+
+// ---- plan 114: the short question of a row (C2), close names (C3), the same party twice (L4) ------
+
+/// L3, C2: a row with no amount asks that and nothing else, and names its party. The ready row
+/// beside it saves with its own press.
+#[test]
+fn l3_a_row_with_no_amount_asks_only_the_amount_and_names_the_party() {
+    let h = ready();
+    let rows = [
+        entry("receipt", &[("party", "akram"), ("amount", "q.n1")]),
+        entry("receipt", &[("party", "arshad")]),
+    ];
+    let (reply, _) = h.ask(
+        "akram 5000 aur arshad ki wasooli",
+        None,
+        vec![call("prepare_entry", &json!({ "entries": rows }))],
+    );
+    let list = list_of(&reply);
+    assert_eq!(states(list), [ListRowState::Ready, ListRowState::Asks]);
+    let asking = &list.rows[1];
+    let question = asking.card.question.as_ref().expect("a question");
+    assert_eq!(
+        (question.key.as_str(), question.ask.as_str()),
+        ("amount", "assistant-ask-amount")
+    );
+    assert!(question.choices.is_empty());
+    assert!(asking.name.is_some());
+    assert_eq!(
+        asking.card.name.as_ref().map(|n| n.name_en.as_str()),
+        asking.name.as_ref().map(|n| n.name_en.as_str())
+    );
+    // The amount typed for that row finishes it.
+    let after = answer_row(&h, &reply, 1, "amount", Some("3000"), None).unwrap();
+    assert_eq!(
+        states(list_of(&after)),
+        [ListRowState::Ready, ListRowState::Ready]
+    );
+    assert_eq!(list_of(&after).totals.money_in, paisa(8_000));
+}
+
+/// S9, L3, C3: a name that is in no account (and one account close to it) is a not_found row, with
+/// that close name as its button. The other rows go ahead, and the button finishes the row.
+#[test]
+fn s9_a_row_on_a_name_not_in_the_books_offers_the_close_name_and_the_others_go_ahead() {
+    let h = ready();
+    let reply = told_many(
+        &h,
+        "aaj ki wasooliyan: arshadiya 1000, akram 2000",
+        None,
+        &[
+            ("receipt", &[("party", "arshadiya"), ("amount", "q.n1")]),
+            ("receipt", &[("party", "akram"), ("amount", "q.n2")]),
+        ],
+    );
+    let list = list_of(&reply);
+    assert_eq!(states(list), [ListRowState::NotFound, ListRowState::Ready]);
+    assert_eq!(
+        list.rows[0].amount,
+        Some(paisa(1_000)),
+        "the amount is kept"
+    );
+    let question = list.rows[0].card.question.as_ref().expect("a question");
+    assert_eq!(question.ask, "assistant-ask-meant");
+    assert_eq!(question.typed.as_deref(), Some("arshadiya"));
+    let arshad = format!("a{}", h.world.arshad);
+    assert_eq!(
+        question
+            .choices
+            .iter()
+            .map(|c| c.value.as_str())
+            .collect::<Vec<_>>(),
+        [arshad.as_str()]
+    );
+    // Only the ready row is in the totals.
+    assert_eq!(list.totals.count, 1);
+    assert_eq!(list.totals.money_in, paisa(2_000));
+    let after = answer_row(&h, &reply, 0, "party", None, Some(&arshad)).unwrap();
+    let list = list_of(&after);
+    assert_eq!(states(list), [ListRowState::Ready, ListRowState::Ready]);
+    assert_eq!(list.totals.money_in, paisa(3_000));
+    assert_eq!(list.totals.cash_after, paisa(61_484));
+}
+
+/// L4: the same party twice keeps both lines. Once the first is saved, the second shows the
+/// "same entry already today" warning (FR-7.99).
+#[test]
+fn l4_the_same_party_twice_keeps_both_lines_and_the_second_warns_after_the_first_is_saved() {
+    let h = ready();
+    let reply = say(&h, "aaj ki wasooliyan: akram 1000, akram 1000", None);
+    let list = list_of(&reply);
+    assert_eq!(list.rows.len(), 2);
+    assert_eq!(states(list), [ListRowState::Ready, ListRowState::Ready]);
+    save_receipt(&h, &list.rows[0]);
+    let after = refresh(&h, &reply);
+    let list = list_of(&after);
+    assert_eq!(list.rows[0].state, ListRowState::Saved);
+    let warnings = list.rows[1].card.warnings.as_ref().expect("a warning");
+    assert!(
+        warnings
+            .iter()
+            .any(|e| e.code == ErrorCode::ErrSameEntryToday),
+        "{warnings:#?}"
+    );
+    assert_eq!(
+        list.rows[1].state,
+        ListRowState::Ready,
+        "a warning never blocks"
+    );
 }

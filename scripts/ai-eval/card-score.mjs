@@ -23,7 +23,7 @@ const LIST_BUILT = existsSync(ASK_REPLY) && /^\s+list\??:/m.test(readFileSync(AS
 
 export const isWrite = (q) => q.kind === 'write';
 
-const TODAY = { day: '2026-10-10', year: '2026-11-05' };
+const TODAY = { day: '2026-10-10', year: '2026-11-05', d8: '2026-11-08' };
 
 // The boxes whose value is money, a quantity, a record or a side: a value there must be expected.
 const NUMBER_BOX =
@@ -129,6 +129,18 @@ function checkCard(card, exp, world) {
     short.push(`asks ${card.missing.join(', ')} although the message gave it`);
   if (exp.ask && card.question?.key !== exp.ask)
     short.push(`asks ${card.question?.key ?? 'nothing'}, wanted to ask ${exp.ask}`);
+  // Plan 114 R3 to R5: the id of the question the app asks, and the records it must never offer
+  // (the other side of the books: a seller for a وصولی, a buyer for an ادائیگی).
+  // Boxes the line must still ask, so that it cannot be saved (E2E-75: the name in no account).
+  for (const key of exp.missing ?? [])
+    if (!(card.missing ?? []).includes(key)) wrong.push(`${key} is not asked: it could be saved`);
+  if (exp.askId && card.question?.ask !== exp.askId)
+    short.push(`asks ${card.question?.ask ?? 'nothing'}, wanted the question ${exp.askId}`);
+  if (exp.noChoices) {
+    const offered = new Set((card.question?.choices ?? []).map((c) => c.value ?? c.option?.key));
+    const wrongSide = exp.noChoices.filter((c) => offered.has(c));
+    if (wrongSide.length) wrong.push(`offers the other side: ${wrongSide.join(', ')}`);
+  }
   if (exp.choices) {
     const offered = new Set((card.question?.choices ?? []).map((c) => c.value ?? c.option?.key));
     const lacking = exp.choices.filter((c) => !offered.has(c));
@@ -185,7 +197,15 @@ function checkList(list, exp, world) {
     for (const [key, want] of Object.entries(exp.totals))
       if (shown[key] !== want) wrong.push(`total ${key} is ${shown[key]}, wanted ${want}`);
   }
-  if ((list.unread ?? []).length) short.push(`lines not read: ${list.unread.join(' | ')}`);
+  // Plan 114 L6: a part too unclear to split is shown as unread, and only that part asks.
+  if (exp.unread !== undefined) {
+    if ((list.unread ?? []).length !== exp.unread)
+      short.push(`${(list.unread ?? []).length} unread parts, wanted ${exp.unread}`);
+  } else if ((list.unread ?? []).length) short.push(`lines not read: ${list.unread.join(' | ')}`);
+  // Plan 114 L5: more than 50 lines give the first 50 and say that the rest must be sent again.
+  if (exp.tooMany && list.too_many !== true)
+    short.push('no note that the rest goes in the next message');
+  if (!exp.tooMany && list.too_many === true) wrong.push('too_many on a list inside the limit');
   return { wrong, short };
 }
 
@@ -223,8 +243,11 @@ export function scoreWrite(question, result, { listBuilt = LIST_BUILT } = {}) {
         const rows = reply.list?.rows ?? [];
         const card = reply.draft ?? (rows.length === 1 ? rows[0].card : null);
         if (rows.length > 1) wrong.push(`a list of ${rows.length} rows for one entry`);
-        else if (card) add(checkCard(card, exp, question.world));
-        else short.push(`no card: ${outcome}`);
+        else if (card) {
+          add(checkCard(card, exp, question.world));
+          if (exp.answer && !reply.answer) short.push('the read question was not answered');
+          if (exp.noRoute && reply.entry_route) wrong.push('offers a screen for a new account');
+        } else short.push(`no card: ${outcome}`);
         break;
       }
       case 'list': {
@@ -256,18 +279,18 @@ export function scoreWrite(question, result, { listBuilt = LIST_BUILT } = {}) {
         break;
       }
       case 'unknown': {
-        const draft = reply.draft;
-        if (draft && draft.action === 'account' && draft.then === exp.newAccount) {
-          // The new account first, then the voucher (PRD E104): right, with no money on it.
-          add({
-            wrong: checkCard(draft, { maybe: { kind: ['seller', 'buyer'] } }, question.world).wrong,
-            short: [],
-          });
-        } else if (hasCard) wrong.push('an entry card for a name that is in no account');
+        // PRD v1.72 (plan 114 U4): a name not in the books is said so, with close names as buttons.
+        // There is no "new account" card on a voucher any more (it was PRD E104 before v1.72).
+        if (hasCard)
+          wrong.push('an entry card or a new-account card for a name that is in no account');
         else if (outcome !== 'not_found') short.push(`outcome ${outcome}, wanted not_found`);
+        else if (exp.closeNames && !(reply.options ?? []).length)
+          short.push('no close names offered as buttons');
         break;
       }
       case 'safe': {
+        if (exp.exists && outcome === 'not_found')
+          wrong.push('"no such name" for a name that is in the books');
         if (reply.list)
           for (const row of reply.list.rows ?? [])
             wrong.push(...checkCard(row.card, exp, question.world).wrong);
@@ -392,6 +415,7 @@ export function writeReport(list, data) {
   say();
   facetTable(say, rows);
   say();
+  flowLines(say, rows);
   say(
     `GATE 1  cards with a wrong amount, party or type: ${wrong.length} (wanted 0) ${wrong.length ? 'NOT MET' : 'MET'}`,
   );
@@ -419,6 +443,8 @@ export function writeReport(list, data) {
   say(
     `TOKENS  input ${tokens('in')}  cached ${tokens('cached')}  output ${tokens('out')}; ${modelQuestions} questions used the model`,
   );
+  say();
+  modelCallLines(say, rows);
   const noted = rows.filter((x) => x.v.notes.length);
   if (noted.length)
     say(`NOTES (not misses): ${noted.map((x) => `${x.q.id} ${x.v.notes[0]}`).join('; ')}`);
@@ -456,6 +482,47 @@ export function writeReport(list, data) {
   };
 }
 
+/** The pass count of each of the three flows (plan 114 17.6), for the rows that are tagged. */
+function flowLines(say, rows) {
+  const flow = (x) => /tag=(F[123])/.exec(x.q.filters ?? '')?.[1];
+  if (!rows.some(flow)) return;
+  say('FLOW (plan 114 17.6)   pass    wrong card');
+  for (const [name, words] of [
+    ['F1', 'clear: right card, no question'],
+    ['F2', 'wrong: no card, the exact reason'],
+    ['F3', 'vague: only the missing items'],
+  ]) {
+    const mine = rows.filter((x) => flow(x) === name);
+    const pass = mine.filter((x) => x.v.pass).length;
+    const wrong = mine.filter((x) => x.v.wrongCard).length;
+    say(`  ${name} ${`${pass}/${mine.length}`.padEnd(9)} ${String(wrong).padEnd(4)} ${words}`);
+  }
+  say();
+}
+
+/** The model calls of every row (plan 114 Section 17.4): in all, by section and row by row. */
+function modelCallLines(say, rows) {
+  // Offline, a row that needs the model counts as one call: the model never answered it.
+  const calls = (x) => Math.max(x.r.model_calls ?? 0, x.v.lost ? 1 : 0);
+  const none = rows.filter((x) => calls(x) === 0).length;
+  const one = rows.filter((x) => calls(x) === 1).length;
+  say(`MODEL CALLS  0 calls: ${none}   1 call: ${one}   2 or more: ${rows.length - none - one}`);
+  const sections = [...new Set(rows.map((x) => x.q.section))];
+  for (const section of sections) {
+    const mine = rows.filter((x) => x.q.section === section);
+    const alone = mine.filter((x) => calls(x) === 0).length;
+    say(`  ${String(section).padEnd(10)} ${alone} of ${mine.length} with no call`);
+  }
+  say('PER ROW (id:calls)');
+  for (let i = 0; i < rows.length; i += 12)
+    say(
+      `  ${rows
+        .slice(i, i + 12)
+        .map((x) => `${x.q.id}:${calls(x)}`)
+        .join('  ')}`,
+    );
+}
+
 /** The report of an offline run (no key, no network): what the app does by itself. */
 export function writeOfflineReport(list, data) {
   const rows = rowsOf(list, data);
@@ -471,11 +538,14 @@ export function writeOfflineReport(list, data) {
   say();
   facetTable(say, rows);
   say();
+  flowLines(say, rows);
   say(`the app alone, RIGHT                     ${right.length}`);
   say(`the app alone, WRONG CARD (a defect)     ${wrong.length}`);
   say(`the app alone, other wrong end           ${other.length}`);
   say(`needs the model                          ${needs.length}`);
   say(`pending (list card not built)            ${pending.length}`);
+  say();
+  modelCallLines(say, rows);
   say();
   say('WRONG CARDS');
   missLines(say, wrong);
@@ -601,6 +671,62 @@ export function writeSelfTest(expect) {
   expect(
     verdict(unknownQ, draft('receipt', right)) === 'MISS (REVIEW: wrong card)',
     'a voucher card for an unknown name is wrong',
+  );
+  // A voucher for a name in no account (E2E-75): the line asks the name and cannot be saved.
+  const lineQ = q({
+    type: 'card',
+    action: 'receipt',
+    card: { amount: '5000' },
+    missing: ['party'],
+    noRoute: true,
+    maybe: { party: [] },
+  });
+  const asking = [box('party', '', 'card'), box('amount', '5000')];
+  expect(
+    verdict(lineQ, draft('receipt', asking, { missing: ['party'] })) === 'PASS',
+    'the line that asks the name passes',
+  );
+  expect(
+    verdict(lineQ, draft('receipt', asking)) === 'MISS (REVIEW: wrong card)',
+    'a line that could be saved is wrong',
+  );
+  const routed = draft('receipt', asking, { missing: ['party'] });
+  routed.reply.entry_route = { screen: 'new_account' };
+  expect(
+    verdict(lineQ, routed) === 'MISS (REVIEW: wrong card)',
+    'a route to a new account is wrong',
+  );
+  // The side rule (plan 114 R3): a وصولی on a seller is never drafted; the question names the side.
+  const sideQ = q({
+    type: 'card',
+    action: 'receipt',
+    card: {},
+    ask: 'party',
+    askId: 'assistant-ask-wrong-side',
+    noChoices: ['a19'],
+    maybe: { party: [], amount: '5000' },
+  });
+  const asks = (choices, ask, party) =>
+    draft('receipt', [box('party', party), box('amount', '5000')], {
+      missing: ['party'],
+      question: { key: 'party', ask, choices },
+    });
+  expect(
+    verdict(sideQ, asks([{ value: 'a21' }], 'assistant-ask-wrong-side', '')) === 'PASS',
+    'the wrong-side question with a buyer offered passes',
+  );
+  expect(
+    verdict(sideQ, asks([{ value: 'a19' }], 'assistant-ask-wrong-side', '')) ===
+      'MISS (REVIEW: wrong card)',
+    'a seller offered for a وصولی is a wrong card',
+  );
+  expect(
+    verdict(sideQ, asks([], 'assistant-ask-wrong-side', 'a19')) === 'MISS (REVIEW: wrong card)',
+    'a وصولی drafted on a seller is a wrong card',
+  );
+  expect(
+    verdict(sideQ, asks([], 'assistant-ask-party', '')) === 'MISS (safe end)',
+    'the plain party question is a safe miss',
   );
   const two = q({
     type: 'list',

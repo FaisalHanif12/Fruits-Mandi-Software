@@ -34,9 +34,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use mandi_db::DbError;
+use mandi_db::assistant_checks as checks;
 use mandi_db::assistant_drafts::{self, DraftRow};
 use mandi_db::rusqlite::Connection;
 use mandi_domain::core::error::{ErrorCode, FieldError};
+use mandi_domain::core::money::Paisa;
 use mandi_domain::core::origin::{DRAFT_ID_FIELD, ORIGIN_FIELD, Origin};
 use mandi_domain::core::validate::{self, FieldErrors};
 use serde_json::json;
@@ -294,11 +296,25 @@ pub(crate) fn claim(ctx: &Context, tx: &Connection) -> Result<(), ServiceError> 
     }) else {
         return Ok(());
     };
-    open_draft(tx, &draft_id)?;
+    // A card that still asks "new or change?" is no entry yet: nothing is saved under it,
+    // whatever the screen sends (plan 114 E6). Else the expense would be saved beside the saved one.
+    if open_draft(tx, &draft_id)?.action == crate::assistant_drafts::ASKING_ACTION {
+        return Err(ServiceError::reject_field(
+            ErrorCode::ErrDraftNotOpen,
+            DRAFT_ID_FIELD,
+        ));
+    }
     let after_audit_id = assistant_drafts::last_audit_id(tx).map_err(DbError::from)?;
+    // Plan 114 17.6: one entry through the assistant is never above the Owner's limit, whatever
+    // the card sends. The save rolls back.
+    let limit = crate::assistant::entry_limit_of(tx)?.as_paisa();
+    let after_entry_id = checks::last_journal_entry(tx).map_err(DbError::from)?;
     let user = ctx.session_snapshot().map(|session| session.user_id);
     let now = ctx.now_text();
     mandi_db::before_commit(move |conn| {
+        if checks::largest_total_after(conn, after_entry_id)? > limit {
+            return Err(DbError::AssistantAmountAboveLimit);
+        }
         let entity = assistant_drafts::saved_entity(conn, &draft_id, after_audit_id)?;
         let marked = assistant_drafts::mark_saved(
             conn,
@@ -315,6 +331,22 @@ pub(crate) fn claim(ctx: &Context, tx: &Connection) -> Result<(), ServiceError> 
         claimed.set(true);
         Ok(())
     });
+    Ok(())
+}
+
+/// Plan 114 17.6: money that posts no journal entry (partners' pockets, a garden's rent) is held
+/// to the same limit as an entry of the books, for a save through the assistant. Inside the
+/// transaction of the save.
+///
+/// # Errors
+/// `ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT` on `amount`.
+pub(crate) fn check_amount(tx: &Connection, amount: Paisa) -> Result<(), ServiceError> {
+    if current().is_assistant() {
+        let limit = crate::assistant::entry_limit_of(tx)?;
+        if amount > limit {
+            return Err(crate::assistant::above_limit("amount", amount, limit).into());
+        }
+    }
     Ok(())
 }
 

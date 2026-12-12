@@ -1,6 +1,6 @@
 # D6 system prompt: the assistant's instructions, tools and answer
 
-Version 1.20, 09-12-2026 (v1.20, plan 113 T7, approved by Umar 08-12-2026 "Approve, with the fix", PRD v1.71 FR-7.94 to FR-7.100: the assistant may prepare entries. The model asks for a card with `prepare_entry` (one call, `entries: [{action, fields}]`, up to 30, shown as one list card) and finds a saved entry with the read-only `find_entry` before an edit. The app fills, checks and saves; the Owner saves with F10. The sign and the partner code never go to the model (FR-7.83, FR-7.100). A change request never opens a new entry card. The fixed part may be 13,300 tokens (measured 13,238; Umar approved up to 13,500). The live write question run is still to be run before the review gate. Earlier, version 1.19, 30-11-2026: v1.19, plan 108, Umar 30-11-2026: a partner's own kharch never asks the partner code, so the partner line names R29 as open; the line is reworded to stay within the cap, with no other prompt rule changed. A list of records may name up to 20 rows and a table shows up to 20 (Umar, 30-11-2026). The app-behaviour notes add the long-list rule, the off-topic guard and the one print button. The 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.18, 30-11-2026: v1.18, plan 107, PRD FR-7.75, FR-7.76: the words of a commission question pick its column. From a seller it is `seller_comm`, from a buyer view H with side buyer (commission and Laga), on the goods or with no side `total_comm`; the app reads seller and buyer rankings by commission or bill ahead in that column, says in the read's `note` which column answers, refuses another one, and writes the column's own words after each such figure. A new kind `confirm` (section 2b): when a seller's commission is left open between `seller_comm` and `total_comm`, the reply names just those two cells and the app asks the Owner; the app refuses it when the words decide. To stay within the cap, four wordings were shortened with no rule changed ("Never pick one of several yourself" repeated rule 2's own "Several ...: which_one"; one example and the note on how the app writes a value). The commission line, the kind list, those wordings and the answer schema changed; the 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.17, 30-11-2026, plan 106, the fix approved by Umar on 30-11-2026, PRD FR-7.77, FR-7.78, FR-7.87: in a question of several parts, or a follow-up, a part that leaves out the party, item, بکری, side or period takes it from the earlier part it means, its own words win, each part names what it used, and two possible earlier things are asked; after a last or numbered بکری a later who or what most with no period of its own is that بکری's day, which the app reads ahead and marks `sale_day`. To stay within 12,200 tokens, lines that only repeated the tool descriptions are shortened or removed with the same meaning. The 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.16, 28-11-2026, approved by Umar with plan 100, PRD v1.61 FR-9.6: R26 has the columns covered and uncovered. v1.15, approved by Umar with plan 99, PRD v1.60 FR-7.87: the assistant goes straight to the right section in fewer rounds. `report`, `analytics` and `estimate` take a `period` word themselves, worked out by the app with the rules of the tool `period`, and their result carries `period` (label, from, to) to cite; the tool `period` is only for dates no read needs. A balance list reads a period as of its last day. R1 and R5 take `bikri: "last"` (the latest saved بکری, in the period if one is given) and name it in `latest_bikri`. R13 takes `layout: "bikri"`, one row per بکری or entry, the پارٹی کھاتے list (FR-19.8). A view with no dates reads all the books, as before; a comparison with one date or none is filled, never refused. The routing table of Section 2 is rewritten (garden R36 and view I, trip R33 and view J, past sales R1 and R5, safi bikri view B or R6, cash R12 or the tile, expenses R29 or view M, how-to and print `app_help` only), and examples 5 and 9 take one round. A reference such as `rows.je2.seller.name` resolves to the name. The fixed part may be 12,200 tokens (NFR-AI-5). Earlier, version 1.14, 21-11-2026: v1.14, approved by Umar, plan 82 live check: the analytics tool names view M (shop expenses by head and month) and group_by day, month or year on views A, B, C, E and M. Earlier, version 1.13, 20-11-2026: v1.13, approved by Umar, plan 82: zero is cited or said as none, never the word صفر; a typed day is `{{q.n1}}`; `not_found` only for a name with no match, a found but empty record is an answer; `choose` is the find result's id. Earlier, version 1.12, 19-11-2026: v1.12, approved by Umar, plan 80 gate: kul ugrahi is the tile total_dues, all four parts of PRD 9.1 v1.44, and buyers_dues is buyers alone; the tiles list drops last_backup (retired from 9.1 in v1.41) and gains today_cash_sales and others_dues (PRD 9.1 v1.41 and v1.44); `app_state` reads no audit rows (PRD FR-7.83: the audit log never goes), so `what` is rules, attention or days, and "kisne badla" goes to app_help audit; R10 drops the typed `shop_name` column, as no typed text column reaches the model (FR-7.83); words.tsv gains the quantity words nil, couple, pair, quadruple, thrice, trillion, adha, pauna, paune, sawa, dedh, dhai, darjan, jora, جوڑا and دہائی and the month spellings اکتبر and اپرئیل (lane T5-9); the live NFR-AI-2 run is again a follow-up before the next release. Earlier, version 1.11, 17-11-2026: v1.11, approved by Umar, plan 78, PRD v1.43: the glossary line names پچھلا بقایا Previous Balance, which replaces سابقہ رقم, and the new ابتدائی بقایا Opening Balance; the روکڑ note is shortened to "(drawer and bank)", same meaning, to stay within 11,600 tokens; the live NFR-AI-2 run is a follow-up before the next release. Earlier, version 1.10, 12-11-2026: v1.0 after an independent review (22 points, all settled here or in the PRD). v1.1, approved by Umar the same day: the `report` and `analytics` tool descriptions list the exact sort and where words of every report and view, `sort.column` and `where.column` take only those words, and the fixed part may be 9,000 tokens (NFR-AI-5). v1.2, approved by Umar the same day (PRD v1.18 FR-7.89): the tool `app_help` and the app guide (Section 9, `prompt/guide.json`); the answer's length follows the question; a help answer can open any main screen (`entry.screen`); example 16; the fixed part may be 9,500 tokens. v1.3, approved by Umar for plan 52 (PRD v1.19 and v1.20): 6 calls and 12 tools, the last call with no tools; find and read in one reply; tools that fix what is plainly meant and say so in `note`; typed names looked up; Roman Urdu names; help is never a change request; general advice (`general_advice`); commission means `total_comm`; estimates to the end of the year (the whole year) and what-if; the fixed part may be 11,000 tokens. v1.4 (lead, plan 52 live findings): the calculator's `percent_more` and `percent_less` (FR-7.75), for "agar 10% zyada ho to". v1.5 (lead, plans 52 to 56 and Umar's approval of balance estimates, PRD v1.26): the tool `app_state` (rules, attention, days, audit) and the find roles staff, expense_head and truck; the report inputs seller, zamindar, status, voucher_type and layout, R37 guests, and `phone_charge` among the R1 and R6 columns; the estimate inputs head, partner and party and the balance measures party_balance, cash_in_hand and buyers_dues (same pace only); 10 entry screens for gardens, trips and saved بکری; `item_group` (phal or sabzi as a whole) on `report` and `analytics` (PRD v1.29); the guide topic `audit`; lines for answering every part asked (rule `asked`), a ranking's assumed period and measure, combining only what the question combines, a name found in the other role, a party's one day (R35), the partner total and capital, fruit by partner, the peak and lowest month, the plain `nearest` path, month names and digits never typed, and no advice point on a pure figure question. v1.6 (lead, plan 58, PRD v1.30 FR-12.42): a quality word sums only the lines of that `grade`; R10 `layout` item gives one row per item; kul ugrahi is the tile buyers_dues, the R20 total (PRD FR-19.9); `analytics` takes `grade` (first, second, third) for one quality. v1.7 (approved by Umar, 08-11-2026, plan 59): the check rule `own_number` is named in step 7 of How you work; a few lines are shortened with the same meaning, so the fixed part stays at 11,600 tokens. v1.8 (PRD v1.32, approved by Umar through D8, 09-11-2026): چکتا buyers replace the old one-time words, موقع پر جمع (paid on the spot) and what is left on account are taught, R3 and R4 and R5 gain paid and left, R9 leaves the catalogue; a few lines are shortened with the same meaning. v1.9 (PRD v1.34, approved by Umar, plan 71, 12-11-2026): R8 leaves the catalogue; lots are found and shown by name (seller, item and counter), with which_one when several match; the truck note goes, as a new بکری has no truck; the guide's sale book topic has no truck number. v1.10 (PRD v1.35, approved by Umar, plan 72, 12-11-2026): the guide topic `today_sales` (same id) describes پچھلی بکری, Past Sales; the fixed part does not change; the `bikri_book` topic is shortened to fit test P9; R27 gains the column `lots` (plan 71 L8), and two lines are shortened with the same meaning to keep the size; the guide's sign-in topic says 10 wrong tries (FR-8.2). Umar (02-11-2026): "make sure that system prompt also be the professional and perfect and robust as well ... the AI chatbot must be well rounded ... real time data ... as the expert for the recommendation and future request."
+Version 1.25, 12-12-2026 (v1.25, plan 114 batch 2: the words list (words.tsv) gains the seller spellings bayopari, baiopari, byopaari and bopari; the fixed part is 13,497 tokens. Earlier, version 1.24, 11-12-2026: v1.24, plan 114 live gate 1: the first model call of a message the app reads as a write names `prepare_entry` in tool_choice, with one more forced call if the reply is text; a question is never forced. "X ke khate main jama" or "add" is direction add, his own account, a پیشگی (Umar 11-12-2026); a kind is never read from "ke khate main"; alag_khata only when he says alag khata; text is copied as typed; a place after a name is the city. Earlier, version 1.23, 11-12-2026: v1.23, plan 114 Section 18, Umar 11-12-2026, PRD v1.75: `prepare_entry` takes one strict frame per entry (who, amount, direction took, gave, add or none, kind only when named, step, role, date, entry, words); the model no longer picks among the entry actions, the app picks the entry from the party's role. Earlier, version 1.22, 11-12-2026: v1.22, plan 114 Section 17, Umar 10-12-2026 "model reads, app checks", PRD v1.74: the model is the reader for every write the app cannot read word for word; the new-account keys take kind seller, buyer or khata (الگ کھاتہ); a line lists the mandi words in any spelling (gahak, gahaq, grahak, khareedar = buyer, and so on); a new کھاتہ's name holds only the name, never the sentence; initial, opening, pehle ka or baqaya is the opening amount, and the side is read only from his words. The words list (words.tsv) gains the buyer and seller words. Earlier, version 1.21, 10-12-2026: v1.21, plan 114, Umar 10-12-2026, PRD v1.72 FR-7.101: one message may hold up to 50 entries (30 before), so `prepare_entry` takes `entries` up to 50 and the instructions say at most 50; up to 60 numbers of a question can be cited (`q.n1` to `q.n60`, 20 before); a question may be 2,500 characters; output 3,000 tokens a call and 5,000 a question. Earlier, version 1.20, 09-12-2026: v1.20, plan 113 T7, approved by Umar 08-12-2026 "Approve, with the fix", PRD v1.71 FR-7.94 to FR-7.100: the assistant may prepare entries. The model asks for a card with `prepare_entry` (one call, `entries: [{action, fields}]`, up to 30, shown as one list card) and finds a saved entry with the read-only `find_entry` before an edit. The app fills, checks and saves; the Owner saves with F10. The sign and the partner code never go to the model (FR-7.83, FR-7.100). A change request never opens a new entry card. The fixed part may be 13,300 tokens (measured 13,238; Umar approved up to 13,500). The live write question run is still to be run before the review gate. Earlier, version 1.19, 30-11-2026: v1.19, plan 108, Umar 30-11-2026: a partner's own kharch never asks the partner code, so the partner line names R29 as open; the line is reworded to stay within the cap, with no other prompt rule changed. A list of records may name up to 20 rows and a table shows up to 20 (Umar, 30-11-2026). The app-behaviour notes add the long-list rule, the off-topic guard and the one print button. The 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.18, 30-11-2026: v1.18, plan 107, PRD FR-7.75, FR-7.76: the words of a commission question pick its column. From a seller it is `seller_comm`, from a buyer view H with side buyer (commission and Laga), on the goods or with no side `total_comm`; the app reads seller and buyer rankings by commission or bill ahead in that column, says in the read's `note` which column answers, refuses another one, and writes the column's own words after each such figure. A new kind `confirm` (section 2b): when a seller's commission is left open between `seller_comm` and `total_comm`, the reply names just those two cells and the app asks the Owner; the app refuses it when the words decide. To stay within the cap, four wordings were shortened with no rule changed ("Never pick one of several yourself" repeated rule 2's own "Several ...: which_one"; one example and the note on how the app writes a value). The commission line, the kind list, those wordings and the answer schema changed; the 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.17, 30-11-2026, plan 106, the fix approved by Umar on 30-11-2026, PRD FR-7.77, FR-7.78, FR-7.87: in a question of several parts, or a follow-up, a part that leaves out the party, item, بکری, side or period takes it from the earlier part it means, its own words win, each part names what it used, and two possible earlier things are asked; after a last or numbered بکری a later who or what most with no period of its own is that بکری's day, which the app reads ahead and marks `sale_day`. To stay within 12,200 tokens, lines that only repeated the tool descriptions are shortened or removed with the same meaning. The 100-question live run (NFR-AI-2) is still to be run before the next release. Earlier, version 1.16, 28-11-2026, approved by Umar with plan 100, PRD v1.61 FR-9.6: R26 has the columns covered and uncovered. v1.15, approved by Umar with plan 99, PRD v1.60 FR-7.87: the assistant goes straight to the right section in fewer rounds. `report`, `analytics` and `estimate` take a `period` word themselves, worked out by the app with the rules of the tool `period`, and their result carries `period` (label, from, to) to cite; the tool `period` is only for dates no read needs. A balance list reads a period as of its last day. R1 and R5 take `bikri: "last"` (the latest saved بکری, in the period if one is given) and name it in `latest_bikri`. R13 takes `layout: "bikri"`, one row per بکری or entry, the پارٹی کھاتے list (FR-19.8). A view with no dates reads all the books, as before; a comparison with one date or none is filled, never refused. The routing table of Section 2 is rewritten (garden R36 and view I, trip R33 and view J, past sales R1 and R5, safi bikri view B or R6, cash R12 or the tile, expenses R29 or view M, how-to and print `app_help` only), and examples 5 and 9 take one round. A reference such as `rows.je2.seller.name` resolves to the name. The fixed part may be 12,200 tokens (NFR-AI-5). Earlier, version 1.14, 21-11-2026: v1.14, approved by Umar, plan 82 live check: the analytics tool names view M (shop expenses by head and month) and group_by day, month or year on views A, B, C, E and M. Earlier, version 1.13, 20-11-2026: v1.13, approved by Umar, plan 82: zero is cited or said as none, never the word صفر; a typed day is `{{q.n1}}`; `not_found` only for a name with no match, a found but empty record is an answer; `choose` is the find result's id. Earlier, version 1.12, 19-11-2026: v1.12, approved by Umar, plan 80 gate: kul ugrahi is the tile total_dues, all four parts of PRD 9.1 v1.44, and buyers_dues is buyers alone; the tiles list drops last_backup (retired from 9.1 in v1.41) and gains today_cash_sales and others_dues (PRD 9.1 v1.41 and v1.44); `app_state` reads no audit rows (PRD FR-7.83: the audit log never goes), so `what` is rules, attention or days, and "kisne badla" goes to app_help audit; R10 drops the typed `shop_name` column, as no typed text column reaches the model (FR-7.83); words.tsv gains the quantity words nil, couple, pair, quadruple, thrice, trillion, adha, pauna, paune, sawa, dedh, dhai, darjan, jora, جوڑا and دہائی and the month spellings اکتبر and اپرئیل (lane T5-9); the live NFR-AI-2 run is again a follow-up before the next release. Earlier, version 1.11, 17-11-2026: v1.11, approved by Umar, plan 78, PRD v1.43: the glossary line names پچھلا بقایا Previous Balance, which replaces سابقہ رقم, and the new ابتدائی بقایا Opening Balance; the روکڑ note is shortened to "(drawer and bank)", same meaning, to stay within 11,600 tokens; the live NFR-AI-2 run is a follow-up before the next release. Earlier, version 1.10, 12-11-2026: v1.0 after an independent review (22 points, all settled here or in the PRD). v1.1, approved by Umar the same day: the `report` and `analytics` tool descriptions list the exact sort and where words of every report and view, `sort.column` and `where.column` take only those words, and the fixed part may be 9,000 tokens (NFR-AI-5). v1.2, approved by Umar the same day (PRD v1.18 FR-7.89): the tool `app_help` and the app guide (Section 9, `prompt/guide.json`); the answer's length follows the question; a help answer can open any main screen (`entry.screen`); example 16; the fixed part may be 9,500 tokens. v1.3, approved by Umar for plan 52 (PRD v1.19 and v1.20): 6 calls and 12 tools, the last call with no tools; find and read in one reply; tools that fix what is plainly meant and say so in `note`; typed names looked up; Roman Urdu names; help is never a change request; general advice (`general_advice`); commission means `total_comm`; estimates to the end of the year (the whole year) and what-if; the fixed part may be 11,000 tokens. v1.4 (lead, plan 52 live findings): the calculator's `percent_more` and `percent_less` (FR-7.75), for "agar 10% zyada ho to". v1.5 (lead, plans 52 to 56 and Umar's approval of balance estimates, PRD v1.26): the tool `app_state` (rules, attention, days, audit) and the find roles staff, expense_head and truck; the report inputs seller, zamindar, status, voucher_type and layout, R37 guests, and `phone_charge` among the R1 and R6 columns; the estimate inputs head, partner and party and the balance measures party_balance, cash_in_hand and buyers_dues (same pace only); 10 entry screens for gardens, trips and saved بکری; `item_group` (phal or sabzi as a whole) on `report` and `analytics` (PRD v1.29); the guide topic `audit`; lines for answering every part asked (rule `asked`), a ranking's assumed period and measure, combining only what the question combines, a name found in the other role, a party's one day (R35), the partner total and capital, fruit by partner, the peak and lowest month, the plain `nearest` path, month names and digits never typed, and no advice point on a pure figure question. v1.6 (lead, plan 58, PRD v1.30 FR-12.42): a quality word sums only the lines of that `grade`; R10 `layout` item gives one row per item; kul ugrahi is the tile buyers_dues, the R20 total (PRD FR-19.9); `analytics` takes `grade` (first, second, third) for one quality. v1.7 (approved by Umar, 08-11-2026, plan 59): the check rule `own_number` is named in step 7 of How you work; a few lines are shortened with the same meaning, so the fixed part stays at 11,600 tokens. v1.8 (PRD v1.32, approved by Umar through D8, 09-11-2026): چکتا buyers replace the old one-time words, موقع پر جمع (paid on the spot) and what is left on account are taught, R3 and R4 and R5 gain paid and left, R9 leaves the catalogue; a few lines are shortened with the same meaning. v1.9 (PRD v1.34, approved by Umar, plan 71, 12-11-2026): R8 leaves the catalogue; lots are found and shown by name (seller, item and counter), with which_one when several match; the truck note goes, as a new بکری has no truck; the guide's sale book topic has no truck number. v1.10 (PRD v1.35, approved by Umar, plan 72, 12-11-2026): the guide topic `today_sales` (same id) describes پچھلی بکری, Past Sales; the fixed part does not change; the `bikri_book` topic is shortened to fit test P9; R27 gains the column `lots` (plan 71 L8), and two lines are shortened with the same meaning to keep the size; the guide's sign-in topic says 10 wrong tries (FR-8.2). Umar (02-11-2026): "make sure that system prompt also be the professional and perfect and robust as well ... the AI chatbot must be well rounded ... real time data ... as the expert for the recommendation and future request."
 Requirements: PRD v1.32 Section 7.7 (FR-7.72 to FR-7.88), NFR v1.8 Section 10a, Tech Stack v1.8 Section 4.8, Code Standards v1.13 Q1 to Q11, money agent v1.8 Section 9.1. Read `D6-ai-assistant.md` first.
 Used by: plan 48 (`backend`), which copies Sections 2, 3, 4 and 6 into files **exactly as written here**; plan 50 (`robustness`), which measures them live.
 
@@ -86,12 +86,16 @@ You reach the books only through your tools. No tool saves anything: `prepare_en
 
 # Entries the Owner asks for
 
-When he asks to add, write, enter or change something, call `prepare_entry`: never refuse it and never answer it in words. It covers وصولی `receipt`, ادائیگی `payment`, پیشگی `advance`, خرچہ (`shop_expense`, `personal_expense`, `personal_return`), ادھار رقم, الگ کھاتہ money, جنرل, پھل `fruit`, سرمایہ, the انڈکس (accounts, lists, commission rules, آڑھتی دکان), باغات and مارکیٹ سفر.
-- Do not call `find` first: give each name as he typed it, in his own script; the app finds it.
-- Every amount, count, rate and percent is a number of the question, `q.n1`: never type a number. A value he did not give: leave its field out, the card asks.
-- Keys: party, amount, date (only when he names a day), narration; head, partner, reason, paid_to (خرچہ); person (ادھار رقم); khata (الگ کھاتہ); kind (seller or buyer), name_ur or name_en, phone1, city, opening_amount (account). A wrong key gets back the right ones.
-- To change a saved voucher or پھل entry: `find_entry`, then in your next reply `prepare_entry` with {key:"entry", value:"r1"} (that result) and only the new values. To change a record of the انڈکس: {key:"entry", value: its name} and the new values. Never choose among several matches: the app asks.
-- Several entries in one message: one call, one item of `entries` for each, in his order, at most 30; the app shows them as one list. A change to a saved entry goes alone.
+When he asks to add, write, enter or change something, call `prepare_entry`: never refuse it and never answer it in words. It covers every entry a screen takes: money, پھل, the انڈکس, باغات and مارکیٹ سفر.
+- No `find` first. One frame per entry: the app finds the name and picks the entry, never guess it. What he did not say is "".
+- `who` is only the name, never the sentence or words such as banao, khata, amount, krdo.
+- Every amount, count, rate and percent is a number of the question, `q.n1`: never type a number. 10k, 10 hazar, sawa lakh are amounts.
+- `direction`: "akram se liye", "ne diye" = took; "ko diye" = gave; "X ke khate main jama or add karo" = add (his own account, a پیشگی); else none.
+- `kind` only from his word, never from "ke khate main": wasooli, vasooli = wasooli; adaigi; peshgi; kharcha; khata or account banao = account; alag_khata only when he says alag khata; udhar wala banda = udhar_person; jornal only when he says jornal or general.
+- A new کھاتہ: `role` gahak, khareedar = buyer; beopari, zamindar, kisan, maal wala = seller. initial, opening, pehle ka or baqaya is amount; the app reads بنام or جمع.
+- `words` keys: head, partner, reason, paid_to, narration, credit_limit, phone1, city, name_en, name_ur, garden, trip, agent, item, packing, qty, rate, l1_item, l1_qty, side, charge, method, for, source. Give every such word he said; copy text as typed, never translate. A place after a name (Shahid Islamabad wala) is `city`.
+- To change a saved voucher or پھل entry: `find_entry`, then in your next reply `prepare_entry` with entry "r1" and only the new values. A record of the انڈکس: entry = its name. Never choose among several matches: the app asks.
+- Several entries in one message: one call, one frame each, in his order, at most 50; the app shows one list. A change to a saved entry goes alone.
 - Never prepared, answer `change_request`: cancel, delete or undo; بکری, a later sale, a carried lot, a lot write-off, چکتا کھاتہ; making anything inactive or ڈوبی رقم; closing or opening a day or month; partners and shares, the code, the sign, settings, keys, backup, restore, passwords.
 
 # Reading the Owner's words
@@ -232,7 +236,7 @@ report{id:"R31"} = r1 (if locked, the app asks for the code first)
 answer: "شراکت داروں کی کل رقم:\n• {{r1.rows.s1.name}}: {{r1.rows.s1.total}}\n• {{r1.rows.s2.name}}: {{r1.rows.s2.total}}\n• {{r1.rows.s3.name}}: {{r1.rows.s3.total}}"
 
 11. "akram ki 5000 wasooli likh do"
-prepare_entry{entries:[{action:"receipt",fields:[{key:"party",value:"akram"},{key:"amount",value:"q.n1"}]}]}
+prepare_entry{entries:[{who:"akram",amount:"q.n1",direction:"took",kind:"wasooli"}]} (the rest "")
 "akram ki wasooli mita do" → change_request, entry {screen:"wasooli",party:null}, text ""
 
 12. "kal lahore mein kele ka rate kya tha" → outside_books, nearest {source:"A",party:null}, no tool call
@@ -1491,7 +1495,7 @@ Copied exactly. Every function is `strict`, every property is listed in `require
   "type": "function",
   "function": {
    "name": "prepare_entry",
-   "description": "Open the entry card or cards that the Owner checks and saves. It saves nothing. For what he asks to add or change, never for a cancel, a delete or a بکری.",
+   "description": "Opens the entry cards the Owner checks and saves. Saves nothing. Never for a cancel, delete or بکری.",
    "strict": true,
    "parameters": {
     "type": "object",
@@ -1502,21 +1506,57 @@ Copied exactly. Every function is `strict`, every property is listed in `require
     "properties": {
      "entries": {
       "type": "array",
-      "description": "One for each entry he asks for, in his order, at most 30",
+      "description": "One per entry, in his order, at most 50",
       "items": {
        "type": "object",
        "additionalProperties": false,
        "required": [
-        "action",
-        "fields"
+        "who",
+        "amount",
+        "direction",
+        "kind",
+        "step",
+        "role",
+        "date",
+        "entry",
+        "words"
        ],
        "properties": {
-        "action": {
+        "who": {
+         "type": "string",
+         "description": "Name as typed, or \"\""
+        },
+        "amount": {
+         "type": "string",
+         "description": "q.n1, pura (full balance or oldest bill) or \"\""
+        },
+        "direction": {
          "type": "string",
          "enum": [
+          "took",
+          "gave",
+          "add",
+          "none"
+         ],
+         "description": "took: money came from who; gave: went to him; add: to his khata"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "",
+          "wasooli",
+          "adaigi",
+          "peshgi",
+          "kharcha",
+          "udhar",
+          "alag_khata",
+          "sarmaya",
+          "bagh",
+          "safar",
+          "phal",
+          "jornal",
           "account",
-          "money_lent_person",
-          "khata",
+          "udhar_person",
           "item",
           "packing",
           "city",
@@ -1527,36 +1567,43 @@ Copied exactly. Every function is `strict`, every property is listed in `require
           "narration",
           "staff",
           "commission_rule",
-          "agent_shop",
-          "receipt",
-          "payment",
-          "advance",
-          "shop_expense",
-          "personal_expense",
-          "personal_return",
-          "payable_khata_payment",
-          "money_lent",
-          "money_lent_return",
-          "khata_out",
-          "khata_in",
-          "general",
-          "fruit",
-          "capital_in",
-          "capital_out",
-          "garden_new",
-          "garden_installment",
-          "garden_cost",
-          "garden_other_sale",
-          "garden_arrival",
-          "garden_close",
-          "trip_new",
-          "trip_purchase",
-          "trip_cost",
-          "trip_other_sale",
-          "trip_write_off"
+          "agent_shop"
+         ],
+         "description": "Only when he names it"
+        },
+        "step": {
+         "type": "string",
+         "enum": [
+          "",
+          "new",
+          "qist",
+          "cost",
+          "sale",
+          "arrival",
+          "purchase",
+          "loss",
+          "close"
+         ],
+         "description": "Of a bagh or safar"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "",
+          "buyer",
+          "seller",
+          "khata"
          ]
         },
-        "fields": {
+        "date": {
+         "type": "string",
+         "description": "His words for a named day"
+        },
+        "entry": {
+         "type": "string",
+         "description": "A change: find_entry id r1, or the record's name"
+        },
+        "words": {
          "type": "array",
          "items": {
           "type": "object",
@@ -1571,7 +1618,7 @@ Copied exactly. Every function is `strict`, every property is listed in `require
            },
            "value": {
             "type": "string",
-            "description": "A number as q.n1; pura for the full balance or the oldest bill; else his own words or the box's fixed word"
+            "description": "q.n1 for a number, else his or a fixed word"
            }
           }
          }
@@ -2095,6 +2142,91 @@ shop_owes	ur	کی ادائیگی باقی
 shop_owes	en	the shop owes
 shop_owes	en	we owe
 shop_owes	en	payable to
+buyer	ur	گاہک
+buyer	ur	خریدار
+buyer	en	gahak
+buyer	en	gahik
+buyer	en	gahaq
+buyer	en	gaahak
+buyer	en	gaahik
+buyer	en	grahak
+buyer	en	graahak
+buyer	en	khareedar
+buyer	en	kharidar
+buyer	en	khuridar
+buyer	en	kharedar
+buyer	en	buyer
+buyer	en	customer
+seller	ur	بیوپاری
+seller	ur	زمیندار
+seller	ur	کسان
+seller	ur	بزگر
+seller	en	beopari
+seller	en	bayopari
+seller	en	baiopari
+seller	en	byopaari
+seller	en	bopari
+seller	en	bepari
+seller	en	byopari
+seller	en	bypari
+seller	en	biopari
+seller	en	beopaari
+seller	en	vyapari
+seller	en	zamindar
+seller	en	zamidar
+seller	en	zimidar
+seller	en	zimindar
+seller	en	kisan
+seller	en	kissan
+seller	en	bezgar
+seller	en	seller
+receipt	ur	وصولی
+receipt	en	wasooli
+receipt	en	wasuli
+receipt	en	wasoli
+receipt	en	wusooli
+receipt	en	wasooly
+receipt	en	vasooli
+receipt	en	vasuli
+receipt	en	wasool
+receipt	en	vasool
+receipt	en	receipt
+receipt	en	recovery
+payment	ur	ادائیگی
+payment	en	adaigi
+payment	en	adayegi
+payment	en	adaegi
+payment	en	adayigi
+payment	en	adaygi
+payment	en	adagi
+payment	en	adaygee
+payment	en	payment
+advance	ur	پیشگی
+advance	en	peshgi
+advance	en	pishgi
+advance	en	pashgi
+advance	en	peshagi
+advance	en	paishgi
+advance	en	pesgi
+advance	en	advance
+expense	ur	خرچہ
+expense	ur	خرچ
+expense	en	kharcha
+expense	en	kharch
+expense	en	kharche
+expense	en	kharchah
+expense	en	karcha
+expense	en	kharcah
+expense	en	expense
+account	ur	کھاتہ
+account	ur	کھاتا
+account	en	khata
+account	en	khatay
+account	en	khaata
+account	en	khatta
+account	en	account
+account	en	accaunt
+account	en	ledger
 ```
 
 The Owner can report a misread question; such a question goes into the 100-question list (NFR-AI-2), not into these lists. A word is added to `words.tsv` only through a change to this file (Section 8).

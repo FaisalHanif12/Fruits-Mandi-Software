@@ -54,7 +54,15 @@
     ],
     "question": {
       "key": "party",
-      "choices": []
-    }
+      "choices": [],
+      "ask": "assistant-ask-party"
+    },
+    "questions": [
+      {
+        "key": "party",
+        "choices": [],
+        "ask": "assistant-ask-party"
+      }
+    ]
   }
 }

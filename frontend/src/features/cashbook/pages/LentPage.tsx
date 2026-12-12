@@ -20,6 +20,7 @@ import { uiErrorOf } from '../../../shared/api';
 import { isPositivePaisa } from '../../../shared/format';
 import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
 import { OpenOnItsScreen, finishFixSession } from '../../../shared/edit';
+import { fillKey, noFill, parseEntryFill, withFill } from '../../../shared/navigation';
 import { ErrorState, LoadingState, showToast, FormAside } from '../../../shared/ui';
 import { useVoucherEditable, vouchersPreview } from '../../vouchers';
 import { previewRefusal, useFollowType } from '../entry-support';
@@ -304,16 +305,24 @@ export function LentPage() {
   // A person in the address (plan 49, PRD FR-7.79) starts the entry with him chosen; every amount
   // stays empty.
   const type = search.type ?? 'money_lent';
+  // The other boxes the assistant's "مکمل فارم" fills (plan 114 U2); nothing is saved by it.
+  const fill = parseEntryFill(rawSearch);
+  const initial =
+    search.party === undefined && noFill(fill)
+      ? null
+      : withFill(
+          {
+            ...newLentDraft(type, day.data.today),
+            ...(search.party === undefined ? {} : { person: search.party }),
+          },
+          fill,
+        );
   return (
     <LentEditor
-      key={search.party === undefined ? 'new' : `new-${String(search.party.id)}`}
+      key={`${search.party === undefined ? 'new' : `new-${String(search.party.id)}`}-${fillKey(fill)}`}
       today={day.data.today}
       urlType={type}
-      initial={
-        search.party === undefined
-          ? null
-          : { ...newLentDraft(type, day.data.today), person: search.party }
-      }
+      initial={initial}
     />
   );
 }

@@ -38,6 +38,12 @@ const ASKS: Readonly<Record<string, string>> = {
   from_date: 'assistant-draft-ask-from-date',
   reason: 'assistant-draft-ask-reason',
   opening_side: 'assistant-draft-ask-opening-side',
+  opening_amount: 'assistant-ask-amount',
+  salary_head: 'assistant-draft-ask-head',
+  link_partner: 'assistant-draft-ask-partner',
+  date: 'assistant-ask-date',
+  type: 'assistant-ask-type',
+  amount_check: 'assistant-ask-amount-check',
   qty: 'assistant-draft-ask-qty',
   rate: 'assistant-draft-ask-rate',
   // باغات and مارکیٹ سفر (plan 113 Sections 13.4 and 13.5).
@@ -80,6 +86,26 @@ const CHOICES: Readonly<Record<string, string>> = {
   'job:collector': 'masters-staff-job-collector',
   'job:labour': 'masters-staff-job-labour',
   'mode:cash': 'cashbook-mode-cash',
+  // "A new expense, or change the saved one?" (plan 114 E6).
+  // "Is this amount right?" before an unusual one (plan 114 17.6).
+  'amount_check:yes': 'assistant-draft-choice-amount-yes',
+  'amount_check:no': 'assistant-draft-choice-amount-no',
+  // "Make it an advance": cash lent to a buyer (PRD FR-15.11).
+  'party:advance': 'assistant-draft-choice-make-advance',
+  'mode:new': 'assistant-draft-choice-mode-new',
+  'mode:edit': 'assistant-draft-choice-mode-edit',
+  // The kind of an entry that was not said (plan 114 S8): the names of the entry's own screens.
+  'type:receipt': 'vouchers-type-receipt',
+  'type:payment': 'vouchers-type-payment',
+  'type:advance': 'vouchers-type-advance',
+  // An ادھار رقم person or an الگ کھاتہ: the words of their own screens (plan 114 18, R-T2).
+  'type:money_lent': 'cashbook-type-money-lent',
+  'type:money_lent_return': 'cashbook-type-money-lent-return',
+  'type:khata_out': 'cashbook-type-khata-out',
+  'type:khata_in': 'cashbook-type-khata-in',
+  // A partner's own money: put in as capital, or taken for himself (the screens' words).
+  'type:capital_in': 'cashbook-type-capital-in',
+  'type:personal_expense': 'cashbook-type-personal-expense',
   'mode:salary': 'cashbook-mode-salary',
   'for:partner': 'cashbook-field-partner',
   'for:guests': 'fruit-for-guests',
@@ -101,6 +127,78 @@ const CHOICES: Readonly<Record<string, string>> = {
   'shares:custom': 'ventures-share-mode-custom',
 };
 
+/**
+ * The words of the question, from the id the backend names (plan 114 C2) and the words it gives (`typed`): the backend
+ * says which question it is, the panel writes it. An id the app does not know falls back to what the box asks, so a
+ * question is never drawn empty. `name` is the one close name of "کیا آپ کا مطلب ... ہے؟".
+ */
+const ASK_IDS: ReadonlySet<string> = new Set([
+  'assistant-ask-amount',
+  'assistant-ask-which-amount',
+  'assistant-ask-party',
+  'assistant-ask-which',
+  'assistant-ask-narrow',
+  'assistant-ask-not-found',
+  'assistant-ask-meant',
+  'assistant-ask-type',
+  'assistant-ask-date',
+  'assistant-ask-head',
+  'assistant-ask-not-found-head',
+  'assistant-ask-new-or-edit',
+  'assistant-ask-wrong-side',
+  'assistant-ask-which-line',
+  'assistant-ask-account-type',
+  'assistant-ask-opening-side',
+  'assistant-ask-opening-dr',
+  'assistant-ask-opening-cr',
+  'assistant-ask-name',
+  'assistant-ask-amount-check',
+]);
+
+export function promptOf(
+  question: { key: string; ask: string; typed?: string | undefined },
+  name: string,
+  /** The kind of the card and whose entry it is ("ہارون کی وصولی کتنی؟"); the name is '' when the card has none. */
+  about: { name: string; kind: string } = { name: '', kind: 'other' },
+  /** The figure the question says, as it is shown ("20,000: بنام یا جمع؟", plan 114 W4 and 17.6). */
+  figure = '',
+): { id: string; vars?: Record<string, string> } {
+  const typed = question.typed ?? '';
+  switch (question.ask) {
+    case 'assistant-ask-amount':
+      return about.name === ''
+        ? { id: question.ask }
+        : { id: 'assistant-ask-amount-named', vars: about };
+    case 'assistant-ask-opening-side':
+      return figure === ''
+        ? { id: question.ask }
+        : { id: 'assistant-ask-opening-side-amount', vars: { amount: figure } };
+    case 'assistant-ask-amount-check':
+      return figure === ''
+        ? { id: question.ask }
+        : { id: 'assistant-ask-amount-check-amount', vars: { amount: figure } };
+    // A name of the other side: a receipt is only from a buyer, a payment only to a seller (PRD FR-7.94).
+    case 'assistant-ask-wrong-side':
+      return { id: question.ask, vars: { typed, kind: about.kind } };
+    // `-which-line`: a correction two lines of a list could take, so the words he typed too (plan 114 L8).
+    case 'assistant-ask-narrow':
+    case 'assistant-ask-not-found':
+    case 'assistant-ask-not-found-head':
+    case 'assistant-ask-which-line':
+      return { id: question.ask, vars: { typed } };
+    case 'assistant-ask-meant':
+      return { id: question.ask, vars: { typed, name } };
+    // "انس کون سا؟": the words he said, when the backend tells them (a name that fits two or more accounts).
+    case 'assistant-ask-which':
+      return typed === ''
+        ? { id: question.ask }
+        : { id: 'assistant-ask-which-named', vars: { typed } };
+    default:
+      // `-box` (any other box) and an id the app does not know: the box's own words.
+      return ASK_IDS.has(question.ask) ? { id: question.ask } : { id: askId(question.key) };
+  }
+}
+
 /** A line of a جنرل has its own side box (`l3_side`): its choices are the same for every line. */
 function boxOf(key: string): string {
   return /^l\d+_side$/.test(key) ? 'line_side' : key;
@@ -111,15 +209,17 @@ export function shareRowOf(key: string): string | null {
   return /^p(\d+)_share$/.exec(key)?.[1] ?? null;
 }
 
-/** What the question about a box asks. A box with no words of its own gets the general "one more thing". */
+/** What the question about a box asks. Every box the app can ask for has its own words (a test holds the list). */
 export function askId(key: string): string {
   // A custom share names its partner (DraftQuestion); without him the Owner is sent to the table of shares.
   if (shareRowOf(key) !== null) return 'assistant-draft-ventures-ask-share-table';
-  // The boxes of a جنرل line, an arrival or a purchase ask what the same box of any entry asks: the account like a
+  // The boxes of a جنرل line, an arrival, a purchase or a partner's row ask what the same box of any entry asks: the account like a
   // party, then the amount, the side, the item, the packing, the quantity, the weight and the rate.
-  const line = /^l\d+_(account|amount|side|item|packing|qty|weight|rate)$/.exec(key)?.[1];
+  const line = /^[lp]\d+_(account|amount|side|item|packing|qty|weight|rate|partner)$/.exec(
+    key,
+  )?.[1];
   const box = line === undefined ? key : line === 'account' ? 'party' : line;
-  return ASKS[box] ?? 'assistant-draft-ask-other';
+  return ASKS[box] ?? 'assistant-ask-box';
 }
 
 /** The words of one button of a choice, or null: a value the app has no words for is not drawn (never raw). */

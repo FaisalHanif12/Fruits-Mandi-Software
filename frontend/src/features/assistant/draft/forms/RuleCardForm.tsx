@@ -347,11 +347,7 @@ export function RuleCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {isEmpty(v['value']) ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {isEmpty(v['value']) ? null : (
               <p className="flex flex-wrap items-baseline gap-x-2 type-body">
                 <span>
                   <Localized id={`rules-side-${side}`} />

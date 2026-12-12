@@ -52,6 +52,7 @@
       "party",
       "amount"
     ],
-    "question": null
+    "question": null,
+    "questions": []
   }
 }

@@ -18,6 +18,8 @@
 mod common;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/told.rs"]
+mod told;
 #[path = "support/worked.rs"]
 mod worked;
 #[allow(dead_code)]
@@ -41,6 +43,7 @@ use mandi_services::core::masters::{CityInput, MasterInput};
 use mandi_services::core::origin::Origin;
 use mandi_services::core::rules::{ChargeMethod, ChargeSide, ChargeType, RuleInput};
 use mandi_services::{ServiceError, cash, fruit, khata, lent, masters, origin, rules, vouchers};
+use told::told;
 
 fn ready() -> Harness {
     let h = Harness::day();
@@ -147,7 +150,13 @@ fn lists_are_cards_with_both_names_a_code_and_the_choices_they_need_and_post_not
         count(&h, "accounts"),
     );
     // A city: both names (the other script filled), the next free code, nothing to ask.
-    let reply = say(&h, "city add karo lahore", None);
+    let reply = told(
+        &h,
+        "city add karo lahore",
+        None,
+        "city",
+        &[("name_en", "lahore")],
+    );
     let card = card_of(&reply);
     assert_eq!(card.action, DraftAction::City);
     assert_eq!(text(card, "name_en"), "Lahore");
@@ -186,7 +195,7 @@ fn lists_are_cards_with_both_names_a_code_and_the_choices_they_need_and_post_not
     );
 
     // An item: the group is compulsory and is asked, with the two words as buttons.
-    let reply = say(&h, "naya item aam", None);
+    let reply = told(&h, "naya item aam", None, "item", &[("name_en", "aam")]);
     let card = card_of(&reply);
     assert_eq!(card.action, DraftAction::Item);
     assert_eq!(card.missing, vec!["item_group"]);
@@ -200,34 +209,92 @@ fn lists_are_cards_with_both_names_a_code_and_the_choices_they_need_and_post_not
     assert_eq!(text(item, "sold_by"), "unit");
     assert!(item.missing.is_empty());
     // One request gives the group too: nothing is asked.
-    let both = say(&h, "naya item tamatar sabzi", None);
+    let both = told(
+        &h,
+        "naya item tamatar sabzi",
+        None,
+        "item",
+        &[("name_en", "tamatar"), ("item_group", "vegetable")],
+    );
     assert_eq!(text(card_of(&both), "item_group"), "vegetable");
 
     // The others: the staff member keeps his job and phone, the mark keeps its letters.
-    let staff = say(&h, "staff add karo asif munshi 03001234567", None);
+    let staff = told(
+        &h,
+        "staff add karo asif munshi 03001234567",
+        None,
+        "staff",
+        &[
+            ("name_en", "asif"),
+            ("job", "munshi"),
+            ("phone", "03001234567"),
+        ],
+    );
     let staff = card_of(&staff);
     assert_eq!(staff.action, DraftAction::Staff);
     assert_eq!(text(staff, "job"), "munshi");
     assert_eq!(text(staff, "phone"), "03001234567");
     assert!(staff.missing.is_empty());
-    let head = say(&h, "kharcha mad add karo gas", None);
+    let head = told(
+        &h,
+        "kharcha mad add karo gas",
+        None,
+        "expense_head",
+        &[("name_en", "gas")],
+    );
     assert_eq!(card_of(&head).action, DraftAction::ExpenseHead);
     assert_eq!(text(card_of(&head), "name_en"), "Gas");
-    let marka = say(&h, "marka add karo AR", None);
+    let marka = told(
+        &h,
+        "marka add karo AR",
+        None,
+        "marka",
+        &[("mark_text", "AR")],
+    );
     assert_eq!(text(card_of(&marka), "mark_text"), "AR");
-    for (request, action) in [
-        ("packing add karo bori", DraftAction::Packing),
-        ("adda add karo swat", DraftAction::Adda),
-        ("store add karo mandi", DraftAction::Store),
-        ("narration add karo bijli ka bill", DraftAction::Narration),
+    for (request, action, called, field, name) in [
+        (
+            "packing add karo bori",
+            DraftAction::Packing,
+            "packing",
+            "name_en",
+            "bori",
+        ),
+        (
+            "adda add karo swat",
+            DraftAction::Adda,
+            "adda",
+            "name_en",
+            "swat",
+        ),
+        (
+            "store add karo mandi",
+            DraftAction::Store,
+            "store",
+            "name_en",
+            "mandi",
+        ),
+        (
+            "narration add karo bijli ka bill",
+            DraftAction::Narration,
+            "narration",
+            "text_en",
+            "bijli ka bill",
+        ),
     ] {
-        let reply = say(&h, request, None);
+        let reply = told(&h, request, None, called, &[(field, name)]);
         let card = card_of(&reply);
         assert_eq!(card.action, action, "{request}");
         assert!(card.missing.is_empty(), "{request}: {card:#?}");
     }
     // The city is a record box of the اڈا card: a typed answer finds the city just saved (C: Lahore).
-    let adda = say(&h, "adda add karo swat", None);
+    let adda = told(
+        &h,
+        "adda add karo swat",
+        None,
+        "adda",
+        &[("name_en", "swat")],
+    );
     assert_eq!(card_of(&adda).action, DraftAction::Adda);
     let with_city = answer(&h, &adda, "city", Some("lahore"), None).unwrap();
     assert!(
@@ -249,7 +316,13 @@ fn money_lent_on_a_person_who_is_not_there_makes_the_person_and_the_loan_comes_b
     let h = ready();
     let w = &h.world;
     // E2E-30: the staff member Aslam is lent 5,000 cash.
-    let first = say(&h, "aslam ko 5000 udhar raqam di", None);
+    let first = told(
+        &h,
+        "aslam ko 5000 udhar raqam di",
+        None,
+        "money_lent",
+        &[("person", "aslam"), ("amount", "q.n1")],
+    );
     assert_eq!(first.outcome, AskOutcome::NotFound, "{first:#?}");
     assert!(first.draft.is_none());
     assert_eq!(
@@ -343,7 +416,13 @@ fn money_lent_on_a_person_who_is_not_there_makes_the_person_and_the_loan_comes_b
 fn khata_cards_make_the_khata_and_its_money_out_and_in_with_the_direction_always_said() {
     let h = ready();
     let w = &h.world;
-    let made = say(&h, "naya alag khata banao khandani", None);
+    let made = told(
+        &h,
+        "naya alag khata banao khandani",
+        None,
+        "khata",
+        &[("name_en", "khandani")],
+    );
     let card = card_of(&made);
     assert_eq!(card.action, DraftAction::Khata);
     assert_eq!(text(card, "link"), "none");
@@ -633,10 +712,18 @@ fn fruit_takes_the_lot_and_its_item_but_the_rate_is_only_what_the_owner_typed() 
 fn fruit_from_another_shop_that_is_not_in_the_books_offers_the_shop_and_comes_back() {
     let h = ready();
     let w = &h.world;
-    let first = say(
+    let first = told(
         &h,
         "mehmanon ke liye phal dusri dukan nazeer 3 peti rate 1000",
         None,
+        "fruit",
+        &[
+            ("for", "guests"),
+            ("source", "other_shop"),
+            ("agent", "nazeer"),
+            ("qty", "q.n1"),
+            ("rate", "q.n2"),
+        ],
     );
     assert_eq!(first.outcome, AskOutcome::NotFound, "{first:#?}");
     assert_eq!(

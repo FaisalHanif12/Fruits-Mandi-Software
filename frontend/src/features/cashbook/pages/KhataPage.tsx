@@ -19,6 +19,7 @@ import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
 import { useEntrySaveFlow, useFocusFirstField } from '../../../shared/hooks';
 import { OpenOnItsScreen, finishFixSession } from '../../../shared/edit';
+import { fillKey, noFill, parseEntryFill, withFill } from '../../../shared/navigation';
 import { ErrorState, LoadingState, showToast, FormAside } from '../../../shared/ui';
 import { useVoucherEditable, vouchersPreview } from '../../vouchers';
 import {
@@ -274,16 +275,24 @@ export function KhataPage() {
   // A khata in the address (plan 49, PRD FR-7.79) starts the entry with it chosen; every amount stays
   // empty.
   const type = search.type ?? 'khata_out';
+  // The other boxes the assistant's "مکمل فارم" fills (plan 114 U2); nothing is saved by it.
+  const fill = parseEntryFill(rawSearch);
+  const initial =
+    search.party === undefined && noFill(fill)
+      ? null
+      : withFill(
+          {
+            ...newKhataDraft(type, day.data.today),
+            ...(search.party === undefined ? {} : { khata: search.party }),
+          },
+          fill,
+        );
   return (
     <KhataEditor
-      key={search.party === undefined ? 'new' : `new-${String(search.party.id)}`}
+      key={`${search.party === undefined ? 'new' : `new-${String(search.party.id)}`}-${fillKey(fill)}`}
       today={day.data.today}
       urlType={type}
-      initial={
-        search.party === undefined
-          ? null
-          : { ...newKhataDraft(type, day.data.today), khata: search.party }
-      }
+      initial={initial}
     />
   );
 }

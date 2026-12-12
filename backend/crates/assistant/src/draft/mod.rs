@@ -16,10 +16,13 @@
 //! question) and `date` (today, `app_default`), nothing missing and no question.
 
 pub mod action;
+pub mod close;
+mod decide;
 pub mod edit;
 pub mod edit_ventures;
 pub mod engine;
 pub mod find;
+mod frame;
 pub mod hear;
 pub mod keys;
 pub mod list;
@@ -28,6 +31,7 @@ pub mod phase_c;
 pub mod prepare;
 pub mod resolve;
 pub mod state;
+mod stops;
 
 use mandi_services::core::error::FieldError;
 use serde::{Deserialize, Serialize};
@@ -37,7 +41,7 @@ pub use action::DraftAction;
 pub use edit::{DraftEdit, EditRefusal};
 pub use find::DraftEntryRef;
 
-use crate::answer::AnswerOption;
+use crate::answer::{AnswerName, AnswerOption};
 
 /// Whether the card makes a new entry or changes a saved one (plan 113 Section 11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -124,6 +128,24 @@ pub struct DraftQuestion {
     pub key: String,
     /// The buttons. Empty when the answer is typed text (an amount, a name, a reason).
     pub choices: Vec<DraftChoice>,
+    /// The short question the line shows, as the id of a Fluent message (plan 114 C2): the panel
+    /// writes the words, the backend only says which one. One of `assistant-ask-amount`,
+    /// `-which-amount` (more than one number, `choices` are the numbers), `-party` (a name is
+    /// missing), `-which` (2 to 5 records or entries match, `choices`), `-narrow` (more than 5
+    /// match, a typed answer), `-not-found` (the name is in no account, `choices` are the close
+    /// names, up to 5), `-type` (the kind of entry or expense is asked), `-account-type` (a new
+    /// account: بیوپاری, گاہک or الگ کھاتہ), `-date`, `-head` (the expense head), `-name` (one
+    /// question for the two spellings), `-opening-side`
+    /// (بنام or جمع, with the amount of `opening_amount` when it is given), `-opening-dr` and
+    /// `-opening-cr` (the amount of that side), `-new-or-edit` (a new expense or the saved one
+    /// changed: key `mode`, no box of the card, `choices` `new` and `edit`) and `-box` (any other
+    /// box: the panel's words for the box `key`; there is no general question).
+    pub ask: String,
+    /// The words the Owner typed for a name that matched none or too many ("انس"), for the
+    /// message of `-not-found` and `-narrow`. Missing on every other question.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub typed: Option<String>,
 }
 
 /// The entry card of the question panel: the answer kind `draft` of `assistant_ask` (plan 113
@@ -150,6 +172,15 @@ pub struct DraftCard {
     pub missing: Vec<String>,
     /// The next question, for the first of `missing`. Null when nothing is missing.
     pub question: Option<DraftQuestion>,
+    /// Every question the card has now, one for each of `missing` and in that order, except that
+    /// a name is asked once for its two spellings; `question` is the first. The panel shows them one under the other (plan 114 D8). Each is answered by its
+    /// own `key`, in any order. Empty when nothing is missing.
+    pub questions: Vec<DraftQuestion>,
+    /// The party, head, partner, person or khata of the line, with its code, for the short line
+    /// and its question ("ہارون کی وصولی کتنی؟", plan 114 C2). Missing while none is chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<AnswerName>,
     /// What the books say about the card as it is now (plan 113 Section 9, PRD FR-7.99): a وصولی
     /// above what he owes, an amount far above the usual, the same entry already saved today, a
     /// date that is not today, a credit limit passed, a name like an existing one. They ask and
@@ -325,7 +356,11 @@ mod tests {
                     option: None,
                     entry: None,
                 }],
+                ask: "assistant-ask-party".into(),
+                typed: None,
             }),
+            questions: Vec::new(),
+            name: None,
             warnings: None,
             then: None,
             edit: None,

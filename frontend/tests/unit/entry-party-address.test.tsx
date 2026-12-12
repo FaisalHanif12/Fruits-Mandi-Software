@@ -118,6 +118,39 @@ describe('the address parsers read a whole party, and only that', () => {
     });
   });
 
+  it('the values of the line the assistant fills are read as text, and a bad day is left out (plan 114 U2)', () => {
+    const search = {
+      amount: ' 5000 ',
+      date: '2026-10-09',
+      reason: 'rent',
+      narration: '',
+      qty: {},
+      x: 'no',
+    };
+    expect(parseExpenseSearch({ ...search, type: 'personal_expense' })).toEqual({
+      type: 'personal_expense',
+      amount: '5000',
+      date: '2026-10-09',
+      reason: 'rent',
+    });
+    expect(parseLentSearch({ date: '09-10-2026' })).toEqual({});
+    expect(parseKhataSearch(search)).toEqual({
+      amount: '5000',
+      date: '2026-10-09',
+      reason: 'rent',
+    });
+    expect(parseGeneralSearch({ date: '2026-10-09', narration: 'x' })).toEqual({
+      date: '2026-10-09',
+      narration: 'x',
+    });
+    expect(parseCapitalSearch({ type: 'capital_out', partner: 2, amount: '70000' })).toEqual({
+      type: 'capital_out',
+      partner: 2,
+      amount: '70000',
+    });
+    expect(parseFruitSearch({ qty: '4', rate: '300' })).toEqual({ qty: '4', rate: '300' });
+  });
+
   it('a bare id, text or a record without an id is not a party', () => {
     for (const bad of [7, '7', 'aslam', null, {}, { name_en: 'Aslam' }, { id: 0 }, { id: -3 }]) {
       expect(parseVoucherSearch({ party: bad })).toEqual({});
@@ -262,6 +295,79 @@ describe.each(LANGUAGES)('the entry screens opened with a party (%s)', (language
       expect(textOf(grid, 0, 'cr')).toBe('');
       // The second line is as empty as it always was.
       expect(textOf(grid, 1, 'account')).toBe('');
+      nothingSaved();
+    });
+
+    // Plan 114 U2: the assistant's "مکمل فارم" fills every value of the line, not only the party.
+    it('the ادھار رقم screen takes the type, the amount, the day and the reason from the address (plan 114 U2)', async () => {
+      await renderApp(
+        addressOf('/rokar/lent', whole(ASLAM.id, ASLAM.code, 'اسلم', 'Aslam', 'BA'), {
+          type: 'money_lent_return',
+          amount: '5000',
+          date: '2026-10-09',
+          narration: 'monthly',
+        }),
+      );
+      await screen.findByRole('heading', {
+        level: 1,
+        name: message(language, 'cashbook-lent-screen-title'),
+      });
+      expect(await dropdown(language, 'cashbook-field-person')).toHaveValue(`${aslam} BA`);
+      expect((await labelled(language, 'cashbook-field-amount')).value).toMatch(/^5,?000$/);
+      expect((await labelled(language, 'cashbook-field-date')).value).toBe('09-10-2026');
+      nothingSaved();
+    });
+
+    it('the خرچہ screen takes the type, the amount, the narration and the paid-to text (plan 114 U2)', async () => {
+      await renderApp(
+        `/rokar/expense?${new URLSearchParams({
+          type: 'shop_expense',
+          amount: '3000',
+          date: '2026-10-08',
+          narration: 'tea',
+          paidTo: 'Bilal',
+        }).toString()}`,
+      );
+      await screen.findByRole('heading', {
+        level: 1,
+        name: message(language, 'cashbook-expense-title'),
+      });
+      expect((await labelled(language, 'cashbook-field-amount')).value).toMatch(/^3,?000$/);
+      expect((await labelled(language, 'cashbook-field-date')).value).toBe('08-10-2026');
+      expect((await labelled(language, 'cashbook-field-narration')).value).toBe('tea');
+      expect((await labelled(language, 'cashbook-field-paid-to')).value).toBe('Bilal');
+      nothingSaved();
+    });
+
+    it('the الگ کھاتہ screen takes the type and the amount, and the سرمایہ screen takes the type, partner and amount (plan 114 U2)', async () => {
+      await renderApp(
+        addressOf(
+          '/rokar/khata',
+          whole(FAMILY_KHATA.id, FAMILY_KHATA.code, 'خاندانی کھاتہ', 'Family Khata'),
+          { type: 'khata_in', amount: '1200' },
+        ),
+      );
+      await screen.findByRole('heading', {
+        level: 1,
+        name: message(language, 'cashbook-khata-screen-title'),
+      });
+      expect((await labelled(language, 'cashbook-field-amount')).value).toMatch(/^1,?200$/);
+      nothingSaved();
+    });
+
+    it('the سرمایہ screen takes the amount of a capital taken out (plan 114 U2)', async () => {
+      await renderApp(
+        addressOf('/partners/capital', whole(2, '', 'ب', 'Partner B'), {
+          type: 'capital_out',
+          amount: '70000',
+        }),
+      );
+      await screen.findByRole('heading', {
+        level: 1,
+        name: message(language, 'partners-capital-screen-title'),
+      });
+      expect(await dropdown(language, 'cashbook-field-partner')).toHaveTextContent(partnerB);
+      expect((await labelled(language, 'cashbook-field-amount')).value).toMatch(/^70,?000$/);
       nothingSaved();
     });
 

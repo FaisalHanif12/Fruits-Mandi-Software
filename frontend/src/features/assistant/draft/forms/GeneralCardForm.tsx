@@ -313,11 +313,7 @@ export function GeneralCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview === undefined ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview === undefined ? null : (
               <>
                 <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1 type-body">
                   {preview.is_balanced ? (
@@ -369,7 +365,7 @@ export function GeneralCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={FIELD_PATHS} />
+            <SaveRefusal error={problems} fieldsShown={FIELD_PATHS} />
           </CardPart>
         }
       />

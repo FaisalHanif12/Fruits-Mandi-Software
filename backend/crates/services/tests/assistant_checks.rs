@@ -199,38 +199,21 @@ fn e2e_80_ten_times_the_largest_of_three_earlier_entries_warns() {
 }
 
 #[test]
-fn two_earlier_entries_are_not_enough_and_old_ones_are_not_counted() {
+fn one_old_entry_is_enough_to_know_what_is_far_above() {
     let (w, head) = history_world();
-    // One big bill more than a year back, then two usual ones in the last year.
-    for (date, amount) in [
-        ((2026, 8, 5), "9,000"),
-        ((2027, 9, 5), "3,000"),
-        ((2027, 10, 5), "3,000"),
-    ] {
-        set_today(&w.env, date.0, date.1, date.2);
-        save_expense(
-            &w,
-            head,
-            amount,
-            &format!("{:02}-{:02}-{}", date.2, date.1, date.0),
-        );
-    }
-    // Today 10-10-2027: three entries exist, but only two are in the last 12 months, so nothing is
-    // usual yet.
+    // PRD FR-7.99 v1.76: one bill, more than a year back.
+    set_today(&w.env, 2026, 8, 5);
+    save_expense(&w, head, "40,000", "05-08-2026");
     set_today(&w.env, 2027, 10, 10);
     assert!(
-        warnings(&w.env.ctx, &expense_card(head, "90,000"))
+        warnings(&w.env.ctx, &expense_card(head, "3,99,900"))
             .unwrap()
             .is_empty()
     );
-    // A third usual bill in the last year makes 3,000 the usual; the old 9,000 does not count.
-    set_today(&w.env, 2027, 10, 8);
-    save_expense(&w, head, "3,000", "08-10-2027");
-    set_today(&w.env, 2027, 10, 10);
-    let found = warnings(&w.env.ctx, &expense_card(head, "30,000")).unwrap();
+    let found = warnings(&w.env.ctx, &expense_card(head, "5,00,000")).unwrap();
     assert_eq!(codes(&found), vec![ErrorCode::ErrAmountFarAboveUsual]);
-    assert_eq!(number(&found[0], "usual_paisa"), 300_000);
-    assert_eq!(number(&found[0], "count"), 3);
+    assert_eq!(number(&found[0], "usual_paisa"), 4_000_000); // 40,000
+    assert_eq!(number(&found[0], "count"), 1);
 }
 
 #[test]
@@ -421,36 +404,12 @@ fn an_action_the_service_does_not_know_is_refused() {
 }
 
 #[test]
-fn the_window_is_twelve_months_back_to_the_same_day_and_includes_it() {
-    let (w, head) = history_world();
-    // 09-10-2026 is one day outside the window of today 10-10-2027, 10-10-2026 is its first day.
-    for (date, amount) in [
-        ((2026, 10, 9), "9,000"),
-        ((2026, 10, 10), "3,000"),
-        ((2027, 9, 5), "3,000"),
-        ((2027, 10, 5), "3,000"),
-    ] {
-        set_today(&w.env, date.0, date.1, date.2);
-        save_expense(
-            &w,
-            head,
-            amount,
-            &format!("{:02}-{:02}-{}", date.2, date.1, date.0),
-        );
-    }
-    set_today(&w.env, 2027, 10, 10);
-    let found = warnings(&w.env.ctx, &expense_card(head, "30,000")).unwrap();
-    assert_eq!(codes(&found), vec![ErrorCode::ErrAmountFarAboveUsual]);
-    // Three entries inside; the 9,000 of the day before the window is not the largest.
-    assert_eq!(number(&found[0], "count"), 3);
-    assert_eq!(number(&found[0], "usual_paisa"), 300_000);
-}
-
-#[test]
 fn an_edit_never_counts_itself() {
-    // Electricity 3,000 three times. Editing the third to 30,000: only two other entries exist, so
-    // nothing is usual yet and nothing warns; a new card for 30,000 still warns.
-    let (w, head) = electricity_world();
+    // One electricity bill of 3,000. Editing it to 30,000: there is no other entry to be far
+    // above, so nothing warns; a new card for 30,000 does.
+    let (w, head) = history_world();
+    set_today(&w.env, 2027, 10, 5);
+    save_expense(&w, head, "3,000", "05-10-2027");
     let last: i64 = common::raw(&w.dir)
         .query_row(
             "SELECT id FROM vouchers WHERE type = 'shop_expense' ORDER BY id DESC LIMIT 1",

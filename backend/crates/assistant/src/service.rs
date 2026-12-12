@@ -43,6 +43,7 @@ pub fn status(ctx: &Context, runtime: &Runtime) -> Result<AssistantStatus, Servi
         default_model: DEFAULT_MODEL.to_owned(),
         count_today: assistant::count_today(ctx)?,
         limit: DAILY_LIMIT,
+        entry_limit_paisa: config.entry_limit.as_paisa(),
     })
 }
 
@@ -57,6 +58,10 @@ pub fn settings_set(
     input: &AssistantSettingsSetInput,
 ) -> Result<AssistantStatus, ServiceError> {
     let key_saved = runtime.keys().get().map_err(store_error)?.is_some();
+    // The limit first: a wrong one changes nothing.
+    if let Some(typed) = &input.entry_limit {
+        assistant::set_entry_limit(ctx, actor, typed)?;
+    }
     assistant::set_config(ctx, actor, input.enabled, &input.model, key_saved)?;
     status(ctx, runtime)
 }

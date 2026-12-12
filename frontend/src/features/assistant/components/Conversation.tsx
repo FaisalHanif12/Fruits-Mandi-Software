@@ -12,7 +12,7 @@ import type { Asked, DockEntry } from '../store';
 import { NameWithCode } from './AnswerText';
 import { QUICK_CHIPS } from './QuickChips';
 import { ALL_WRITE_CHIPS } from './WriteChips';
-import { ReplyBody } from './ReplyBody';
+import { ReplyBody, saysNothing } from './ReplyBody';
 
 interface ConversationProps {
   entries: readonly DockEntry[];
@@ -126,22 +126,25 @@ export function Conversation({ entries, onAsk, onPick, onWrite, busy, chips }: C
             >
               <QuestionLine asked={entry.asked} />
             </p>
-            <div aria-live="polite" className={`flex flex-col gap-3 p-4 ${ASSISTANT_BUBBLE}`}>
-              {entry.asked.type === 'log' && !entry.working ? (
-                // A question read again shows plain tables on today's books; the model's old words are
-                // not shown over new figures (PRD FR-7.84).
-                <Localized id="assistant-rerun-note">
-                  <p className="type-body text-ink-muted" />
-                </Localized>
-              ) : null}
-              <ReplyBody
-                entry={entry}
-                onAsk={onAsk}
-                onPick={onPick}
-                onWrite={onWrite}
-                busy={busy}
-              />
-            </div>
+            {/* A reply that only opened a card has no words: the card is the reply (plan 114 Section 16 D3). */}
+            {saysNothing(entry) ? null : (
+              <div aria-live="polite" className={`flex flex-col gap-3 p-4 ${ASSISTANT_BUBBLE}`}>
+                {entry.asked.type === 'log' && !entry.working ? (
+                  // A question read again shows plain tables on today's books; the model's old words are
+                  // not shown over new figures (PRD FR-7.84).
+                  <Localized id="assistant-rerun-note">
+                    <p className="type-body text-ink-muted" />
+                  </Localized>
+                ) : null}
+                <ReplyBody
+                  entry={entry}
+                  onAsk={onAsk}
+                  onPick={onPick}
+                  onWrite={onWrite}
+                  busy={busy}
+                />
+              </div>
+            )}
           </li>
         ))}
       </ol>

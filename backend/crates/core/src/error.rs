@@ -527,6 +527,19 @@ pub enum ErrorCode {
     /// was sent with the origin `assistant`. بکری is entered on the بکری screen only. Nothing was
     /// changed. No field.
     ErrAssistantNoBikri,
+    /// One entry through the assistant is above the Owner's limit (plan 114 17.6, 1 crore at
+    /// first): no card, and nothing is saved. The full form takes it. Field `amount`.
+    ErrAssistantAmountAboveLimit,
+    /// An entry of a market trip with no open trip (plan 114 17.6): no card. Field `trip`.
+    ErrAssistantNoOpenTrip,
+    /// An entry of a garden with no open garden (plan 114 17.6): no card. Field `garden`.
+    ErrAssistantNoOpenGarden,
+    /// A person of ادھار رقم was named, but the name is a staff member (plan 114 17.6): no card.
+    /// Field `person`.
+    ErrAssistantStaffNotLent,
+    /// The chat cannot make this entry: it is made on its full form (a garden write-off, a trip
+    /// close, money coming back on an expense head). Field `type`. The reply carries the screen.
+    ErrAssistantFormOnly,
     /// Plan 113 (PRD FR-7.94, rule W13): the draft id of the origin `assistant` was saved already, so
     /// a second press, a repeated message or a crash can never save it twice. Nothing was changed.
     /// Field `origin.draft_id`.
@@ -552,6 +565,10 @@ pub enum ErrorCode {
     /// and the same amount was already saved today. Field `amount`. Values `number` (its voucher
     /// number) and `time` (the shop time, `HH:MM`).
     ErrSameEntryToday,
+    /// A WARNING on a line of an entry list (PRD FR-7.101, plan 114 L4): an earlier line of the same
+    /// message has the same type, the same party and the same amount, and is not saved yet. Field
+    /// `amount`. Value `row` (the number of that earlier line).
+    ErrSameEntryInList,
     /// A WARNING on a card (PRD FR-11.5, plan 113 X15): an active commission rule with the same side,
     /// charge, party, item and group has dates that meet this rule's dates. The newer rule wins, so
     /// it only warns. Field `from_date`. Values `rule_id` (the newest of them), `from_date` (its first
@@ -568,7 +585,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 190] = [
+    pub const ALL: [ErrorCode; 196] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -749,6 +766,11 @@ impl ErrorCode {
         ErrorCode::ErrOutsideHours,
         ErrorCode::ErrAssistantCannotCancel,
         ErrorCode::ErrAssistantNoBikri,
+        ErrorCode::ErrAssistantAmountAboveLimit,
+        ErrorCode::ErrAssistantNoOpenTrip,
+        ErrorCode::ErrAssistantNoOpenGarden,
+        ErrorCode::ErrAssistantStaffNotLent,
+        ErrorCode::ErrAssistantFormOnly,
         ErrorCode::ErrDraftAlreadySaved,
         ErrorCode::ErrSecretInQuestion,
         ErrorCode::ErrDraftNotFound,
@@ -756,6 +778,7 @@ impl ErrorCode {
         ErrorCode::ErrReceiptAboveDues,
         ErrorCode::ErrAmountFarAboveUsual,
         ErrorCode::ErrSameEntryToday,
+        ErrorCode::ErrSameEntryInList,
         ErrorCode::ErrDateNotToday,
         ErrorCode::ErrSimilarName,
         ErrorCode::ErrRuleOverlap,

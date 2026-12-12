@@ -20,9 +20,9 @@ use mandi_services::domain::figures::{self, NumberUnit};
 
 use super::{
     Token, advance_words, any, capital_words, command_words, expense_words, filler_words,
-    has_digit, is_code, is_date_like, is_phone, key, number_end, out_words, partner_words,
-    payment_words, percent_text, receipt_words, return_words, set, shop_words, tokens,
-    trailing_command, unit_words, western_digits,
+    has_digit, is_code, is_date_like, is_phone, joins_hundreds, key, number_end, out_words,
+    partner_words, payment_words, percent_text, receipt_words, return_words, set, shop_words,
+    tokens, trailing_command, unit_words, western_digits,
 };
 use crate::draft::DraftAction;
 
@@ -238,6 +238,29 @@ words!(
     ]
 );
 words!(ko_words, ["ko", "کو"]);
+// The entry before the last one, said before the kind: "ans ki pichli wasooli 5000 kar do".
+words!(
+    earlier_words,
+    [
+        "pichli",
+        "pichla",
+        "pichle",
+        "pehli",
+        "pehla",
+        "aakhri",
+        "akhri",
+        "last",
+        "previous",
+        "purani",
+        "purana",
+        "پچھلی",
+        "پچھلا",
+        "پچھلے",
+        "آخری",
+        "پرانی",
+        "پرانا"
+    ]
+);
 // A word that says an entry is wrong: it asks to change one, never to write a new one.
 words!(wrong_words, ["galat", "ghalat", "غلط"]);
 // Words of "make it right" that are also plain words: they ask for a change only with "kar do".
@@ -385,6 +408,10 @@ fn month_day(toks: &[Token]) -> Option<(Vec<usize>, Option<Day>)> {
 }
 
 // Beside "05-10" these make it a day.
+words!(
+    person_marks,
+    ["ke", "ko", "se", "ne", "کے", "کو", "سے", "نے"]
+);
 words!(day_marks, ["ko", "wali", "کو", "والی"]);
 
 /// True when the date-like word at `at` is meant as a day: it has a year, or a day word or a date
@@ -441,6 +468,8 @@ words!(
         "نہیں"
     ]
 );
+// "5000 nahi 6000 wasooli" with no word of an edit is a self-correction of a new entry.
+words!(plain_no_words, ["nahi", "nahin", "نہیں"]);
 // Words of the sentence that name nothing.
 words!(
     sentence_words,
@@ -694,6 +723,15 @@ fn end_of_number(toks: &[Token], from: usize) -> usize {
     number_end(
         |i| is_in(toks, i, unit_words()),
         |i| at(toks, i).is_some_and(is_amount_token),
+        |i| {
+            let word = |j: Option<usize>| j.and_then(|j| toks.get(j));
+            joins_hundreds(
+                word(i.checked_sub(2)).map(|t| t.raw.as_str()),
+                word(i.checked_sub(1)).map(|t| t.key.as_str()),
+                toks.get(i).map_or("", |t| t.raw.as_str()),
+                toks.get(i.saturating_add(1)).map(|t| t.key.as_str()),
+            )
+        },
         from,
     )
 }
@@ -827,12 +865,111 @@ pub fn without_dates(input: &str) -> String {
 #[must_use]
 pub fn says_edit(input: &str) -> bool {
     let toks = tokens(&western_digits(input));
-    toks.iter().enumerate().any(|(i, t)| {
+    let words = toks.iter().enumerate().any(|(i, t)| {
         let strong = (edit_words().contains(&t.key) && !soft_edit_words().contains(&t.key))
             || wrong_words().contains(&t.key);
         let soft = soft_edit_words().contains(&t.key)
             && (i.saturating_add(1)..=i.saturating_add(2)).any(|j| is_in(&toks, j, set_words()));
         strong || soft
+    });
+    words || sets_an_entry(&toks) || super::adds_into_an_entry(input)
+}
+
+words!(entry_nouns, ["entry", "entries", "indraj", "اندراج"]);
+
+/// Where an amount closed with "kar do" stands, and how the kind of entry is said before it:
+/// `Ko` for "<kind> [entry] ko N kar do", `Ka` for "<owner> ka <kind> N kar do" with the place of the
+/// word that names the kind.
+enum SetShape {
+    Ko,
+    Ka { kind: usize, number: usize },
+}
+
+fn set_shape(toks: &[Token]) -> Option<SetShape> {
+    let kind_at = |at: usize| {
+        toks.get(at)
+            .is_some_and(|t| is_type_word(&t.key) || khata_noun().contains(&t.key))
+    };
+    toks.iter().enumerate().find_map(|(i, t)| {
+        if !is_amount_token(t) || !is_in(toks, end_of_number(toks, i), set_words()) {
+            return None;
+        }
+        let before = i.checked_sub(1)?;
+        if is_in(toks, before, ko_words()) {
+            // "<kind> [entry] ko N kar do": a kind of entry stands within three words before "ko".
+            return (before.saturating_sub(3)..before)
+                .any(|j| kind_at(j) || is_in(toks, j, entry_nouns()))
+                .then_some(SetShape::Ko);
+        }
+        // "<owner> ka <kind> N kar do": the kind stands right before the amount, after "ka". The old
+        // amount may stand between them ("faisal ki 17000 peshgi 18000 kar do").
+        let owned = (1..=before).any(|from| {
+            is_in(toks, from.saturating_sub(1), possessives())
+                && (from == before
+                    // "ans ki pichli wasooli 5000 kar do": the one before it.
+                    || (from.saturating_add(1) == before && is_in(toks, from, earlier_words()))
+                    || (toks.get(from).is_some_and(is_amount_token)
+                        && end_of_number(toks, from) == before))
+        });
+        // "pichli wasooli 18000 kar do": the earlier word stands right before the kind.
+        let earlier = before
+            .checked_sub(1)
+            .is_some_and(|b| is_in(toks, b, earlier_words()));
+        ((kind_at(before) || is_in(toks, before, entry_nouns())) && (owned || earlier)).then_some(
+            SetShape::Ka {
+                kind: before,
+                number: i,
+            },
+        )
+    })
+}
+
+/// "wasooli ko 3000 kar do", "general entry ko 900 kar do", "family khata ki entry ko 12000 kar do",
+/// "partner A ka sarmaya 120000 kar do": the kind of an entry that exists and an amount closed with
+/// "kar do". It changes an entry that is saved, so it is never a new card (plan 114 E6). A name
+/// before "se" or "ko" and then the amount ("rahim ko 5000 kar do") is no such shape. An expense said
+/// with "ka" ("bijli ka kharcha 1200 kar do") is two-way: see [`two_way_expense`].
+fn sets_an_entry(toks: &[Token]) -> bool {
+    match set_shape(toks) {
+        Some(SetShape::Ko) => true,
+        Some(SetShape::Ka { kind, .. }) => !is_in(toks, kind, expense_words()),
+        None => false,
+    }
+}
+
+/// "bijli ka kharcha 1200 kar do": a new expense of 1200, or the saved one set to 1200. It is neither
+/// by itself, so the words are read as "bijli ka kharcha ko 1200 kar do": the request that looks for
+/// the saved expense. `None` for any other words. The caller opens the saved expense when it finds
+/// one, and takes the words for a new expense when it finds none (plan 114 E6).
+#[must_use]
+pub fn two_way_expense(input: &str) -> Option<EditRequest> {
+    let toks = tokens(&western_digits(input));
+    let Some(SetShape::Ka { kind, number }) = set_shape(&toks) else {
+        return None;
+    };
+    if !is_in(&toks, kind, expense_words()) {
+        return None;
+    }
+    let mut words: Vec<&str> = toks.iter().map(|t| t.raw.as_str()).collect();
+    words.insert(number, "ko");
+    hear_edit(&words.join(" "))
+}
+
+/// [`two_way_expense`] for a line of a list whose header says خرچہ, so the line names no kind:
+/// under "kharche:", "bijli ka 1200 kar do" is "bijli ka kharcha 1200 kar do".
+#[must_use]
+pub fn two_way_expense_line(input: &str) -> Option<EditRequest> {
+    two_way_expense(input).or_else(|| {
+        let toks = tokens(&western_digits(input));
+        let (number, _) = toks.iter().enumerate().find(|(i, t)| {
+            is_amount_token(t)
+                && is_in(&toks, end_of_number(&toks, *i), set_words())
+                && i.checked_sub(1)
+                    .is_some_and(|b| is_in(&toks, b, possessives()))
+        })?;
+        let mut words: Vec<&str> = toks.iter().map(|t| t.raw.as_str()).collect();
+        words.insert(number, "kharcha");
+        two_way_expense(&words.join(" "))
     })
 }
 
@@ -1155,10 +1292,12 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         }
     }
 
-    // "... wali wasooli": the wali stands before the kind, and not after "dukan" or "zati".
+    // "... wali wasooli": the wali stands before the kind, not after "dukan" or "zati", and not
+    // before "ke", "ko", "se" or "ne": "chai wale ke haath" is a person.
     let wali = toks.iter().enumerate().any(|(i, t)| {
         wali_words().contains(&t.key)
             && type_at.is_some_and(|k| i < k)
+            && !is_in(&toks, i.saturating_add(1), person_marks())
             && i.checked_sub(1).is_some_and(|b| {
                 !(is_in(&toks, b, shop_words()) || is_in(&toks, b, partner_words()))
             })
@@ -1194,6 +1333,7 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
 
     let mut day = None;
     let mut old_amount = None;
+    let mut self_corrected = false;
     for (i, t) in toks.iter().enumerate() {
         if today_words().contains(&t.key) {
             day = Some(Day::Today);
@@ -1207,7 +1347,9 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         }
         let to = end_of_number(&toks, i);
         // "10000 wali", "10000 ki jagah", "10000 nahi": the amount it has now.
-        let is_old = is_in(&toks, to, wali_words()) || is_instead(&toks, to);
+        let self_correction = is_in(&toks, to, plain_no_words()) && !edit_word && !closes_with_set;
+        self_corrected |= self_correction;
+        let is_old = is_in(&toks, to, wali_words()) || (is_instead(&toks, to) && !self_correction);
         if is_old && old_amount.is_none() {
             old_amount = one_number(&joined(&toks, i, to));
             for slot in used.iter_mut().take(to).skip(i) {
@@ -1288,6 +1430,12 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         return None;
     }
 
+    // "haroon se 5000 nahi 6000 wasooli": he corrected himself, a new entry says it. No word of an
+    // edit stands in it.
+    if self_corrected && old_amount.is_none() && value.is_none() && boxes.is_empty() {
+        return None;
+    }
+
     Some(EditRequest {
         target,
         number,
@@ -1344,6 +1492,12 @@ mod tests {
             "wasooli badal do",
             "wasooli theek karo 6000",
             "یہ اندراج غلط ہے",
+            // The kind of a saved entry and an amount closed with "kar do" (plan 114 E6).
+            "akram ki wasooli ko 3000 kar do",
+            "general entry ko 900 kar do",
+            "family khata ki entry ko 12000 kar do",
+            "partner A ka sarmaya 120000 kar do",
+            "wasooli ko 5 hazar kar do",
         ] {
             assert!(says_edit(text), "{text}");
         }
@@ -1351,6 +1505,12 @@ mod tests {
             "akram se 5000 wasooli",
             "theek hai, akram se 5000 wasooli likho",
             "sahi hai",
+            // A name and an amount is a new entry, and so is a kind after the amount.
+            "rahim ko 5000 kar do",
+            "rahim ko adaigi 2000 kar do",
+            "akram se 5000 wasooli kar do",
+            "partner A ne 100000 sarmaya jama karo",
+            "haroon ki wasooli 10k add krdo",
         ] {
             assert!(!says_edit(text), "{text}");
         }

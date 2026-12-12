@@ -3,7 +3,7 @@
 // partner's part, how the cost is spread over the purchases that still have goods, and the cash after. The save is the
 // screen's own `trips_cost_save` with the origin `assistant`. Nothing here works out money (CLAUDE.md rule 1).
 
-import { Localized, useLocalization } from '@fluent/react';
+import { useLocalization } from '@fluent/react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TripCostInput } from '../../../../bindings/TripCostInput';
 import type { TripCostPreview } from '../../../../bindings/TripCostPreview';
@@ -179,11 +179,7 @@ export function TripCostCardForm({
         boxes={boxes}
         between={
           <CardPart titleId="assistant-draft-form-part-effect">
-            {preview?.numbers == null ? (
-              <Localized id="assistant-draft-form-effect-wait">
-                <p className="type-body text-ink-muted" />
-              </Localized>
-            ) : (
+            {preview?.numbers == null ? null : (
               <>
                 <EntryPartsCard
                   parts={preview.numbers.parts}
@@ -195,7 +191,7 @@ export function TripCostCardForm({
               </>
             )}
             <WarningNotes warnings={noted} />
-            <SaveRefusal error={error} fieldsShown={COST_FIELD_PATHS} />
+            <SaveRefusal error={problems} fieldsShown={COST_FIELD_PATHS} />
           </CardPart>
         }
       />

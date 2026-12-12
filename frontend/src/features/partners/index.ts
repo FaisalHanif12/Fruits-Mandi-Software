@@ -26,3 +26,5 @@ export { ChangeCodeCard } from './components/ChangeCodeCard';
 export { partnersStatementMonthPrintData } from './api';
 // The entry card of the question panel (plan 113) saves a partner's capital with the screen's own functions.
 export { saveCapitalIn, saveCapitalOut } from './api';
+// The assistant's "مکمل فارم" opens the capital screen on the type of its entry (plan 114 U2).
+export { CAPITAL_TYPES } from './screen-type';

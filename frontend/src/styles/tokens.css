@@ -142,6 +142,10 @@
   --chat-corner: calc(var(--chat-edge) + var(--chat-launcher) + var(--chat-gap));
   --chat-min-w: 560px;
 
+  /* The panel while the assistant writes (PRD FR-7.97, v1.73): wide enough for the entry card in the middle with even
+     space around it, never across the window. */
+  --chat-write-w: 760px;
+
   /* The narrowest a box of the entry card is drawn (plan 113 Section 7.2): the boxes flow into as many columns as fit. */
   --card-box-min-w: 172px;
   --card-box-min-w-dense: 140px;
@@ -322,6 +326,8 @@
    * money-in and due are too dark on nav (UsersEn board draws the tick in #5FBF8A).
    */
   --color-scrim: rgb(22 38 63 / 35%);
+  /* Behind the assistant's entry card: a light veil, softened by `scrim-soft` (plan 114 Section 16). */
+  --color-scrim-soft: rgb(22 38 63 / 12%);
   --color-skeleton: #ece8e0;
   --color-money-in-on-nav: #5fbf8a;
   --color-due-on-nav: #f2a29b;
@@ -371,6 +377,8 @@
   /* The card of labelled lines beside the goods of a party's day slip (plan 42): a label and a figure with
      its side word, in 360 px. */
   --spacing-slip-card: 360px;
+  /* The two labels of the assistant's name question, so both boxes start at the same line. */
+  --spacing-name-label: 112px;
   --spacing-strip: var(--strip-clearance);
   --spacing-list-region: var(--list-region-h);
   --spacing-answer-table: var(--answer-table-max-h);
@@ -443,6 +451,8 @@
   --container-reading: 720px;
   --container-page: var(--page-max-w);
   --container-dialog: var(--dialog-w);
+  /* The assistant's list card, wider than a one-entry card (plan 114 Section 16). */
+  --container-entry-list: 680px;
   --container-toast: var(--toast-max-w);
   --container-form: var(--form-max-w);
   --container-field: var(--field-short-w);

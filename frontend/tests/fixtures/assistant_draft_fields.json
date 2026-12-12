@@ -15,7 +15,6 @@
         "choices": [
           "seller",
           "buyer",
-          "money_lent_person",
           "khata"
         ]
       },

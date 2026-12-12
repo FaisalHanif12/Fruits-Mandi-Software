@@ -28,7 +28,7 @@ import { OptionsList } from './OptionsList';
 import { SourceButtons } from './SourceFooter';
 import { Figure } from './Figure';
 import { StepLines } from './StepLines';
-import { AccountMadeLine, DraftChatLine } from '../draft/DraftChatLine';
+import { AccountMadeLine } from '../draft/DraftChatLine';
 import { EditRefusalView } from '../draft/edit/EditRefusalView';
 import { ListChatLine } from '../draft/list/ListChatLine';
 import { refusalOf } from '../draft/edit/model';
@@ -356,6 +356,21 @@ function NotFoundView({
   );
 }
 
+/** True for a reply with nothing to say in the conversation: only a card or a list was opened (plan 114 D3). */
+export function saysNothing(entry: DockEntry): boolean {
+  const { reply } = entry;
+  if (entry.working || entry.error !== null || reply?.outcome !== 'draft') return false;
+  if (reply.answer !== null || refusalOf(reply) !== undefined) return false;
+  if (reply.list !== undefined) return reply.list.rows.length > 0;
+  return !(entry.asked.type === 'write' && entry.asked.saved !== undefined);
+}
+
+/** What a "make a new one first" button says, by the card it opens (plan 114 18): the screens' own words. */
+const START_LABELS: Partial<Record<DraftAction, string>> = {
+  trip_new: 'trips-new',
+  garden_new: 'gardens-new',
+};
+
 export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProps) {
   const navigation = useAssistantNavigation();
   const reply = entry.reply;
@@ -384,7 +399,42 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
   if (reply === null) return null;
   // An edit that gets no card says why in fixed words, with the entry one press away (plan 113 Section 11 point 6).
   const refusal = refusalOf(reply);
-  if (refusal !== undefined) return <EditRefusalView refusal={refusal} />;
+  if (refusal !== undefined) {
+    // A stop (plan 114 17.6 and 18) has no entry to open: the new trip or garden's card when there is none open, else
+    // the full form to write it in.
+    const form = refusal.entry === null ? reply.entry_route : null;
+    const start = form?.start ?? null;
+    const startLabel = start === null ? undefined : START_LABELS[start];
+    if (start !== null && startLabel !== undefined && onWrite !== undefined) {
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <EditRefusalView refusal={refusal} />
+          <Button
+            disabled={busy}
+            onClick={() => {
+              onWrite(start);
+            }}
+          >
+            <Localized id={startLabel} />
+          </Button>
+        </div>
+      );
+    }
+    return form === null || navigation === null ? (
+      <EditRefusalView refusal={refusal} />
+    ) : (
+      <div className="flex flex-col items-start gap-2">
+        <EditRefusalView refusal={refusal} />
+        <Button
+          onClick={() => {
+            navigation.openEntry(form);
+          }}
+        >
+          <Localized id="assistant-line-full-form" />
+        </Button>
+      </div>
+    );
+  }
 
   switch (reply.outcome) {
     case 'answered':
@@ -562,15 +612,29 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
       );
     case 'draft': {
       // The card is pinned above the question box; the chat only says what was opened (plan 113 S4).
+      // The card is the reply: no line announces it (plan 114 Section 16 D3). Said besides it: that no list could be
+      // made, and that the account a voucher waited for was made first.
       const { list } = reply;
-      if (list !== undefined) return <ListChatLine list={list} entryId={entry.id} />;
-      return reply.draft === undefined ? null : (
-        <div className="flex flex-col gap-2">
-          {entry.asked.type === 'write' && entry.asked.saved !== undefined ? (
-            // The voucher that waited for a new account comes back: the Owner is told the account was made first.
-            <AccountMadeLine name={entry.asked.saved} />
-          ) : null}
-          <DraftChatLine draft={reply.draft} entryId={entry.id} />
+      const prepared =
+        list !== undefined ? (
+          list.rows.length === 0 ? (
+            <ListChatLine />
+          ) : null
+        ) : entry.asked.type === 'write' && entry.asked.saved !== undefined ? (
+          <AccountMadeLine name={entry.asked.saved} />
+        ) : null;
+      if (reply.answer === null) return prepared;
+      // One message asked something and wrote something (plan 114 S19): the answer, then what was prepared.
+      return (
+        <div className="flex flex-col gap-3">
+          <AnswerBlock
+            answer={reply.answer}
+            outcome="answered"
+            onAsk={onAsk}
+            busy={busy}
+            general={reply.answer.general_advice}
+          />
+          {prepared}
         </div>
       );
     }

@@ -1,5 +1,11 @@
 {
-  "column_labels": [null, null, null, null, null],
+  "column_labels": [
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
   "columns": [
     {
       "key": "number",
@@ -52,7 +58,9 @@
         "address": "Kot Radha Kishan",
         "mandi": "New Sabzi Mandi Kot Radha Kishan",
         "name": "Maher Adnan and Brothers",
-        "phones": ["0300-1234567"]
+        "phones": [
+          "0300-1234567"
+        ]
       },
       "title_id": "vouchers-list-title-receipt",
       "trade_mark": null

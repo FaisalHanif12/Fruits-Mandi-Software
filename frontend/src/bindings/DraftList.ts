@@ -24,7 +24,8 @@ export type DraftList = {
    */
   unread: Array<string>;
   /**
-   * More than 30 entries were asked: nothing is drafted.
+   * More than 50 entries were asked: the first 50 are drafted and the rest is not. The panel
+   * says so ("send the rest in the next message", plan 114 L5).
    */
   too_many: boolean;
 };

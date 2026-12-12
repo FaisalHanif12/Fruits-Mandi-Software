@@ -36,6 +36,10 @@ pub struct AssistantStatus {
     /// The daily limit, 20.
     #[ts(type = "number")]
     pub limit: i64,
+    /// The largest amount of one entry through the assistant, in paisa; above it there is no card
+    /// (plan 114 17.6). 1 crore until the Owner changes it.
+    #[ts(type = "number")]
+    pub entry_limit_paisa: i64,
 }
 
 /// Turns the assistant on or off and sets the model (`assistant_settings_set`). A change is
@@ -47,6 +51,11 @@ pub struct AssistantSettingsSetInput {
     /// The OpenRouter model name, for example `openai/gpt-6-luna`. 1 to 100 characters, with no
     /// spaces: empty is `ERR_REQUIRED`, any other bad form is `ERR_FORMAT_INVALID`, on `model`.
     pub model: String,
+    /// A new limit of one entry, in rupees as typed ("5000000"). Missing keeps it. The money
+    /// rules' codes or `ERR_MUST_BE_MORE_THAN_ZERO` on `entry_limit`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub entry_limit: Option<String>,
 }
 
 /// Saves or replaces the key (`assistant_key_save`). The Owner's password is needed to save,

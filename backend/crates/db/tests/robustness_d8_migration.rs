@@ -1207,8 +1207,9 @@ fn the_real_upgrade_ends_at_the_latest_version_with_every_number_unchanged() {
     let mut conn = connection(&path);
     // Migration 22 adds a column to `bikri_lots` and makes `lot_counters`; migration 23 adds columns to
     // `accounts` and `partners` and the two controls 0307 and 0605 (checked on their own below); migration 25
-    // makes `venture_items` and adds a column to `ventures`; migration 30 adds a column to `fruit_takes`.
-    // The other changes are those of 20 and 21.
+    // makes `venture_items` and adds a column to `ventures`; migration 30 adds a column to `fruit_takes`;
+    // migration 32 makes `assistant_drafts` (checked to be empty below). The other changes are those of
+    // 20 and 21.
     let skip: Vec<&str> = CHANGES_ON_PURPOSE
         .iter()
         .copied()
@@ -1219,6 +1220,7 @@ fn the_real_upgrade_ends_at_the_latest_version_with_every_number_unchanged() {
             "ventures",
             "venture_items",
             "fruit_takes",
+            "assistant_drafts",
         ])
         .collect();
     let rows_before = all_rows(&conn, &skip);
@@ -1241,6 +1243,7 @@ fn the_real_upgrade_ends_at_the_latest_version_with_every_number_unchanged() {
     assert_eq!(hashes(&conn), hashes_before, "a chain hash moved");
     mandi_db::ledger::verify_journal_chain(&conn, &common::test_key()).unwrap();
     assert_eq!(all_rows(&conn, &skip), rows_before, "a row moved");
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM assistant_drafts"), 0);
     assert_eq!(balances(&conn), balances_before, "a balance moved");
     assert_eq!(
         lots_without_counter(&conn),

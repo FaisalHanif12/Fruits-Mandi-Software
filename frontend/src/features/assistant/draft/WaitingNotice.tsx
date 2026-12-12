@@ -4,13 +4,33 @@
 
 import { Localized } from '@fluent/react';
 import { Button, Notice } from '../../../shared/ui';
-import { keepFirst, leaveFirst, useDraftWaiting } from './open-draft';
+import { keepFirst, leaveFirst, useDraftWaiting, useFirstUnsaved } from './open-draft';
 
 export function WaitingNotice() {
   const waiting = useDraftWaiting();
+  const unsaved = useFirstUnsaved();
   if (!waiting) return null;
+  // Everything of the first one is saved by now: nothing is left to lose, so the waiting one is simply offered.
+  if (!unsaved) {
+    return (
+      <div className="w-full max-w-dialog shrink-0 rounded-3 bg-surface shadow-overlay">
+        <Notice
+          tone="info"
+          action={
+            <Button onClick={leaveFirst}>
+              <Localized id="assistant-draft-waiting-open" />
+            </Button>
+          }
+        >
+          <Localized id="assistant-draft-waiting-next">
+            <span />
+          </Localized>
+        </Notice>
+      </div>
+    );
+  }
   return (
-    <div className="shrink-0 border-t border-border bg-surface px-4 py-3">
+    <div className="w-full max-w-dialog shrink-0 rounded-3 bg-surface shadow-overlay">
       <Notice
         tone="warn"
         action={

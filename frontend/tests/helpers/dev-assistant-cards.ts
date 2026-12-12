@@ -29,6 +29,8 @@ const SHARES: Boxes = {
 };
 
 export const DEV_CARDS: Readonly<Record<DraftAction, Boxes>> = {
+  // A kind that is not said: a card of its own that only asks it (plan 114 S8).
+  entry: { type: yes(''), party: yes(akram), ...MONEY },
   account: {
     kind: yes('buyer'),
     ...NAMES,

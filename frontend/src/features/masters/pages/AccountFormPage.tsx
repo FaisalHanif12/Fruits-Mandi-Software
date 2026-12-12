@@ -3,12 +3,14 @@
 // states: loading, error with a retry, "not found", and the form (PRD FR-7.46, F8).
 
 import { Localized } from '@fluent/react';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SearchX } from 'lucide-react';
 import { useDayStatus } from '../../../app/use-day-status';
 import { uiErrorOf } from '../../../shared/api';
+import { fillKey } from '../../../shared/navigation';
 import { Button, EmptyState, ErrorState, LoadingState } from '../../../shared/ui';
 import { useAccount } from '../../../shared/accounts';
+import { parseNewAccountSearch } from '../account-search';
 import { AccountForm } from '../components/AccountForm';
 
 export function AccountFormPage() {
@@ -20,6 +22,9 @@ export function AccountFormPage() {
 
 function NewAccount() {
   const day = useDayStatus();
+  // What the assistant's "مکمل فارم" fills (plan 114 U2): the side, the names, the tag, the phones, the note.
+  const rawSearch: Record<string, unknown> = useSearch({ strict: false });
+  const seed = parseNewAccountSearch(rawSearch);
   if (day.isPending) return <LoadingState />;
   if (day.isError) {
     return (
@@ -32,7 +37,14 @@ function NewAccount() {
       />
     );
   }
-  return <AccountForm account={null} today={day.data.today} />;
+  return (
+    <AccountForm
+      key={`${seed.type ?? ''}-${fillKey(seed)}`}
+      account={null}
+      today={day.data.today}
+      seed={seed}
+    />
+  );
 }
 
 function EditAccount({ id }: { id: number }) {
