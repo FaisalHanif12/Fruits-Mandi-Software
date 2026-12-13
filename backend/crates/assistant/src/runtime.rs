@@ -275,6 +275,24 @@ impl Runtime {
             .map(|card| card.action)
     }
 
+    /// The entries that wait in the conversation's queue, in order, with their boxes.
+    pub fn queued_entries(&self, conversation_id: &str) -> Vec<crate::draft::QueuedEntry> {
+        self.queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(conversation_id)
+            .map(|cards| {
+                cards
+                    .iter()
+                    .map(|card| crate::draft::QueuedEntry {
+                        action: card.action,
+                        fields: card.to_card(Vec::new(), &[], &[]).fields,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Takes the next card of the queue when it is a card of `action`.
     pub fn take_queued(
         &self,

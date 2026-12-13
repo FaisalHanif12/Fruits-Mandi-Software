@@ -926,6 +926,78 @@ fn a_bare_entry_or_money_into_a_khata_is_a_write_for_the_model() {
     );
 }
 
+/// RU-K27, RU-W47: the live model gave an empty frame for "bijli ka bill" and "haroon ki wasooli". The
+/// app reads the record and the kind from his words: the card asks only the amount.
+#[test]
+fn an_empty_frame_for_a_bare_entry_is_read_from_his_words() {
+    let b = books();
+    let empty = || frame("", "", "none", "");
+    let reply = say(&b.h, "bijli ka bill", vec![empty()]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::ShopExpense, "{card:#?}");
+    assert!(boxed(card, "head").starts_with('h'), "{card:#?}");
+    assert_eq!(card.missing, vec!["amount"], "{card:#?}");
+    let reply = say(&b.h, "haroon ki wasooli", vec![empty()]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+    assert_eq!(
+        boxed(card, "party"),
+        format!("a{}", b.ids["haroon"]),
+        "{card:#?}"
+    );
+    assert_eq!(card.missing, vec!["amount"], "{card:#?}");
+    // Words that are no record of the books are not read: the type is still asked.
+    let reply = say(&b.h, "zzxq ki wasooli", vec![empty()]);
+    if let Some(card) = reply.draft.as_ref() {
+        assert_ne!(card.action, DraftAction::Receipt, "{card:#?}");
+    }
+}
+
+/// BK-M05: the model wrote "eshan" in Urdu letters ("اشان"), which is no record. The row is asked
+/// by the Owner's own spelling with the close names, never left with an empty party box.
+#[test]
+fn a_name_the_model_spelt_in_urdu_is_asked_with_the_close_names() {
+    // "ایشن" is the spelling of the live model (retry 4), "اشان" of the one before.
+    for spelt in ["ایشن", "اشان"] {
+        let b = books();
+        let reply = say(
+            &b.h,
+            "ہارون سے 3000 wasooli aur eshan ko 6000 adaigi aur bijle bill 700",
+            vec![
+                frame("ہارون", "q.n1", "took", "wasooli"),
+                frame(spelt, "q.n2", "gave", "adaigi"),
+                with(
+                    frame("", "q.n3", "none", "kharcha"),
+                    "words",
+                    json!([{"key": "head", "value": "bijle bill"}]),
+                ),
+            ],
+        );
+        close_names_asked(&b, &reply, spelt);
+    }
+}
+
+fn close_names_asked(b: &Books, reply: &AskReply, spelt: &str) {
+    use mandi_assistant::draft::list::ListRowState;
+    let list = reply.list.as_ref().expect("a list");
+    let row = list.rows.get(1).expect("row 2");
+    assert!(
+        matches!(row.state, ListRowState::Asks | ListRowState::NotFound),
+        "{row:#?}"
+    );
+    let question = row.card.question.as_ref().expect("a question");
+    assert_eq!(question.key, "party", "{spelt}: {row:#?}");
+    assert_ne!(question.ask, "assistant-ask-party", "{spelt}: {row:#?}");
+    assert!(
+        question
+            .choices
+            .iter()
+            .any(|c| c.value == format!("a{}", b.ids["ehsan"])),
+        "{spelt}: the close name Ehsan is offered: {row:#?}"
+    );
+    assert_eq!(boxed(&row.card, "amount"), "6000", "{spelt}: {row:#?}");
+}
+
 /// BK-W04: the receipt of a seller who is also a partner offers the پیشگی beside the partner's
 /// button. A plain seller offers only close buyers (R3).
 #[test]
@@ -1034,6 +1106,63 @@ fn the_entry_just_saved_is_the_one_he_corrects() {
     assert!(edit.edit.is_some(), "{second:#?}");
     assert!(edit.entity_id.is_some(), "{second:#?}");
     assert_eq!(boxed(edit, "amount"), "9000", "{second:#?}");
+}
+
+/// RU-E27, as the live model did it (retry 4: no call at all for the second message). The app reads
+/// "wo 10k nahi 9k thi" itself: the entry just saved is found by the first amount and set to the
+/// second.
+#[test]
+fn a_correction_after_a_save_finds_the_entry_when_the_model_skips_the_search() {
+    use mandi_services::core::origin::Origin;
+    use mandi_services::{origin, vouchers};
+    let b = books();
+    let (ctx, owner) = (&b.h.world.env.ctx, &b.h.world.owner);
+    let haroon = b.ids["haroon"];
+    let first = say(
+        &b.h,
+        "haroon ki wasooli 10k",
+        vec![frame("haroon", "q.n1", "took", "wasooli")],
+    );
+    let card = card_of(&first);
+    {
+        let _scope = origin::enter(
+            ctx,
+            Some(Origin::Assistant {
+                draft_id: card.draft_id.clone(),
+                reason: None,
+                sign: None,
+                code: None,
+            }),
+        )
+        .unwrap();
+        vouchers::save_receipt(ctx, owner, &worked::receipt(haroon, boxed(card, "amount")))
+            .unwrap();
+    }
+    // The live model gave no call at all for these words (retry 4): the app reads them itself.
+    let (second, requests) = b.h.ask(
+        "wo 10k nahi 9k thi",
+        Some(&first.conversation_id),
+        Vec::new(),
+    );
+    assert!(requests.is_empty(), "the model was called: {second:#?}");
+    let edit = card_of(&second);
+    assert!(edit.edit.is_some(), "{second:#?}");
+    assert!(edit.entity_id.is_some(), "{second:#?}");
+    assert_eq!(boxed(edit, "amount"), "9000", "{second:#?}");
+    // With nothing saved before it, the same words are no change of an entry (no new type card).
+    let b = books();
+    let (reply, _) = b.h.ask(
+        "wo 10k nahi 9k thi",
+        None,
+        vec![call_of(
+            "prepare_entry",
+            &json!({"entries": [frame("", "q.n2", "none", "")]}),
+        )],
+    );
+    assert!(
+        reply.draft.as_ref().is_none_or(|d| d.edit.is_none()),
+        "{reply:#?}"
+    );
 }
 
 /// RU-L08: money back by salary starts with the head named salary, whichever road set the way.

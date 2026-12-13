@@ -405,6 +405,7 @@ impl CardState {
             warnings: (!warnings.is_empty()).then_some(warnings),
             then: self.then,
             edit: self.edit.as_ref().map(|e| e.shown.clone()),
+            queued: None,
         }
     }
 

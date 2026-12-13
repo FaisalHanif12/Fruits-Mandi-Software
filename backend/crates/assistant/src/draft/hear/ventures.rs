@@ -582,6 +582,29 @@ pub(in crate::draft) fn is_only_venture_words(text: &str) -> bool {
         })
 }
 
+/// True when the words name a freight ("kiraya 1500").
+#[must_use]
+pub(in crate::draft) fn says_freight(text: &str) -> bool {
+    words_of(text)
+        .iter()
+        .any(|w| freight_words().contains(&w.key))
+}
+
+/// True when the words say the goods were bought or came in ("kharide", "khareedari", "liye",
+/// "aaye"). Goods of a trip with none of these words have no type yet: the card asks it (RU-T21).
+#[must_use]
+pub(in crate::draft) fn says_goods_in(text: &str) -> bool {
+    words_of(text).iter().any(|w| {
+        arrival_words().contains(&w.key)
+            || purchase_words().contains(&w.key)
+            || [
+                "kharid", "khareed", "خرید", "bought", "buy", "liya", "lia", "لیا",
+            ]
+            .iter()
+            .any(|stem| w.key.starts_with(stem))
+    })
+}
+
 /// True when a word is one of the nouns of a garden or a trip.
 #[must_use]
 pub(in crate::draft) fn is_venture_noun(word: &str) -> bool {

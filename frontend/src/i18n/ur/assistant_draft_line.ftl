@@ -50,3 +50,11 @@ assistant-draft-card-close = کارڈ بند کریں
 # "Open" beside "Print" on a saved card: the entry's own screen (PRD FR-7.97).
 # review: pending
 assistant-draft-saved-open = کھولیں
+
+# The small heading of the entries of the same message that wait behind the card.
+# review: pending
+assistant-draft-queued-title = اس کے بعد
+
+# What a screen reader says for that part of the card.
+# review: pending
+assistant-draft-queued-label = اس کے بعد آنے والے اندراج

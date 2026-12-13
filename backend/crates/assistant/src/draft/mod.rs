@@ -204,6 +204,19 @@ pub struct DraftCard {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub edit: Option<DraftEdit>,
+    /// The entries of the same message that come after this card, in order, with the boxes they
+    /// are filled with. The next one comes back when this card is saved (`then`). The panel shows
+    /// them, so no number the Owner said is out of sight. Missing when the message held one entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub queued: Option<Vec<QueuedEntry>>,
+}
+
+/// An entry of the message that waits behind the shown card (RU-G01, BK-G04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct QueuedEntry {
+    pub action: DraftAction,
+    pub fields: Vec<DraftField>,
 }
 
 /// How a draft ended (the `outcome` column of `assistant_drafts`, plan 113 Section 6).
@@ -364,6 +377,7 @@ mod tests {
             warnings: None,
             then: None,
             edit: None,
+            queued: None,
         };
         let json = serde_json::to_value(&card).unwrap();
         assert_eq!(json["action"], "receipt");

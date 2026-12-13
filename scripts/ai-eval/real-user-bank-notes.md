@@ -19,6 +19,8 @@ The bank files are `real-user-bank.tsv` (349 rows) and `break-bank.tsv` (72 rows
 | A garden sale card asks which arrival the sale is from. | G20 | lead, 12-12-2026 |
 | A card whose type is unknown has no reason box: "ans alag khata 5000" asks only the type. | A06 | lead, 12-12-2026 |
 | "X ki wasooli N kar do" with nothing saved is a NEW entry (same as "ehsan ki payment 1 lakh kar do"). | E12, P05 | lead, 12-12-2026 |
+| With a saved entry of that party and kind, "X ki payment N kar do" changes it (Ehsan has a saved payment): the edit card, a closed day keeps the reason and sign boxes. | P05 | lead, 13-12-2026 |
+| Two garden entries in one message: the first card with the other entry waiting in `DraftCard.queued` is right. Wrong only if an entry or its amount is in neither. | BK-G01, BK-G04 | lead, 13-12-2026 |
 | "saeed ki tankhwah se 5000 kaat lo": the gate world has no salary head, so one head question is right. | L08 | lead, 12-12-2026 |
 | Capital taken back above his balance is a warning, and can be saved after ہاں پھر بھی. | S12, BK-S03 | PRD FR-17.8 |
 | BK-L04 ("saeed ne kitne udhar liye 5000?") is the read path, not plan 114. Scored, tagged follow-up. | BK-L04 | lead, 12-12-2026 |

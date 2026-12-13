@@ -864,6 +864,50 @@ pub(super) fn just_saved(
         .flatten())
 }
 
+/// "wo 10k nahi 9k thi" said right after a save, with no name and no kind: the entry this conversation
+/// just saved, when its amount is the first number, set to the second (RU-E27). The app reads it
+/// itself, so no model is asked. `None` for any other words, or when no such entry was just saved.
+pub(super) fn corrects_last_save(
+    run: &Run<'_>,
+    conversation_id: &str,
+    text: &str,
+) -> Result<Option<Finished>, ServiceError> {
+    if !super::hear::corrects_an_amount(text) {
+        return Ok(None);
+    }
+    let numbers = mandi_services::figures::question_numbers(text);
+    let [old, new] = numbers.as_slice() else {
+        return Ok(None);
+    };
+    let money = |unit| {
+        matches!(
+            unit,
+            mandi_services::domain::figures::NumberUnit::Plain
+                | mandi_services::domain::figures::NumberUnit::Amount
+        )
+    };
+    if !money(old.unit) || !money(new.unit) {
+        return Ok(None);
+    }
+    let request = EditRequest {
+        target: Target::Entries(Vec::new()),
+        number: None,
+        day: None,
+        old_amount: Some(old.number),
+        words: Vec::new(),
+        said: Said::default(),
+    };
+    let found = saved_entries(run, &[], &request)?;
+    let Some(one) = just_saved(run, conversation_id, &found)? else {
+        return Ok(None);
+    };
+    let said = Said {
+        value: Some(new.number.to_string()),
+        ..Said::default()
+    };
+    Ok(Some(open_entry(run, conversation_id, &one, &said)?))
+}
+
 /// "کون سا؟": two to five entries fit. The draft names none until one is chosen.
 pub(super) fn which_one(
     run: &Run<'_>,

@@ -950,6 +950,34 @@ fn sets_an_entry(toks: &[Token]) -> bool {
     }
 }
 
+/// True for "wo 10k nahi 9k thi": one amount, "nahi", and the amount it should be, with no kind of
+/// entry and no name in the words. Said right after a save, it corrects that entry (RU-E27).
+///
+/// Example: `corrects_an_amount("wo 10k nahi 9k thi")` is true; `corrects_an_amount("haroon se 5000
+/// nahi 6000 wasooli")` is false (it names a kind).
+#[must_use]
+pub fn corrects_an_amount(input: &str) -> bool {
+    let toks = tokens(&western_digits(input));
+    let amounts: Vec<usize> = toks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| is_amount_token(t))
+        .map(|(i, _)| i)
+        .collect();
+    let [first, second] = amounts.as_slice() else {
+        return false;
+    };
+    is_in(&toks, end_of_number(&toks, *first), plain_no_words())
+        && end_of_number(&toks, *first).saturating_add(1) <= *second
+        && !toks.iter().any(|t| is_type_word(&t.key))
+        && name_words(&toks, &vec![false; toks.len()]).iter().all(|w| {
+            matches!(
+                w.as_str(),
+                "wo" | "woh" | "thi" | "tha" | "the" | "hai" | "ye" | "yeh"
+            )
+        })
+}
+
 /// "ehsan ki payment 1 lakh kar do": the kind of a money entry, its owner and an amount closed with
 /// "kar do", and nothing that names one entry (no "ko", no "aaj", no "pichli", no number). With a
 /// saved entry of his it changes that one; with none it is a new line (lead, 13-12-2026). `None`
@@ -1569,6 +1597,26 @@ mod tests {
         assert_eq!(r.words, ["ans"], "{r:?}");
         // An expense stays the two-way line.
         assert!(hear_edit("bijli ka kharcha 1200 kar do").is_none());
+    }
+
+    #[test]
+    fn one_amount_nahi_the_other_corrects_an_amount() {
+        for text in [
+            "wo 10k nahi 9k thi",
+            "wo 10000 nahi 9000 thi",
+            "10000 nahi 9000",
+        ] {
+            assert!(corrects_an_amount(text), "{text}");
+        }
+        for text in [
+            "haroon se 5000 nahi 6000 wasooli",
+            "wasooli 10000 nahi 9000",
+            "haroon 5000 nahi 6000 thi",
+            "10000 nahi",
+            "wo 10k thi",
+        ] {
+            assert!(!corrects_an_amount(text), "{text}");
+        }
     }
 
     #[test]

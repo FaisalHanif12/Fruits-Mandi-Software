@@ -263,6 +263,7 @@ fn card_of(
         warnings: None,
         then: None,
         edit: None,
+        queued: None,
     }
 }
 

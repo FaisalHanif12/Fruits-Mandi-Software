@@ -153,15 +153,15 @@ pub use guards::{
 };
 
 pub use edit::{
-    Day, EditRequest, Said, Target, asks_to_cancel, day_of_words, hear_edit, loose_set,
-    says_date_change, says_edit, two_way_expense, two_way_expense_line, without_dates,
+    Day, EditRequest, Said, Target, asks_to_cancel, corrects_an_amount, day_of_words, hear_edit,
+    loose_set, says_date_change, says_edit, two_way_expense, two_way_expense_line, without_dates,
     without_day_words,
 };
 
 pub(in crate::draft) use ventures::{
     LineWords, PartnerWords, VentureWords, is_only_venture_words, is_reason_noun, is_venture_noun,
-    names_a_venture, parse as parse_ventures, says_money_came, says_paid_by, share_of,
-    shares_choice, source_choice, takes_sources,
+    names_a_venture, parse as parse_ventures, says_freight, says_goods_in, says_money_came,
+    says_paid_by, share_of, shares_choice, source_choice, takes_sources,
 };
 
 pub(in crate::draft) use more::{general_sides, percent_text, says_staff};

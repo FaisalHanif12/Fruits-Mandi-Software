@@ -1023,7 +1023,7 @@ pub(super) fn read_into(
 
 /// A voucher of a party: the card keeps a name that is in no account and asks close names (plan 114
 /// C3). The other cards that hold a name (a lent person, a shop, a khata) offer their new-record card.
-fn is_voucher(action: DraftAction) -> bool {
+pub(super) fn is_voucher(action: DraftAction) -> bool {
     matches!(
         action,
         DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance | DraftAction::Entry
@@ -1322,6 +1322,8 @@ pub(super) fn shown_card(run: &Run<'_>, card: &CardState) -> DraftCard {
     let partners = partner_options(run);
     let mut shown = card.to_card(warnings_of(run, card), &partners, &khata_options(run, card));
     shown.name = list::name_of(run, card);
+    shown.queued =
+        Some(run.d.runtime.queued_entries(&card.conversation_id)).filter(|q| !q.is_empty());
     let stop = stops::over_limit(run, card)
         .or_else(|| stops::bad_date(run, card))
         .or_else(|| stops::venture_stop(run, card).map(|(error, _)| error));
@@ -1862,6 +1864,10 @@ pub(crate) fn try_ask(
         let error = FieldError::new(ErrorCode::ErrEditDateFixed, "date");
         return Ok(Some(edit::refused(error, entry)));
     }
+    // "wo 10k nahi 9k thi" right after a save: the entry just saved, set to the new amount (RU-E27).
+    if let Some(finished) = edit::corrects_last_save(run, &conv.id, text)? {
+        return Ok(Some(finished));
+    }
     // A correction of a row of the list on screen ("arshad wali wasooli 3500 kar do") is read before
     // the editor of saved entries takes the words.
     if let Some(finished) = super::list::try_correct(run, conv, text)? {
@@ -2067,6 +2073,12 @@ pub(super) fn is_for_model(text: &str) -> bool {
 /// "ans ki wasooli", "انس کی وصولی", "bijli ka bill": a record of the books and the kind of an entry,
 /// and nothing else. It is a write that asks its amount, never a read (RU-W47, RU-K27).
 pub(crate) fn is_a_bare_entry(run: &Run<'_>, text: &str) -> bool {
+    bare_entry(run, text).is_some()
+}
+
+/// The name he typed and the word of the kind of a bare entry (see [`is_a_bare_entry`]): `("bijli",
+/// "bill")` for "bijli ka bill". When the model gives no frame for it, the app reads these (RU-K27).
+pub(super) fn bare_entry(run: &Run<'_>, text: &str) -> Option<(String, String)> {
     const CONNECTORS: [&str; 6] = ["ki", "ka", "ke", "کی", "کا", "کے"];
     const KINDS: [&str; 14] = [
         "wasooli",
@@ -2088,18 +2100,33 @@ pub(crate) fn is_a_bare_entry(run: &Run<'_>, text: &str) -> bool {
         || hear::reads_like_a_question(text)
         || !figures::question_numbers(text).is_empty()
     {
-        return false;
+        return None;
     }
     let words = name_words(text);
     let listed = |list: &[&str], word: &String| list.iter().any(|w| name_words(w).contains(word));
     let [name @ .., connector, kind] = words.as_slice() else {
-        return false;
+        return None;
     };
     if name.is_empty() || name.len() > 3 || !listed(&CONNECTORS, connector) || !listed(&KINDS, kind)
     {
-        return false;
+        return None;
     }
-    is_record(run, &name.join(" ")).unwrap_or(false)
+    if !is_record(run, &name.join(" ")).unwrap_or(false) {
+        return None;
+    }
+    // The words as he typed them, when each is one word of the message.
+    let typed: Vec<&str> = text
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !w.is_empty())
+        .collect();
+    (typed.len() == words.len()).then(|| {
+        let at = typed.len().saturating_sub(2);
+        (
+            typed.iter().take(at).copied().collect::<Vec<_>>().join(" "),
+            typed.last().copied().unwrap_or_default().to_owned(),
+        )
+    })
 }
 
 /// True for words that name an entry with an amount or a word of doing, and ask nothing: "wasooli

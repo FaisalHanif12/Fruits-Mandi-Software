@@ -602,6 +602,74 @@ describe.each(LANGUAGES)(
       );
     });
 
+    // BK-G04: the entries that wait are drawn under the card, each with its kind and its numbers, so nothing he said is
+    // out of sight. They are shown as the backend sent them (nothing is worked out) and only while the card is open.
+    it('shows the entries that wait behind the card with their kind and numbers, and nothing when none wait', async () => {
+      await renderShellRouted();
+      const box = (key: string, text: string) => ({ key, text, source: 'question' as const });
+      const first = receiptCard({
+        action: 'garden_cost',
+        draft_id: 'd-1',
+        then: 'garden_installment',
+        queued: [
+          {
+            action: 'garden_installment',
+            fields: [box('amount', '5000'), box('reason', 'second')],
+          },
+          { action: 'garden_arrival', fields: [box('qty', '30')] },
+        ],
+      });
+      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', first));
+      const user = userEvent.setup();
+      press('F1');
+      await user.type(boxOf(language), 'spray 4500 aur qist 5000 aur 30 peti aam{Enter}');
+      const card = await cardOf(language);
+      const waiting = within(card).getByRole('region', {
+        name: message(language, 'assistant-draft-queued-label'),
+      });
+      const rows = within(waiting).getAllByRole('listitem');
+      expect(rows).toHaveLength(2);
+      // The first: its kind, its amount with group marks, and the reason read from the words.
+      expect(visible(rows[0]?.textContent)).toContain(
+        visible(message(language, 'gardens-type-installment')),
+      );
+      expect(visible(rows[0]?.textContent)).toContain('5,000');
+      expect(visible(rows[0]?.textContent)).toContain('second');
+      // The second: its kind and its quantity, with the words of the box.
+      expect(visible(rows[1]?.textContent)).toContain(
+        visible(message(language, 'gardens-type-arrival')),
+      );
+      expect(visible(rows[1]?.textContent)).toContain('30');
+      expect(visible(waiting.textContent)).toContain(
+        visible(message(language, 'assistant-draft-queued-title')),
+      );
+      // The card is saved: the strip goes, the next card is on its way.
+      act(() => {
+        useCardStore.getState().markSaved(SAVED_COST);
+      });
+      expect(
+        within(card).queryByRole('region', {
+          name: message(language, 'assistant-draft-queued-label'),
+        }),
+      ).toBeNull();
+    });
+
+    it('draws no strip when the message held one entry', async () => {
+      await renderShellRouted();
+      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(
+        reply('draft', receiptCard({ action: 'garden_cost', draft_id: 'd-1' })),
+      );
+      const user = userEvent.setup();
+      press('F1');
+      await user.type(boxOf(language), 'spray 4500{Enter}');
+      const card = await cardOf(language);
+      expect(
+        within(card).queryByRole('region', {
+          name: message(language, 'assistant-draft-queued-label'),
+        }),
+      ).toBeNull();
+    });
+
     it('still brings the next card when the Owner leaves the first one, by the button or by Esc', async () => {
       await renderShellRouted();
       const first = receiptCard({ action: 'garden_cost', draft_id: 'd-1', then: 'garden_cost' });

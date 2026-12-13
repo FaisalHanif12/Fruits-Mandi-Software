@@ -334,6 +334,16 @@ impl Frame {
             // a word of the reason.
             self.kind = Kind::AlagKhata;
         }
+        // Goods of a trip with no word that says they were bought or came in: the model guessed the
+        // step. There is none, and the card asks the type (RU-T21).
+        if self.kind == Kind::Safar
+            && matches!(self.step, Step::Purchase | Step::Arrival)
+            && self.direction == Direction::None
+            && self.amount.is_empty()
+            && !hear::says_goods_in(question)
+        {
+            self.step = Step::None;
+        }
         // A step is a garden's or a trip's, whatever kind the model named with it.
         if self.step != Step::None && !matches!(self.kind, Kind::Bagh | Kind::Safar) {
             match (hear::says_garden(question), hear::says_trip(question)) {
@@ -586,6 +596,16 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
         put("date", &frame.date);
     }
     for (key, value) in &frame.words {
+        // "safar pe 30 peti saib 900 rate kharide, kiraya 1500": the model left the freight in a word
+        // called "amount", which a card of goods has no box for.
+        if key == "amount"
+            && !has("amount")
+            && hear::says_freight(env.question)
+            && let Some(home) = ["l1_freight", "freight"].into_iter().find(|k| has(k))
+        {
+            put(home, value);
+            continue;
+        }
         // "item", "qty", "packing" and "rate" of a card of goods are its first line.
         let first_line = format!("l1_{key}");
         if has(key) {
@@ -601,13 +621,25 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
     // A pack word right after the quantity ("40 peti kela safar pe kharida 900 wala") is the
     // packing the model left out: the app reads it from the words.
     if let Some(key) = ["l1_packing", "packing"].into_iter().find(|key| has(key))
-        && !out.iter().any(|(k, _)| k == key)
         && let Some(word) = hear::parse_ventures(env.question, action, &|_| None)
             .lines
             .first()
             .and_then(|line| line.packing.clone())
     {
-        out.push((key.to_owned(), word));
+        // A pack word the model spelt in another script ("پیتی" for "peti") is no word of the Owner:
+        // the app's own read of his words replaces it (RU-S07).
+        let said = super::engine::name_words(env.question);
+        let spelt_by_model = out.iter().find(|(k, _)| k == key).is_some_and(|(_, v)| {
+            !super::engine::name_words(v)
+                .iter()
+                .all(|w| said.contains(w))
+        });
+        if spelt_by_model {
+            out.retain(|(k, _)| k != key);
+        }
+        if !out.iter().any(|(k, _)| k == key) {
+            out.push((key.to_owned(), word));
+        }
     }
     out
 }

@@ -540,7 +540,29 @@ fn fill(
             _ => {
                 let said = match quoted(messages, value) {
                     Some(words) => Some(words),
-                    None => word_for_same_record(run, card, key, value, messages)?,
+                    None => match word_for_same_record(run, card, key, value, messages)? {
+                        Some(words) => Some(words),
+                        // The model wrote the Owner's word in Urdu letters ("ایشن" for "eshan"): his
+                        // own spelling is read, and asked with the close names when it is no record.
+                        None if key == phase_b::party_key(card.action)
+                            && engine::is_voucher(card.action)
+                            && let Some(own) = super::close::own_word_for(run, value, messages) =>
+                        {
+                            Some(own)
+                        }
+                        // A party the model wrote in another script ("اشان" for "eshan") is never
+                        // read as a record. When it is close to some, the card asks which he meant
+                        // and offers those names (BK-M05).
+                        None if key == phase_b::party_key(card.action)
+                            && engine::is_voucher(card.action) =>
+                        {
+                            if unknown.is_none() && !super::close::names(run, value).is_empty() {
+                                unknown = Some(hear::strip_numbers(value));
+                            }
+                            None
+                        }
+                        None => None,
+                    },
                 };
                 if let Some(words) = said {
                     if key == list::named_box(card.action) {
@@ -802,6 +824,45 @@ fn change(
     Ok(Prepared::Card(Box::new(finished)))
 }
 
+/// "wo 10k nahi 9k thi" said right after a save, with no name and no kind: the entry this
+/// conversation just saved is the one he corrects, to the amount he says now (RU-E27). The model may
+/// skip `find_entry`, so the app finds it by the first amount.
+fn corrects_the_last_save(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    state: &State,
+    conv: &Conversation,
+    rows: &[Row],
+) -> Result<Option<Prepared>, ServiceError> {
+    let [row] = rows else {
+        return Ok(None);
+    };
+    let [old, _new] = env.numbers else {
+        return Ok(None);
+    };
+    if row.new.is_none()
+        || !row.frame.who.is_empty()
+        || row.frame.kind != Kind::Unnamed
+        || !hear::corrects_an_amount(env.question)
+        || !matches!(old.unit, NumberUnit::Plain | NumberUnit::Amount)
+    {
+        return Ok(None);
+    }
+    let Ok(find::Entries::Found(found)) = find::again(env, state, &json!({"amount_ref": "q.n1"}))
+    else {
+        return Ok(None);
+    };
+    let refs: Vec<DraftEntryRef> = found.into_iter().map(|(entry, _)| entry).collect();
+    let Some(one) = edit::just_saved(run, &conv.id, &refs)? else {
+        return Ok(None);
+    };
+    let messages = owners_messages(conv, env.question);
+    let given = given_of(env, &row.frame, one.action);
+    let said = said_of(run, env, &messages, one.action, &given, &[old.number]);
+    let finished = edit::open_entry(run, &conv.id, &one, &said)?;
+    Ok(Some(Prepared::Card(Box::new(finished))))
+}
+
 fn new_entry(
     run: &Run<'_>,
     env: &Env<'_>,
@@ -1031,6 +1092,22 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
     };
     let mut rows = Vec::with_capacity(frames.len());
     for mut frame in frames {
+        // The model gave no name and no kind for "bijli ka bill" or "ans ki wasooli": the app reads the
+        // two from his words. His name must be a record of the books, and the kind his own word
+        // (RU-K27).
+        if frame.entry.is_empty()
+            && frame.who.is_empty()
+            && frame.kind == Kind::Unnamed
+            && frame.step == Step::None
+            && frame.direction == Direction::None
+            && frame.words.is_empty()
+            && let Some((name, word)) = engine::bare_entry(run, env.question)
+            && let Some((kind, direction)) = kind_of_word(&word)
+        {
+            frame.who = name;
+            frame.kind = kind;
+            frame.direction = direction;
+        }
         // Fruit a partner took ("usman ke liye 2 peti aam al rehman dukan se 1500 rate") is fruit
         // taken, never a sale and never a change of a saved entry, whatever the model said.
         if !frame.who.is_empty()
@@ -1067,6 +1144,24 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         rows.push(Row { frame, new });
     }
     Ok(rows)
+}
+
+/// The kind of entry and the way the money went, from the word that ends a bare entry ("ans ki
+/// wasooli"). A peshgi has no way said, so the card asks it.
+fn kind_of_word(word: &str) -> Option<(Kind, Direction)> {
+    Some(match word.to_lowercase().as_str() {
+        "wasooli" | "wasuli" | "vasooli" | "ugrahi" | "\u{648}\u{635}\u{648}\u{644}\u{6cc}" => {
+            (Kind::Wasooli, Direction::Took)
+        }
+        "adaigi" | "adayegi" | "\u{627}\u{62f}\u{627}\u{626}\u{6cc}\u{6af}\u{6cc}" => {
+            (Kind::Adaigi, Direction::Gave)
+        }
+        "peshgi" | "\u{67e}\u{6cc}\u{634}\u{6af}\u{6cc}" => (Kind::Peshgi, Direction::None),
+        "kharcha" | "bill" | "bil" | "\u{62e}\u{631}\u{686}\u{6c1}" => {
+            (Kind::Kharcha, Direction::None)
+        }
+        _ => return None,
+    })
 }
 
 /// "munshiana 900 ada kar do": the model put the name of a payable کھاتہ in the reason. A word of
@@ -1189,6 +1284,21 @@ fn one_after_another(
     let Some(draft) = &finished.draft else {
         return Ok(Prepared::Card(finished));
     };
+    // He names the garden or the trip once ("shahpur bagh pe spray ka 4500 aur mazdoori ka 2500"):
+    // the entries that wait take the one of the first card, never an empty box.
+    for card in &mut rest {
+        for key in ["garden", "trip"] {
+            if card.has(key)
+                && card.text(key).is_empty()
+                && let Some(named) = draft
+                    .fields
+                    .iter()
+                    .find(|f| f.key == key && !f.text.is_empty())
+            {
+                card.set(key, &named.text, named.source);
+            }
+        }
+    }
     // Every amount he said is in a box of one of the cards, or none is made (G1).
     let asks = std::iter::once(&draft.fields)
         .chain(rest.iter().map(|card| &card.fields))
@@ -1208,6 +1318,11 @@ fn one_after_another(
         return Ok(lost_amount(&lost));
     }
     run.d.runtime.put_queue(&conv.id, rest);
+    // The card on screen shows the entries that wait behind it (a later `shown_card` does the same).
+    let mut finished = finished;
+    if let Some(shown) = finished.draft.as_mut() {
+        shown.queued = Some(run.d.runtime.queued_entries(&conv.id)).filter(|q| !q.is_empty());
+    }
     Ok(Prepared::Card(finished))
 }
 
@@ -1265,6 +1380,9 @@ pub(crate) fn call(
     });
     if capital && env.partner_locked {
         return Ok(Prepared::Locked);
+    }
+    if let Some(corrected) = corrects_the_last_save(run, env, state, conv, &rows)? {
+        return Ok(corrected);
     }
     // "galat tha", "badal do": the Owner asks to change an entry that exists. A new entry card for it,
     // saved, would post the money twice, so the model must find the entry first.

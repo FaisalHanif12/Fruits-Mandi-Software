@@ -16,7 +16,7 @@ import { Joined } from './Sep';
 import { ValueText } from './ValueText';
 
 /** Who the entry is about, in the order the keys are looked for. */
-const WHO = ['party', 'khata', 'person', 'head', 'partner', 'garden', 'trip'];
+export const WHO = ['party', 'khata', 'person', 'head', 'partner', 'garden', 'trip'];
 
 /** The two names of a new record: the one in the app's script shows, the other when it is the only one. */
 const NAMES: Readonly<Record<string, readonly [string, string]>> = {
