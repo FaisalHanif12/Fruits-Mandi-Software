@@ -3,7 +3,7 @@
 //!
 //! The key is not kept here: only the store that holds it (Code Standards Q8, NFR-SEC-15).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -26,6 +26,10 @@ pub struct Runtime {
     /// A voucher that named someone with no account, by conversation: kept until the new account is
     /// saved (PRD FR-7.94). Memory only: a draft row stores no amount.
     pending: Mutex<HashMap<String, PendingVoucher>>,
+    /// The cards of the other entries of a message that holds several garden, trip or other
+    /// entries that are no list rows, by conversation: the first card is on screen, and each next
+    /// one comes back when the one before is saved (`card.then`, `assistant_draft_start`).
+    queue: Mutex<HashMap<String, VecDeque<CardState>>>,
     drafts: AtomicU64,
     busy: AtomicBool,
     /// When the warm-up call may go out (plan 82, `crate::warm`).
@@ -87,6 +91,7 @@ impl Runtime {
             cards: Mutex::new(HashMap::new()),
             lists: crate::draft::list::Lists::default(),
             pending: Mutex::new(HashMap::new()),
+            queue: Mutex::new(HashMap::new()),
             drafts: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             warm: Mutex::new(crate::warm::WarmGate::default()),
@@ -248,6 +253,50 @@ impl Runtime {
             .get(conversation_id)
             .filter(|p| !p.is_stale())
             .cloned()
+    }
+
+    /// Keeps the cards of the entries that come after the one on screen, oldest first.
+    pub fn put_queue(&self, conversation_id: &str, cards: Vec<CardState>) {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if cards.is_empty() {
+            queue.remove(conversation_id);
+        } else {
+            queue.insert(conversation_id.to_owned(), cards.into());
+        }
+    }
+
+    /// The action of the next card of the conversation's queue, if there is one.
+    pub fn queued_action(&self, conversation_id: &str) -> Option<crate::draft::DraftAction> {
+        self.queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(conversation_id)
+            .and_then(|cards| cards.front())
+            .map(|card| card.action)
+    }
+
+    /// Takes the next card of the queue when it is a card of `action`.
+    pub fn take_queued(
+        &self,
+        conversation_id: &str,
+        action: crate::draft::DraftAction,
+    ) -> Option<CardState> {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let cards = queue.get_mut(conversation_id)?;
+        let taken = cards.front().is_some_and(|card| card.action == action);
+        let card = if taken { cards.pop_front() } else { None };
+        if cards.is_empty() {
+            queue.remove(conversation_id);
+        }
+        card
+    }
+
+    /// Drops the conversation's queue.
+    pub fn take_queue(&self, conversation_id: &str) {
+        self.queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(conversation_id);
     }
 
     /// Drops the conversation's waiting voucher.

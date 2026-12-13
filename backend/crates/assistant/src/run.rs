@@ -3638,7 +3638,8 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     }
     // A message the app reads as a write the model must prepare: its first call is forced to
     // `prepare_entry`, so it cannot answer the write in text (plan 114 Section 18.5).
-    if crate::draft::prepare::is_a_write(text) {
+    if crate::draft::prepare::is_a_write(text) || crate::draft::engine::is_a_bare_entry(&run, text)
+    {
         for_model = true;
         run.write_signal.set(true);
         run.force_next.set(true);

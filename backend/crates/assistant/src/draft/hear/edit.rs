@@ -19,10 +19,10 @@ use std::sync::OnceLock;
 use mandi_services::domain::figures::{self, NumberUnit};
 
 use super::{
-    Token, advance_words, any, capital_words, command_words, expense_words, filler_words,
-    has_digit, is_code, is_date_like, is_phone, joins_hundreds, key, number_end, out_words,
-    partner_words, payment_words, percent_text, receipt_words, return_words, set, shop_words,
-    tokens, trailing_command, unit_words, western_digits,
+    Token, advance_words, any, balance_words, capital_words, command_words, expense_words,
+    filler_words, has_digit, is_code, is_date_like, is_phone, joins_hundreds, key, number_end,
+    out_words, partner_words, payment_words, percent_text, receipt_words, return_words, set,
+    shop_words, tokens, trailing_command, unit_words, western_digits,
 };
 use crate::draft::DraftAction;
 
@@ -238,6 +238,11 @@ words!(
     ]
 );
 words!(ko_words, ["ko", "کو"]);
+// "ans ki wasooli mein 2000 aur jor do": the words that add to an entry.
+words!(
+    adding_words,
+    ["jor", "jod", "jodo", "jorna", "add", "جوڑ", "جوڑو"]
+);
 // The entry before the last one, said before the kind: "ans ki pichli wasooli 5000 kar do".
 words!(
     earlier_words,
@@ -828,7 +833,15 @@ pub fn day_of_words(input: &str) -> Option<Option<Day>> {
         }
         _ => false,
     });
-    if total || day_only || any(unreadable_day_words(), &toks) {
+    // "pichle baqaye se kaat lo": the balance before is no day.
+    let unreadable = toks.iter().enumerate().any(|(at, token)| {
+        unreadable_day_words().contains(&token.key)
+            && !(matches!(token.key.as_str(), "pichle" | "pichlay" | "pichli")
+                && toks
+                    .get(at.saturating_add(1))
+                    .is_some_and(|next| balance_words().contains(&next.key)))
+    });
+    if total || day_only || unreadable {
         Some(None)
     } else if any(yesterday_words(), &toks) {
         Some(Some(Day::Yesterday))
@@ -935,6 +948,36 @@ fn sets_an_entry(toks: &[Token]) -> bool {
         Some(SetShape::Ka { kind, .. }) => !is_in(toks, kind, expense_words()),
         None => false,
     }
+}
+
+/// "ehsan ki payment 1 lakh kar do": the kind of a money entry, its owner and an amount closed with
+/// "kar do", and nothing that names one entry (no "ko", no "aaj", no "pichli", no number). With a
+/// saved entry of his it changes that one; with none it is a new line (lead, 13-12-2026). `None`
+/// for any other words.
+#[must_use]
+pub fn loose_set(input: &str) -> Option<EditRequest> {
+    let toks = tokens(&western_digits(input));
+    if !matches!(set_shape(&toks), Some(SetShape::Ka { .. }))
+        || any(earlier_words(), &toks)
+        || any(today_words(), &toks)
+        || any(yesterday_words(), &toks)
+        || any(wali_words(), &toks)
+        || any(edit_words(), &toks)
+        || toks.iter().any(|t| is_date_like(&t.raw))
+    {
+        return None;
+    }
+    let request = hear_edit(input)?;
+    let money = matches!(&request.target, Target::Entries(kinds) if kinds.iter().all(|kind| {
+        matches!(kind, DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance)
+    }));
+    (money
+        && request.number.is_none()
+        && request.day.is_none()
+        && request.old_amount.is_none()
+        && !request.words.is_empty()
+        && request.said.value.is_some())
+    .then_some(request)
 }
 
 /// "bijli ka kharcha 1200 kar do": a new expense of 1200, or the saved one set to 1200. It is neither
@@ -1194,6 +1237,14 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         return None;
     }
     let mut used = vec![false; toks.len()];
+    // "ans ki pichli wasooli 5000 kar do": the word that points at an earlier entry is no name.
+    for (i, t) in toks.iter().enumerate() {
+        if (earlier_words().contains(&t.key) || adding_words().contains(&t.key))
+            && let Some(slot) = used.get_mut(i)
+        {
+            *slot = true;
+        }
+    }
     let edit_word = any(edit_words(), &toks);
     let kinds = kinds_of(&toks);
     // The place of the type word: what stands before "wali" and after the number depend on it.
@@ -1324,7 +1375,21 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
                 .enumerate()
                 .any(|(j, o)| j != i && is_amount_token(o))
     });
-    let known = number_said || of_entry || edit_word || replaces || ko_set;
+    // "ans ki wasooli 9000 kar do" and "ans ki wasooli mein 2000 aur jor do": the kind of money entry
+    // of an owner, and the new amount or what is added. An expense said so stays two-way (E6).
+    let adds = super::adds_into_an_entry(typed);
+    // "arshad ki 17000 peshgi 18000 kar do" has two amounts: the model reads which is which.
+    let one_amount = toks.iter().filter(|t| is_amount_token(t)).count() == 1;
+    let money_kind = matches!(&target, Target::Entries(kinds) if kinds.iter().all(|kind| {
+        matches!(kind, DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance)
+    }));
+    let known = number_said
+        || of_entry
+        || edit_word
+        || replaces
+        || ko_set
+        || (money_kind && one_amount && sets_an_entry(&toks))
+        || adds;
     if matches!(target, Target::Entries(_)) && !(known || wali) {
         return None;
     }
@@ -1394,7 +1459,8 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         .filter(|raw| has_digit(raw) && raw.contains('.'))
         .collect();
     let mut percent = false;
-    let value = if date_change {
+    // What is added is never a new value: the Owner types the amount that comes out (no sums here).
+    let value = if date_change || adds {
         None
     } else if matches!(target, Target::Rule) {
         let mut found = figures::question_numbers(&rest_text).into_iter();
@@ -1459,6 +1525,65 @@ mod tests {
         match &request.target {
             Target::Entries(kinds) => kinds,
             other => panic!("not an entry: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_kar_do_line_with_no_ko_changes_one_that_exists() {
+        for (text, name, value, day) in [
+            (
+                "ans ki wasooli 9000 kar do",
+                Some("ans"),
+                Some("9000"),
+                None,
+            ),
+            (
+                "ans ki pichli wasooli 5000 kar do",
+                Some("ans"),
+                Some("5000"),
+                None,
+            ),
+            ("pichli wasooli 18000 kar do", None, Some("18000"), None),
+            (
+                "mani ki aaj ki payment 7000 kar do",
+                Some("mani"),
+                Some("7000"),
+                Some(Day::Today),
+            ),
+            (
+                "ehsan ki payment 1 lakh kar do",
+                Some("ehsan"),
+                Some("100000"),
+                None,
+            ),
+        ] {
+            let r = hear_edit(text).unwrap_or_else(|| panic!("{text}"));
+            assert!(matches!(r.target, Target::Entries(_)), "{text}: {r:?}");
+            assert_eq!(r.words.first().map(String::as_str), name, "{text}: {r:?}");
+            assert_eq!(r.said.value.as_deref(), value, "{text}: {r:?}");
+            assert_eq!(r.day, day, "{text}: {r:?}");
+        }
+        // What is added is never a new value.
+        let r = hear_edit("ans ki wasooli mein 2000 aur jor do").unwrap();
+        assert_eq!(r.said.value, None, "{r:?}");
+        assert_eq!(r.words, ["ans"], "{r:?}");
+        // An expense stays the two-way line.
+        assert!(hear_edit("bijli ka kharcha 1200 kar do").is_none());
+    }
+
+    #[test]
+    fn a_loose_line_names_no_one_entry() {
+        assert!(loose_set("ehsan ki payment 1 lakh kar do").is_some());
+        assert!(loose_set("noman ki wasooli 500 kar do").is_some());
+        for text in [
+            "mani ki aaj ki payment 7000 kar do",
+            "ans ki pichli wasooli 5000 kar do",
+            "pichli wasooli 18000 kar do",
+            "ans ki wasooli ko 9000 kar do",
+            "wasooli 14 ki raqam 9000",
+            "bijli ka kharcha 1200 kar do",
+        ] {
+            assert!(loose_set(text).is_none(), "{text}");
         }
     }
 

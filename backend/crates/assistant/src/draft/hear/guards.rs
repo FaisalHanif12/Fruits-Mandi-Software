@@ -634,6 +634,17 @@ mod tests {
             super::super::hear_edit("haroon se 5000 nahi 6000 wasooli")
         );
         assert!(super::super::hear_edit("wasooli 14 ki raqam 9000 nahi 10000 kar do").is_some());
+        // Batch 3: a balance before is no day, a word for staff, a phrase that is no name.
+        assert_eq!(
+            super::super::day_of_words("ehsan ko 40 hazar peshgi pichle baqaye se kaat lo"),
+            None
+        );
+        assert!(super::super::says_staff(
+            "akram ko munshi rakh lo naya amla"
+        ));
+        assert!(!super::super::says_staff("naya item anar add krdo"));
+        assert!(super::super::is_only_venture_words("naya safar"));
+        assert!(!super::super::is_only_venture_words("naya safar multan"));
         assert!(super::says_fruit_taken(
             "usman ke liye 2 peti aam al rehman dukan se 1500 rate"
         ));

@@ -200,6 +200,11 @@ fn own_words(venture: &Venture) -> Vec<String> {
         }
         own.extend(words);
     }
+    // "pump wale bagh" is the garden "Pump Wala Bagh": wala, wale, wali and walay are one word.
+    const WALA: [&str; 7] = ["wala", "wale", "wali", "walay", "والا", "والے", "والی"];
+    if own.iter().any(|w| WALA.contains(&w.as_str())) {
+        own.extend(WALA.map(str::to_owned));
+    }
     own.push(venture.code.clone());
     own
 }
@@ -450,6 +455,20 @@ fn halves_of(
             .collect(),
         _ => Vec::new(),
     })
+}
+
+/// No shares said: a new garden or trip takes the default shares (the last trip's, or the firm's),
+/// filled and shown on the card, with no question (PRD FR-12.29, FR-7.98). The Owner changes them
+/// if he wants.
+///
+/// # Errors
+/// A database error of the read of the defaults.
+pub(super) fn take_default_shares(run: &Run<'_>, card: &mut CardState) -> Result<(), ServiceError> {
+    if is_new(card.action) && card.text("shares").is_empty() {
+        card.set("shares", "default", FieldSource::AppDefault);
+        apply_shares(run, card, "default")?;
+    }
+    Ok(())
 }
 
 /// Keeps the sources the words gave for partners; a later word for the same partner replaces it.
@@ -1187,6 +1206,7 @@ pub(super) fn fill(
         } else {
             apply_partner_words(card, &said.partners);
         }
+        take_default_shares(run, card)?;
     }
     Ok(())
 }

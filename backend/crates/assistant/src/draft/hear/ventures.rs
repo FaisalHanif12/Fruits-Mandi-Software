@@ -568,6 +568,20 @@ pub(in crate::draft) struct PartnerWords {
     pub source: Option<&'static str>,
 }
 
+/// True when the text is only the words of a new garden or trip ("naya safar", "bagh banao"): it
+/// is no name. The model sometimes puts such a phrase in the box of the name.
+#[must_use]
+pub(in crate::draft) fn is_only_venture_words(text: &str) -> bool {
+    let words = words_of(text);
+    !words.is_empty()
+        && words.iter().all(|w| {
+            garden_nouns().contains(&w.key)
+                || trip_nouns().contains(&w.key)
+                || new_words().contains(&w.key)
+                || make_words().contains(&w.key)
+        })
+}
+
 /// True when a word is one of the nouns of a garden or a trip.
 #[must_use]
 pub(in crate::draft) fn is_venture_noun(word: &str) -> bool {

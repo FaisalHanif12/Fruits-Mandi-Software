@@ -48,6 +48,7 @@ import {
   figureOf,
   isRecordAction,
   nameStemOf,
+  nextOnLeave,
   openQuestionsOf,
   textOf,
   titleIdOf,
@@ -135,6 +136,13 @@ function CardBody({ open }: { open: OpenCard }) {
   const saving = open.form?.saving === true;
   const { stage } = open;
   const then = open.card.then;
+  // "رہنے دیں": the card ends. The next entry of the same message still comes (plan 114 batch 3).
+  const leave = () => {
+    const now = useCardStore.getState().open;
+    const next = now?.stage === 'open' ? nextOnLeave(now.card) : null;
+    runner.leave();
+    if (next !== null) chat.write(next);
+  };
   useEffect(() => {
     if (stage !== 'saved' || then === undefined || comesBack.current) return;
     comesBack.current = true;
@@ -158,7 +166,7 @@ function CardBody({ open }: { open: OpenCard }) {
   useEscape(
     'overlay',
     () => {
-      runner.leave();
+      leave();
     },
     () => root.current?.contains(document.activeElement) === true,
   );
@@ -271,7 +279,7 @@ function CardBody({ open }: { open: OpenCard }) {
             iconOnly
             accessibleName={l10n.getString('assistant-draft-card-close')}
             title={l10n.getString('assistant-draft-leave')}
-            onClick={runner.leave}
+            onClick={leave}
           >
             <X aria-hidden="true" className="size-icon-md" />
           </Button>
@@ -385,11 +393,11 @@ function CardBody({ open }: { open: OpenCard }) {
         {open.stage !== 'open' ? (
           <>
             {open.stage === 'saved' ? (
-              <Button variant="primary" onClick={runner.leave}>
+              <Button variant="primary" onClick={leave}>
                 <Localized id="assistant-draft-another" />
               </Button>
             ) : null}
-            <Button variant="secondary" onClick={runner.leave}>
+            <Button variant="secondary" onClick={leave}>
               <Localized id="assistant-draft-close" />
             </Button>
             {open.stage === 'saved' && open.saved !== null ? (
@@ -413,7 +421,7 @@ function CardBody({ open }: { open: OpenCard }) {
                 </Button>
               </span>
             ) : null}
-            <Button variant="secondary" onClick={runner.leave}>
+            <Button variant="secondary" onClick={leave}>
               <Localized id="assistant-draft-leave" />
             </Button>
             <FullFormButton open={open} />

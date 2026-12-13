@@ -116,7 +116,8 @@ fn find_in_account_scope(
 
 /// A person of ادھار رقم.
 pub(super) fn find_lent_person(run: &Run<'_>, words: &str) -> Result<Found, ServiceError> {
-    find_account_by_role(run, words, "money_lent")
+    // Whole words only, as for a buyer: "saaeed" is never picked for Saeed alone (BK-Y08).
+    super::engine::find_role(run, words, "money_lent")
 }
 
 /// A الگ کھاتہ.

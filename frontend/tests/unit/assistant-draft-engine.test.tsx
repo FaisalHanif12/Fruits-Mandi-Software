@@ -494,6 +494,20 @@ describe.each(LANGUAGES)('the voucher that waited for a new account (%s)', (lang
     expect(visible(panelOf(language).textContent)).toContain(made);
   });
 
+  it('does not start the voucher when the Owner leaves the account card: there is no account to book it to', async () => {
+    await renderShellRouted();
+    vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', accountCard('receipt')));
+    const user = userEvent.setup();
+    press('F1');
+    await user.type(boxOf(language), 'naya khata banao{Enter}');
+    const card = await cardOf(language);
+    await user.click(
+      within(card).getByRole('button', { name: message(language, 'assistant-draft-leave') }),
+    );
+    expect(useCardStore.getState().open).toBeNull();
+    expect(assistantApi.assistantDraftStart).not.toHaveBeenCalled();
+  });
+
   it('does not come back when the account card has no voucher waiting', async () => {
     await renderShellRouted();
     vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', accountCard()));
@@ -511,6 +525,138 @@ describe.each(LANGUAGES)('the voucher that waited for a new account (%s)', (lang
     );
   });
 });
+
+// Plan 114 batch 3 (BK-G04): one message with several garden or trip entries makes all the cards at once, and shows
+// one at a time. A saved card starts the next one in this conversation (`then`), and each is its own draft.
+describe.each(LANGUAGES)(
+  'several entries in one message come one card at a time (%s)',
+  (language) => {
+    beforeEach(() => {
+      setLanguage(language);
+      // Each test queues its own cards: nothing is left over from one that failed.
+      vi.mocked(assistantApi.assistantDraftStart).mockReset();
+    });
+
+    const SAVED_COST = {
+      entityId: 9,
+      number: 41,
+      code: null,
+      action: 'garden_cost',
+      balanceAfter: null,
+      cashAfter: null,
+    } as const;
+
+    it('brings the next card after each save, even two of the same kind in a row, and stops at the last', async () => {
+      await renderShellRouted();
+      const first = receiptCard({ action: 'garden_cost', draft_id: 'd-1', then: 'garden_cost' });
+      const second = receiptCard({
+        action: 'garden_cost',
+        draft_id: 'd-2',
+        then: 'garden_installment',
+      });
+      const third = receiptCard({ action: 'garden_installment', draft_id: 'd-3' });
+      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', first));
+      vi.mocked(assistantApi.assistantDraftStart)
+        .mockResolvedValueOnce(reply('draft', second))
+        .mockResolvedValueOnce(reply('draft', third));
+      const user = userEvent.setup();
+      press('F1');
+      await user.type(boxOf(language), 'spray 4500 aur qist 5000{Enter}');
+      await cardOf(language);
+      expect(useCardStore.getState().open?.card.draft_id).toBe('d-1');
+      expect(assistantApi.assistantDraftStart).not.toHaveBeenCalled();
+
+      // The first is saved: the second (the same kind) starts in this conversation, and is a new draft.
+      act(() => {
+        useCardStore.getState().markSaved(SAVED_COST);
+      });
+      await waitFor(() => {
+        expect(useCardStore.getState().open?.card.draft_id).toBe('d-2');
+      });
+      expect(assistantApi.assistantDraftStart).toHaveBeenNthCalledWith(1, {
+        action: 'garden_cost',
+        conversation_id: 'c-1',
+      });
+      expect(useCardStore.getState().open?.stage).toBe('open');
+
+      // The second is saved: the third comes, and it names nothing after it.
+      act(() => {
+        useCardStore.getState().markSaved(SAVED_COST);
+      });
+      await waitFor(() => {
+        expect(useCardStore.getState().open?.card.draft_id).toBe('d-3');
+      });
+      expect(assistantApi.assistantDraftStart).toHaveBeenNthCalledWith(2, {
+        action: 'garden_installment',
+        conversation_id: 'c-1',
+      });
+
+      // The last one is saved: nothing more starts, and the chat names no new account.
+      act(() => {
+        useCardStore.getState().markSaved({ ...SAVED_COST, action: 'garden_installment' });
+      });
+      expect(assistantApi.assistantDraftStart).toHaveBeenCalledTimes(2);
+      expect(useCardStore.getState().open?.stage).toBe('saved');
+      expect(visible(panelOf(language).textContent)).not.toContain(
+        visible(message(language, 'assistant-account-made')),
+      );
+    });
+
+    it('still brings the next card when the Owner leaves the first one, by the button or by Esc', async () => {
+      await renderShellRouted();
+      const first = receiptCard({ action: 'garden_cost', draft_id: 'd-1', then: 'garden_cost' });
+      const second = receiptCard({
+        action: 'garden_cost',
+        draft_id: 'd-2',
+        then: 'garden_installment',
+      });
+      const third = receiptCard({ action: 'garden_installment', draft_id: 'd-3' });
+      vi.mocked(assistantApi.assistantAsk).mockResolvedValue(reply('draft', first));
+      vi.mocked(assistantApi.assistantDraftStart)
+        .mockResolvedValueOnce(reply('draft', second))
+        .mockResolvedValueOnce(reply('draft', third));
+      const user = userEvent.setup();
+      press('F1');
+      await user.type(boxOf(language), 'spray 4500 aur mazdoori 2500 aur qist 5000{Enter}');
+      const card = await cardOf(language);
+      // The button: the first card is told it was left, and the second comes.
+      await user.click(
+        within(card).getByRole('button', { name: message(language, 'assistant-draft-leave') }),
+      );
+      expect(assistantApi.assistantDraftClose).toHaveBeenCalledWith({
+        draft_id: 'd-1',
+        outcome: 'left',
+      });
+      await waitFor(() => {
+        expect(useCardStore.getState().open?.card.draft_id).toBe('d-2');
+      });
+      expect(assistantApi.assistantDraftStart).toHaveBeenNthCalledWith(1, {
+        action: 'garden_cost',
+        conversation_id: 'c-1',
+      });
+      // Esc on the second card, with the focus inside it: the third comes.
+      within(await cardOf(language))
+        .getByRole('button', { name: message(language, 'assistant-draft-leave') })
+        .focus();
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(useCardStore.getState().open?.card.draft_id).toBe('d-3');
+      });
+      expect(assistantApi.assistantDraftStart).toHaveBeenNthCalledWith(2, {
+        action: 'garden_installment',
+        conversation_id: 'c-1',
+      });
+      // The last card has nothing after it: leaving it starts nothing.
+      await user.click(
+        within(await cardOf(language)).getByRole('button', {
+          name: message(language, 'assistant-draft-leave'),
+        }),
+      );
+      expect(assistantApi.assistantDraftStart).toHaveBeenCalledTimes(2);
+      expect(useCardStore.getState().open).toBeNull();
+    });
+  },
+);
 
 describe('the card store merge', () => {
   it('lets the backend win on what it just changed and the Owner on what he typed, and sync never overwrites', () => {

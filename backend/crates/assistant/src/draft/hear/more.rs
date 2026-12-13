@@ -609,6 +609,14 @@ fn master(typed: &str, toks: &[Token]) -> Option<Request> {
     Some(found)
 }
 
+/// True when the words name staff ("amla", "staff", "mulazim"): "akram ko munshi rakh lo naya
+/// amla" is a new member of the staff, whatever list the model named.
+#[must_use]
+pub(in crate::draft) fn says_staff(input: &str) -> bool {
+    let toks = tokens(input);
+    any_in(staff_nouns(), &toks) || any_in(mulazim_words(), &toks)
+}
+
 /// The type and the link a new person of ادھار رقم is given in words.
 fn person_extras(toks: &[Token]) -> Vec<(&'static str, String)> {
     let mut extras = Vec::new();

@@ -225,6 +225,24 @@ impl Frame {
         if !said {
             self.kind = Kind::Unnamed;
         }
+        // A word for the staff wins over another list the model named: "akram ko munshi rakh lo
+        // naya amla" is a new member of the staff, never an item.
+        if matches!(
+            self.kind,
+            Kind::Item
+                | Kind::Packing
+                | Kind::City
+                | Kind::Store
+                | Kind::ExpenseHead
+                | Kind::Adda
+                | Kind::Marka
+                | Kind::Narration
+                | Kind::CommissionRule
+                | Kind::AgentShop
+        ) && hear::says_staff(question)
+        {
+            self.kind = Kind::Staff;
+        }
         let new_book = self.step == Step::New
             || matches!(
                 self.kind,
@@ -233,6 +251,11 @@ impl Frame {
         // "naya market safar multan", "khandan ka alag khata banao": the model put the name of a new
         // trip, garden or book in a word of its own.
         if self.who.is_empty() && new_book {
+            // A phrase of only "naya safar" is no name: it is dropped, and the market it stands
+            // beside is the market.
+            self.words.retain(|(key, value)| {
+                !(matches!(key.as_str(), "trip" | "garden") && hear::is_only_venture_words(value))
+            });
             let at = self.words.iter().position(|(key, _)| {
                 matches!(
                     key.as_str(),
@@ -316,6 +339,35 @@ impl Frame {
             match (hear::says_garden(question), hear::says_trip(question)) {
                 (true, false) => self.kind = Kind::Bagh,
                 (false, true) => self.kind = Kind::Safar,
+                _ => {}
+            }
+        } else if self.step == Step::None
+            && self.kind == Kind::Unnamed
+            && self.who.is_empty()
+            && self.direction == Direction::None
+            && self.amount.is_empty()
+            && self.words.iter().any(|(key, _)| key == "qty")
+            && hear::says_trip(question)
+            && !hear::says_garden(question)
+        {
+            // "30 peti aam safar wale": goods of the trip with no word for what happened to them.
+            // The card asks the type (bought, sold or lost), with the boxes kept (RU-T21).
+            self.kind = Kind::Safar;
+        } else if self.step == Step::None
+            && self.kind == Kind::Unnamed
+            && self.who.is_empty()
+            && hear::says_expense(question)
+        {
+            // "safar ka kharcha": a cost of the trip, with the amount and the reason still to ask.
+            match (hear::says_garden(question), hear::says_trip(question)) {
+                (true, false) => {
+                    self.kind = Kind::Bagh;
+                    self.step = Step::Cost;
+                }
+                (false, true) => {
+                    self.kind = Kind::Safar;
+                    self.step = Step::Cost;
+                }
                 _ => {}
             }
         } else if self.step == Step::None
@@ -546,6 +598,17 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
             put(home, value);
         }
     }
+    // A pack word right after the quantity ("40 peti kela safar pe kharida 900 wala") is the
+    // packing the model left out: the app reads it from the words.
+    if let Some(key) = ["l1_packing", "packing"].into_iter().find(|key| has(key))
+        && !out.iter().any(|(k, _)| k == key)
+        && let Some(word) = hear::parse_ventures(env.question, action, &|_| None)
+            .lines
+            .first()
+            .and_then(|line| line.packing.clone())
+    {
+        out.push((key.to_owned(), word));
+    }
     out
 }
 
@@ -561,7 +624,8 @@ fn homes_of(key: &str) -> &'static [&'static str] {
         "l1_value" | "value" | "total" | "price" => &["amount"],
         "l1_item" => &["purchase"],
         "l1_packing" | "l1_rate" => &[],
-        "city" | "shop_name" | "dukan" | "to_shop" => &["shop"],
+        // The city of a new trip is its market.
+        "city" | "shop_name" | "dukan" | "to_shop" => &["shop", "market"],
         "reason_text" | "why" | "wajah" => &["reason"],
         "adda" | "mandi" | "place" | "city_market" => &["market"],
         _ => &[],
@@ -844,6 +908,12 @@ mod tests {
             frame("pomp bagh", "q.n1", "kharcha"),
             "pomp bagh ka kharcha 4500",
         );
+        assert_eq!((got.kind, got.step), (Kind::Bagh, Step::Cost));
+        // Batch 3, T13: "safar ka kharcha" with no name is the cost of the trip, its amount and
+        // reason still to ask.
+        let got = only(frame("", "", ""), "safar ka kharcha");
+        assert_eq!((got.kind, got.step), (Kind::Safar, Step::Cost));
+        let got = only(frame("", "", ""), "bagh ka kharcha");
         assert_eq!((got.kind, got.step), (Kind::Bagh, Step::Cost));
         // A word of neither: it stays what it was.
         assert_eq!(

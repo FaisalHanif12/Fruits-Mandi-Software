@@ -841,6 +841,29 @@ pub(super) fn open_entry(
     }
 }
 
+/// The entry this conversation just saved, when it is one of those found: "wo 10k nahi 9k thi" said
+/// right after a save means that one, never "which?" (RU-E27). Only a voucher, and only when the
+/// Owner named no other entry by its number or its day.
+pub(super) fn just_saved(
+    run: &Run<'_>,
+    conversation_id: &str,
+    found: &[DraftEntryRef],
+) -> Result<Option<DraftEntryRef>, ServiceError> {
+    let Some((entity, id)) =
+        mandi_services::assistant_drafts::last_saved(run.d.ctx, conversation_id)?
+    else {
+        return Ok(None);
+    };
+    Ok((entity == "voucher")
+        .then(|| {
+            found
+                .iter()
+                .find(|entry| entry.key.starts_with("vo") && entry.id == id)
+                .cloned()
+        })
+        .flatten())
+}
+
 /// "کون سا؟": two to five entries fit. The draft names none until one is chosen.
 pub(super) fn which_one(
     run: &Run<'_>,

@@ -682,36 +682,26 @@ fn the_models_several_entries_are_one_list_and_a_number_it_made_up_is_never_fill
     assert_eq!(list.totals.money_in, paisa(5_000));
 }
 
+/// An entry a list cannot hold (a سرمایہ beside a وصولی) is no row and is never dropped: the first
+/// card is on screen, and it carries the action of the next (`then`), which comes back when the first
+/// is saved (BK-G01, BK-G04). The model is called once.
 #[test]
-fn an_entry_a_list_cannot_hold_is_told_to_the_model() {
+fn an_entry_a_list_cannot_hold_comes_after_the_first_card() {
     let h = ready();
     let mixed = [
         entry("receipt", &[("party", "akram"), ("amount", "q.n1")]),
         entry("capital_in", &[("amount", "q.n1")]),
     ];
-    let change_request = json!({
-        "model": "openai/gpt-6-luna",
-        "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": json!({
-            "kind": "change_request", "text": "", "show": [], "next": [], "choose": null,
-            "entry": {"screen": "wasooli", "party": null}, "nearest": null
-        }).to_string()}}],
-        "usage": usage(),
-    });
     let (reply, requests) = h.ask(
         "akram 5000 wasooli aur sarmaya 5000",
         None,
-        vec![
-            call("prepare_entry", &json!({ "entries": mixed })),
-            change_request,
-        ],
+        vec![call("prepare_entry", &json!({ "entries": mixed }))],
     );
-    assert_eq!(requests.len(), 2);
-    assert!(
-        requests[1]
-            .to_string()
-            .contains("only money entries go in one list")
-    );
+    assert_eq!(requests.len(), 1, "{reply:#?}");
     assert!(reply.list.is_none());
+    let card = reply.draft.as_ref().expect("the first card");
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+    assert_eq!(card.then, Some(DraftAction::CapitalIn), "{card:#?}");
 }
 
 #[test]

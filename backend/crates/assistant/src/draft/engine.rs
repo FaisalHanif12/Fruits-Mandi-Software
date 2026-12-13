@@ -48,7 +48,10 @@ use super::list;
 use super::phase_b;
 use super::phase_c;
 use super::resolve;
-use super::state::{CardState, EITHER_EDIT, EITHER_KEY, EITHER_NEW, PendingVoucher, TwoWay};
+use super::state::{
+    CardState, EITHER_EDIT, EITHER_KEY, EITHER_NEW, PendingVoucher, TRIP_PURCHASE, TRIP_TYPE_KEY,
+    TwoWay,
+};
 use super::stops;
 use super::{
     AssistantDraftAnswerInput, AssistantDraftCloseInput, AssistantDraftStartInput, DraftAction,
@@ -426,7 +429,7 @@ fn found_in(options: Vec<AnswerOption>, more: bool) -> Found {
     }
 }
 
-fn find_role(run: &Run<'_>, words: &str, role: &str) -> Result<Found, ServiceError> {
+pub(super) fn find_role(run: &Run<'_>, words: &str, role: &str) -> Result<Found, ServiceError> {
     let (options, more) = search_role(run, words, role);
     let found = found_in(options, more);
     match resolve::without_decor(words) {
@@ -576,6 +579,20 @@ fn close_heads(run: &Run<'_>, words: &str) -> Vec<AnswerOption> {
     }
     out.truncate(MAX_BUTTONS);
     out
+}
+
+/// The head the model named in another script ("بجلی" for "bijli ka bill"): it is taken only when a
+/// word of the Owner's own message finds the very same head. Two roads to one head, never a guess
+/// (RU-E25). `None` when the model's word finds no one head, or no word of the message finds it.
+pub(super) fn head_named_in(run: &Run<'_>, text: &str, model_word: &str) -> Option<String> {
+    let Ok(Found::One(wanted)) = find_head(run, model_word.trim()) else {
+        return None;
+    };
+    text.split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| word.chars().count() >= 3 && !word.chars().any(|c| c.is_ascii_digit()))
+        .any(|word| matches!(find_head(run, word), Ok(Found::One(key)) if key == wanted))
+        .then_some(wanted)
 }
 
 /// The name of a head by its key (`h3`).
@@ -1020,6 +1037,14 @@ pub(super) fn mark_not_found(run: &Run<'_>, card: &mut CardState, key: &str, wor
     card.not_found = Some((key.to_owned(), words.to_owned()));
     card.narrow = None;
     let mut close = match key {
+        "party" | "person"
+            if matches!(
+                card.action,
+                DraftAction::MoneyLent | DraftAction::MoneyLentReturn
+            ) =>
+        {
+            close::lent(run, words)
+        }
         "party" => close::names(run, words),
         "partner" => close::partners(run, words),
         "head" => close_heads(run, words),
@@ -1108,15 +1133,21 @@ fn apply_pick(
     // "پیشگی بنائیں": money to a buyer is a پیشگی (cash lent, PRD FR-15.11), the amount kept.
     if key == "party"
         && value == "advance"
-        && card.action == DraftAction::Payment
+        && matches!(card.action, DraftAction::Payment | DraftAction::Receipt)
         && card.wrong_side.is_some()
         && card.edit.is_none()
     {
         let words = card.wrong_side.take().map(|(_, words)| words);
+        // Money to a buyer is his پیشگی; money a seller sent is his پیشگی too (BK-W04).
+        let role = if card.action == DraftAction::Payment {
+            "buyer"
+        } else {
+            "seller"
+        };
         card.switch_action(DraftAction::Advance, &run.today_iso);
-        // The پیشگی is the buyer's he named: only buyers are looked at.
+        // The پیشگی is of the one he named: only that side is looked at.
         if let Some(words) = words {
-            let found = find_role(run, &words, "buyer")?;
+            let found = find_role(run, &words, role)?;
             if matches!(
                 put_found(card, "party", found, FieldSource::Question),
                 Read::Asked
@@ -1669,6 +1700,7 @@ pub(super) fn open_with(
             action,
             DraftAction::MoneyLent | DraftAction::MoneyLentReturn
         ) && decide::is_staff(run, &party_text)
+            && close::lent(run, &party_text).is_empty()
         {
             let error = FieldError::new(ErrorCode::ErrAssistantStaffNotLent, "person");
             return Ok(edit::refused(error, None));
@@ -1677,7 +1709,15 @@ pub(super) fn open_with(
         // read more than a name, so the model reads the message. The caller sees "not found".
         let each: Vec<String> = party_text.split_whitespace().map(str::to_owned).collect();
         let too_much = is_voucher(action) && read_too_much(run, &each)?;
-        if too_much || !is_voucher(action) {
+        // A misspelt person of ادھار رقم keeps his card: the close persons are asked "کیا مطلب X؟",
+        // closest first, never picked alone (BK-Y08).
+        let close_lent = matches!(
+            action,
+            DraftAction::MoneyLent | DraftAction::MoneyLentReturn
+        ) && !close::lent(run, &party_text).is_empty();
+        if close_lent {
+            mark_not_found(run, &mut card, phase_b::party_key(action), &party_text);
+        } else if too_much || !is_voucher(action) {
             // Nothing is drafted for it. What else the Owner said (the amount) is kept in memory, so
             // the record can come back once the new person, shop or khata is made (PRD FR-7.94).
             run.d.runtime.put_pending(
@@ -1834,10 +1874,15 @@ pub(crate) fn try_ask(
         None => match hear::hear_edit(text) {
             Some(request) => {
                 let finished = edit::open(run, &conv.id, &request, text)?;
+                // "ehsan ki payment 1 lakh kar do" with nothing saved of his is a new line, which the
+                // reader below takes; with one saved it is that one changed (lead, 13-12-2026).
+                let new_line =
+                    finished.outcome == AskOutcome::NotFound && hear::loose_set(text).is_some();
                 // The model reads it, never the reader of new entries: that would add a second one.
                 // A new line beside a correction ("akram 4000 wasooli, 4000 ko 4500 kar do") is the
                 // model's too.
                 if finished.outcome == AskOutcome::NotFound
+                    && !new_line
                     && (super::list::lines_with_amounts(text) > 1
                         || (!request.words.is_empty()
                             && !is_record(run, &request.words.join(" "))?))
@@ -1848,7 +1893,7 @@ pub(crate) fn try_ask(
                     *for_model = true;
                     return Ok(None);
                 }
-                Some(finished)
+                (!new_line).then_some(finished)
             }
             None => {
                 // "bijli ka kharcha 1200 kar do": with a saved bijli expense it names, it is a new
@@ -1900,7 +1945,7 @@ pub(crate) fn try_ask(
     if let Some(mut request) = hear::hear(&reader_text) {
         // "galat tha", "badal do": a change to an entry that exists is never a new entry card, which
         // saved would post the money twice. The app did not find the entry, so the model searches.
-        if hear::says_edit(text) {
+        if hear::says_edit(text) && hear::loose_set(text).is_none() {
             if let Some(card) = live {
                 run.d.runtime.put_card(card);
             }
@@ -2017,6 +2062,44 @@ pub(super) fn is_for_model(text: &str) -> bool {
     hear::asks_to_write(text)
         || ((hear::may_write(text) || of_a_venture()) && an_amount() && !hear::sets_a_balance(text))
         || (names_an_entry(text, an_amount()) && !hear::sets_a_balance(text))
+}
+
+/// "ans ki wasooli", "انس کی وصولی", "bijli ka bill": a record of the books and the kind of an entry,
+/// and nothing else. It is a write that asks its amount, never a read (RU-W47, RU-K27).
+pub(crate) fn is_a_bare_entry(run: &Run<'_>, text: &str) -> bool {
+    const CONNECTORS: [&str; 6] = ["ki", "ka", "ke", "کی", "کا", "کے"];
+    const KINDS: [&str; 14] = [
+        "wasooli",
+        "wasuli",
+        "vasooli",
+        "ugrahi",
+        "adaigi",
+        "adayegi",
+        "peshgi",
+        "kharcha",
+        "bill",
+        "bil",
+        "وصولی",
+        "ادائیگی",
+        "پیشگی",
+        "خرچہ",
+    ];
+    if hear::asks_a_question(text)
+        || hear::reads_like_a_question(text)
+        || !figures::question_numbers(text).is_empty()
+    {
+        return false;
+    }
+    let words = name_words(text);
+    let listed = |list: &[&str], word: &String| list.iter().any(|w| name_words(w).contains(word));
+    let [name @ .., connector, kind] = words.as_slice() else {
+        return false;
+    };
+    if name.is_empty() || name.len() > 3 || !listed(&CONNECTORS, connector) || !listed(&KINDS, kind)
+    {
+        return false;
+    }
+    is_record(run, &name.join(" ")).unwrap_or(false)
 }
 
 /// True for words that name an entry with an amount or a word of doing, and ask nothing: "wasooli
@@ -2333,6 +2416,29 @@ fn read_too_much(run: &Run<'_>, words: &[String]) -> Result<bool, ServiceError> 
     Ok(false)
 }
 
+/// True when the words say sorry: the number beside them is the right one.
+fn says_sorry(text: &str) -> bool {
+    const SORRY: [&str; 12] = [
+        "sorry",
+        "sory",
+        "maaf",
+        "maf",
+        "oops",
+        "galti",
+        "ghalti",
+        "معذرت",
+        "معافی",
+        "غلطی",
+        "سوری",
+        "معاف",
+    ];
+    let words = name_words(text);
+    SORRY
+        .iter()
+        .flat_map(|word| name_words(word))
+        .any(|word| words.contains(&word))
+}
+
 /// A chat message while a card is open: a correction (W17), or the answer to the first missing
 /// box. `None` when it is neither (it goes on to the other paths and the card stays as it was).
 fn answer_in_chat(
@@ -2349,6 +2455,15 @@ fn answer_in_chat(
     }
     if let Some(correction) = hear::hear_correction(text) {
         return correct(run, card, correction);
+    }
+    // "sorry 3500 tha": an apology and one number is the amount he meant (RU-E25). The old amount
+    // never stays under it.
+    if card.has("amount")
+        && says_sorry(text)
+        && let Some(amount) = number_text(card, "amount", text)
+    {
+        card.set("amount", &amount, FieldSource::Question);
+        return Ok(Some(Read::Filled));
     }
     // The shares of a new garden or trip are said in one line, longer than a short answer.
     if let Some(read) = phase_c::chat(run, card, text) {
@@ -2457,10 +2572,18 @@ pub fn start(d: &Deps<'_>, input: &AssistantDraftStartInput) -> Result<AskReply,
         question: format!("write:{}", input.action.word()),
         ..Turn::default()
     };
-    // The account that a voucher waited for is saved: the voucher card comes back with it.
-    let finished = match saved_account_for(&run, &id, input.action)? {
-        Some((pending, account_id)) => resume_voucher(&run, &id, &pending, account_id)?,
-        None => open_card(&run, &id, input.action, None, None)?,
+    // The next entry of a message that held several: its card was made with the message, and comes
+    // back now that the one before it is saved.
+    let finished = if let Some(mut card) = run.d.runtime.take_queued(&id, input.action) {
+        card.then = run.d.runtime.queued_action(&id);
+        let card = register(&run, card)?;
+        show(&run, &card)
+    } else {
+        // The account that a voucher waited for is saved: the voucher card comes back with it.
+        match saved_account_for(&run, &id, input.action)? {
+            Some((pending, account_id)) => resume_voucher(&run, &id, &pending, account_id)?,
+            None => open_card(&run, &id, input.action, None, None)?,
+        }
     };
     run.conclude(conv, turn, finished, Source::Chip, None)
 }
@@ -2547,6 +2670,34 @@ pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskRepl
             d.runtime.put_card(card);
             return Err(reject_field(ErrorCode::ErrOutOfRange, "choice"));
         };
+        let (_, conv) = conversation_of(d, Some(&input.conversation_id))?;
+        let turn = Turn {
+            question: format!("card:{}", input.key),
+            ..Turn::default()
+        };
+        return run.conclude(conv, turn, finished, Source::Continue, None);
+    }
+    // "خریداری، بکری یا نقصان؟" (RU-T21): the card of the type he picks takes the place of this one.
+    if !card.alternates.is_empty() {
+        let picked = chosen.filter(|value| {
+            input.key == TRIP_TYPE_KEY
+                && (*value == TRIP_PURCHASE || card.alternates.iter().any(|(own, _)| own == value))
+        });
+        let Some(value) = picked else {
+            d.runtime.put_card(card);
+            return Err(reject_field(ErrorCode::ErrOutOfRange, "choice"));
+        };
+        let mut alternates = std::mem::take(&mut card.alternates);
+        if let Some(at) = alternates.iter().position(|(own, _)| *own == value) {
+            let (_, mut other) = alternates.swap_remove(at);
+            other.draft_id.clone_from(&card.draft_id);
+            other.opened = card.opened;
+            card = other;
+        }
+        let named = assistant_drafts::set_action(d.ctx, &card.draft_id, card.action.word());
+        d.runtime.put_card(card.clone());
+        named?;
+        let finished = show(&run, &card);
         let (_, conv) = conversation_of(d, Some(&input.conversation_id))?;
         let turn = Turn {
             question: format!("card:{}", input.key),
@@ -2698,6 +2849,7 @@ pub fn expire_conversation(
     conversation_id: &str,
 ) {
     runtime.take_pending(conversation_id);
+    runtime.take_queue(conversation_id);
     super::list::expire_conversation(ctx, runtime, conversation_id);
     for card in runtime.cards_of_conversation(conversation_id) {
         runtime.take_card(&card.draft_id);

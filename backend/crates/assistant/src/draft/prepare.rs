@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use super::decide::{self, Decision};
 use super::engine::{self, Found, Read};
-use super::frame::{self, Frame, Kind};
+use super::frame::{self, Direction, Frame, Kind, Step};
 use super::keys::{self, FieldKind, FieldSpec};
 use super::state::CardState;
 use super::{
@@ -75,8 +75,14 @@ pub(crate) fn is_a_write(text: &str) -> bool {
     !hear::asks_for_real(text)
         && !hear::says_not_done(text)
         && (super::engine::is_for_model(text)
+            || super::decide::adds_to_a_khata(text)
             || hear::tells_money_with_amount(text)
-            || hear::tells_a_short_write(text))
+            || hear::tells_a_short_write(text)
+            // "ans ka pura baqaya wasool ho gaya": no number, but a whole balance received.
+            || (hear::button_of(text).is_some()
+                && (hear::says_receipt(text)
+                    || hear::says_payment(text)
+                    || hear::says_advance(text))))
 }
 
 /// What came of a call.
@@ -171,6 +177,43 @@ fn owners_messages<'a>(conv: &'a Conversation, question: &'a str) -> Vec<&'a str
         .map(|turn| turn.question.as_str())
         .chain(std::iter::once(question))
         .collect()
+}
+
+/// The model wrote an item in another script ("کیلا" for "kela"): it is taken only when a word of the
+/// Owner's own message finds the very same record. Two roads to one record, never a guess (RU-S07).
+fn word_for_same_record(
+    run: &Run<'_>,
+    card: &CardState,
+    key: &str,
+    value: &str,
+    messages: &[&str],
+) -> Result<Option<String>, ServiceError> {
+    if key != "item" || value.is_empty() {
+        return Ok(None);
+    }
+    let mut probe = card.clone();
+    if !matches!(
+        engine::read_into(run, &mut probe, key, value)?,
+        Read::Filled
+    ) {
+        return Ok(None);
+    }
+    let wanted = probe.text(key).to_owned();
+    for message in messages {
+        for word in message.split_whitespace() {
+            let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+            if word.chars().count() < 3 || word.chars().any(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let mut other = card.clone();
+            if matches!(engine::read_into(run, &mut other, key, word)?, Read::Filled)
+                && other.text(key) == wanted
+            {
+                return Ok(Some(word.to_owned()));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn quoted(messages: &[&str], wanted: &str) -> Option<String> {
@@ -368,6 +411,23 @@ fn without_the_rest_of_the_day(question: &str) -> String {
 
 /// The day of the entry, read from the question. A day the app cannot read leaves the box empty, so
 /// the Owner gives it: a wrong day is never filled in for him.
+/// "parson" is two days back or two days ahead: with a word of the past (thi, hui, kiya) it is back.
+fn parson_in_the_past(question: &str) -> bool {
+    const PAST: [&str; 16] = [
+        "thi", "tha", "the", "hui", "hua", "hue", "kiya", "kiye", "diya", "diye", "liya", "gaya",
+        "gayi", "تھی", "تھا", "ہوئی",
+    ];
+    const FUTURE: [&str; 8] = ["ga", "gi", "ge", "گا", "گی", "گے", "karunga", "dunga"];
+    let words = super::engine::name_words(question);
+    let has = |list: &[&str]| {
+        list.iter()
+            .flat_map(|w| super::engine::name_words(w))
+            .any(|w| words.contains(&w))
+    };
+    let parson = has(&["parson", "parso", "پرسوں"]);
+    parson && has(&PAST) && !has(&FUTURE)
+}
+
 fn day_into(
     run: &Run<'_>,
     env: &Env<'_>,
@@ -376,6 +436,10 @@ fn day_into(
     before: Option<&str>,
 ) {
     let date = match hear::day_of_words(&without_the_rest_of_the_day(env.question)) {
+        // "parson ... hui thi": said in the past, it is the day before yesterday (RU-W39).
+        Some(None) if parson_in_the_past(env.question) => {
+            run.today.previous_day().and_then(|day| day.previous_day())
+        }
         Some(day) => day.and_then(|day| edit::date_of(run, day)),
         // The model saw a day the app's words do not have ("5 October").
         None if models.is_some_and(|v| !v.is_empty() && v != run.today_iso && v != "today") => None,
@@ -474,7 +538,11 @@ fn fill(
                 }
             }
             _ => {
-                if let Some(words) = quoted(messages, value) {
+                let said = match quoted(messages, value) {
+                    Some(words) => Some(words),
+                    None => word_for_same_record(run, card, key, value, messages)?,
+                };
+                if let Some(words) = said {
                     if key == list::named_box(card.action) {
                         card.party_words = Some(hear::strip_numbers(&words));
                     }
@@ -639,6 +707,13 @@ fn record_of(
     Ok(record_target(action).map(|target| (action, target)))
 }
 
+/// True when the search names an entry by its number or its day.
+fn names_a_day_or_number(input: &Value) -> bool {
+    ["number", "date"]
+        .iter()
+        .any(|key| input.get(*key).is_some_and(|v| !v.is_null() && v != ""))
+}
+
 /// An edit: of an entry `find_entry` returned, or of an انڈکس record named by the Owner. The app
 /// opens only a single match; several are asked of the Owner, never picked by the model.
 fn change(
@@ -696,7 +771,14 @@ fn change(
             None => edit::no_such_entry(),
             Some(action) => match refs.as_slice() {
                 [one] if named_by_him => edit::open_entry(run, &conv.id, one, &said(action))?,
-                _ => edit::which_one(run, &conv.id, refs, &said(action))?,
+                // The entry just saved in this conversation is the one meant, unless he named
+                // another by its number or its day (RU-E27).
+                _ => match edit::just_saved(run, &conv.id, &refs)?
+                    .filter(|_| !names_a_day_or_number(&result.input))
+                {
+                    Some(one) => edit::open_entry(run, &conv.id, &one, &said(action))?,
+                    None => edit::which_one(run, &conv.id, refs, &said(action))?,
+                },
             },
         }
     } else if let Some((action, target)) = record_of(run, env, frame)? {
@@ -727,7 +809,34 @@ fn new_entry(
     action: DraftAction,
     frame: &Frame,
 ) -> Result<Prepared, ServiceError> {
+    new_entry_with(run, env, conv, action, frame, None)
+}
+
+/// A new card. `then` is the action of the next entry of the same message, when it holds several:
+/// the card carries it, and the next card comes back once this one is saved. With a `then` the
+/// message's other amounts are in the other cards, so the check of the amounts is done by the caller.
+fn new_entry_with(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    conv: &Conversation,
+    action: DraftAction,
+    frame: &Frame,
+    then: Option<DraftAction>,
+) -> Result<Prepared, ServiceError> {
     let messages = owners_messages(conv, env.question);
+    // Goods of a trip with no word for what happened to them: the card of the purchase is made and
+    // the other two types are kept beside it, so the one question is the type (RU-T21).
+    let goods_only = action == DraftAction::TripCost
+        && frame.kind == Kind::Safar
+        && frame.step == Step::None
+        && frame.direction == Direction::None
+        && frame.amount.is_empty()
+        && frame.words.iter().any(|(key, _)| key == "qty");
+    let action = if goods_only {
+        DraftAction::TripPurchase
+    } else {
+        action
+    };
     let given = given_of(env, frame, action);
     let no_name = !given
         .iter()
@@ -740,15 +849,45 @@ fn new_entry(
             // The rows of the partners are made first, so the words find their rows.
             super::phase_c::prepare(run, card)?;
             let _ = super::phase_c::chat(run, card, env.question);
+            super::phase_c::take_default_shares(run, card)?;
         }
         decide::after_fill(run, card, env.question, frame);
         head_not_found(run, card, frame);
+        if then.is_some() {
+            card.then = then;
+        }
+        if goods_only {
+            for (value, other) in [
+                ("trip_sale", DraftAction::TripOtherSale),
+                ("trip_write_off", DraftAction::TripWriteOff),
+            ] {
+                let given = given_of(env, frame, other);
+                let (built, _) = engine::build_card(run, &conv.id, other, |made| {
+                    let unknown = fill(run, env, &messages, made, &given, before)?;
+                    decide::after_fill(run, made, env.question, frame);
+                    Ok(unknown)
+                })?;
+                card.alternates.push((value, built));
+            }
+        }
+        // "pura baqaya wasool ho gaya": the helper button the words ask for fills the amount, the
+        // same way as on the screen (rule W7). It is read from the books, never typed by the model.
+        if let Some(button) = hear::button_of(env.question)
+            && matches!(
+                action,
+                DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance
+            )
+            && card.text("amount").is_empty()
+        {
+            phase_b::fill_button_amount(run, card, button == hear::AmountButton::Oldest)?;
+        }
         // A partner named with no way the money went holds his key in the party box: he is no name
         // that is missing from the books.
         Ok(unknown.filter(|_| !card.text("party").starts_with('s')))
     })?;
     // Every amount he said is in a box, or the card is not made (G1).
-    if let Some(draft) = &finished.draft
+    if then.is_none()
+        && let Some(draft) = &finished.draft
         && !asks_a_number(
             draft
                 .fields
@@ -959,13 +1098,10 @@ fn several(
     conv: &Conversation,
     rows: &[(DraftAction, &Frame)],
 ) -> Result<Prepared, ServiceError> {
-    // Only the vouchers with a party and an amount can be rows (plan 113 Section 5.3).
+    // Only the vouchers with a party and an amount can be rows (plan 113 Section 5.3). The other
+    // entries (a garden's, a trip's) come one card at a time: nothing is dropped.
     if rows.iter().any(|(action, _)| !list::is_row_action(*action)) {
-        return Ok(wrong(
-            "entries",
-            "only money entries go in one list: give each other entry in its own call",
-            Vec::new(),
-        ));
+        return one_after_another(run, env, conv, rows);
     }
     if rows
         .iter()
@@ -1011,6 +1147,68 @@ fn several(
     Ok(Prepared::Card(Box::new(list::open(
         run, &conv.id, built, false, unread,
     )?)))
+}
+
+/// Several entries that are not all list rows ("pump wale bagh se 30 peti aam aaye, aur 5 hazar qist
+/// bhi di"): the first card is on screen, and each next one comes back when the one before is saved
+/// (`card.then`, `assistant_draft_start`). Every entry has its card made now, from the same words
+/// and the same checks, so nothing is lost (RU-G01, BK-G04).
+fn one_after_another(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    conv: &Conversation,
+    rows: &[(DraftAction, &Frame)],
+) -> Result<Prepared, ServiceError> {
+    if rows
+        .iter()
+        .any(|(action, _)| against_his_words(*action, env.question))
+    {
+        return Ok(other_way());
+    }
+    let messages = owners_messages(conv, env.question);
+    let before = conv.turns.last().map(|turn| turn.question.as_str());
+    let mut rest = Vec::new();
+    for (action, frame) in rows.iter().skip(1) {
+        let given = given_of(env, frame, *action);
+        let (card, _) = engine::build_card(run, &conv.id, *action, |card| {
+            let unknown = fill(run, env, &messages, card, &given, before)?;
+            decide::after_fill(run, card, env.question, frame);
+            head_not_found(run, card, frame);
+            Ok(unknown)
+        })?;
+        rest.push(card);
+    }
+    let Some((action, frame)) = rows.first() else {
+        return Ok(wrong("entries", "1 to 50 entries", Vec::new()));
+    };
+    let then = rest.first().map(|card| card.action);
+    let first = new_entry_with(run, env, conv, *action, frame, then)?;
+    let Prepared::Card(finished) = first else {
+        return Ok(first);
+    };
+    let Some(draft) = &finished.draft else {
+        return Ok(Prepared::Card(finished));
+    };
+    // Every amount he said is in a box of one of the cards, or none is made (G1).
+    let asks = std::iter::once(&draft.fields)
+        .chain(rest.iter().map(|card| &card.fields))
+        .any(|fields| asks_a_number(fields.iter().map(|f| (f.key.as_str(), f.text.as_str()))));
+    if !asks
+        && let Some(lost) = unaccounted(
+            env.numbers,
+            &hear::taken_back(env.question),
+            draft
+                .fields
+                .iter()
+                .chain(rest.iter().flat_map(|card| card.fields.iter()))
+                .map(|f| f.text.as_str()),
+        )
+    {
+        run.d.runtime.take_card(&draft.draft_id);
+        return Ok(lost_amount(&lost));
+    }
+    run.d.runtime.put_queue(&conv.id, rest);
+    Ok(Prepared::Card(finished))
 }
 
 fn other_way() -> Prepared {
@@ -1073,7 +1271,15 @@ pub(crate) fn call(
     // Also the words with no "edit" in them: "akram ki wasooli ko 3000 kar do", "10000 wali wasooli",
     // "wasooli number 1 ko 3000 kar do" (the reader of edits knows their shape).
     let said = hear::without_take_back(env.question);
-    if (hear::says_edit(&said) || hear::hear_edit(&said).is_some())
+    // A garden's or a trip's cost ("bagh par spray ka kharcha 3000") has the shape of an edit of a
+    // خرچہ: only a word of an edit makes it one.
+    let venture_rows = rows
+        .iter()
+        .all(|row| row.new.is_some_and(super::phase_c::is_venture));
+    // A loose "ehsan ki payment 1 lakh kar do" reaches here only when nothing of his was saved: it is
+    // a new line (lead, 13-12-2026).
+    if (hear::says_edit(&said) || (!venture_rows && hear::hear_edit(&said).is_some()))
+        && hear::loose_set(&said).is_none()
         && rows
             .iter()
             .any(|row| row.new.is_some_and(|new| new != DraftAction::GardenClose))

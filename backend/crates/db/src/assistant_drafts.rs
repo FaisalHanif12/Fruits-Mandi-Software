@@ -142,6 +142,26 @@ pub fn saved_entity(
     .optional()
 }
 
+/// The record the newest new card of a conversation saved, as its kind word and id. None when the
+/// conversation saved no new entry.
+///
+/// # Errors
+/// Any SQLite error.
+pub fn last_saved(
+    conn: &Connection,
+    conversation_id: &str,
+) -> rusqlite::Result<Option<(String, i64)>> {
+    conn.query_row(
+        "SELECT entity, entity_id FROM assistant_drafts
+         WHERE conversation_id = ?1 AND outcome = 'saved' AND mode = 'new'
+           AND entity IS NOT NULL AND entity_id IS NOT NULL
+         ORDER BY saved_at DESC, id DESC LIMIT 1",
+        [conversation_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+}
+
 /// Marks an open draft saved, with the record it saved when it is a new entry (an edit keeps the
 /// entry it was opened for). Returns how many rows changed: 0 when the draft is not open.
 ///

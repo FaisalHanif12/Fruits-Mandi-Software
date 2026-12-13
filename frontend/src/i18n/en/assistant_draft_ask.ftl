@@ -41,6 +41,14 @@ assistant-ask-head = Which expense head?
 # review: pending
 assistant-ask-not-found-head = No such expense head: “{ $typed }”. Pick one.
 
+# The kind of a market trip's goods entry, as a button of "which type?".
+# review: pending
+assistant-draft-choice-type-trip-purchase = { -khareedari }
+# review: pending
+assistant-draft-choice-type-trip-sale = { -bikri }
+# review: pending
+assistant-draft-choice-type-trip-write-off = { -tijarati-nuqsan }
+
 # The kind of a person or record, said after its name ("Haroon (0021, buyer)").
 # review: pending
 assistant-option-role-buyer = { -gahak }

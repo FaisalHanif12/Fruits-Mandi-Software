@@ -691,6 +691,10 @@ fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<S
         // Several rows of one line: whose number is whose must be plain, or every row asks.
         if let Some(cut) = cut_at_names(&named, question) {
             lines = cut;
+        } else if let Some(parts) = parts_with_one_amount(question, built.len()) {
+            // "haroon se 3000 wasooli aur eshan ko 6000 adaigi aur bijle bill 700": a joiner word
+            // between the parts, one amount in each, as many parts as rows (batch 3, BK-M05).
+            lines = parts;
         } else {
             if !alike {
                 for (card, _) in built
@@ -732,6 +736,20 @@ fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<S
                     .is_some_and(|line| said.is_some_and(|n| amounts_of(line).contains(&n)))
             });
             let pick = with_it.or_else(|| named.iter().find(free)).copied();
+            // A row whose name is in no line (a name the books do not hold, or a misspelling): the
+            // one free line that holds exactly his amount is his.
+            let pick = pick.or_else(|| {
+                let mut same = (0..lines.len()).filter(|at| {
+                    !taken.contains(at)
+                        && lines.get(*at).is_some_and(|line| {
+                            matches!(amounts_of(line).as_slice(), [one] if Some(*one) == said)
+                        })
+                });
+                match (said, same.next(), same.next()) {
+                    (Some(_), Some(only), None) => Some(only),
+                    _ => None,
+                }
+            });
             if let Some(at) = pick {
                 taken.insert(at);
             }
@@ -756,6 +774,26 @@ fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<S
         .filter(|(at, line)| !taken.contains(at) && !amounts_of(line).is_empty())
         .map(|(_, line)| line)
         .collect()
+}
+
+/// The message cut at the joiner words ("aur", "اور", "and"), when it has as many parts as there are
+/// rows and each part holds exactly one amount.
+fn parts_with_one_amount(question: &str, rows: usize) -> Option<Vec<String>> {
+    let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
+    for word in question.split_whitespace() {
+        let joiner = matches!(word.to_lowercase().as_str(), "aur" | "or" | "and" | "اور");
+        if joiner {
+            parts.push(Vec::new());
+        } else if let Some(last) = parts.last_mut() {
+            last.push(word);
+        }
+    }
+    let parts: Vec<String> = parts
+        .into_iter()
+        .filter(|words| !words.is_empty())
+        .map(|words| words.join(" "))
+        .collect();
+    (parts.len() == rows && parts.iter().all(|part| amounts_of(part).len() == 1)).then_some(parts)
 }
 
 /// Checks the rows of the model against the parts of the question, and gives back what is unclear.

@@ -28,7 +28,7 @@ BK-K05	expense	F2	10 december ko bijli ka bill 3000 diya			[closed day, a date a
 BK-L01	lent	F1	saeed ko 5 hazar udhar diye kiraye ke liye			[reason words] card: ادھار رقم دی سعید · 5,000 reason kiraye ke liye	1	{"end":"card","kind":"money_lent","party":"M:Saeed","amount":5000}
 BK-L02	lent	F1	saeed ne 2000 wapas kiye			[direction] card: ادھار واپسی سعید · 2,000	1	{"end":"card","kind":"lent_return","party":"M:Saeed","amount":2000}
 BK-L03	lent	F2	saeed ne 60 hazar wapas kar diye			[more than he owes] no card: more than the open amount	0	{"end":"stop","why":"exceeds_open","kind":"lent_return"}
-BK-L04	lent	F2	saeed ne kitne udhar liye 5000?			[question that looks like a write] an answer, no card	0	{"end":"read"}
+BK-L04	lent	F2	saeed ne kitne udhar liye 5000?			[question that looks like a write] an answer, no card (follow-up: the read path, not plan 114)	0	{"end":"read","followup":true}
 BK-L05	lent	F2	sadam ko 3000 udhar			[staff is not a lent person] no card, the exact reason	0	{"end":"stop","why":"staff_not_lent","kind":"money_lent"}
 BK-A01	khata	F3	ans ke alag khate se 3000 nikale			[name is two records, alag named] the khata is chosen; asks only the reason	3	{"end":"ask","ask":["reason"],"kind":"khata_out","party":"03050001","amount":3000}
 BK-A02	khata	F3	ans ke khate mein 5000 jama			[name is two records, no alag word] one which-one question: buyer Ans or the الگ کھاتہ Ans; 5,000 kept	3	{"end":"ask","ask":["party"],"amount":5000}
