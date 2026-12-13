@@ -764,15 +764,11 @@ fn fruit_from_another_shop_that_is_not_in_the_books_offers_the_shop_and_comes_ba
     assert_eq!(text(card, "source"), "other_shop");
     assert_eq!(text(card, "qty"), "3");
     assert_eq!(text(card, "rate"), "1000");
-    // The item and the packing are the only things left to say.
-    assert_eq!(card.missing, vec!["item", "packing"]);
+    // The packing is read from his words ("3 peti"); the item is the only thing left to say.
+    assert!(!text(card, "packing").is_empty(), "{card:#?}");
+    assert_eq!(card.missing, vec!["item"]);
     let item = answer(&h, &back, "item", None, Some(&format!("i{}", w.apple))).unwrap();
-    let packing = answer(&h, &item, "packing", None, Some(&format!("p{}", w.box_))).unwrap();
-    assert!(
-        card_of(&packing).missing.is_empty(),
-        "{:#?}",
-        card_of(&packing)
-    );
+    assert!(card_of(&item).missing.is_empty(), "{:#?}", card_of(&item));
 }
 
 #[test]

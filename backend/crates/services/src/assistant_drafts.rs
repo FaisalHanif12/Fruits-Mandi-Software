@@ -82,6 +82,21 @@ pub fn get(ctx: &Context, draft_id: &str) -> Result<Option<DraftRow>, ServiceErr
     })
 }
 
+/// The record the newest new card of a conversation saved: its kind word and id.
+///
+/// # Errors
+/// `ServiceError::Db`.
+pub fn last_saved(
+    ctx: &Context,
+    conversation_id: &str,
+) -> Result<Option<(String, i64)>, ServiceError> {
+    ctx.db.read(|conn| {
+        repo::last_saved(conn, conversation_id)
+            .map_err(DbError::from)
+            .map_err(Into::into)
+    })
+}
+
 /// The action word of a card that still asks whether it is a new entry or a change of a saved one
 /// (plan 114 E6). No save takes a draft under this word (`origin::claim`).
 pub const ASKING_ACTION: &str = "asking";

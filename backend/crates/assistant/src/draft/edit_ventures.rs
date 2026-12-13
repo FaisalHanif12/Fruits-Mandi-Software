@@ -608,6 +608,13 @@ fn points_at_saved(toks: &[Token]) -> (bool, bool) {
             && !venture_noun(i.saturating_add(1))
             && !is(toks, i.saturating_add(1), shop_words())
             && !i.checked_sub(1).is_some_and(venture_noun)
+            // "lahore wale ko becha": the buyer is named, no saved entry is. A number before the
+            // wali ("5000 wale ko ...") still picks one.
+            && !(is(toks, i.saturating_add(1), ko_words())
+                && !i
+                    .checked_sub(1)
+                    .and_then(|b| toks.get(b))
+                    .is_some_and(|(raw, _)| raw.chars().any(|c| c.is_ascii_digit())))
             && (i.saturating_add(1)..toks.len()).any(entry_noun)
     }) && !has(toks, write_words());
     let numbers = toks
@@ -2046,6 +2053,14 @@ pub(super) fn changes_another_date(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Live gate BK-T03: "lahore wale ko becha" names the buyer, it points at no saved entry.
+    #[test]
+    fn a_buyer_named_with_wale_ko_is_a_new_sale_not_an_edit() {
+        assert!(read("safar ka 20 peti malta 30000 mein lahore wale ko becha").is_none());
+        // A number before the wali still picks a saved entry.
+        assert!(read("safar ki 80 peti wali khareedari ki tadad 70 kar do").is_some());
+    }
 
     fn asked(text: &str) -> Ask {
         read(text).unwrap_or_else(|| panic!("{text} is an edit"))

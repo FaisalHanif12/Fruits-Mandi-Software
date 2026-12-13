@@ -61,6 +61,11 @@ describe('the words of a question', () => {
       'money_lent_return',
       'khata_out',
       'khata_in',
+      'capital_in',
+      'personal_expense',
+      'trip_purchase',
+      'trip_sale',
+      'trip_write_off',
     ];
     expect(types.filter((type) => choiceId('type', type) === null)).toEqual([]);
   });

@@ -124,6 +124,22 @@ export function isStop(code: string): boolean {
   return STOPS.has(code);
 }
 
+/** A garden or a market trip entry: a message with several of these shows one card at a time. */
+function isVenture(action: DraftAction): boolean {
+  return action.startsWith('garden_') || action.startsWith('trip_');
+}
+
+/**
+ * The next entry of the same message, when the Owner leaves a card that has one waiting (plan 114 batch 3). He may not
+ * want this entry, but the second one is still his: it is never lost with the first. Only garden and trip entries chain
+ * like this. An account that a voucher waits for does not: leaving it means there is no account to book the voucher to.
+ */
+export function nextOnLeave(card: DraftCard): DraftAction | null {
+  return card.then !== undefined && isVenture(card.action) && isVenture(card.then)
+    ? card.then
+    : null;
+}
+
 /** The figure a question says: the amount it checks, or the opening amount of a new account. */
 export function figureOf(card: DraftCard, key: string): string {
   const opening = textOf(card, 'opening_amount');

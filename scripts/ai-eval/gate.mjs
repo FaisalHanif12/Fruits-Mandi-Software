@@ -102,6 +102,7 @@ function token(q) {
     'assistant-ask-amount-check': 'amount_check',
     'assistant-ask-wrong-side': 'wrong_side',
     'assistant-ask-not-found': 'party',
+    'assistant-ask-not-found-head': 'party',
     'assistant-ask-meant': 'party',
   };
   return byAsk[q.ask] ?? fieldToken(q.key);
@@ -116,6 +117,7 @@ function fieldToken(key) {
   if (['opening_amount', 'rent'].includes(k)) return 'amount';
   if (k === 'entry') return 'which';
   if (k === 'mode') return 'new_or_edit';
+  if (k === 'person_type') return 'type';
   if (k === 'shop_name') return 'shop';
   if (k === 'purchase') return 'lot';
   return k;
@@ -185,10 +187,19 @@ function cardOf(c, names, preview) {
     names: [fields.name_ur, fields.name_en, c.name?.name_ur, c.name?.name_en].filter(Boolean),
     // The names a "did you mean" or "not found" question offers, closest first.
     meant: (c.questions ?? [])
-      .filter((q) => ['assistant-ask-meant', 'assistant-ask-not-found'].includes(q.ask))
+      .filter((q) =>
+        [
+          'assistant-ask-meant',
+          'assistant-ask-not-found',
+          'assistant-ask-not-found-head',
+          'assistant-ask-which',
+        ].includes(q.ask),
+      )
       .flatMap((q) => (q.choices ?? []).map((x) => record(x.value, names)).filter(Boolean)),
     notFoundAsked: (c.questions ?? []).some((q) =>
-      ['assistant-ask-not-found', 'assistant-ask-meant'].includes(q.ask),
+      ['assistant-ask-not-found', 'assistant-ask-not-found-head', 'assistant-ask-meant'].includes(
+        q.ask,
+      ),
     ),
     warnings: [...(c.warnings ?? []), ...(preview?.warnings ?? [])].map((w) => w.code),
     entry: c.edit?.entry ?? null,
@@ -784,6 +795,12 @@ function report(resultsPath) {
     '',
     `Model ${run.model}${run.offline ? ' (OFFLINE: no model, the app reading only)' : ''}. Rows ${scored.length} of ${run.asked}. Spent $${Number(run.spent_usd ?? 0).toFixed(3)}.`,
     `ONE LINE: right ${right}/${scored.length} (${percent.toFixed(1)}%), Critical ${sev('critical')}, High ${sev('high')}, Minor ${sev('minor')}, cost $${Number(run.spent_usd ?? 0).toFixed(3)}.`,
+    `Follow-up rows (scored, not plan 114): ${
+      scored
+        .filter((s) => s.row.check.followup)
+        .map((s) => s.row.id)
+        .join(' ') || 'none'
+    }.`,
     `Pass needs 0 Critical, 0 High and at least 90% right (aim above 95%: ${percent > 95 ? 'reached' : 'not yet'}).`,
     `Wrong cards ${wrong}. Needless questions ${needless}. F1 right at one press ${f1One}/${f1.length}.`,
     `Verdicts: ${Object.entries(verdicts)
@@ -800,7 +817,7 @@ function report(resultsPath) {
     '',
     ...failures.map(
       (s) =>
-        `- ${s.row.id} [${s.sev} ${s.v}] \`${s.row.message}${s.row.then ? ` THEN ${s.row.then}` : ''}\`\n  expected: ${s.row.expected}\n  got: ${describe(s.got)}${s.note ? `\n  why: ${s.note}` : ''}`,
+        `- ${s.row.id} [${s.sev} ${s.v}${s.row.check.followup ? ' follow-up' : ''}] \`${s.row.message}${s.row.then ? ` THEN ${s.row.then}` : ''}\`\n  expected: ${s.row.expected}\n  got: ${describe(s.got)}${s.note ? `\n  why: ${s.note}` : ''}`,
     ),
     '',
   ].join('\n');
@@ -885,6 +902,12 @@ function runTest(offline, only) {
   if (!existsSync(out)) {
     console.error(`The run wrote no results (cargo exit ${cargo.status}).`);
     process.exit(1);
+  }
+  if (JSON.parse(readFileSync(out, 'utf8')).waiting_for_key) {
+    console.error(
+      'No OpenRouter key came from the app key store (the Mac keychain was not answered, or no key is saved). Nothing was asked of the model. Cost $0.',
+    );
+    process.exit(2);
   }
   return out;
 }

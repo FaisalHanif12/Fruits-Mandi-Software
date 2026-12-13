@@ -538,7 +538,9 @@ fn a_date_a_phone_or_a_code_is_never_an_amount() {
 fn a_day_the_app_cannot_read_is_left_for_the_owner() {
     let h = ready();
     let (reply, requests) = h.ask(
-        "parson akram se 5000 wasooli hui thi, likh lo",
+        // No word of the past: "parson" may be two days back or ahead, so the day is his (a "hui thi"
+        // makes it the day before yesterday, RU-W39).
+        "parson akram se 5000 wasooli, likh lo",
         None,
         vec![prepare(
             "receipt",

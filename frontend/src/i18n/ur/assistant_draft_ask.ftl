@@ -41,6 +41,14 @@ assistant-ask-head = کون سا { -kharcha }؟
 # review: pending
 assistant-ask-not-found-head = “{ $typed }”: یہ مد نہیں ملی۔ ایک چنیں۔
 
+# The kind of a market trip's goods entry, as a button of "which type?".
+# review: pending
+assistant-draft-choice-type-trip-purchase = { -khareedari }
+# review: pending
+assistant-draft-choice-type-trip-sale = { -bikri }
+# review: pending
+assistant-draft-choice-type-trip-write-off = { -tijarati-nuqsan }
+
 # The kind of a person or record, said after its name ("ہارون (0021، گاہک)").
 # review: pending
 assistant-option-role-buyer = { -gahak }

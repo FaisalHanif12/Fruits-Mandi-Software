@@ -828,3 +828,74 @@ fn aadha_aadha_is_fifty_fifty_between_the_two_partners_named() {
     let card = card_of(&reply);
     assert_ne!(boxed(card, "p1_share"), "50", "{card:#?}");
 }
+
+/// Live gate RU-N33, RU-T22 and the default shares (FR-12.29): "munshi rakh lo naya amla" is a new
+/// member of the staff, a market is no "naya safar", and a new trip takes the default shares with
+/// no question.
+#[test]
+fn staff_a_market_and_the_default_shares_of_a_new_trip() {
+    let h = model_books();
+    let mut said = frame("akram", "", "none", "item");
+    said["words"] = json!([{"key": "staff", "value": "munshi"}]);
+    let reply = say(&h, "akram ko munshi rakh lo naya amla", &[said]);
+    assert_eq!(card_of(&reply).action, DraftAction::Staff, "{reply:#?}");
+
+    let h = model_books();
+    let mut said = frame("", "", "none", "safar");
+    said["step"] = json!("new");
+    said["words"] = json!([{"key": "trip", "value": "naya safar"},
+        {"key": "city", "value": "karachi"}, {"key": "reason", "value": "note: zafar jayega"}]);
+    let reply = say(&h, "naya safar karachi ke liye note: zafar jayega", &[said]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::TripNew, "{card:#?}");
+    assert_eq!(boxed(card, "market"), "karachi", "{card:#?}");
+    assert_eq!(boxed(card, "shares"), "default", "{card:#?}");
+    assert!(!boxed(card, "p1_share").is_empty(), "{card:#?}");
+    assert!(card.missing.is_empty(), "{:?}", card.missing);
+}
+
+/// Live break gate BK-M05: three parts joined by "aur", one amount in each. A name the books do not
+/// hold (a misspelling) keeps its amount, because the one part with that amount is its own.
+#[test]
+fn parts_joined_by_aur_keep_their_amounts_even_with_a_name_the_books_lack() {
+    let h = books();
+    let reply = say(
+        &h,
+        "akram se 3000 wasooli aur eshan ko 6000 adaigi aur arshad se 700 wasooli",
+        &[
+            frame("akram", "q.n1", "took", "wasooli"),
+            frame("eshan", "q.n2", "gave", "adaigi"),
+            frame("arshad", "q.n3", "took", "wasooli"),
+        ],
+    );
+    let list = reply.list.as_ref().expect("a list");
+    assert_eq!(list.rows.len(), 3, "{list:#?}");
+    assert_eq!(boxed(&list.rows[0].card, "amount"), "3000", "{list:#?}");
+    assert_eq!(boxed(&list.rows[1].card, "amount"), "6000", "{list:#?}");
+    assert_eq!(boxed(&list.rows[2].card, "amount"), "700", "{list:#?}");
+}
+
+/// Live gate batch 3 (G03, W28): a garden's cost has the shape of an edit and is none; "pura baqaya
+/// wasool ho gaya" fills the amount from the balance, as the screen's button does.
+#[test]
+fn a_garden_cost_and_a_whole_balance_received() {
+    let h = model_books();
+    let mut cost = frame("پومپ", "q.n1", "none", "");
+    cost["step"] = json!("cost");
+    cost["words"] =
+        json!([{"key": "garden", "value": "پومپ والے باغ"}, {"key": "reason", "value": "سپرے"}]);
+    // One model call only: the app never sends this back as a change of a saved entry.
+    let reply = say(&h, "پومپ والے باغ پر سپرے کا خرچہ 3000", &[cost]);
+    assert_ne!(reply.outcome, AskOutcome::Error, "{reply:#?}");
+
+    let h = model_books();
+    let reply = say(
+        &h,
+        "akram ka pura baqaya wasool ho gaya",
+        &[frame("akram", "", "took", "wasooli")],
+    );
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+    // The amount is filled by the button of the screen, never left for him to type.
+    assert!(!boxed(card, "amount").is_empty(), "{card:#?}");
+}

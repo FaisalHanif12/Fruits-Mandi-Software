@@ -104,6 +104,10 @@ const CHOICES: Readonly<Record<string, string>> = {
   'type:khata_out': 'cashbook-type-khata-out',
   'type:khata_in': 'cashbook-type-khata-in',
   // A partner's own money: put in as capital, or taken for himself (the screens' words).
+  // What a market trip's goods are: bought, sold in another shop, or lost (plan 114 batch 3; the glossary words).
+  'type:trip_purchase': 'assistant-draft-choice-type-trip-purchase',
+  'type:trip_sale': 'assistant-draft-choice-type-trip-sale',
+  'type:trip_write_off': 'assistant-draft-choice-type-trip-write-off',
   'type:capital_in': 'cashbook-type-capital-in',
   'type:personal_expense': 'cashbook-type-personal-expense',
   'mode:salary': 'cashbook-mode-salary',

@@ -8,6 +8,8 @@ use mandi_services::core::accounts::AccountType;
 use mandi_services::core::error::{ErrorCode, FieldError};
 use mandi_services::core::search::SearchScope;
 
+use mandi_services::domain::figures;
+
 use super::engine::{self, Found};
 use super::frame::{Direction, Frame, Kind, Role, Step};
 use super::state::CardState;
@@ -95,7 +97,11 @@ pub(super) fn decide(
         return Ok(Decision::Entry(own_money(question, frame.direction)));
     }
     // A staff member is no person of ادھار رقم: he is told so, no card (plan 114 17.6).
-    if frame.kind == Kind::Udhar && matches!(who, Who::Unknown) && is_staff(run, frame.who.trim()) {
+    if frame.kind == Kind::Udhar
+        && matches!(who, Who::Unknown)
+        && is_staff(run, frame.who.trim())
+        && super::close::lent(run, frame.who.trim()).is_empty()
+    {
         return Ok(Decision::Stop(FieldError::new(
             ErrorCode::ErrAssistantStaffNotLent,
             "person",
@@ -475,6 +481,28 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
         card.offered = None;
         card.narrow = None;
     }
+    // "ans alag khata 5000": the kind he named picks his khata, and only the type is asked (A06).
+    if card.action == DraftAction::Entry
+        && frame.direction == Direction::None
+        && matches!(prefer_of(frame), Some(Who::Khata | Who::Lent))
+    {
+        let name = frame.who.trim();
+        let (who, role) = if prefer_of(frame) == Some(Who::Khata) {
+            (Who::Khata, "separate_khata")
+        } else {
+            (Who::Lent, "money_lent")
+        };
+        if let Ok(found) = who_is(run, name, frame.role, prefer_of(frame))
+            && found == who
+            && let Ok(Found::One(key)) = engine::find_role(run, name, role)
+        {
+            card.set("party", &key, FieldSource::Question);
+            card.which = None;
+            card.not_found = None;
+            card.offered = None;
+            card.narrow = None;
+        }
+    }
     // "baqaye mein se kat jaye": the cut is the tick, and the words are no reason (plan 114 18.3).
     if card.action == DraftAction::Advance
         && card.has("take_off_balance")
@@ -485,6 +513,25 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
         if cuts_the_balance(card.text("reason")) {
             card.set("reason", "", FieldSource::Card);
         }
+    }
+    // Money back by salary: the salary head starts as the head named salary, whichever road set
+    // the way (RU-L08).
+    if card.has("salary_head")
+        && card.text("mode") == "salary"
+        && card.text("salary_head").is_empty()
+        && let Ok(Found::One(head)) = engine::find_head(run, "salary")
+    {
+        card.set("salary_head", &head, FieldSource::AppDefault);
+    }
+    // The model wrote the head in another script ("بجلی" for "bijli"): the head the message itself
+    // names is the one (RU-E25).
+    if card.has("head")
+        && card.text("head").is_empty()
+        && card.not_found.is_none()
+        && let Some((_, model_word)) = frame.words.iter().find(|(key, _)| key == "head")
+        && let Some(key) = engine::head_named_in(run, question, model_word)
+    {
+        card.set("head", &key, FieldSource::Question);
     }
     // An expense head that is not in the books: the close heads are offered, never an empty box.
     let who = frame.who.trim();
@@ -506,6 +553,15 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
     {
         engine::mark_not_found(run, card, "partner", who);
     }
+}
+
+/// "ehsaan ke khate mein 4000 jama": money put into a khata, with its amount, and no question. It is
+/// a write whatever name stands in it (BK-Y10).
+pub(super) fn adds_to_a_khata(text: &str) -> bool {
+    says(text, &KHATE)
+        && (says(text, &ADD) || says(text, &PUT_IN))
+        && !figures::question_numbers(text).is_empty()
+        && !hear::asks_a_question(text)
 }
 
 /// The entry a line the app reads alone means: who the name is and which way the money went. It

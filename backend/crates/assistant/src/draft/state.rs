@@ -29,6 +29,10 @@ const SHARED_KEYS: [&str; 6] = ["date", "amount", "narration", "name_ur", "name_
 
 /// The key of the question "new or change?" (no box of the card) and its two buttons.
 pub(super) const EITHER_KEY: &str = "mode";
+/// The box that asks what happened to the goods of a trip when the words do not say (RU-T21).
+pub(super) const TRIP_TYPE_KEY: &str = "type";
+/// The choice of that box that keeps the card as it is: the goods were bought.
+pub(super) const TRIP_PURCHASE: &str = "trip_purchase";
 pub(super) const EITHER_NEW: &str = "new";
 pub(super) const EITHER_EDIT: &str = "edit";
 
@@ -112,6 +116,10 @@ pub struct CardState {
     /// A new entry or a change of a saved one: the card asks "new or change?" and is not ready
     /// until he says.
     pub either: Option<Box<TwoWay>>,
+    /// The cards the other types of a trip's goods would make, when the words give no type
+    /// ("30 peti aam safar wale", RU-T21): this card is the first type (`trip_purchase`). The card
+    /// asks the type, and the one he picks takes the place of this one with its boxes kept.
+    pub alternates: Vec<(&'static str, CardState)>,
     /// Only on an edit card: the saved entry, or the entries he is asked to choose between.
     pub edit: Option<Box<EditState>>,
     /// When the Owner last touched the card.
@@ -178,6 +186,18 @@ pub fn blank_fields(action: DraftAction, today: &str, next_code: Option<&str>) -
 }
 
 impl CardState {
+    /// True when a name of the other side may become a پیشگی: money to a buyer, or money from a
+    /// seller who is also a partner, beside the partner's own button (BK-W04). A plain seller's
+    /// وصولی offers only close buyers (R3). Never for a change of a saved entry.
+    fn offers_advance(&self) -> bool {
+        self.edit.is_none()
+            && match self.action {
+                DraftAction::Payment => true,
+                DraftAction::Receipt => self.partner_action.is_some(),
+                _ => false,
+            }
+    }
+
     /// A new, blank card of an action.
     #[must_use]
     pub fn new(
@@ -208,6 +228,7 @@ impl CardState {
             types: super::decide::ANY_TYPES,
             partner_action: None,
             either: None,
+            alternates: Vec::new(),
             edit: None,
             touched: Instant::now(),
             opened: Instant::now(),
@@ -306,6 +327,10 @@ impl CardState {
         // "نیا خرچہ یا پچھلا بدلنا ہے؟" comes before any box: nothing is ready until he says.
         if self.either.is_some() {
             return vec![EITHER_KEY.to_owned()];
+        }
+        // "خریداری، بکری یا نقصان؟": nothing is ready until he says.
+        if !self.alternates.is_empty() {
+            return vec![TRIP_TYPE_KEY.to_owned()];
         }
         self.fields
             .iter()
@@ -468,6 +493,16 @@ impl CardState {
         partners: &[AnswerOption],
         khatas: &[AnswerOption],
     ) -> Vec<DraftChoice> {
+        if key == TRIP_TYPE_KEY && !self.alternates.is_empty() {
+            return std::iter::once(TRIP_PURCHASE)
+                .chain(self.alternates.iter().map(|(value, _)| *value))
+                .map(|value| DraftChoice {
+                    value: value.to_owned(),
+                    option: None,
+                    entry: None,
+                })
+                .collect();
+        }
         if key == EITHER_KEY && self.either.is_some() {
             return [EITHER_NEW, EITHER_EDIT]
                 .into_iter()
@@ -492,7 +527,7 @@ impl CardState {
                     entry: None,
                 })
                 .collect();
-            if wrong_side && self.action == DraftAction::Payment && self.edit.is_none() {
+            if wrong_side && self.offers_advance() {
                 buttons.push(DraftChoice {
                     value: "advance".to_owned(),
                     option: None,
@@ -501,7 +536,7 @@ impl CardState {
             }
             return buttons;
         }
-        if wrong_side && self.action == DraftAction::Payment && self.edit.is_none() {
+        if wrong_side && self.offers_advance() {
             return vec![DraftChoice {
                 value: "advance".to_owned(),
                 option: None,

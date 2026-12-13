@@ -41,6 +41,7 @@ use mandi_services::core::statement::PartnersStatementInput;
 use mandi_services::core::trips::{OtherSaleInput, TripCostInput, TripInput};
 use mandi_services::core::ventures::{EntryPartInput, MoneySource, VenturePartnerInput};
 use mandi_services::{ServiceError, cash, gardens, origin, partners, purchases, trips};
+use serde_json::json;
 use told::told;
 
 // ---- the panel -------------------------------------------------------------------------------
@@ -347,7 +348,7 @@ fn e2e_81_a_new_garden_with_a_first_installment() {
     assert_eq!(cash_rupees(&h), 50_000);
     let before = (total(&h, 0), total(&h, 1), total(&h, 2));
 
-    // E11: the name and the rent are said; only the shares are asked.
+    // E11: the name and the rent are said; the shares are the default ones.
     let first = told(
         &h,
         "نیا باغ شاہ پور 50000 کا",
@@ -360,8 +361,17 @@ fn e2e_81_a_new_garden_with_a_first_installment() {
     assert_eq!(text(card, "name_ur"), "شاہ پور باغ");
     assert!(!text(card, "name_en").is_empty());
     assert_eq!(text(card, "rent"), "50000");
-    assert_eq!(card.missing, vec!["shares"]);
-    assert_eq!(buttons(card), vec!["default", "custom"]);
+    // No shares said: the default shares are filled and shown, and nothing is asked (FR-12.29).
+    assert!(card.missing.is_empty(), "{:?}", card.missing);
+    assert_eq!(text(card, "shares"), "default");
+    assert_eq!(
+        (
+            text(card, "p1_share"),
+            text(card, "p2_share"),
+            text(card, "p3_share")
+        ),
+        ("40", "30", "30")
+    );
     // One row for each active partner, from the shop until the Owner says else.
     assert_eq!(text(card, "p3_source"), "shop");
     assert!(!has(card, "p4_partner"));
@@ -635,7 +645,9 @@ fn a_new_trip_with_the_default_shares() {
     let card = card_of(&first);
     assert_eq!(card.action, DraftAction::TripNew);
     assert_eq!(text(card, "market"), "لاہور");
-    assert_eq!(card.missing, vec!["shares"]);
+    // The default shares are filled and shown on the card, with no question (FR-12.29).
+    assert!(card.missing.is_empty(), "{:?}", card.missing);
+    assert_eq!(text(card, "shares"), "default");
 
     let chosen = answer(&h, &first, "shares", Some("عام"), None);
     let card = card_of(&chosen);
@@ -881,4 +893,139 @@ fn the_item_quantity_and_packing_of_a_frame_reach_the_first_line() {
     assert_eq!(text(card, "l1_item"), format!("i{}", w.banana));
     assert_eq!(text(card, "l1_packing"), format!("p{}", w.box_));
     assert_eq!(text(card, "l1_qty"), "50");
+}
+
+/// RU-T21: goods of a trip with no word for what happened to them ask ONE question, the type, with
+/// a button for each: the purchase, the sale or the loss. The boxes he gave are kept on the card
+/// of the type he picks.
+#[test]
+fn trip_goods_with_no_word_for_the_type_ask_it_and_keep_the_boxes() {
+    let asked = || {
+        let h = Harness::over(world::world());
+        h.runtime.set_local(false);
+        make_trip(&h);
+        let model = json!({
+            "model": "openai/gpt-6-luna",
+            "choices": [{"finish_reason": "tool_calls", "message": {
+                "role": "assistant", "content": null,
+                "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                    "name": "prepare_entry",
+                    "arguments": json!({"entries": [{"who": "", "amount": "", "direction": "none",
+                        "kind": "", "step": "", "role": "", "date": "", "entry": "",
+                        "words": [{"key": "qty", "value": "q.n1"},
+                            {"key": "item", "value": "kela"}]}]}).to_string()}}]}}],
+            "usage": {"prompt_tokens": 5000, "completion_tokens": 60},
+        });
+        let (reply, requests) = h.ask("30 peti kela safar wale", None, vec![model]);
+        assert_eq!(requests.len(), 1);
+        (h, reply)
+    };
+    let (h, reply) = asked();
+    let card = card_of(&reply);
+    assert_eq!(card.missing, vec!["type"], "{card:#?}");
+    let question = card.question.as_ref().expect("the type question");
+    assert_eq!(question.key, "type");
+    let values: Vec<&str> = question.choices.iter().map(|c| c.value.as_str()).collect();
+    assert_eq!(values, ["trip_purchase", "trip_sale", "trip_write_off"]);
+
+    // The purchase keeps the item and the quantity he gave.
+    let bought = answer(&h, &reply, "type", None, Some("trip_purchase"));
+    let card = card_of(&bought);
+    assert_eq!(card.action, DraftAction::TripPurchase, "{card:#?}");
+    assert_eq!(text(card, "l1_item"), format!("i{}", h.world.banana));
+    assert_eq!(text(card, "l1_qty"), "30");
+    assert!(!card.missing.contains(&"type".to_owned()), "{card:#?}");
+
+    // The sale and the loss are the same draft with the card of that type.
+    let (h, reply) = asked();
+    let sold = answer(&h, &reply, "type", None, Some("trip_sale"));
+    assert_eq!(card_of(&sold).action, DraftAction::TripOtherSale);
+    assert_eq!(card_of(&sold).draft_id, card_of(&reply).draft_id);
+    let (h, reply) = asked();
+    let lost = answer(&h, &reply, "type", None, Some("trip_write_off"));
+    assert_eq!(card_of(&lost).action, DraftAction::TripWriteOff);
+}
+
+/// RU-G01 and BK-G04: a message with two entries that are no list rows drops nothing. The first
+/// card is on screen and carries the action of the next in `then`; when the first is saved the
+/// panel starts that action in the same conversation, and the card of the second comes back with
+/// its own boxes.
+#[test]
+fn two_garden_entries_in_one_message_come_one_after_the_other() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let garden = make_garden(&h, "شاہ پور باغ", "Shahpur Bagh");
+    let entry = |amount: &str, direction: &str, step: &str, words: serde_json::Value| {
+        json!({"who": "shahpur bagh", "amount": amount, "direction": direction, "kind": "bagh",
+            "step": step, "role": "", "date": "", "entry": "", "words": words})
+    };
+    let model = json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                "name": "prepare_entry",
+                "arguments": json!({"entries": [
+                    entry("", "none", "arrival",
+                        json!([{"key": "qty", "value": "q.n1"}, {"key": "item", "value": "kela"}])),
+                    entry("q.n2", "gave", "qist", json!([])),
+                ]}).to_string()}}]}}],
+        "usage": {"prompt_tokens": 5000, "completion_tokens": 60},
+    });
+    let (reply, requests) = h.ask(
+        "shahpur bagh se 30 peti kela aaye, aur 5 hazar qist bhi di",
+        None,
+        vec![model],
+    );
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    let first = card_of(&reply);
+    assert_eq!(first.action, DraftAction::GardenArrival, "{first:#?}");
+    assert_eq!(
+        first.then,
+        Some(DraftAction::GardenInstallment),
+        "{first:#?}"
+    );
+    assert_eq!(text(first, "l1_qty"), "30");
+
+    // The first is saved: the panel starts the action of `then` in the same conversation.
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let deps = h.deps(&client, &emit);
+    let next = engine::start(
+        &deps,
+        &AssistantDraftStartInput {
+            action: DraftAction::GardenInstallment,
+            conversation_id: Some(reply.conversation_id.clone()),
+        },
+    )
+    .unwrap();
+    let second = card_of(&next);
+    assert_eq!(second.action, DraftAction::GardenInstallment, "{second:#?}");
+    assert_eq!(text(second, "amount"), "5000", "{second:#?}");
+    assert_eq!(text(second, "garden"), format!("g{garden}"), "{second:#?}");
+    assert_eq!(second.then, None);
+    assert_ne!(second.draft_id, first.draft_id);
+}
+
+/// "pump wale bagh" is the garden "Pump Wala Bagh": wala, wale and wali are one word (RU-G01).
+#[test]
+fn wale_is_wala_in_the_name_of_a_garden() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let garden = make_garden(&h, "پمپ والا باغ", "Pump Wala Bagh");
+    let model = json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                "name": "prepare_entry",
+                "arguments": json!({"entries": [{"who": "pump wale bagh", "amount": "q.n1",
+                    "direction": "gave", "kind": "bagh", "step": "qist", "role": "", "date": "",
+                    "entry": "", "words": []}]}).to_string()}}]}}],
+        "usage": {"prompt_tokens": 5000, "completion_tokens": 60},
+    });
+    let (reply, _) = h.ask("pump wale bagh ki 5000 qist di", None, vec![model]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::GardenInstallment, "{card:#?}");
+    assert_eq!(text(card, "garden"), format!("g{garden}"), "{card:#?}");
 }

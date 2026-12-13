@@ -8,6 +8,7 @@
 //!
 //! Example: "arshd" is close to "Arshad" (one letter), and "Zubair" is not close to "Akram".
 
+use mandi_services::core::accounts::{AccountScope, AccountType, SearchAccountsInput};
 use mandi_services::core::search::SearchScope;
 use mandi_services::core::text;
 use mandi_services::search;
@@ -59,6 +60,58 @@ pub(super) fn names(run: &Run<'_>, typed: &str) -> Vec<AnswerOption> {
             if count < usize::try_from(PAGE).unwrap_or(usize::MAX) {
                 break;
             }
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    found
+        .into_iter()
+        .take(MAX_CLOSE)
+        .map(|(_, _, option)| option)
+        .collect()
+}
+
+/// The people of ادھار رقم whose name is close to the typed words, the closest first, at most four.
+/// Only for a line about money lent: a receipt or a payment never offers them (BK-Y08).
+pub(super) fn lent(run: &Run<'_>, typed: &str) -> Vec<AnswerOption> {
+    let typed_words = name_words(typed);
+    if typed_words.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(usize, String, AnswerOption)> = Vec::new();
+    for page in 0..PAGES {
+        let Ok(hits) = search::search_accounts(
+            &run.snap,
+            run.d.actor,
+            &SearchAccountsInput {
+                scope: AccountScope::Any,
+                control_id: None,
+                text: String::new(),
+                limit: PAGE,
+                offset: page.saturating_mul(PAGE),
+                include_dead: None,
+                with_chukta: None,
+            },
+        ) else {
+            break;
+        };
+        let count = hits.len();
+        for hit in hits {
+            if hit.account_type != AccountType::MoneyLent {
+                continue;
+            }
+            let mut own = name_words(&hit.name_ur);
+            own.extend(name_words(&hit.name_en));
+            if let Some(score) = gap(&typed_words, &own) {
+                let mut option = plain_option(
+                    format!("a{}", hit.id),
+                    answer_name(&hit.name_ur, &hit.name_en, Some(&hit.code)),
+                );
+                option.role = Some(OptionRole::MoneyLent);
+                found.push((score, hit.code.clone(), option));
+            }
+        }
+        if count < usize::try_from(PAGE).unwrap_or(usize::MAX) {
+            break;
         }
     }
     found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
