@@ -448,3 +448,9 @@ Where each stood, to resume exactly from here on START:
 - One run only: K18, T11, X05 (Critical); E07, G05, K11, K27, K33, N13, N33, P14, M13, T12, W27, W51, X07, X18 (High).
 - Break: V04 (Critical, cut tick lost); K04, G04, T01, M06 (High).
 - Target 90% met. 0 Critical and 0 High not met.
+
+### Critical round live results (commit 3385bd7b, 14-12-2026)
+
+- Bank (live-2026-12-14T18-44-01): 338/349 (96.8%), Critical 0, High 11, $0.057, p50 3.6 s, p95 9.9 s. High: N10 N11 W27 W51 P33 L15 S15 S08 E09 M16 X10.
+- Break (live-2026-12-14T18-50-21): 62 of 72 ran; the OpenRouter key hit its $4.00 total limit (403) on BK-Y01 to Y10. Over the 62: 57 right, Critical 2 (A01 khata way wrong, T01 freight dropped), High 3 (K04, L04, T03). BK-V04 passes.
+- Next: backend fixes A01 and T01 (replay proof). Live recheck of the Y rows and A01, T01 when Umar raises the key limit.
