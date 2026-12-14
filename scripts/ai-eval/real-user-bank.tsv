@@ -49,7 +49,7 @@ RU-W02	receipt	F1	haroon ne 25 hazar diye			card: وصولی ہارون/Haroon (
 RU-W03	receipt	F1	ans sy das hazar wasol kiye			card: وصولی انس/Ans (buyer) · 10,000	1	{"end":"card","kind":"receipt","party":"0022","amount":10000}
 RU-W04	receipt	F1	noman ke 5k aa gaye			card: وصولی نعمان/Noman (buyer) · 5,000	1	{"end":"card","kind":"receipt","party":"0024","amount":5000}
 RU-W05	receipt	F1	abdul rehman se 1.5 lakh wasooli			card: وصولی عبد رحمان/Abdul Rehman (buyer) · 150,000	1	{"end":"card","kind":"receipt","party":"0023","amount":150000}
-RU-W06	receipt	F1	abdul rahman ne dedh lakh ada kiye			card: وصولی عبد رحمان/Abdul Rehman (buyer) · 150,000	1	{"end":"card","kind":"receipt","party":"0023","amount":150000}
+RU-W06	receipt	F1	abdul rahman ne dedh lakh ada kiye			card: وصولی عبد رحمان/Abdul Rehman (buyer) · 150,000 OR (rahman is near Rehman) one "کیا مطلب Abdul Rehman؟" question	1	{"end":"card","kind":"receipt","party":"0023","amount":150000,"or":[{"end":"ask","ask":["party"],"kind":"receipt","amount":150000,"meant":["0023"],"side_filter":"buyer"}]}
 RU-W07	receipt	F1	mani ki wasuli 2.5k			card: وصولی مانی/Mani (buyer) · 2,500	1	{"end":"card","kind":"receipt","party":"0020","amount":2500}
 RU-W08	receipt	F1	haroon se 10,000/- liye			card: وصولی ہارون/Haroon (buyer) · 10,000	1	{"end":"card","kind":"receipt","party":"0021","amount":10000}
 RU-W09	receipt	F1	انس سے 4 ہزار وصولی			card: وصولی انس/Ans (buyer) · 4,000	1	{"end":"card","kind":"receipt","party":"0022","amount":4000}
@@ -101,7 +101,7 @@ RU-P01	payment	F1	ehsan ko 10000 adaigi			card: ادائیگی احسان/Ehsan 
 RU-P02	payment	F1	ehsan ko 50k diye			card: ادائیگی احسان/Ehsan (seller) · 50,000	1	{"end":"card","kind":"payment","party":"0011","amount":50000}
 RU-P03	payment	F1	احسان کو ۲۰ ہزار ادائیگی			card: ادائیگی احسان/Ehsan (seller) · 20,000	1	{"end":"card","kind":"payment","party":"0011","amount":20000}
 RU-P04	payment	F1	احسان کو بیس ہزار دیے			card: ادائیگی احسان/Ehsan (seller) · 20,000	1	{"end":"card","kind":"payment","party":"0011","amount":20000}
-RU-P05	payment	F1	ehsan ki payment 1 lakh kar do			card: ادائیگی احسان/Ehsan (seller) · 100,000	1	{"end":"card","kind":"payment","party":"0011","amount":100000}
+RU-P05	payment	F1	ehsan ki payment 1 lakh kar do			card: تبدیلی (edit) احسان/Ehsan (seller) · 100,000 · entry payment (Ehsan has a saved payment, so the words change it; a closed day keeps the reason and sign boxes; lead, 13-12-2026)	1	{"end":"card","kind":"edit","fields":{"entry":"payment"},"amount":100000,"party":"0011"}
 RU-P06	payment	F1	ehsan ko ek lakh pachas hazar			card: ادائیگی احسان/Ehsan (seller) · 150,000 (may ask type)	1	{"end":"card","kind":"payment","party":"0011","amount":150000,"may_ask":["type"]}
 RU-P07	payment	F1	adaigi ehsan 45,000			card: ادائیگی احسان/Ehsan (seller) · 45,000	1	{"end":"card","kind":"payment","party":"0011","amount":45000}
 RU-P08	payment	F1	ehsan bhai ko 5 hazar de diye			card: ادائیگی احسان/Ehsan (seller) · 5,000	1	{"end":"card","kind":"payment","party":"0011","amount":5000}

@@ -144,11 +144,48 @@ pub(super) fn partners(run: &Run<'_>, typed: &str) -> Vec<AnswerOption> {
         .collect()
 }
 
+/// The word of the Owner's messages that the model wrote in Urdu letters ("ایشن" for "eshan"): the one
+/// word whose Urdu spelling is close to it, or `None` when none or two are (BK-M05). The party is
+/// then looked for, or asked with the close names, by the Owner's own spelling.
+pub(super) fn own_word_for(run: &Run<'_>, model_word: &str, messages: &[&str]) -> Option<String> {
+    let wanted = name_words(model_word);
+    if wanted.len() != 1 || model_word.is_ascii() {
+        return None;
+    }
+    let mut found: Option<(String, String)> = None;
+    for message in messages {
+        for word in message.split_whitespace() {
+            let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+            if word.chars().count() < 3 || word.chars().any(|c| c.is_ascii_digit() || !c.is_ascii())
+            {
+                continue;
+            }
+            let Some(urdu) = super::engine::top_translit(
+                run,
+                word,
+                mandi_services::core::translit::Direction::ToUrdu,
+            ) else {
+                continue;
+            };
+            let own = name_words(&urdu);
+            if gap(&wanted, &own).is_none() {
+                continue;
+            }
+            match &found {
+                Some((_, seen)) if *seen == own.join(" ") => {}
+                Some(_) => return None,
+                None => found = Some((word.to_owned(), own.join(" "))),
+            }
+        }
+    }
+    found.map(|(word, _)| word)
+}
+
 /// How far the typed words are from a name: the sum, over the typed words, of the distance to the
 /// closest word of the name. `None` when a typed word has no close word. A word of 3 letters or
 /// fewer may be one letter away, of 4 or 5 two, of more three; the same sound counts as one; a word
 /// the name starts with counts as none.
-fn gap(typed: &[String], own: &[String]) -> Option<usize> {
+pub(super) fn gap(typed: &[String], own: &[String]) -> Option<usize> {
     let mut total = 0_usize;
     for word in typed {
         let allowed = match word.chars().count() {

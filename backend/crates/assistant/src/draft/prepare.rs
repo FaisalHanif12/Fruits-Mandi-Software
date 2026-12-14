@@ -85,6 +85,21 @@ pub(crate) fn is_a_write(text: &str) -> bool {
                     || hear::says_advance(text))))
 }
 
+/// A write clear enough to force the model's first call to `prepare_entry` (plan 114 18.5): a record
+/// of the books or a word of a kind of entry is in the words, and with it an amount or a verb that
+/// writes. "asdkj qwe 123", "partner share 60 40 kar do" and "ans ka khata band kar do" are not: the
+/// model answers them in words, and a call it makes with nothing in it is refused.
+pub(crate) fn is_a_clear_write(run: &Run<'_>, text: &str) -> bool {
+    if !is_a_write(text) {
+        return false;
+    }
+    let amount = !figures::question_numbers(&hear::money_words(text)).is_empty();
+    let kind = hear::names_a_kind(text);
+    (kind && (amount || hear::writes_without_amount(text)))
+        || (amount && engine::record_in(run, text).is_some())
+        || decide::adds_to_a_khata(text)
+}
+
 /// What came of a call.
 pub(crate) enum Prepared {
     /// The question ends with this: a card, a "which one" card, or fixed words.
@@ -540,9 +555,31 @@ fn fill(
             _ => {
                 let said = match quoted(messages, value) {
                     Some(words) => Some(words),
-                    None => word_for_same_record(run, card, key, value, messages)?,
+                    None => match word_for_same_record(run, card, key, value, messages)? {
+                        Some(words) => Some(words),
+                        // The model wrote the Owner's word in Urdu letters ("ایشن" for "eshan"): his
+                        // own spelling is read, and asked with the close names when it is no record.
+                        None if key == phase_b::party_key(card.action)
+                            && engine::is_voucher(card.action)
+                            && let Some(own) = super::close::own_word_for(run, value, messages) =>
+                        {
+                            Some(own)
+                        }
+                        // A party the model wrote in another script ("اشان" for "eshan") is never
+                        // read as a record. When it is close to some, the card asks which he meant
+                        // and offers those names (BK-M05).
+                        None if key == phase_b::party_key(card.action)
+                            && engine::is_voucher(card.action) =>
+                        {
+                            if unknown.is_none() && !super::close::names(run, value).is_empty() {
+                                unknown = Some(hear::strip_numbers(value));
+                            }
+                            None
+                        }
+                        None => None,
+                    },
                 };
-                if let Some(words) = said {
+                if let Some(words) = said.filter(|w| !hear::is_only_side_word(w)) {
                     if key == list::named_box(card.action) {
                         card.party_words = Some(hear::strip_numbers(&words));
                     }
@@ -802,6 +839,45 @@ fn change(
     Ok(Prepared::Card(Box::new(finished)))
 }
 
+/// "wo 10k nahi 9k thi" said right after a save, with no name and no kind: the entry this
+/// conversation just saved is the one he corrects, to the amount he says now (RU-E27). The model may
+/// skip `find_entry`, so the app finds it by the first amount.
+fn corrects_the_last_save(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    state: &State,
+    conv: &Conversation,
+    rows: &[Row],
+) -> Result<Option<Prepared>, ServiceError> {
+    let [row] = rows else {
+        return Ok(None);
+    };
+    let [old, _new] = env.numbers else {
+        return Ok(None);
+    };
+    if row.new.is_none()
+        || !row.frame.who.is_empty()
+        || row.frame.kind != Kind::Unnamed
+        || !hear::corrects_an_amount(env.question)
+        || !matches!(old.unit, NumberUnit::Plain | NumberUnit::Amount)
+    {
+        return Ok(None);
+    }
+    let Ok(find::Entries::Found(found)) = find::again(env, state, &json!({"amount_ref": "q.n1"}))
+    else {
+        return Ok(None);
+    };
+    let refs: Vec<DraftEntryRef> = found.into_iter().map(|(entry, _)| entry).collect();
+    let Some(one) = edit::just_saved(run, &conv.id, &refs)? else {
+        return Ok(None);
+    };
+    let messages = owners_messages(conv, env.question);
+    let given = given_of(env, &row.frame, one.action);
+    let said = said_of(run, env, &messages, one.action, &given, &[old.number]);
+    let finished = edit::open_entry(run, &conv.id, &one, &said)?;
+    Ok(Some(Prepared::Card(Box::new(finished))))
+}
+
 fn new_entry(
     run: &Run<'_>,
     env: &Env<'_>,
@@ -992,7 +1068,20 @@ fn lost_amount(number: &QuestionNumber) -> Prepared {
 }
 
 /// An expense head he named that is in no list: the close heads are offered, never an empty box.
+/// An item he named that is in no list is the same: it is told "not found", never guessed.
 fn head_not_found(run: &Run<'_>, card: &mut CardState, frame: &Frame) {
+    for key in ["l1_item", "item"] {
+        if card.has(key)
+            && card.text(key).is_empty()
+            && card.not_found.is_none()
+            && card.offered.is_none()
+            && let Some((_, name)) = frame.words.iter().find(|(k, _)| k == "item")
+            && hear::can_be_a_name(name)
+        {
+            engine::mark_not_found(run, card, key, name);
+            break;
+        }
+    }
     if card.has("head")
         && card.text("head").is_empty()
         && card.not_found.is_none()
@@ -1031,6 +1120,71 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
     };
     let mut rows = Vec::with_capacity(frames.len());
     for mut frame in frames {
+        // A name and nothing else, with no word of a kind and no amount ("ans ka khata band kar do"):
+        // it asks for nothing the chat can write, so it is no card that waits for a type.
+        if !frame.who.is_empty()
+            && frame.entry.is_empty()
+            && frame.amount.is_empty()
+            && frame.kind == Kind::Unnamed
+            && frame.step == Step::None
+            && frame.direction == Direction::None
+            && frame.words.is_empty()
+            && !hear::names_a_kind(env.question)
+        {
+            return Err(wrong(
+                "entries",
+                "a name alone is no entry: no kind and no amount. Answer the Owner in words",
+                Vec::new(),
+            ));
+        }
+        // The model left out the name ("ans alag khate se paise diye zameen ke"): a record of his
+        // words is the name of a money entry.
+        if frame.who.is_empty()
+            && frame.entry.is_empty()
+            && frame.step == Step::None
+            && matches!(
+                frame.kind,
+                Kind::AlagKhata | Kind::Wasooli | Kind::Adaigi | Kind::Peshgi
+            )
+            && let Some(name) = engine::record_in(run, env.question)
+        {
+            frame.who = name;
+        }
+        // The model gave no name and no kind for "bijli ka bill" or "ans ki wasooli": the app reads the
+        // two from his words. His name must be a record of the books, and the kind his own word
+        // (RU-K27).
+        if frame.entry.is_empty()
+            && frame.who.is_empty()
+            && frame.kind == Kind::Unnamed
+            && frame.step == Step::None
+            && frame.direction == Direction::None
+            && frame.words.is_empty()
+            && let Some((name, word)) = engine::bare_entry(run, env.question)
+            && let Some((kind, direction)) = kind_of_word(&word)
+        {
+            frame.who = name;
+            frame.kind = kind;
+            frame.direction = direction;
+        }
+        // A frame with nothing in it, alone: the app reads a record and the one amount of his words,
+        // or the call is refused. It is never a card that waits for a type, a party and an amount.
+        if frame.is_blank() {
+            let amounts = single_amount(env);
+            match (engine::record_in(run, env.question), amounts) {
+                (Some(name), Some(number)) => {
+                    frame.who = name;
+                    frame.amount = number;
+                }
+                _ => {
+                    return Err(wrong(
+                        "entries",
+                        "the entry has nothing in it: no name, no kind and no amount. Answer the \
+                         Owner in words, or ask what he wants to write",
+                        Vec::new(),
+                    ));
+                }
+            }
+        }
         // Fruit a partner took ("usman ke liye 2 peti aam al rehman dukan se 1500 rate") is fruit
         // taken, never a sale and never a change of a saved entry, whatever the model said.
         if !frame.who.is_empty()
@@ -1047,7 +1201,20 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
                 name_from_words(run, &mut frame)?;
             }
             // The kind he named picks the record of that kind inside `decide` (`prefer_of`).
+            // "bikri banao haroon 20 peti kela 900": a sale is made on its screen, never in the chat.
+            if matches!(frame.kind, Kind::Unnamed | Kind::Phal)
+                && frame.step == Step::None
+                && hear::says_a_sale(env.question)
+                && !hear::names_a_venture(env.question)
+            {
+                return Err(form_only(EntryScreen::Bikri));
+            }
             match decide::decide(run, env.question, &frame)? {
+                // He named the kind but no name ("beopari ko 20k diye", "bijli ka bill"): the card of
+                // that kind asks the name, never a card that asks the type.
+                Decision::Entry(DraftAction::Entry) if frame.who.is_empty() => {
+                    Some(kind_card(&frame, env.question).unwrap_or(DraftAction::Entry))
+                }
                 Decision::Entry(action) => Some(action),
                 Decision::Stop(error) => return Err(stopped(error)),
                 Decision::FormOnly(screen) => return Err(form_only(screen)),
@@ -1067,6 +1234,55 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         rows.push(Row { frame, new });
     }
     Ok(rows)
+}
+
+/// The card of the kind he named when he gave no name: the card then asks the name. A side word and
+/// the way the money went name the kind too ("beopari ko 20k diye" is paid to a seller).
+fn kind_card(frame: &Frame, question: &str) -> Option<DraftAction> {
+    match frame.kind {
+        Kind::Wasooli => Some(DraftAction::Receipt),
+        Kind::Adaigi => Some(DraftAction::Payment),
+        Kind::Peshgi => Some(DraftAction::Advance),
+        Kind::Kharcha if frame.words.iter().any(|(key, _)| key == "head") => {
+            Some(DraftAction::ShopExpense)
+        }
+        Kind::Unnamed => match (hear::side_word_of(question), frame.direction) {
+            (Some("seller"), Direction::Gave) => Some(DraftAction::Payment),
+            (Some("buyer"), Direction::Took) => Some(DraftAction::Receipt),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The one amount of his words, as the frame names it (`q.n1`), when there is exactly one.
+fn single_amount(env: &Env<'_>) -> Option<String> {
+    let mut amounts = env.numbers.iter().enumerate().filter(|(_, n)| {
+        matches!(n.unit, NumberUnit::Plain | NumberUnit::Amount) && n.number >= 100
+    });
+    let (at, _) = amounts.next()?;
+    amounts
+        .next()
+        .is_none()
+        .then(|| format!("q.n{}", at.saturating_add(1)))
+}
+
+/// The kind of entry and the way the money went, from the word that ends a bare entry ("ans ki
+/// wasooli"). A peshgi has no way said, so the card asks it.
+fn kind_of_word(word: &str) -> Option<(Kind, Direction)> {
+    Some(match word.to_lowercase().as_str() {
+        "wasooli" | "wasuli" | "vasooli" | "ugrahi" | "\u{648}\u{635}\u{648}\u{644}\u{6cc}" => {
+            (Kind::Wasooli, Direction::Took)
+        }
+        "adaigi" | "adayegi" | "\u{627}\u{62f}\u{627}\u{626}\u{6cc}\u{6af}\u{6cc}" => {
+            (Kind::Adaigi, Direction::Gave)
+        }
+        "peshgi" | "\u{67e}\u{6cc}\u{634}\u{6af}\u{6cc}" => (Kind::Peshgi, Direction::None),
+        "kharcha" | "bill" | "bil" | "\u{62e}\u{631}\u{686}\u{6c1}" => {
+            (Kind::Kharcha, Direction::None)
+        }
+        _ => return None,
+    })
 }
 
 /// "munshiana 900 ada kar do": the model put the name of a payable کھاتہ in the reason. A word of
@@ -1189,6 +1405,21 @@ fn one_after_another(
     let Some(draft) = &finished.draft else {
         return Ok(Prepared::Card(finished));
     };
+    // He names the garden or the trip once ("shahpur bagh pe spray ka 4500 aur mazdoori ka 2500"):
+    // the entries that wait take the one of the first card, never an empty box.
+    for card in &mut rest {
+        for key in ["garden", "trip"] {
+            if card.has(key)
+                && card.text(key).is_empty()
+                && let Some(named) = draft
+                    .fields
+                    .iter()
+                    .find(|f| f.key == key && !f.text.is_empty())
+            {
+                card.set(key, &named.text, named.source);
+            }
+        }
+    }
     // Every amount he said is in a box of one of the cards, or none is made (G1).
     let asks = std::iter::once(&draft.fields)
         .chain(rest.iter().map(|card| &card.fields))
@@ -1208,6 +1439,11 @@ fn one_after_another(
         return Ok(lost_amount(&lost));
     }
     run.d.runtime.put_queue(&conv.id, rest);
+    // The card on screen shows the entries that wait behind it (a later `shown_card` does the same).
+    let mut finished = finished;
+    if let Some(shown) = finished.draft.as_mut() {
+        shown.queued = Some(run.d.runtime.queued_entries(&conv.id)).filter(|q| !q.is_empty());
+    }
     Ok(Prepared::Card(finished))
 }
 
@@ -1265,6 +1501,9 @@ pub(crate) fn call(
     });
     if capital && env.partner_locked {
         return Ok(Prepared::Locked);
+    }
+    if let Some(corrected) = corrects_the_last_save(run, env, state, conv, &rows)? {
+        return Ok(corrected);
     }
     // "galat tha", "badal do": the Owner asks to change an entry that exists. A new entry card for it,
     // saved, would post the money twice, so the model must find the entry first.

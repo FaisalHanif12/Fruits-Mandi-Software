@@ -41,6 +41,7 @@ import { ShortProvider } from './forms/short';
 import type { DraftSaveFn } from './forms/types';
 import { useCardExpiry, useCardRunner, useCardSync } from './hooks';
 import { EntryLine } from './line/EntryLine';
+import { QueuedEntries } from './line/QueuedEntries';
 import { Yes } from './line/Yes';
 import {
   AMOUNT_CHECK,
@@ -388,6 +389,7 @@ function CardBody({ open }: { open: OpenCard }) {
           </>
         )}
       </div>
+      {open.stage === 'open' ? <QueuedEntries card={open.card} /> : null}
       {/* Fixed under the body: Save and Never mind are always in view, whatever the effect's length (plan 114 item 10). */}
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-2 shortest:py-1">
         {open.stage !== 'open' ? (

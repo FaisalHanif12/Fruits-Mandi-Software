@@ -986,6 +986,14 @@ fn two_garden_entries_in_one_message_come_one_after_the_other() {
         "{first:#?}"
     );
     assert_eq!(text(first, "l1_qty"), "30");
+    // The entry that waits is in the reply with its boxes: no number he said is out of sight.
+    let waiting = first.queued.as_ref().expect("the entry that waits");
+    assert_eq!(waiting.len(), 1, "{waiting:#?}");
+    assert_eq!(waiting[0].action, DraftAction::GardenInstallment);
+    assert!(
+        waiting[0].fields.iter().any(|f| f.text == "5000"),
+        "{waiting:#?}"
+    );
 
     // The first is saved: the panel starts the action of `then` in the same conversation.
     let client = RecordedClient::new(Vec::new());
@@ -1028,4 +1036,155 @@ fn wale_is_wala_in_the_name_of_a_garden() {
     let card = card_of(&reply);
     assert_eq!(card.action, DraftAction::GardenInstallment, "{card:#?}");
     assert_eq!(text(card, "garden"), format!("g{garden}"), "{card:#?}");
+}
+
+/// A model reply with one `prepare_entry` call of one entry (the words as the live model sent them).
+fn one_entry_reply(entry: serde_json::Value) -> serde_json::Value {
+    json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                "name": "prepare_entry",
+                "arguments": json!({"entries": [entry]}).to_string()}}]}}],
+        "usage": {"prompt_tokens": 5000, "completion_tokens": 60},
+    })
+}
+
+/// RU-T21 live: the model guessed the step "purchase" for goods of a trip. His words have no word
+/// that says they were bought or came in, so the app drops the guess and asks the type.
+#[test]
+fn a_step_the_model_guessed_for_trip_goods_is_dropped_and_the_type_asked() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    make_trip(&h);
+    let model = one_entry_reply(json!({"who": "", "amount": "", "direction": "none",
+        "kind": "safar", "step": "purchase", "role": "", "date": "", "entry": "",
+        "words": [{"key": "item", "value": "kela"}, {"key": "qty", "value": "q.n1"},
+            {"key": "packing", "value": "peti"}]}));
+    let (reply, requests) = h.ask("30 peti kela safar wale", None, vec![model]);
+    assert_eq!(requests.len(), 1);
+    let card = card_of(&reply);
+    assert_eq!(card.missing, vec!["type"], "{card:#?}");
+    assert_eq!(text(card, "l1_qty"), "30");
+}
+
+/// BK-T01 live: the model left the freight of a bought trip line in a box called "amount".
+#[test]
+fn a_freight_the_model_called_an_amount_goes_to_the_freight_box() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    make_trip(&h);
+    let model = one_entry_reply(json!({"who": "", "amount": "", "direction": "none",
+        "kind": "safar", "step": "purchase", "role": "", "date": "", "entry": "",
+        "words": [{"key": "item", "value": "saib"}, {"key": "qty", "value": "q.n1"},
+            {"key": "rate", "value": "q.n2"}, {"key": "for", "value": "kiraya"},
+            {"key": "amount", "value": "q.n3"}]}));
+    let (reply, requests) = h.ask(
+        "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+        None,
+        vec![model],
+    );
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::TripPurchase, "{card:#?}");
+    assert_eq!(text(card, "l1_qty"), "30");
+    assert_eq!(text(card, "l1_rate"), "900");
+    assert_eq!(text(card, "l1_freight"), "1500");
+}
+
+/// RU-S07 live: the model wrote the pack word in Urdu letters ("پیتی") though he said "peti". The
+/// app reads the pack from his own words, so the card does not ask it again.
+#[test]
+fn a_pack_word_the_model_spelt_in_another_script_is_read_from_his_words() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let model = one_entry_reply(json!({"who": "", "amount": "", "direction": "none",
+        "kind": "phal", "step": "", "role": "", "date": "", "entry": "",
+        "words": [{"key": "for", "value": "مہمانوں"}, {"key": "item", "value": "kela"},
+            {"key": "packing", "value": "پیتی"}, {"key": "qty", "value": "q.n1"}]}));
+    let (reply, _) = h.ask("mehmanon ke liye 1 peti kela", None, vec![model]);
+    let card = card_of(&reply);
+    assert!(!card.missing.contains(&"packing".to_owned()), "{card:#?}");
+    assert!(!text(card, "packing").is_empty(), "{card:#?}");
+}
+
+/// BK-G04: he names the garden once for two costs. The cost that waits takes the garden of the
+/// first card, though the model gave it only the word "bagh".
+#[test]
+fn a_cost_that_waits_takes_the_garden_named_once() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let garden = make_garden(&h, "شاہ پور باغ", "Shahpur Bagh");
+    make_garden(&h, "نور باغ", "Noor Bagh");
+    let cost = |who: &str, amount: &str, reason: &str| {
+        json!({"who": who, "amount": amount, "direction": "none", "kind": "bagh", "step": "cost",
+            "role": "", "date": "", "entry": "",
+            "words": [{"key": "reason", "value": reason}, {"key": "amount", "value": amount}]})
+    };
+    let model = json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                "name": "prepare_entry",
+                "arguments": json!({"entries": [
+                    cost("shahpur bagh", "q.n1", "spray"),
+                    cost("bagh", "q.n2", "mazdoori"),
+                ]}).to_string()}}]}}],
+        "usage": {"prompt_tokens": 5000, "completion_tokens": 60},
+    });
+    let (reply, _) = h.ask(
+        "shahpur bagh pe spray ka 4500 aur mazdoori ka 2500 kharcha",
+        None,
+        vec![model],
+    );
+    let first = card_of(&reply);
+    assert_eq!(first.action, DraftAction::GardenCost, "{first:#?}");
+    assert_eq!(text(first, "garden"), format!("g{garden}"), "{first:#?}");
+    let waiting = first.queued.as_ref().expect("the cost that waits");
+    let garden_box = waiting[0].fields.iter().find(|f| f.key == "garden");
+    assert_eq!(
+        garden_box.map(|f| f.text.clone()),
+        Some(format!("g{garden}")),
+        "{waiting:#?}"
+    );
+    assert!(waiting[0].fields.iter().any(|f| f.text == "2500"));
+}
+
+/// RU-P32: "beopari ko 20k diye" names no one, only a side. The card is an ادائیگی that asks the
+/// party: "beopari" is no name to look for, and no card that asks the type.
+#[test]
+fn a_side_word_with_a_way_is_a_payment_that_asks_the_party() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let model = one_entry_reply(json!({"who": "", "amount": "q.n1", "direction": "gave",
+        "kind": "adaigi", "step": "", "role": "", "date": "", "entry": "",
+        "words": [{"key": "party", "value": "beopari"}]}));
+    let (reply, _) = h.ask("beopari ko 20k diye", None, vec![model]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Payment, "{card:#?}");
+    assert_eq!(text(card, "amount"), "20000");
+    assert_eq!(card.missing, vec!["party"], "{card:#?}");
+    let question = card.question.as_ref().expect("the party question");
+    assert!(question.choices.is_empty(), "{question:#?}");
+}
+
+/// RU-G15: a garden he names that is in no record is "not found" with no button of an unrelated
+/// open garden, and the only open one is not taken for it.
+#[test]
+fn an_unknown_garden_is_not_found_and_offers_no_unrelated_garden() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    make_garden(&h, "پمپ والا باغ", "Pump Wala Bagh");
+    let model = one_entry_reply(json!({"who": "shah pur bagh", "amount": "q.n1",
+        "direction": "none", "kind": "bagh", "step": "qist", "role": "", "date": "", "entry": "",
+        "words": []}));
+    let (reply, _) = h.ask("shah pur bagh ki qist 50000", None, vec![model]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::GardenInstallment, "{card:#?}");
+    assert!(text(card, "garden").is_empty(), "{card:#?}");
+    assert_eq!(card.missing.first().map(String::as_str), Some("garden"));
+    let question = card.question.as_ref().expect("the garden question");
+    assert!(question.choices.is_empty(), "{question:#?}");
 }

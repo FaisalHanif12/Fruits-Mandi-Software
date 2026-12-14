@@ -6,6 +6,7 @@ import type { DraftField } from './DraftField';
 import type { DraftMode } from './DraftMode';
 import type { DraftQuestion } from './DraftQuestion';
 import type { FieldError } from './FieldError';
+import type { QueuedEntry } from './QueuedEntry';
 
 /**
  * The entry card of the question panel: the answer kind `draft` of `assistant_ask` (plan 113
@@ -79,4 +80,10 @@ export type DraftCard = {
    * them with the save (PRD FR-7.97, FR-7.100).
    */
   edit?: DraftEdit;
+  /**
+   * The entries of the same message that come after this card, in order, with the boxes they
+   * are filled with. The next one comes back when this card is saved (`then`). The panel shows
+   * them, so no number the Owner said is out of sight. Missing when the message held one entry.
+   */
+  queued?: Array<QueuedEntry>;
 };

@@ -145,6 +145,46 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    /// A frame with nothing in it: no name, no kind, no amount, no way, no word. The model made it
+    /// because the call was forced, and it holds nothing to make an entry of.
+    pub(super) fn is_blank(&self) -> bool {
+        self.who.is_empty()
+            && self.amount.is_empty()
+            && self.entry.is_empty()
+            && self.kind == Kind::Unnamed
+            && self.step == Step::None
+            && self.direction == Direction::None
+            && self.words.is_empty()
+    }
+
+    /// "bijli 1200 or kar aya 300 kharcha": one frame that holds two amounts is two entries of the
+    /// same kind. The second takes the amount of the box, and the word before it names it.
+    fn split_second_amount(self) -> Vec<Frame> {
+        let second = self.words.iter().position(|(key, _)| key == "amount");
+        let Some(at) = second.filter(|_| !self.amount.is_empty() && self.kind == Kind::Kharcha)
+        else {
+            return vec![self];
+        };
+        let mut first = self.clone();
+        let mut next = self;
+        // The words before the box of the second amount that are not the first's head name it.
+        let reason = next
+            .words
+            .iter()
+            .find(|(key, _)| key == "reason")
+            .map(|(_, value)| value.clone());
+        first
+            .words
+            .retain(|(key, _)| !matches!(key.as_str(), "amount" | "reason"));
+        next.amount = next
+            .words
+            .get(at)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        next.words = reason.into_iter().map(|r| ("head".to_owned(), r)).collect();
+        vec![first, next]
+    }
+
     fn read(row: &Value) -> Frame {
         let said = |key: &str| row[key].as_str().map(str::trim).unwrap_or_default();
         let words = row["words"]
@@ -278,9 +318,18 @@ impl Frame {
         if new_book || self.kind == Kind::Unnamed {
             self.who = hear::without_khata_words(&self.who);
         }
+        // "swat adda add karo": the word that says what it is, is no part of the name of an اڈا.
+        if self.kind == Kind::Adda {
+            self.who = hear::without_adda_words(&self.who);
+        }
         if new_book {
             // "boon gahaq", "sharif kisan": the word that says what he is, is no part of the name.
-            let (name, role) = hear::without_role_words(&self.who);
+            let (name, role) = if matches!(self.kind, Kind::Bagh | Kind::Safar) {
+                let (name, role) = hear::without_buyer_seller_words(&self.who);
+                (hear::without_last_wala(&name), role)
+            } else {
+                hear::without_role_words(&self.who)
+            };
             self.who = name;
             if self.role.is_none() {
                 self.role = match role {
@@ -333,6 +382,26 @@ impl Frame {
             // "ans ke alag khate se 5000 diye ghar ke kharche ke liye": the book he named wins over
             // a word of the reason.
             self.kind = Kind::AlagKhata;
+        }
+        // "bijli ka bill": a head of expense and no name is a shop expense, whatever else is missing.
+        if self.kind == Kind::Unnamed
+            && self.who.is_empty()
+            && self.step == Step::None
+            && self.entry.is_empty()
+            && self.words.iter().any(|(key, _)| key == "head")
+        {
+            self.kind = Kind::Kharcha;
+        }
+        // Goods of a trip with no word that says they were bought or came in: the model guessed the
+        // step. There is none, and the card asks the type (RU-T21).
+        if self.kind == Kind::Safar
+            && matches!(self.step, Step::Purchase | Step::Arrival)
+            && self.direction == Direction::None
+            && self.amount.is_empty()
+            && !hear::says_goods_in(question)
+            && !hear::says_freight(question)
+        {
+            self.step = Step::None;
         }
         // A step is a garden's or a trip's, whatever kind the model named with it.
         if self.step != Step::None && !matches!(self.kind, Kind::Bagh | Kind::Safar) {
@@ -436,8 +505,32 @@ pub(super) fn frames_of(args: &Value, question: &str) -> Option<Vec<Frame>> {
     let alone = rows.len() == 1;
     let mut frames: Vec<Frame> = rows
         .iter()
-        .map(|row| Frame::read(row).held_to(question, alone))
+        .flat_map(|row| {
+            Frame::read(row)
+                .held_to(question, alone)
+                .split_second_amount()
+        })
         .collect();
+    // A frame with nothing in it beside others holds nothing: what he said is in the others.
+    if frames.iter().any(|frame| !frame.is_blank()) {
+        frames.retain(|frame| !frame.is_blank());
+    }
+    // "mani ka bakaya batao aur 5000 wasooli likh do": the read part made a frame of the same name
+    // and kind with no amount. It holds no number; the frame with the amount is the entry.
+    let with_amount: Vec<(String, Kind, Direction)> = frames
+        .iter()
+        .filter(|f| !f.amount.is_empty() && !f.who.is_empty())
+        .map(|f| (f.who.to_lowercase(), f.kind, f.direction))
+        .collect();
+    frames.retain(|f| {
+        f.words.iter().any(|(key, _)| key != "date")
+            || !f.amount.is_empty()
+            || f.who.is_empty()
+            || f.step != Step::None
+            || !f.entry.is_empty()
+            || !with_amount.contains(&(f.who.to_lowercase(), f.kind, f.direction))
+    });
+    fold_trip_freight(&mut frames);
     // "3000 nahi 4000": the number he took back is no amount, the next one is (G4).
     let back = hear::taken_back(question);
     for frame in &mut frames {
@@ -480,6 +573,45 @@ pub(super) fn frames_of(args: &Value, question: &str) -> Option<Vec<Frame>> {
         }
     }
     Some(frames)
+}
+
+/// "safar pe 20 peti seb liye 1500 rate kiraya 2000": the model made a second entry for the freight,
+/// a cost of the trip with the reason "kiraya". The purchase has a freight box: the amount goes
+/// there, and no second entry is made (T11).
+fn fold_trip_freight(frames: &mut Vec<Frame>) {
+    let freight = |f: &Frame| {
+        f.kind == Kind::Safar
+            && f.step == Step::Cost
+            && !f.amount.is_empty()
+            && f.words
+                .iter()
+                .any(|(key, value)| key == "reason" && hear::says_freight(value))
+    };
+    let buys = |f: &Frame| {
+        f.kind == Kind::Safar
+            && f.step == Step::Purchase
+            && !f
+                .words
+                .iter()
+                .any(|(key, _)| key == "kiraya" || key == "freight")
+    };
+    if frames.len() != 2 {
+        return;
+    }
+    let (Some(cost), Some(buy)) = (
+        frames.iter().position(freight),
+        frames.iter().position(buys),
+    ) else {
+        return;
+    };
+    let amount = frames
+        .get(cost)
+        .map(|f| f.amount.clone())
+        .unwrap_or_default();
+    if let Some(buying) = frames.get_mut(buy) {
+        buying.words.push(("kiraya".to_owned(), amount));
+    }
+    frames.remove(cost);
 }
 
 /// The amount of a frame as a box takes it: the Owner's own number, never one the model made.
@@ -586,6 +718,16 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
         put("date", &frame.date);
     }
     for (key, value) in &frame.words {
+        // "safar pe 30 peti saib 900 rate kharide, kiraya 1500": the model left the freight in a word
+        // called "amount", which a card of goods has no box for.
+        if key == "amount"
+            && !has("amount")
+            && hear::says_freight(env.question)
+            && let Some(home) = ["l1_freight", "freight"].into_iter().find(|k| has(k))
+        {
+            put(home, value);
+            continue;
+        }
         // "item", "qty", "packing" and "rate" of a card of goods are its first line.
         let first_line = format!("l1_{key}");
         if has(key) {
@@ -601,13 +743,25 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
     // A pack word right after the quantity ("40 peti kela safar pe kharida 900 wala") is the
     // packing the model left out: the app reads it from the words.
     if let Some(key) = ["l1_packing", "packing"].into_iter().find(|key| has(key))
-        && !out.iter().any(|(k, _)| k == key)
         && let Some(word) = hear::parse_ventures(env.question, action, &|_| None)
             .lines
             .first()
             .and_then(|line| line.packing.clone())
     {
-        out.push((key.to_owned(), word));
+        // A pack word the model spelt in another script ("پیتی" for "peti") is no word of the Owner:
+        // the app's own read of his words replaces it (RU-S07).
+        let said = super::engine::name_words(env.question);
+        let spelt_by_model = out.iter().find(|(k, _)| k == key).is_some_and(|(_, v)| {
+            !super::engine::name_words(v)
+                .iter()
+                .all(|w| said.contains(w))
+        });
+        if spelt_by_model {
+            out.retain(|(k, _)| k != key);
+        }
+        if !out.iter().any(|(k, _)| k == key) {
+            out.push((key.to_owned(), word));
+        }
     }
     out
 }
@@ -626,7 +780,8 @@ fn homes_of(key: &str) -> &'static [&'static str] {
         "l1_packing" | "l1_rate" => &[],
         // The city of a new trip is its market.
         "city" | "shop_name" | "dukan" | "to_shop" => &["shop", "market"],
-        "reason_text" | "why" | "wajah" => &["reason"],
+        // "ans alag khate main 10000 aaye kiraye ke": a head of a card with no head is its reason.
+        "reason_text" | "why" | "wajah" | "head" | "item" => &["reason"],
         "adda" | "mandi" | "place" | "city_market" => &["market"],
         _ => &[],
     }
@@ -919,6 +1074,122 @@ mod tests {
         assert_eq!(
             only(frame("chai", "q.n1", "kharcha"), "chai ka kharcha 300").kind,
             Kind::Kharcha
+        );
+    }
+
+    /// The root round (plan 114): role words are never part of a new name, "market" is no trip name,
+    /// a frame with nothing is dropped beside others, and two amounts in one frame are two entries.
+    #[test]
+    fn names_markets_blank_frames_and_second_amounts() {
+        // N37: "sabzi wala" says what he is; the name keeps the person words, and he is a seller.
+        let got = only(
+            frame("ملک اکرم سبزی والا", "", "account"),
+            "نیا زمیندار ملک اکرم سبزی والا",
+        );
+        assert_eq!(got.who, "ملک اکرم");
+        assert_eq!(got.role, Some(Role::Seller));
+        // "chai wala" alone is a name: nothing else is there to keep.
+        let got = only(frame("chai wala", "", "account"), "naya khata chai wala");
+        assert_eq!(got.who, "chai wala");
+        // N34: the word "adda" is no part of the name of an اڈا.
+        assert_eq!(
+            only(frame("swat adda", "", "adda"), "swat adda add karo").who,
+            "swat"
+        );
+        // T02: "naya market safar" names no trip; the market beside it is the market.
+        let mut trip = frame("", "", "safar");
+        trip["step"] = json!("new");
+        trip["words"] = json!([
+            {"key": "trip", "value": "naya market safar"},
+            {"key": "city", "value": "multan"}
+        ]);
+        let got = only(trip, "naya market safar banao multan");
+        assert!(got.who.is_empty(), "{got:?}");
+        // K27: a head and no name is a shop expense.
+        let mut bill = frame("", "", "");
+        bill["words"] = json!([{"key": "head", "value": "bijli"}]);
+        assert_eq!(only(bill, "bijli ka bill").kind, Kind::Kharcha);
+        // X05: a blank frame beside a real one holds nothing, and is dropped.
+        let said = json!({"entries": [frame("mani", "q.n1", "wasooli"), frame("", "", "")]});
+        let frames = frames_of(&said, "mani ka bakaya batao aur 5000 wasooli likh do").unwrap();
+        assert_eq!(frames.len(), 1);
+        // A blank frame alone stays, for the call to refuse.
+        let alone = json!({"entries": [frame("", "", "")]});
+        assert!(frames_of(&alone, "asdkj qwe 123").unwrap()[0].is_blank());
+        // M04: two amounts in one frame are two entries; the second is named by the word before it.
+        let mut two = frame("", "q.n1", "kharcha");
+        two["words"] = json!([
+            {"key": "head", "value": "bijli"},
+            {"key": "reason", "value": "kar aya"},
+            {"key": "amount", "value": "q.n2"}
+        ]);
+        let frames = frames_of(
+            &json!({"entries": [two]}),
+            "bijli 1200 or kar aya 300 kharcha",
+        )
+        .unwrap();
+        assert_eq!(frames.len(), 2, "{frames:?}");
+        assert_eq!(frames[0].amount, "q.n1");
+        assert_eq!(frames[1].amount, "q.n2");
+        assert!(
+            frames[1]
+                .words
+                .contains(&("head".to_owned(), "kar aya".to_owned())),
+            "{:?}",
+            frames[1]
+        );
+    }
+
+    /// Critical round 14-12-2026: a new garden keeps every place word, a read beside a write is no
+    /// second entry, and the freight of a bought trip line is no second entry.
+    #[test]
+    fn place_words_stay_a_read_is_no_entry_and_the_freight_folds() {
+        // G09, G22: only a "wala" that ends the name goes; "chak barah" stays whole.
+        let mut garden = frame("چک بارہ والا", "q.n1", "bagh");
+        garden["step"] = json!("new");
+        assert_eq!(
+            only(garden, "نیا باغ چک بارہ والا ٹھیکہ دس لاکھ").who,
+            "چک بارہ"
+        );
+        let mut garden = frame("رائے ونڈ والا", "q.n1", "bagh");
+        garden["step"] = json!("new");
+        assert_eq!(
+            only(garden, "نئے باغ کا نام رائے ونڈ والا ٹھیکہ 250000").who,
+            "رائے ونڈ"
+        );
+        // X05: the read part made a frame of the same name and kind with no amount.
+        let mut read = frame("مانی", "", "wasooli");
+        read["direction"] = json!("took");
+        let mut write = frame("مانی", "q.n1", "wasooli");
+        write["direction"] = json!("took");
+        let frames = frames_of(
+            &json!({"entries": [read, write]}),
+            "mani ka bakaya batao aur 5000 wasooli likh do",
+        )
+        .unwrap();
+        assert_eq!(frames.len(), 1, "{frames:?}");
+        assert_eq!(frames[0].amount, "q.n1");
+        // T11: the freight entry of the same message goes into the purchase.
+        let mut buy = frame("", "", "safar");
+        buy["step"] = json!("purchase");
+        buy["words"] = json!([
+            {"key": "item", "value": "seb"}, {"key": "qty", "value": "q.n1"},
+            {"key": "rate", "value": "q.n2"}
+        ]);
+        let mut cost = frame("", "q.n3", "safar");
+        cost["step"] = json!("cost");
+        cost["words"] = json!([{"key": "reason", "value": "kiraya"}]);
+        let frames = frames_of(
+            &json!({"entries": [buy, cost]}),
+            "safar pe 20 peti seb liye 1500 rate kiraya 2000",
+        )
+        .unwrap();
+        assert_eq!(frames.len(), 1, "{frames:?}");
+        assert!(
+            frames[0]
+                .words
+                .contains(&("kiraya".to_owned(), "q.n3".to_owned())),
+            "{frames:?}"
         );
     }
 }

@@ -644,7 +644,9 @@ pub(super) fn prepare(run: &Run<'_>, card: &mut CardState) -> Result<(), Service
         }
     } else if let Some(key) = venture_box(card.action) {
         let garden = key == "garden";
-        if card.text(key).is_empty() && card.offered.is_none() {
+        // A name he gave that matched none is "not found": the only open one is never taken for it.
+        let named_none = card.not_found.as_ref().is_some_and(|(k, _)| k == key);
+        if card.text(key).is_empty() && card.offered.is_none() && !named_none {
             let all = open_ventures(run, garden)?;
             let options = all.iter().map(|v| venture_option(garden, v)).collect();
             put_found(card, key, found_of(options), FieldSource::AppDefault);
@@ -1060,15 +1062,21 @@ pub(super) fn unknown_venture(
         return Ok(());
     }
     let garden = key == "garden";
+    // Only a name close to what he typed is offered: an unrelated open one ("Pump" for "shah pur")
+    // is no help and may be taken by mistake (plan 114 G15).
+    let typed_words: Vec<String> = name_words(&hear::strip_numbers(typed))
+        .into_iter()
+        .filter(|w| !hear::is_venture_noun(w))
+        .collect();
     let options: Vec<AnswerOption> = open_ventures(run, garden)?
         .iter()
+        .filter(|v| super::close::gap(&typed_words, &own_words(v)).is_some())
         .take(5)
         .map(|v| venture_option(garden, v))
         .collect();
     card.set(key, "", FieldSource::Card);
-    if !options.is_empty() {
-        card.offered = Some((key.to_owned(), options));
-    }
+    card.not_found = Some((key.to_owned(), hear::strip_numbers(typed)));
+    card.offered = (!options.is_empty()).then(|| (key.to_owned(), options));
     on_venture(run, card)
 }
 

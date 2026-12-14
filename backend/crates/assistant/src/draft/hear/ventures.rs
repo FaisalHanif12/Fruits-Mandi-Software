@@ -579,7 +579,39 @@ pub(in crate::draft) fn is_only_venture_words(text: &str) -> bool {
                 || trip_nouns().contains(&w.key)
                 || new_words().contains(&w.key)
                 || make_words().contains(&w.key)
+                // "naya market safar": the market is no name of the trip, only the place.
+                || matches!(w.key.as_str(), "market" | "mandi" | "مارکیٹ" | "منڈی")
         })
+}
+
+/// True when the words name a freight ("kiraya 1500").
+#[must_use]
+pub(in crate::draft) fn says_freight(text: &str) -> bool {
+    words_of(text)
+        .iter()
+        .any(|w| freight_words().contains(&w.key))
+}
+
+/// True when the words say the goods were bought or came in ("kharide", "khareedari", "liye",
+/// "aaye"). Goods of a trip with none of these words have no type yet: the card asks it (RU-T21).
+#[must_use]
+pub(in crate::draft) fn says_goods_in(text: &str) -> bool {
+    let words = words_of(text);
+    words.iter().enumerate().any(|(at, w)| {
+        // "20 peti seb liye" is bought; "mehmanon ke liye" is "for".
+        let for_him = at > 0
+            && words.get(at.saturating_sub(1)).is_some_and(|before| {
+                ["ke", "ki", "ka", "کے", "کی", "کا"].contains(&before.raw.as_str())
+            });
+        arrival_words().contains(&w.key)
+            || purchase_words().contains(&w.key)
+            || (!for_him && ["liye", "لیے"].contains(&w.raw.as_str()))
+            || [
+                "kharid", "khareed", "خرید", "bought", "buy", "liya", "lia", "لیا",
+            ]
+            .iter()
+            .any(|stem| w.key.starts_with(stem))
+    })
 }
 
 /// True when a word is one of the nouns of a garden or a trip.

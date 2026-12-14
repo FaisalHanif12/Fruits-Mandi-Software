@@ -3642,7 +3642,13 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     {
         for_model = true;
         run.write_signal.set(true);
-        run.force_next.set(true);
+        // Only a clear write forces the first call; an unclear one is tried forced once more if the
+        // model answers it in text.
+        if crate::draft::prepare::is_a_clear_write(&run, text)
+            || crate::draft::engine::is_a_bare_entry(&run, text)
+        {
+            run.force_next.set(true);
+        }
     }
     // The app writes the answer itself when it understood the whole question and the answer is
     // already in the app. It costs no model call, so it is not counted and the daily limit does

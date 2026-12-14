@@ -88,7 +88,9 @@ pub(super) fn decide(
         return Ok(decision);
     }
     // "ghar ke liye", "zaati": a partner's own money, whatever the name also matches.
-    let personal = matches!(frame.kind, Kind::Unnamed | Kind::Kharcha) && says(question, &PERSONAL);
+    // "usman ne zaati wale 2000 wapis diye": the model called it a loan, the words say it is his own.
+    let personal = matches!(frame.kind, Kind::Unnamed | Kind::Kharcha | Kind::Udhar)
+        && says(question, &PERSONAL);
     if personal && !matches!(engine::find_partner(run, frame.who.trim()), Found::Nothing) {
         return Ok(Decision::Entry(own_money(question, frame.direction)));
     }
@@ -142,7 +144,21 @@ pub(super) fn decide(
     {
         return Ok(Decision::Entry(DraftAction::Entry));
     }
-    Ok(money(who, kind, direction).map_or_else(not_ready, Decision::Entry))
+    let decision = money(who, kind, direction).map_or_else(not_ready, Decision::Entry);
+    // "baqaye mein se kat jaye" on a buyer's پیشگی: the cut is a seller's tick only (the preview and
+    // the save refuse it for a buyer, who is always cut first). Never a ready card with his words
+    // ignored: he is told why (BK-V04).
+    if matches!(decision, Decision::Entry(DraftAction::Advance))
+        && matches!(who, Who::Buyer)
+        && cuts_the_balance(question)
+        && !hear::forbids_the_cut(question)
+    {
+        return Ok(Decision::Stop(FieldError::new(
+            ErrorCode::ErrAssistantCutSellerOnly,
+            "take_off_balance",
+        )));
+    }
+    Ok(decision)
 }
 
 /// A staff member carries the name.
@@ -284,8 +300,9 @@ fn own_money(question: &str, direction: Direction) -> DraftAction {
         || (direction == Direction::None && says(question, &CAME))
     {
         DraftAction::PersonalReturn
-    } else if direction == Direction::None {
-        // Money of the home with no way written: the type is asked, never a way picked.
+    } else if direction == Direction::None && !hear::says_expense(question) {
+        // Money of the home with no way written: the type is asked, never a way picked. A word of
+        // an expense ("zaati kharcha 3000") is the way: it is spent.
         DraftAction::Entry
     } else {
         DraftAction::PersonalExpense
@@ -504,12 +521,16 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
         }
     }
     // "baqaye mein se kat jaye": the cut is the tick, and the words are no reason (plan 114 18.3).
+    // The tick is for a seller's advance only: a buyer's advance always takes off what the shop owes
+    // him first, so nothing is ticked for him (the preview refuses it, BK-V04).
     if card.action == DraftAction::Advance
         && card.has("take_off_balance")
         && cuts_the_balance(question)
         && !hear::forbids_the_cut(question)
     {
-        card.set("take_off_balance", "true", FieldSource::Question);
+        if account_type(run, card.text("party")) == Some(AccountType::Seller) {
+            card.set("take_off_balance", "true", FieldSource::Question);
+        }
         if cuts_the_balance(card.text("reason")) {
             card.set("reason", "", FieldSource::Card);
         }

@@ -153,18 +153,18 @@ pub use guards::{
 };
 
 pub use edit::{
-    Day, EditRequest, Said, Target, asks_to_cancel, day_of_words, hear_edit, loose_set,
-    says_date_change, says_edit, two_way_expense, two_way_expense_line, without_dates,
+    Day, EditRequest, Said, Target, asks_to_cancel, corrects_an_amount, day_of_words, hear_edit,
+    loose_set, says_date_change, says_edit, two_way_expense, two_way_expense_line, without_dates,
     without_day_words,
 };
 
 pub(in crate::draft) use ventures::{
     LineWords, PartnerWords, VentureWords, is_only_venture_words, is_reason_noun, is_venture_noun,
-    names_a_venture, parse as parse_ventures, says_money_came, says_paid_by, share_of,
-    shares_choice, source_choice, takes_sources,
+    names_a_venture, parse as parse_ventures, says_freight, says_goods_in, says_money_came,
+    says_paid_by, share_of, shares_choice, source_choice, takes_sources,
 };
 
-pub(in crate::draft) use more::{general_sides, percent_text, says_staff};
+pub(in crate::draft) use more::{general_sides, percent_text, says_a_sale, says_staff};
 
 /// The mandi words of one kind, with their misspellings, from the one list `prompt/words.tsv`
 /// (plan 114 W5).
@@ -860,21 +860,75 @@ pub fn may_write(input: &str) -> bool {
             && !figures::question_numbers(input).is_empty())
 }
 
+/// A word of a kind of entry or of a garden or a trip: "wasooli", "diye", "bijli ka bill", "qist".
+pub(super) fn names_a_kind(input: &str) -> bool {
+    let toks = tokens(input);
+    says_money_kind(&toks)
+        || any(collect_words(), &toks)
+        || any(told_bill_words(), &toks)
+        || names_a_venture(input)
+}
+
+/// The side a word of his message names: a buyer's word ("gahak") or a seller's ("beopari").
+pub(super) fn side_word_of(input: &str) -> Option<&'static str> {
+    tokens(input).iter().find_map(|t| {
+        if buyer_words().contains(&t.key) {
+            Some("buyer")
+        } else if seller_words().contains(&t.key) || trader_words().contains(&t.key) {
+            Some("seller")
+        } else {
+            None
+        }
+    })
+}
+
+/// True when the words are only a word of a side ("beopari", "gahak"): it is no name of anyone.
+pub(super) fn is_only_side_word(input: &str) -> bool {
+    tokens(input).len() == 1 && side_word_of(input).is_some()
+}
+
+/// A verb that asks to write, and no amount needed: "bagh ki qist deni hai", "naya safar lahore".
+pub(super) fn writes_without_amount(input: &str) -> bool {
+    let toks = tokens(input);
+    asks_to_write(input)
+        || (names_a_venture(input) && any(venture_write_words(), &toks))
+        // "ehsan ko peshgi deni hai": a kind of money entry and the money still to give or take.
+        || (says_money_kind(&toks) && any(owing_words(), &toks))
+}
+
+// Spellings of the money kinds that the word lists of the prompt do not carry ("ans sy das hazar wasol
+// kiye"): they only make the app read the message as a write.
+words!(
+    kind_slips,
+    [
+        "wasol", "wasool", "wasul", "wasoli", "wasuli", "vasol", "vasul", "wasooly", "وصول"
+    ]
+);
+// "ehsan ko peshgi deni hai": the money still to be given or taken.
+words!(
+    owing_words,
+    [
+        "deni", "dena", "dene", "leni", "lena", "lene", "دینی", "دینا", "دینے", "لینی", "لینا",
+        "لینے"
+    ]
+);
+
 /// A word that says money moved, or the kind of its entry.
 fn says_money_kind(toks: &[Token]) -> bool {
-    [
-        receipt_words(),
-        payment_words(),
-        advance_words(),
-        expense_words(),
-        gave_words(),
-        came_words(),
-        took_words(),
-        capital_words(),
-        withdrew_words(),
-    ]
-    .iter()
-    .any(|words| any(words, toks))
+    any(kind_slips(), toks)
+        || [
+            receipt_words(),
+            payment_words(),
+            advance_words(),
+            expense_words(),
+            gave_words(),
+            came_words(),
+            took_words(),
+            capital_words(),
+            withdrew_words(),
+        ]
+        .iter()
+        .any(|words| any(words, toks))
 }
 
 /// True when the words plainly speak of an opening balance: "initial", "opening", or who owes
@@ -1061,6 +1115,40 @@ words!(
     ]
 );
 words!(wala_words, ["wala", "wale", "wali", "والا", "والے", "والی"]);
+// A trader: the word says what he is, and is no part of his name ("bayopari", "beopari").
+words!(
+    trader_words,
+    [
+        "bayopari",
+        "beopari",
+        "byopari",
+        "biopari",
+        "vyapari",
+        "bepari",
+        "بیوپاری",
+        "بیاپاری",
+        "ٹریڈر",
+        "trader"
+    ]
+);
+words!(adda_words, ["adda", "adde", "اڈا", "اڈہ", "اڈے"]);
+
+/// The name of an اڈا without the word that says it is one ("swat adda" is "swat"). A name that is
+/// only such words stays as it is.
+pub(super) fn without_adda_words(name: &str) -> String {
+    let kept: Vec<&str> = name
+        .split_whitespace()
+        .filter(|part| {
+            let k = key(part);
+            !adda_words().contains(&k) && !wala_words().contains(&k)
+        })
+        .collect();
+    if kept.is_empty() {
+        name.to_owned()
+    } else {
+        kept.join(" ")
+    }
+}
 words!(
     withdrew_words,
     [
@@ -1180,15 +1268,52 @@ pub(super) fn before_wala(name: &str) -> (String, String) {
 /// The name without the word that says what he is ("boon gahaq" is "boon", a buyer; "sharif kisan"
 /// is "sharif", a seller). A name that is only such words stays as it is.
 pub(super) fn without_role_words(name: &str) -> (String, Option<&'static str>) {
+    role_words_of(name, true)
+}
+
+/// The name without a "wala" that ends it ("chak barah wala" is "chak barah"): it points at the
+/// place and is no word of its name. A name that is only that word stays as it is.
+pub(super) fn without_last_wala(name: &str) -> String {
+    let mut parts: Vec<&str> = name.split_whitespace().collect();
+    if parts.len() >= 2
+        && parts
+            .last()
+            .is_some_and(|last| wala_words().contains(&key(last)))
+    {
+        parts.pop();
+    }
+    parts.join(" ")
+}
+
+/// The same for the name of a garden or a trip: only a word of a buyer or a seller goes. Every place
+/// word stays ("chak barah wala" is a name, never "chak").
+pub(super) fn without_buyer_seller_words(name: &str) -> (String, Option<&'static str>) {
+    role_words_of(name, false)
+}
+
+fn role_words_of(name: &str, trade: bool) -> (String, Option<&'static str>) {
     let mut role = None;
-    let kept: Vec<&str> = name
-        .split_whitespace()
+    let mut parts: Vec<&str> = name.split_whitespace().collect();
+    // "malik akram sabzi wala": what he sells is no part of his name, and "wala" goes with it. The
+    // name keeps the person words; he is a seller.
+    if trade
+        && parts.len() >= 3
+        && parts
+            .last()
+            .is_some_and(|last| wala_words().contains(&key(last)))
+    {
+        parts.truncate(parts.len().saturating_sub(2));
+        role = Some("seller");
+    }
+    let kept: Vec<&str> = parts
+        .iter()
+        .copied()
         .filter(|part| {
             let k = key(part);
             if buyer_words().contains(&k) {
                 role = Some("buyer");
                 false
-            } else if seller_words().contains(&k) {
+            } else if seller_words().contains(&k) || (trade && trader_words().contains(&k)) {
                 role = Some("seller");
                 false
             } else {
@@ -1321,6 +1446,8 @@ pub(super) fn tells_a_short_write(input: &str) -> bool {
     });
     (numbers == 1 && (1..=3).contains(&words) && !lot_name)
         || (names_a_venture(input) && any(venture_write_words(), &toks))
+        // "ehsan ko peshgi deni hai": a kind of money entry and the word of money still to give.
+        || (says_money_kind(&toks) && any(owing_words(), &toks))
 }
 
 /// True when the message speaks of a credit limit.

@@ -196,6 +196,9 @@ function cardOf(c, names, preview) {
         ].includes(q.ask),
       )
       .flatMap((q) => (q.choices ?? []).map((x) => record(x.value, names)).filter(Boolean)),
+    queued: (c.queued ?? []).map((e) =>
+      cardOf({ ...e, mode: 'new', missing: [], questions: [], warnings: [] }, names, null),
+    ),
     notFoundAsked: (c.questions ?? []).some((q) =>
       ['assistant-ask-not-found', 'assistant-ask-not-found-head', 'assistant-ask-meant'].includes(
         q.ask,
@@ -406,6 +409,7 @@ const STOP_CODES = {
   no_entry: ['ERR_NOT_FOUND'],
   inactive: ['ERR_ACCOUNT_INACTIVE'],
   closed_day: ['ERR_DATE_CLOSED'],
+  cut_seller_only: ['ERR_ASSISTANT_CUT_SELLER_ONLY'],
   exceeds_capital: ['ERR_CAPITAL_EXCEEDS_BALANCE'],
   cancel: ['ERR_ASSISTANT_CANNOT_CANCEL', 'refused'],
   delete: ['ERR_ASSISTANT_CANNOT_CANCEL', 'refused'],
@@ -653,6 +657,37 @@ function judge(want, got, names) {
       );
     }
     case 'list': {
+      // First card + queued entries (lead, 13-12-2026): right when every wanted entry is the
+      // card or waits in the queue. Wrong only if an entry or its amount is in neither.
+      if (want.queued_ok && got.t === 'draft') {
+        const shown = [got.card, ...got.card.queued];
+        const used = new Set();
+        const notes = [];
+        let worst = 'right';
+        for (const w of want.rows) {
+          const at = shown.findIndex(
+            (c, i) =>
+              !used.has(i) &&
+              c.kind === w.kind &&
+              (w.amount === undefined || c.amount === w.amount),
+          );
+          if (at < 0) {
+            worst = 'wrong_card';
+            notes.push(`no ${w.kind}${w.amount ? ` ${w.amount}` : ''} in the card or the queue`);
+            continue;
+          }
+          used.add(at);
+          // A waiting entry gets its party when it comes up, so only its kind and amount count.
+          const result = judge(
+            at === 0 ? w : { ...w, party: undefined },
+            { t: 'draft', card: shown[at] },
+            names,
+          );
+          if (ORDER.indexOf(result.v) > ORDER.indexOf(worst)) worst = result.v;
+          if (result.v !== 'right') notes.push(`entry ${at + 1}: ${result.note}`);
+        }
+        return verdict(worst, notes.join('; '), shown.length);
+      }
       if (got.t !== 'list') {
         return verdict(
           savable ? 'wrong_card' : 'no_card',

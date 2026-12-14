@@ -477,10 +477,22 @@ function anyCard(action: DraftAction): AskReply {
             { code: 'ERR_AMOUNT_FAR_ABOVE_USUAL', field: 'amount', values: { usual: '3,000' } },
           ],
         };
+  // `&queued`: two more garden entries of the same message wait behind this card (plan 114 batch 3, BK-G04).
+  const waiting: DraftAction[] = ['garden_installment', 'garden_arrival'];
+  const queued =
+    devValue('queued') === null
+      ? {}
+      : {
+          then: waiting[0],
+          queued: waiting.map((next) => ({
+            action: next,
+            fields: cardReply(next, DEV_CARDS[next]).draft?.fields ?? [],
+          })),
+        };
   // `&answered`: one message that asked and wrote (plan 114 S19), so the answer and the line are measured together.
   const asked = devValue('answered') === null ? {} : { answer: real.REPLY_ANSWERED.answer };
   if (devValue('asking') === null) {
-    return { ...reply, ...asked, draft: { ...reply.draft, ...warned } as DraftCard };
+    return { ...reply, ...asked, draft: { ...reply.draft, ...warned, ...queued } as DraftCard };
   }
   const key = Object.keys(DEV_CARDS[action])[0] ?? 'amount';
   const words =
@@ -494,6 +506,7 @@ function anyCard(action: DraftAction): AskReply {
     draft: {
       ...reply.draft,
       ...warned,
+      ...queued,
       // The box asked about is empty, as it is while the app asks for it.
       fields: reply.draft.fields.map((field) =>
         field.key === key ? { ...field, text: '' } : field,

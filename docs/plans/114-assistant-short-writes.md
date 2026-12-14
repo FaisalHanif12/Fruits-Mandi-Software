@@ -426,3 +426,25 @@ Where each stood, to resume exactly from here on START:
 - **Batch 3 lead decisions (13-12-2026):** new garden or trip with no shares said = default shares, no question. Trip goods with no step = one type question (خریداری / بکری / نقصان). Several garden or trip entries in one message drop nothing (list rows, or the next card after save). "X ki <kind> N kar do" with nothing saved for X = a new card (payment karna = to pay; matches the expense two-way rule); with a saved entry = the edit; "aaj ki / pichli / wo wali" name an entry. Bank rows E12 and L08 changed to match; A06 asks type only; L04 (read path) is a follow-up.
 - **Contract add (13-12-2026, batch 3):** several garden or trip entries in one message show one card at a time, nothing dropped, no model call: either the existing `card.then` carries the next prepared card, or `DraftCard.queued: number` plus command `assistant_draft_next { conversation_id } -> AskReply`, called by the frontend after a card with queued > 0 is saved or left. Trip-goods type buttons: `type:trip_purchase` خریداری, `type:trip_sale` بکری, `type:trip_write_off` نقصان.
 - **Live retry 3 (14-12-2026):** bank 344/349 (98.6%), Critical 2, High 3, Minor 25, $0.127 total; break 67/72 (93.1%), Critical 2, High 3, Minor 7, $0.032 total. All misspelled-name rows Y01 to Y10 pass. P05 with a saved payment = the edit (ruling stands; row changed). Last rows: backend G01, G04, T21, S07, T01; backend-d E27, K27, M05. L04 (read path) follow-up.
+- **Contract add (14-12-2026, last rows):** `DraftCard.queued?: QueuedEntry[]` (`{action, fields}`): the garden or trip entries waiting behind the card on screen, shown in a small "اس کے بعد" strip; they come back by `card.then` after save or leave. G1 counts the waiting cards. Garden and trip rows are not list rows (plan 113 5.3); the answer is the first card plus queued, and the gate accepts that for BK-G01 and BK-G04.
+- **Final full live run (14-12-2026):** bank 320/349 (91.7%), Critical 3, High 26, Minor 24, $0.052, model calls mean 0.70, p50 2.8 s, p95 5.3 s; break 64/72 (88.9%), Critical 2, High 6, $0.015. The retry runs overstated the score: rows that passed once were not rerun, and the model varies between runs. Main cause class: the forced tool turns commands, gibberish and unclear words into a waiting type card (X05 X08 X10 X13 X16 K14 K27 P32 W48). Others: new names keep "adda"/"sabzi wala" (N34 N37), trip market (T02 T11 T19), edits answered as reads (E01 E03 E13), near names in vouchers (P04 M05), values dropped (T01 kiraya, M04), date "aj" (W26). Results: backend/target/ai-eval-real-user/live-2026-12-13T20-42-11 and live-2026-12-13T20-47-08.
+
+## 18.x Root round (Umar, 14-12-2026: "do the round")
+
+- backend: forced tool only on a clear write signal (unclear = refuse with reason or read); no value dropped (G1 blocks a READY card with an unplaced number); T02 "market" alone is not a trip; T11 T19 G07 G15 G20 T03 A03 A11 M13 S08 L05.
+- Lead ruling N34/N37: role words ("sabzi wala", "adda", "adda wala", "bayopari") are never part of a new name. They hint the role only.
+- backend-d: edits read by the app ("A nahi B thi", Urdu form, date change), never a read or a new card; near names in vouchers always asked; "aj" = aaj; V04.
+- Then robustness: two full live runs (bank and break), Umar at the Mac.
+
+### Root round live results (commit 5ba7027d, 14-12-2026)
+
+| Run | Right | Critical | High | Cost | p50 / p95 |
+|---|---|---|---|---|---|
+| Bank 1 (live-2026-12-14T12-19-39) | 331/349 (94.8%) | 2 | 16 | $0.057 | 3.7 s / 8.2 s |
+| Break (live-2026-12-14T12-25-55) | 67/72 (93.1%) | 1 | 4 | $0.014 | 3.7 s / 7.3 s |
+| Bank 2 (live-2026-12-14T12-27-25) | 330/349 (94.6%) | 5 | 14 | $0.049 | 3.5 s / 8.1 s |
+
+- Wrong in both bank runs: Critical G09, G22 (new garden name loses words); High L15, S15, W28, N11, N29, M16, S08, X10.
+- One run only: K18, T11, X05 (Critical); E07, G05, K11, K27, K33, N13, N33, P14, M13, T12, W27, W51, X07, X18 (High).
+- Break: V04 (Critical, cut tick lost); K04, G04, T01, M06 (High).
+- Target 90% met. 0 Critical and 0 High not met.
