@@ -185,7 +185,7 @@ pub(super) fn own_word_for(run: &Run<'_>, model_word: &str, messages: &[&str]) -
 /// closest word of the name. `None` when a typed word has no close word. A word of 3 letters or
 /// fewer may be one letter away, of 4 or 5 two, of more three; the same sound counts as one; a word
 /// the name starts with counts as none.
-fn gap(typed: &[String], own: &[String]) -> Option<usize> {
+pub(super) fn gap(typed: &[String], own: &[String]) -> Option<usize> {
     let mut total = 0_usize;
     for word in typed {
         let allowed = match word.chars().count() {

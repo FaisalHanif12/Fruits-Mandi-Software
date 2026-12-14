@@ -358,6 +358,12 @@ impl Once {
     }
 }
 
+/// True when the text speaks of a sale ("bikri banao ...").
+#[must_use]
+pub(in crate::draft) fn says_a_sale(text: &str) -> bool {
+    speaks_of_a_sale(&tokens(text))
+}
+
 /// True when the words speak of a sale. The assistant never makes a بکری (PRD FR-7.96), and a
 /// message about sales is a question, even with "udhaar" and a number in it.
 fn speaks_of_a_sale(toks: &[Token]) -> bool {

@@ -284,8 +284,9 @@ fn own_money(question: &str, direction: Direction) -> DraftAction {
         || (direction == Direction::None && says(question, &CAME))
     {
         DraftAction::PersonalReturn
-    } else if direction == Direction::None {
-        // Money of the home with no way written: the type is asked, never a way picked.
+    } else if direction == Direction::None && !hear::says_expense(question) {
+        // Money of the home with no way written: the type is asked, never a way picked. A word of
+        // an expense ("zaati kharcha 3000") is the way: it is spent.
         DraftAction::Entry
     } else {
         DraftAction::PersonalExpense
@@ -504,12 +505,16 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
         }
     }
     // "baqaye mein se kat jaye": the cut is the tick, and the words are no reason (plan 114 18.3).
+    // The tick is for a seller's advance only: a buyer's advance always takes off what the shop owes
+    // him first, so nothing is ticked for him (the preview refuses it, BK-V04).
     if card.action == DraftAction::Advance
         && card.has("take_off_balance")
         && cuts_the_balance(question)
         && !hear::forbids_the_cut(question)
     {
-        card.set("take_off_balance", "true", FieldSource::Question);
+        if account_type(run, card.text("party")) == Some(AccountType::Seller) {
+            card.set("take_off_balance", "true", FieldSource::Question);
+        }
         if cuts_the_balance(card.text("reason")) {
             card.set("reason", "", FieldSource::Card);
         }

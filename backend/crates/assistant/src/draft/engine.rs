@@ -1717,7 +1717,13 @@ pub(super) fn open_with(
             action,
             DraftAction::MoneyLent | DraftAction::MoneyLentReturn
         ) && !close::lent(run, &party_text).is_empty();
-        if close_lent {
+        // A misspelt name of a voucher ("abdul rahman" for "Abdul Rehman") is asked the same way: the
+        // close names of the voucher's own side, even when a word of it is a record by itself.
+        let near_name = is_voucher(action)
+            && close::names(run, &party_text).iter().any(|option| {
+                side_of(action).is_none_or(|(side, _)| is_side(run, &option.key, side))
+            });
+        if close_lent || near_name {
             mark_not_found(run, &mut card, phase_b::party_key(action), &party_text);
         } else if too_much || !is_voucher(action) {
             // Nothing is drafted for it. What else the Owner said (the amount) is kept in memory, so
@@ -2191,7 +2197,46 @@ fn names_an_entry(text: &str, an_amount: bool) -> bool {
 }
 
 /// True when the words are a record of the books.
-fn is_record(run: &Run<'_>, words: &str) -> Result<bool, ServiceError> {
+/// The words of the text that name an account of the books, whole words of its name ("ans 5000"
+/// names Ans), the longest run of up to three words first. A name that only sounds like a word of the
+/// message ("share") is none. `None` when no run of words is an account.
+pub(super) fn record_in(run: &Run<'_>, text: &str) -> Option<String> {
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| !w.chars().any(|c| c.is_ascii_digit()))
+        .collect();
+    for len in (1..=3_usize).rev() {
+        for start in 0..words.len() {
+            let Some(run_of) = words.get(start..start.saturating_add(len)) else {
+                continue;
+            };
+            let name = run_of.join(" ");
+            let typed = name_words(&name);
+            if typed.len() != len || typed.iter().any(|w| w.chars().count() < 2) {
+                continue;
+            }
+            let named = match find_account(run, &name) {
+                Ok(Found::One(key)) => key
+                    .strip_prefix('a')
+                    .and_then(|id| id.parse::<i64>().ok())
+                    .and_then(|id| accounts::get(&run.snap, id).ok())
+                    .is_some_and(|row| {
+                        let mut own = name_words(&row.name_ur);
+                        own.extend(name_words(&row.name_en));
+                        typed.iter().all(|word| own.contains(word))
+                    }),
+                Ok(Found::Many(options)) => options.iter().any(|o| named_exactly(o, &typed)),
+                _ => false,
+            };
+            if named {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn is_record(run: &Run<'_>, words: &str) -> Result<bool, ServiceError> {
     Ok(!matches!(find_account(run, words)?, Found::Nothing)
         || !matches!(find_partner(run, words), Found::Nothing)
         || !matches!(find_head(run, words)?, Found::Nothing)

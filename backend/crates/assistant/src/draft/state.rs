@@ -556,6 +556,10 @@ impl CardState {
                 })
                 .collect();
         }
+        // A name that is in no record, and no close name to offer: no button of a list of all.
+        if self.not_found.as_ref().is_some_and(|(k, _)| k == key) {
+            return Vec::new();
+        }
         match self.spec(key) {
             Some(spec) if !spec.choices.is_empty() => spec
                 .choices

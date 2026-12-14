@@ -249,12 +249,13 @@ fn the_named_kind_picks_the_record_and_his_words_set_the_way() {
     let reply = say(&b.h, "ek alag khata banao naam Zameen", vec![said]);
     assert_eq!(card_of(&reply).action, DraftAction::Khata, "{reply:#?}");
 
-    // "mani ko 5000 peshgi, pichle baqaye mein se kat jaye": the cut is set, the words are no reason.
-    let mut said = frame("mani", "q.n1", "none", "peshgi");
+    // "faisal ko 5000 peshgi, pichle baqaye mein se kat jaye": for a seller the cut is set, and the
+    // words are no reason (a buyer has no tick: see `the_cut_is_ticked_for_a_seller_never_for_a_buyer`).
+    let mut said = frame("faisal", "q.n1", "none", "peshgi");
     said["words"] = json!([{"key": "reason", "value": "pichle baqaye mein se kat jaye"}]);
     let reply = say(
         &b.h,
-        "mani ko 5000 peshgi, pichle baqaye mein se kat jaye",
+        "faisal ko 5000 peshgi, pichle baqaye mein se kat jaye",
         vec![said],
     );
     let card = card_of(&reply);
@@ -1301,4 +1302,190 @@ fn a_kar_do_line_with_nothing_saved_is_new_unless_it_names_an_entry() {
         format!("a{}", b.ids["ehsan"]),
         "{card:#?}"
     );
+}
+
+/// RU-E01 (BK-E01), RU-E03: "A nahi B thi" and its Urdu form, and the Urdu "کر دیں", change the saved
+/// entry. The app reads them itself: no model is asked and no new card is made.
+#[test]
+fn a_number_nahi_the_other_thi_and_the_urdu_kar_dein_open_the_saved_entry() {
+    for (text, amount) in [
+        ("haroon ki aaj ki wasooli 10000 nahi 12000 thi", "12000"),
+        ("ہارون کی وصولی 10000 نہیں 12000 تھی", "12000"),
+        ("ہارون کی آج کی وصولی 15 ہزار کر دیں", "15000"),
+    ] {
+        let b = books();
+        saved_receipt(&b, "haroon", "10000");
+        let (reply, requests) = b.h.ask(text, None, Vec::new());
+        assert!(requests.is_empty(), "{text}: the model was called");
+        let card = card_of(&reply);
+        assert!(
+            card.edit.is_some() && card.entity_id.is_some(),
+            "{text}: {card:#?}"
+        );
+        assert_eq!(boxed(card, "amount"), amount, "{text}: {card:#?}");
+    }
+    // Nothing of that amount is saved: no such entry, never a new card.
+    let b = books();
+    saved_receipt(&b, "haroon", "7000");
+    let (reply, _) =
+        b.h.ask("haroon ki wasooli 10000 nahi 12000 thi", None, Vec::new());
+    assert!(reply.draft.is_none(), "{reply:#?}");
+    assert_eq!(
+        reply.edit_refusal.as_ref().map(|r| r.error.code),
+        Some(ErrorCode::ErrNotFound),
+        "{reply:#?}"
+    );
+}
+
+/// RU-E13: a new date for a saved entry is an edit of its date, and the date of a saved entry never
+/// changes (PRD FR-7.96): the reason is given, nothing is read and no card is made.
+#[test]
+fn a_new_date_for_a_saved_entry_is_refused_with_its_reason() {
+    for text in [
+        "haroon ki wasooli ki tareekh kal kar do",
+        "haroon ki wasooli ki date 12 kar do",
+    ] {
+        let b = books();
+        saved_receipt(&b, "haroon", "10000");
+        let (reply, requests) = b.h.ask(text, None, Vec::new());
+        assert!(requests.is_empty(), "{text}: the model was called");
+        assert_eq!(
+            reply.edit_refusal.as_ref().map(|r| r.error.code),
+            Some(ErrorCode::ErrEditDateFixed),
+            "{text}: {reply:#?}"
+        );
+    }
+}
+
+/// RU-W26: "aj" is "aaj". The card has today's date and does not ask it.
+#[test]
+fn aj_is_aaj() {
+    let b = books();
+    let reply = say(
+        &b.h,
+        "aj noman ny 21000 jama krwaye",
+        vec![with(
+            frame("noman", "q.n1", "took", "wasooli"),
+            "date",
+            json!("aj"),
+        )],
+    );
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+    assert!(card.questions.iter().all(|q| q.key != "date"), "{card:#?}");
+    assert_eq!(boxed(card, "date"), "2026-10-10", "{card:#?}");
+}
+
+/// RU-W06, BK-P04: a name that is spelt a little differently ("rahman" for "Rehman", "ehsaan" for
+/// "Ehsan") gets the card and the question "کیا مطلب" with the close names of the card's own side, even
+/// when a word of the name is a record by itself.
+#[test]
+fn a_misspelt_name_of_a_voucher_asks_the_close_names_of_its_side() {
+    let b = books();
+    // A buyer with the name of the seller: a payment never offers him.
+    let buyer_ehsan = account(&b.h, AccountType::Buyer, "احسان", "Ehsan");
+    let reply = say(
+        &b.h,
+        "ehsaan ko 12000 ada kr dya",
+        vec![frame("ehsaan", "q.n1", "gave", "adaigi")],
+    );
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Payment, "{card:#?}");
+    assert_eq!(boxed(card, "amount"), "12000", "{card:#?}");
+    let question = card
+        .questions
+        .iter()
+        .find(|q| q.key == "party")
+        .expect("asked");
+    assert_eq!(question.ask, "assistant-ask-meant", "{card:#?}");
+    let offered: Vec<&str> = question.choices.iter().map(|c| c.value.as_str()).collect();
+    assert_eq!(
+        offered,
+        [format!("a{}", b.ids["ehsan"])],
+        "{buyer_ehsan}: {card:#?}"
+    );
+    // "rahman" for "Rehman": a receipt, with the buyer offered.
+    let reply = say(
+        &b.h,
+        "abdul rahman ne dedh lakh ada kiye",
+        vec![frame("abdul rahman", "q.n1", "took", "adaigi")],
+    );
+    let card = card_of(&reply);
+    assert_eq!(boxed(card, "amount"), "150000", "{card:#?}");
+    let question = card
+        .questions
+        .iter()
+        .find(|q| q.key == "party")
+        .expect("asked");
+    assert_eq!(question.ask, "assistant-ask-meant", "{card:#?}");
+    assert!(
+        question
+            .choices
+            .iter()
+            .any(|c| c.value == format!("a{}", b.ids["abdul"])),
+        "{card:#?}"
+    );
+}
+
+/// BK-V04: "baqaye mein se kat jaye" ticks the cut for a seller only. A buyer's advance already takes
+/// off what the shop owes him, so nothing is ticked and the card can be saved.
+#[test]
+fn the_cut_is_ticked_for_a_seller_never_for_a_buyer() {
+    let b = books();
+    for (who, ticked) in [("mani", false), ("faisal", true)] {
+        let reply = say(
+            &b.h,
+            &format!("{who} ko 5000 peshgi, pichle baqaye mein se kat jaye"),
+            vec![with(
+                frame(who, "q.n1", "none", "peshgi"),
+                "words",
+                json!([{"key": "reason", "value": "pichle baqaye mein se kat jaye"}]),
+            )],
+        );
+        let card = card_of(&reply);
+        assert_eq!(card.action, DraftAction::Advance, "{who}: {card:#?}");
+        assert_eq!(
+            boxed(card, "take_off_balance") == "true",
+            ticked,
+            "{who}: {card:#?}"
+        );
+        // The cut words are no reason, for either.
+        assert_eq!(boxed(card, "reason"), "", "{who}: {card:#?}");
+    }
+}
+
+/// RU-W03, RU-V18: a spelling of the kind ("wasol") and money still to give ("peshgi deni hai") are
+/// writes whatever the model first thought: its first call is forced to `prepare_entry`.
+#[test]
+fn a_spelling_of_the_kind_and_money_still_to_give_force_the_write() {
+    let b = books();
+    for (text, who, amount, kind, direction, action) in [
+        (
+            "ans sy das hazar wasol kiye",
+            "ans",
+            "q.n1",
+            "wasooli",
+            "took",
+            DraftAction::Receipt,
+        ),
+        (
+            "ehsan ko peshgi deni hai",
+            "ehsan",
+            "",
+            "peshgi",
+            "gave",
+            DraftAction::Advance,
+        ),
+    ] {
+        let (reply, requests) = b.h.ask(
+            text,
+            None,
+            vec![model(vec![frame(who, amount, direction, kind)])],
+        );
+        let forced = requests
+            .first()
+            .and_then(|r| r["tool_choice"]["function"]["name"].as_str());
+        assert_eq!(forced, Some("prepare_entry"), "{text}: {requests:#?}");
+        assert_eq!(card_of(&reply).action, action, "{text}: {reply:#?}");
+    }
 }

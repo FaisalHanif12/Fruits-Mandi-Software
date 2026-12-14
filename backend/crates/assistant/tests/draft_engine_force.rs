@@ -71,9 +71,7 @@ fn a_write_in_any_tense_forces_the_first_call() {
         "naya bagh banao shah pur bagh theka 5 lakh",
         "bagh ki qist deni hai",
         "haroon sahab se 6000 ugrahi",
-        "saeed 5000",
         "ehsan bhai ko 5 hazar de diye",
-        "usman ke 5000",
         "bijli ka bill 3000",
         "safar ka kharcha",
         "ans ki wasooli 9000 kar do",
@@ -131,4 +129,57 @@ fn a_write_answered_in_text_is_tried_once_more_forced() {
         ],
     );
     assert_eq!(requests.len(), 2);
+}
+
+/// Plan 114 root round: only a clear write forces the first call. A message with no record and no
+/// word of a kind, or a command with no amount ("ans ka khata band kar do"), is the model's to
+/// answer in words.
+#[test]
+fn an_unclear_message_is_not_forced() {
+    for text in [
+        "asdkj qwe 123",
+        "partner share 60 40 kar do",
+        "ans ka khata band kar do",
+    ] {
+        let h = books();
+        let (_, requests) = h.ask(text, None, vec![text_reply()]);
+        assert_eq!(requests[0]["tool_choice"], "auto", "{text}");
+    }
+}
+
+/// A frame with nothing in it is never a card that waits for a type, a party and an amount: it is
+/// refused, so the model answers in words (X10, X13, X16), or the app reads a record and the one
+/// amount of his words (W48).
+#[test]
+fn a_frame_with_nothing_in_it_is_refused_or_read_from_his_words() {
+    let blank = frame("", "");
+    let h = books();
+    h.runtime.set_local(false);
+    let (reply, requests) = h.ask(
+        "asdkj qwe 123",
+        None,
+        vec![prepare(std::slice::from_ref(&blank)), text_reply()],
+    );
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert!(reply.draft.is_none() && reply.list.is_none(), "{reply:#?}");
+
+    // A frame with nothing beside a real one is dropped: one receipt, no list of two (X05).
+    let h = books();
+    h.runtime.set_local(false);
+    let mut receipt = frame("akram", "q.n1");
+    receipt["kind"] = json!("wasooli");
+    receipt["direction"] = json!("took");
+    let (reply, _) = h.ask(
+        "akram ka bakaya batao aur 5000 wasooli likh do",
+        None,
+        vec![prepare(&[receipt, blank])],
+    );
+    assert!(reply.list.is_none(), "{reply:#?}");
+    let card = reply.draft.as_ref().expect("the receipt");
+    assert!(
+        card.fields
+            .iter()
+            .any(|f| f.key == "amount" && f.text == "5000"),
+        "{card:#?}"
+    );
 }

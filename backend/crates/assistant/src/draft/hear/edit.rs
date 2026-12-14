@@ -280,7 +280,7 @@ words!(percent_words, ["percent", "pct", "fisad", "feesad", "فیصد"]);
 words!(naam_words, ["naam", "nam", "name", "نام"]);
 words!(english_words, ["english", "angrezi", "inglish", "انگریزی"]);
 words!(urdu_words, ["urdu", "اردو"]);
-words!(today_words, ["aaj", "today", "آج"]);
+words!(today_words, ["aaj", "aj", "today", "آج"]);
 words!(yesterday_words, ["kal", "yesterday", "کل"]);
 // A day said by a distance, a week day or a month name: the app does not work it out.
 words!(
@@ -475,6 +475,13 @@ words!(
 );
 // "5000 nahi 6000 wasooli" with no word of an edit is a self-correction of a new entry.
 words!(plain_no_words, ["nahi", "nahin", "نہیں"]);
+// "10000 nahi 12000 thi": the words that say what it was, right after the amount it was.
+words!(
+    fact_words,
+    [
+        "thi", "tha", "the", "thee", "thay", "hai", "hain", "تھی", "تھا", "تھے", "ہے", "ہیں"
+    ]
+);
 // Words of the sentence that name nothing.
 words!(
     sentence_words,
@@ -1095,7 +1102,12 @@ fn date_change(toks: &[Token]) -> bool {
         let near = i.saturating_add(1)..i.saturating_add(5);
         let names_entry = near.clone().any(|j| is_in(toks, j, wali_words()));
         let has_value = near.clone().any(|j| {
-            at(toks, j).is_some_and(|t| has_digit(&t.raw) || edit_words().contains(&t.key))
+            at(toks, j).is_some_and(|t| {
+                has_digit(&t.raw)
+                    || edit_words().contains(&t.key)
+                    || today_words().contains(&t.key)
+                    || yesterday_words().contains(&t.key)
+            })
         });
         let asks = any(edit_words(), toks) || any(command_words(), toks);
         !names_entry && has_value && asks
@@ -1114,6 +1126,8 @@ fn name_words(toks: &[Token], used: &[bool]) -> Vec<String> {
                 || is_type_word(k)
                 || edit_words().contains(k)
                 || command_words().contains(k)
+                || set_words().contains(k)
+                || fact_words().contains(k)
                 || trailing_command().contains(k)
                 || filler_words().contains(k)
                 || link_words().contains(k)
@@ -1411,10 +1425,22 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
     let money_kind = matches!(&target, Target::Entries(kinds) if kinds.iter().all(|kind| {
         matches!(kind, DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance)
     }));
+    // "10000 nahi 12000 thi": what it was, and what it is. Said of a saved entry, never a new one.
+    let fact_correction = toks.iter().enumerate().any(|(i, t)| {
+        let to = end_of_number(&toks, i);
+        is_amount_token(t)
+            && is_in(&toks, to, plain_no_words())
+            && toks.iter().enumerate().skip(to).any(|(j, o)| {
+                is_amount_token(o) && is_in(&toks, end_of_number(&toks, j), fact_words())
+            })
+    });
+    let date_changes = date_change(&toks);
     let known = number_said
         || of_entry
         || edit_word
         || replaces
+        || fact_correction
+        || date_changes
         || ko_set
         || (money_kind && one_amount && sets_an_entry(&toks))
         || adds;
@@ -1440,7 +1466,10 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
         }
         let to = end_of_number(&toks, i);
         // "10000 wali", "10000 ki jagah", "10000 nahi": the amount it has now.
-        let self_correction = is_in(&toks, to, plain_no_words()) && !edit_word && !closes_with_set;
+        let self_correction = is_in(&toks, to, plain_no_words())
+            && !edit_word
+            && !closes_with_set
+            && !fact_correction;
         self_corrected |= self_correction;
         let is_old = is_in(&toks, to, wali_words()) || (is_instead(&toks, to) && !self_correction);
         if is_old && old_amount.is_none() {
@@ -1617,6 +1646,62 @@ mod tests {
         ] {
             assert!(!corrects_an_amount(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_number_nahi_the_other_thi_changes_one_that_is_saved() {
+        for (text, name) in [
+            ("haroon ki aaj ki wasooli 10000 nahi 12000 thi", "haroon"),
+            ("ہارون کی وصولی 10000 نہیں 12000 تھی", "ہارون"),
+            ("ہارون کی آج کی وصولی 10000 نہیں 12000 ہے", "ہارون"),
+        ] {
+            let r = hear_edit(text).unwrap_or_else(|| panic!("{text}"));
+            assert!(matches!(r.target, Target::Entries(_)), "{text}: {r:?}");
+            assert_eq!(r.old_amount, Some(10000), "{text}: {r:?}");
+            assert_eq!(r.said.value.as_deref(), Some("12000"), "{text}: {r:?}");
+            assert_eq!(r.words, [name], "{text}: {r:?}");
+        }
+        // Said while writing a new one, it stays the new entry.
+        assert!(hear_edit("haroon se 5000 nahi 6000 wasooli").is_none());
+        assert!(hear_edit("ہارون سے 5000 نہیں 6000 وصولی").is_none());
+    }
+
+    #[test]
+    fn the_urdu_kar_do_and_a_date_change_are_edits() {
+        for text in [
+            "ہارون کی آج کی وصولی 15 ہزار کر دیں",
+            "ہارون کی آج کی وصولی 15 ہزار کر دو",
+        ] {
+            let r = hear_edit(text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!(r.words, ["ہارون"], "{text}: {r:?}");
+            assert_eq!(r.said.value.as_deref(), Some("15000"), "{text}: {r:?}");
+            assert_eq!(r.day, Some(Day::Today), "{text}: {r:?}");
+        }
+        for text in [
+            "haroon ki wasooli ki tareekh kal kar do",
+            "haroon ki wasooli ki date 12 kar do",
+            "ہارون کی وصولی کی تاریخ کل کر دو",
+        ] {
+            let r = hear_edit(text).unwrap_or_else(|| panic!("{text}"));
+            assert!(r.said.date_change, "{text}: {r:?}");
+            assert_eq!(r.number, None, "{text}: {r:?}");
+            assert_eq!(r.said.value, None, "{text}: {r:?}");
+            assert_eq!(r.words.len(), 1, "{text}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_spelling_of_the_kind_or_money_still_to_give_is_a_write() {
+        use crate::draft::prepare::is_a_write;
+        for text in [
+            "ans sy das hazar wasol kiye",
+            "ehsan ko peshgi deni hai",
+            "ans se wasooli leni hai",
+        ] {
+            assert!(is_a_write(text), "{text}");
+        }
+        assert!(!is_a_write("ehsan ki peshgi kitni deni hai?"));
+        assert!(!is_a_write("ehsan ka bakaya"));
     }
 
     #[test]

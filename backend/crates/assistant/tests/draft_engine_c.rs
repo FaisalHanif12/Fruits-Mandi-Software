@@ -1151,3 +1151,40 @@ fn a_cost_that_waits_takes_the_garden_named_once() {
     );
     assert!(waiting[0].fields.iter().any(|f| f.text == "2500"));
 }
+
+/// RU-P32: "beopari ko 20k diye" names no one, only a side. The card is an ادائیگی that asks the
+/// party: "beopari" is no name to look for, and no card that asks the type.
+#[test]
+fn a_side_word_with_a_way_is_a_payment_that_asks_the_party() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    let model = one_entry_reply(json!({"who": "", "amount": "q.n1", "direction": "gave",
+        "kind": "adaigi", "step": "", "role": "", "date": "", "entry": "",
+        "words": [{"key": "party", "value": "beopari"}]}));
+    let (reply, _) = h.ask("beopari ko 20k diye", None, vec![model]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Payment, "{card:#?}");
+    assert_eq!(text(card, "amount"), "20000");
+    assert_eq!(card.missing, vec!["party"], "{card:#?}");
+    let question = card.question.as_ref().expect("the party question");
+    assert!(question.choices.is_empty(), "{question:#?}");
+}
+
+/// RU-G15: a garden he names that is in no record is "not found" with no button of an unrelated
+/// open garden, and the only open one is not taken for it.
+#[test]
+fn an_unknown_garden_is_not_found_and_offers_no_unrelated_garden() {
+    let h = Harness::over(world::world());
+    h.runtime.set_local(false);
+    make_garden(&h, "پمپ والا باغ", "Pump Wala Bagh");
+    let model = one_entry_reply(json!({"who": "shah pur bagh", "amount": "q.n1",
+        "direction": "none", "kind": "bagh", "step": "qist", "role": "", "date": "", "entry": "",
+        "words": []}));
+    let (reply, _) = h.ask("shah pur bagh ki qist 50000", None, vec![model]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::GardenInstallment, "{card:#?}");
+    assert!(text(card, "garden").is_empty(), "{card:#?}");
+    assert_eq!(card.missing.first().map(String::as_str), Some("garden"));
+    let question = card.question.as_ref().expect("the garden question");
+    assert!(question.choices.is_empty(), "{question:#?}");
+}
