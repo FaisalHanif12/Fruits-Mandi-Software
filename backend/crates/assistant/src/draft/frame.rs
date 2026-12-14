@@ -583,9 +583,7 @@ fn fold_trip_freight(frames: &mut Vec<Frame>) {
         f.kind == Kind::Safar
             && f.step == Step::Cost
             && !f.amount.is_empty()
-            && f.words
-                .iter()
-                .any(|(key, value)| key == "reason" && hear::says_freight(value))
+            && f.words.iter().any(|(_, value)| hear::says_freight(value))
     };
     let buys = |f: &Frame| {
         f.kind == Kind::Safar
@@ -1191,5 +1189,18 @@ mod tests {
                 .contains(&("kiraya".to_owned(), "q.n3".to_owned())),
             "{frames:?}"
         );
+        // BK-T01: the freight word may stand in the box of a head.
+        let mut buy = frame("", "", "safar");
+        buy["step"] = json!("purchase");
+        buy["words"] = json!([{"key": "item", "value": "saib"}, {"key": "qty", "value": "q.n1"}]);
+        let mut cost = frame("", "q.n3", "safar");
+        cost["step"] = json!("cost");
+        cost["words"] = json!([{"key": "head", "value": "kiraya"}]);
+        let frames = frames_of(
+            &json!({"entries": [buy, cost]}),
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+        )
+        .unwrap();
+        assert_eq!(frames.len(), 1, "{frames:?}");
     }
 }

@@ -116,11 +116,13 @@ pub(super) fn decide(
     } else {
         Kind::Unnamed
     };
-    // A khata or a partner's money with no way written: the words say it ("nikale", "dala").
-    let said = if frame.direction == Direction::None
-        && matches!(frame.kind, Kind::AlagKhata | Kind::Sarmaya)
-    {
-        way_of(question)
+    // A khata or a partner's money: his words say the way ("nikale" is out, "dala" is in) and win
+    // over the model's, which said "took" for "ans ke alag khate se 3000 nikale" (BK-A01).
+    let said = if matches!(frame.kind, Kind::AlagKhata | Kind::Sarmaya) {
+        match way_of(question) {
+            Direction::None => frame.direction,
+            from_words => from_words,
+        }
     } else {
         frame.direction
     };
@@ -179,10 +181,17 @@ fn prefer_of(frame: &Frame) -> Option<Who> {
 
 /// The way the money went, from his words: in for "aaye", "dala"; out for "nikale", "diye".
 fn way_of(question: &str) -> Direction {
-    match (
-        says(question, &CAME) || says(question, &PUT_IN),
-        says(question, &WENT),
-    ) {
+    // "diye" depends on the word beside it: "usman ne 50000 diye" is money in, "usman ko 50000 diye"
+    // and "khate se 3000 diye" are money out. "nikale" is out whoever says it.
+    let out_word = says(question, &TOOK_OUT);
+    let given = says(question, &GIVEN);
+    let ne = says(question, &NE);
+    let ko_se = says(question, &KO_SE);
+    // "ne" with "ko" or "se" in one message says nothing: the model's way stays.
+    let came =
+        says(question, &CAME) || says(question, &PUT_IN) || (given && ne && !ko_se && !out_word);
+    let went = out_word || (given && !ne && ko_se);
+    match (came, went) {
         (true, false) => Direction::Took,
         (false, true) => Direction::Gave,
         _ => Direction::None,
@@ -217,18 +226,22 @@ const PUT_IN: [&str; 8] = [
     "ڈالے",
     "لگایا",
 ];
-const WENT: [&str; 10] = [
+/// "nikale": money taken out, whoever says it.
+const TOOK_OUT: [&str; 9] = [
     "nikale",
     "nikala",
     "nikali",
+    "nikaale",
+    "nikaala",
+    "nikaal",
     "nikal",
     "nikalo",
-    "diye",
-    "diya",
-    "dia",
     "نکالے",
-    "دیے",
 ];
+/// "diye": out for "X ko diye" or "khate se diye", in for "X ne diye".
+const GIVEN: [&str; 4] = ["diye", "diya", "dia", "دیے"];
+const NE: [&str; 2] = ["ne", "نے"];
+const KO_SE: [&str; 4] = ["ko", "se", "کو", "سے"];
 /// "pichle baqaye mein se kat jaye": the words of a cut from the old balance.
 const BALANCE: [&str; 8] = [
     "baqaya",

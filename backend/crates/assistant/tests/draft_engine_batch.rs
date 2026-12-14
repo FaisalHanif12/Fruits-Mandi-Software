@@ -219,6 +219,17 @@ fn the_named_kind_picks_the_record_and_his_words_set_the_way() {
     );
     assert_eq!(boxed(card, "amount"), "3000");
 
+    // BK-A01: the model said "took" for money taken OUT. His word "nikale" says out and wins.
+    let wrong_way = with(
+        frame("ans", "q.n1", "took", "alag_khata"),
+        "role",
+        json!("khata"),
+    );
+    let reply = say(&b.h, "ans ke alag khate se 3000 nikale", vec![wrong_way]);
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::KhataOut, "{card:#?}");
+    assert_eq!(boxed(card, "amount"), "3000");
+
     // "alag khate main ans ke 8000 aaye kiraye ki wajah se": the same khata, in.
     let mut said = with(
         frame("ans", "q.n1", "took", "alag_khata"),
@@ -498,6 +509,81 @@ fn a_misspelt_partner_asks_what_he_meant() {
         .expect("asks");
     assert_eq!(question.ask, "assistant-ask-meant", "{card:#?}");
     assert_eq!(question.choices[0].value, format!("s{usman}"), "{card:#?}");
+}
+
+/// The lead 15-12-2026: "diye" is in or out by the word beside it, never alone. "X ne ... diye" is
+/// money X put in, "X ko ... diye" and "khate se ... diye" are money out. Anything else is the
+/// model's way. "nikale" is out whoever says it (BK-A01).
+#[test]
+fn diye_is_in_or_out_by_the_word_beside_it() {
+    let b = books();
+    world::new_partner(&b.h.world.env, &b.h.world.owner, "عثمان", "Usman");
+    // "usman ne 50000 diye": the partner put it in, whatever way the model wrote.
+    for way in ["gave", "none", "took"] {
+        let reply = say(
+            &b.h,
+            "usman ne 50000 diye",
+            vec![frame("usman", "q.n1", way, "sarmaya")],
+        );
+        let card = card_of(&reply);
+        assert_eq!(card.action, DraftAction::CapitalIn, "{way}: {card:#?}");
+        assert_eq!(boxed(card, "amount"), "50000", "{way}");
+    }
+    // "ans ne alag khate mein 3000 diye": money into the khata.
+    for way in ["gave", "none"] {
+        let said = with(
+            frame("ans", "q.n1", way, "alag_khata"),
+            "role",
+            json!("khata"),
+        );
+        let reply = say(&b.h, "ans ne alag khate mein 3000 diye", vec![said]);
+        let card = card_of(&reply);
+        assert_eq!(card.action, DraftAction::KhataIn, "{way}: {card:#?}");
+        assert_eq!(boxed(card, "amount"), "3000", "{way}");
+    }
+    // "ans ke alag khate se 3000 diye" is out, whatever the model wrote.
+    for way in ["took", "none"] {
+        let said = with(
+            frame("ans", "q.n1", way, "alag_khata"),
+            "role",
+            json!("khata"),
+        );
+        let reply = say(&b.h, "ans ke alag khate se 3000 diye", vec![said]);
+        let card = card_of(&reply);
+        assert_eq!(card.action, DraftAction::KhataOut, "{way}: {card:#?}");
+    }
+    // "usman ko 50000 diye": out. Both "ne" and "se" in one message say nothing: the model's way.
+    let reply = say(
+        &b.h,
+        "usman ko 50000 diye",
+        vec![frame("usman", "q.n1", "took", "sarmaya")],
+    );
+    // No word says capital, so the app may ask what the money was: it is money out, never capital in.
+    let action = card_of(&reply).action;
+    assert!(
+        matches!(
+            action,
+            DraftAction::CapitalOut | DraftAction::PersonalExpense
+        ),
+        "{reply:#?}"
+    );
+    let reply = say(
+        &b.h,
+        "usman ko 50000 sarmaya diye",
+        vec![frame("usman", "q.n1", "took", "sarmaya")],
+    );
+    assert_eq!(
+        card_of(&reply).action,
+        DraftAction::CapitalOut,
+        "{reply:#?}"
+    );
+    let said = with(
+        frame("ans", "q.n1", "took", "alag_khata"),
+        "role",
+        json!("khata"),
+    );
+    let reply = say(&b.h, "ans ne alag khate se 3000 diye", vec![said]);
+    assert_eq!(card_of(&reply).action, DraftAction::KhataIn, "{reply:#?}");
 }
 
 /// The lead 12-12-2026: a garden write-off, a trip close and money back on an expense head are no
