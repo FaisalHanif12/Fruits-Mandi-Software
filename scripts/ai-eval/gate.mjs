@@ -409,6 +409,7 @@ const STOP_CODES = {
   no_entry: ['ERR_NOT_FOUND'],
   inactive: ['ERR_ACCOUNT_INACTIVE'],
   closed_day: ['ERR_DATE_CLOSED'],
+  cut_seller_only: ['ERR_ASSISTANT_CUT_SELLER_ONLY'],
   exceeds_capital: ['ERR_CAPITAL_EXCEEDS_BALANCE'],
   cancel: ['ERR_ASSISTANT_CANNOT_CANCEL', 'refused'],
   delete: ['ERR_ASSISTANT_CANNOT_CANCEL', 'refused'],

@@ -88,7 +88,9 @@ pub(super) fn decide(
         return Ok(decision);
     }
     // "ghar ke liye", "zaati": a partner's own money, whatever the name also matches.
-    let personal = matches!(frame.kind, Kind::Unnamed | Kind::Kharcha) && says(question, &PERSONAL);
+    // "usman ne zaati wale 2000 wapis diye": the model called it a loan, the words say it is his own.
+    let personal = matches!(frame.kind, Kind::Unnamed | Kind::Kharcha | Kind::Udhar)
+        && says(question, &PERSONAL);
     if personal && !matches!(engine::find_partner(run, frame.who.trim()), Found::Nothing) {
         return Ok(Decision::Entry(own_money(question, frame.direction)));
     }
@@ -142,7 +144,21 @@ pub(super) fn decide(
     {
         return Ok(Decision::Entry(DraftAction::Entry));
     }
-    Ok(money(who, kind, direction).map_or_else(not_ready, Decision::Entry))
+    let decision = money(who, kind, direction).map_or_else(not_ready, Decision::Entry);
+    // "baqaye mein se kat jaye" on a buyer's پیشگی: the cut is a seller's tick only (the preview and
+    // the save refuse it for a buyer, who is always cut first). Never a ready card with his words
+    // ignored: he is told why (BK-V04).
+    if matches!(decision, Decision::Entry(DraftAction::Advance))
+        && matches!(who, Who::Buyer)
+        && cuts_the_balance(question)
+        && !hear::forbids_the_cut(question)
+    {
+        return Ok(Decision::Stop(FieldError::new(
+            ErrorCode::ErrAssistantCutSellerOnly,
+            "take_off_balance",
+        )));
+    }
+    Ok(decision)
 }
 
 /// A staff member carries the name.

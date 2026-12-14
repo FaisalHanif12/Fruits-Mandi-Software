@@ -537,6 +537,10 @@ pub enum ErrorCode {
     /// A person of ادھار رقم was named, but the name is a staff member (plan 114 17.6): no card.
     /// Field `person`.
     ErrAssistantStaffNotLent,
+    /// "baqaye mein se kat jaye" was said on the پیشگی of a buyer (plan 114): the balance cut is a
+    /// seller's tick only, and the save refuses it for a buyer (`ERR_FORMAT_INVALID`). No card.
+    /// Money given to a buyer is saved as cash lent. Field `take_off_balance`.
+    ErrAssistantCutSellerOnly,
     /// The chat cannot make this entry: it is made on its full form (a garden write-off, a trip
     /// close, money coming back on an expense head). Field `type`. The reply carries the screen.
     ErrAssistantFormOnly,
@@ -585,7 +589,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 196] = [
+    pub const ALL: [ErrorCode; 197] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -770,6 +774,7 @@ impl ErrorCode {
         ErrorCode::ErrAssistantNoOpenTrip,
         ErrorCode::ErrAssistantNoOpenGarden,
         ErrorCode::ErrAssistantStaffNotLent,
+        ErrorCode::ErrAssistantCutSellerOnly,
         ErrorCode::ErrAssistantFormOnly,
         ErrorCode::ErrDraftAlreadySaved,
         ErrorCode::ErrSecretInQuestion,

@@ -1432,26 +1432,45 @@ fn a_misspelt_name_of_a_voucher_asks_the_close_names_of_its_side() {
 #[test]
 fn the_cut_is_ticked_for_a_seller_never_for_a_buyer() {
     let b = books();
-    for (who, ticked) in [("mani", false), ("faisal", true)] {
-        let reply = say(
-            &b.h,
-            &format!("{who} ko 5000 peshgi, pichle baqaye mein se kat jaye"),
-            vec![with(
-                frame(who, "q.n1", "none", "peshgi"),
-                "words",
-                json!([{"key": "reason", "value": "pichle baqaye mein se kat jaye"}]),
-            )],
-        );
-        let card = card_of(&reply);
-        assert_eq!(card.action, DraftAction::Advance, "{who}: {card:#?}");
-        assert_eq!(
-            boxed(card, "take_off_balance") == "true",
-            ticked,
-            "{who}: {card:#?}"
-        );
-        // The cut words are no reason, for either.
-        assert_eq!(boxed(card, "reason"), "", "{who}: {card:#?}");
-    }
+    // A buyer is told why, with no card: his cut words are never ignored in a ready card.
+    let reply = say(
+        &b.h,
+        "mani ko 5000 peshgi, pichle baqaye mein se kat jaye",
+        vec![with(
+            frame("mani", "q.n1", "none", "peshgi"),
+            "words",
+            json!([{"key": "reason", "value": "pichle baqaye mein se kat jaye"}]),
+        )],
+    );
+    assert!(reply.draft.is_none(), "{reply:#?}");
+    let refusal = reply.edit_refusal.as_ref().expect("the reason");
+    assert_eq!(
+        refusal.error.code,
+        ErrorCode::ErrAssistantCutSellerOnly,
+        "{reply:#?}"
+    );
+    assert_eq!(refusal.error.field, "take_off_balance", "{reply:#?}");
+    // His peshgi with no cut words is a card as before.
+    let reply = say(
+        &b.h,
+        "mani ko 5000 peshgi",
+        vec![frame("mani", "q.n1", "none", "peshgi")],
+    );
+    assert_eq!(card_of(&reply).action, DraftAction::Advance, "{reply:#?}");
+    // A seller gets the cut ticked, and the cut words are no reason.
+    let reply = say(
+        &b.h,
+        "faisal ko 5000 peshgi, pichle baqaye mein se kat jaye",
+        vec![with(
+            frame("faisal", "q.n1", "none", "peshgi"),
+            "words",
+            json!([{"key": "reason", "value": "pichle baqaye mein se kat jaye"}]),
+        )],
+    );
+    let card = card_of(&reply);
+    assert_eq!(card.action, DraftAction::Advance, "{card:#?}");
+    assert_eq!(boxed(card, "take_off_balance"), "true", "{card:#?}");
+    assert_eq!(boxed(card, "reason"), "", "{card:#?}");
 }
 
 /// RU-W03, RU-V18: a spelling of the kind ("wasol") and money still to give ("peshgi deni hai") are

@@ -1268,11 +1268,36 @@ pub(super) fn before_wala(name: &str) -> (String, String) {
 /// The name without the word that says what he is ("boon gahaq" is "boon", a buyer; "sharif kisan"
 /// is "sharif", a seller). A name that is only such words stays as it is.
 pub(super) fn without_role_words(name: &str) -> (String, Option<&'static str>) {
+    role_words_of(name, true)
+}
+
+/// The name without a "wala" that ends it ("chak barah wala" is "chak barah"): it points at the
+/// place and is no word of its name. A name that is only that word stays as it is.
+pub(super) fn without_last_wala(name: &str) -> String {
+    let mut parts: Vec<&str> = name.split_whitespace().collect();
+    if parts.len() >= 2
+        && parts
+            .last()
+            .is_some_and(|last| wala_words().contains(&key(last)))
+    {
+        parts.pop();
+    }
+    parts.join(" ")
+}
+
+/// The same for the name of a garden or a trip: only a word of a buyer or a seller goes. Every place
+/// word stays ("chak barah wala" is a name, never "chak").
+pub(super) fn without_buyer_seller_words(name: &str) -> (String, Option<&'static str>) {
+    role_words_of(name, false)
+}
+
+fn role_words_of(name: &str, trade: bool) -> (String, Option<&'static str>) {
     let mut role = None;
     let mut parts: Vec<&str> = name.split_whitespace().collect();
     // "malik akram sabzi wala": what he sells is no part of his name, and "wala" goes with it. The
     // name keeps the person words; he is a seller.
-    if parts.len() >= 3
+    if trade
+        && parts.len() >= 3
         && parts
             .last()
             .is_some_and(|last| wala_words().contains(&key(last)))
@@ -1288,7 +1313,7 @@ pub(super) fn without_role_words(name: &str) -> (String, Option<&'static str>) {
             if buyer_words().contains(&k) {
                 role = Some("buyer");
                 false
-            } else if seller_words().contains(&k) || trader_words().contains(&k) {
+            } else if seller_words().contains(&k) || (trade && trader_words().contains(&k)) {
                 role = Some("seller");
                 false
             } else {

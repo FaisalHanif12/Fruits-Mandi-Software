@@ -43,6 +43,9 @@ err-assistant-staff-not-lent = ملازم ہے، { -adhar-raqam } والا نہ�
 # No card: a garden write-off, a trip close or money back on an expense head is made only on its own screen (plan 114 18).
 # review: pending
 err-assistant-form-only = یہ اندراج چیٹ سے نہیں ہوتا۔ مکمل فارم میں کریں۔
+# No card: "cut from the balance" is only for a seller's advance; money given to a buyer is money lent (plan 114 18).
+# review: pending
+err-assistant-cut-seller-only = کٹوتی صرف { -beopari } کی { -peshgi } میں ہوتی ہے۔ { -gahak } کو دی گئی رقم { -adhar-raqam } کے طور پر لکھی جائے گی۔
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending

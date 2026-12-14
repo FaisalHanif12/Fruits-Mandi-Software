@@ -45,6 +45,9 @@ err-assistant-staff-not-lent = This is a staff member, not a { -adhar-raqam } pe
 # No card: a garden write-off, a trip close or money back on an expense head is made only on its own screen (plan 114 18).
 # review: pending
 err-assistant-form-only = The chat cannot make this entry. Use the full form.
+# No card: "cut from the balance" is only for a seller's advance; money given to a buyer is money lent (plan 114 18).
+# review: pending
+err-assistant-cut-seller-only = A balance cut is only for a { -beopari }'s { -peshgi }. Money given to a { -gahak } is saved as { -adhar-raqam }.
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending
