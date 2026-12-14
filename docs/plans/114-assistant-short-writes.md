@@ -435,3 +435,16 @@ Where each stood, to resume exactly from here on START:
 - Lead ruling N34/N37: role words ("sabzi wala", "adda", "adda wala", "bayopari") are never part of a new name. They hint the role only.
 - backend-d: edits read by the app ("A nahi B thi", Urdu form, date change), never a read or a new card; near names in vouchers always asked; "aj" = aaj; V04.
 - Then robustness: two full live runs (bank and break), Umar at the Mac.
+
+### Root round live results (commit 5ba7027d, 14-12-2026)
+
+| Run | Right | Critical | High | Cost | p50 / p95 |
+|---|---|---|---|---|---|
+| Bank 1 (live-2026-12-14T12-19-39) | 331/349 (94.8%) | 2 | 16 | $0.057 | 3.7 s / 8.2 s |
+| Break (live-2026-12-14T12-25-55) | 67/72 (93.1%) | 1 | 4 | $0.014 | 3.7 s / 7.3 s |
+| Bank 2 (live-2026-12-14T12-27-25) | 330/349 (94.6%) | 5 | 14 | $0.049 | 3.5 s / 8.1 s |
+
+- Wrong in both bank runs: Critical G09, G22 (new garden name loses words); High L15, S15, W28, N11, N29, M16, S08, X10.
+- One run only: K18, T11, X05 (Critical); E07, G05, K11, K27, K33, N13, N33, P14, M13, T12, W27, W51, X07, X18 (High).
+- Break: V04 (Critical, cut tick lost); K04, G04, T01, M06 (High).
+- Target 90% met. 0 Critical and 0 High not met.
