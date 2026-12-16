@@ -513,3 +513,31 @@ Each teammate puts its new tests in its own new file: `tests/every_box_1.rs` to 
 **Minor rows.** Most are allowed by the bank ("may ask ...") or by Umar's own rule (a near name is always asked: W21, W25, V14, Y rows). They are not failures. Drop a minor question only where the fact is certain: `ans` in a وصولی is the buyer Ans, for example, is not certain when an الگ کھاتہ has the same name.
 
 **Checks.** Each teammate runs its own test file, the touched test files and the replay. Only `backend` runs the whole crate, once, when all four are done.
+
+## 20. Every card can be finished and saved (Umar's bug, 17-12-2026)
+
+**Bug.** "aik bijli ka kharcha add krdo" asks "بجلی: کتنی رقم؟". Umar typed 30000 and محفوظ کریں stayed locked. `DraftQuestion.tsx` sends a typed answer only on Enter (form submit). Nothing on the card says so, so to the card the amount is still missing. Every question with a typed box has this, on the single card and on list rows. `NameQuestion.tsx` is the same kind.
+
+**Why no test caught it.** Every unit test that types an answer also presses Enter. The live bank scores the first card only, never the answer and the save.
+
+**Rule (FR-7.98, FR-7.99).** What he typed counts. He never has to know about Enter.
+
+1. While a question box holds text, محفوظ کریں is pressable (if nothing else blocks it). Save, or F10, first sends every typed answer that is not sent yet, in order, then goes on.
+2. If every typed amount is plain digits (what he sees is what is saved), the card is complete and there is no warning and no "is this right?", the same press saves. One press, one entry.
+3. Otherwise (text such as "30 hazar" or "dhai lakh", a warning, a near name, a refusal, another question) the press does not save. The card shows what was read, and he presses Save again. The app never saves a figure he has not seen.
+4. Enter works as before. Leaving the box (Tab, or a click elsewhere) also sends the answer.
+5. An answer is never sent twice, and a double press never saves twice (NFR-REL-1). Text he changes while an answer is on its way is not lost.
+6. Save never looks dead with no reason: while it is locked, the card says in one short line what is missing.
+
+**Tasks**
+
+| # | Task | Owner |
+|---|---|---|
+| F1 | The rule above on the single card, the list rows and the name question; words in ur and en | frontend |
+| F2 | Audit: every card form and every question kind (typed, buttons, names, reason, sign, partner code, date, shares, list row, edit card, queued entry) finished with the mouse only, and with the keyboard without Enter. Fix what is stuck | frontend |
+| Q1 | Backend end to end: for every bank row whose card asks something, give the missing answers through `assistant_draft_answer`, save through the real service, and check the saved row, the amount and the balanced journal | robustness |
+| Q2 | Frontend end to end: the same on the real components, mouse only, both languages, all card kinds; a test fails if a filled card cannot be saved | robustness |
+
+Q1 and Q2 are tests for this bug class, not the review gate.
+
+**Acceptance.** Umar's exact case in both languages: type 30000, click محفوظ کریں once, one shop expense of 30,000 under بجلی is saved. No card kind can be left filled and unsavable.
