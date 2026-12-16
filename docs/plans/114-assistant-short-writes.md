@@ -494,3 +494,22 @@ Where each stood, to resume exactly from here on START:
 3. A unit or engine test for E2, E3 and E4, each with the model's wording varied.
 4. Touched test files, then `cargo test -p mandi-assistant` once, fmt and clippy clean.
 5. The lead then runs one live bank (about $0.05).
+
+### 19.1 All failures, four teammates (Umar, 17-12-2026)
+
+Umar: fix every failure, also the older ones; run agents in parallel. This widens E5 to every row that was Critical or High in any saved run. A row fixed before must stay fixed in every replay.
+
+All code paths are under `backend/crates/assistant/src/`. One owner per file. A fix that belongs in another owner's file goes to that owner as a message with the row, the saved call and the cause.
+
+| Teammate | Files | Rows |
+|---|---|---|
+| backend | draft/frame.rs, prepare.rs, keys.rs, tests/robustness_real_user.rs, gate.mjs (replay only) | E1, E2 (M15), E3 shared step, E4; A01 A03 K08 K15 L02 N30 P32 S02 |
+| backend-2 | draft/hear.rs, hear/ventures.rs, hear/more.rs, edit_ventures.rs | gardens and trips: G05 G07 G09 G15 G16 G20 G22 T02 T11 T12 T19, BK-G04 BK-T01 BK-T03; BK-A01 |
+| backend-3 | run.rs, runtime.rs, draft/hear/guards.rs, hear/edit.rs, edit.rs, stops.rs | refusals, edits, reads, no answer: X05 X07 X08 X10 X13 X16 X18, E03 E07 E09 E13, W28 W51 P14 P33 N33, BK-K04 BK-L04 BK-M06 BK-E01 BK-V04 |
+| backend-4 | draft/engine.rs, decide.rs, list.rs, resolve.rs, find.rs, phase_b.rs, phase_c.rs, close.rs, state.rs, action.rs, mod.rs | parties, lists, new accounts: S08 S15 L15 W27 M04 M13 M16 K11 K14 K18 K27 K33 N10 N11 N13 N29 N34 N37, BK-L05 BK-M05 |
+
+Each teammate puts its new tests in its own new file: `tests/every_box_1.rs` to `every_box_4.rs`.
+
+**Minor rows.** Most are allowed by the bank ("may ask ...") or by Umar's own rule (a near name is always asked: W21, W25, V14, Y rows). They are not failures. Drop a minor question only where the fact is certain: `ans` in a وصولی is the buyer Ans, for example, is not certain when an الگ کھاتہ has the same name.
+
+**Checks.** Each teammate runs its own test file, the touched test files and the replay. Only `backend` runs the whole crate, once, when all four are done.
