@@ -541,3 +541,9 @@ Each teammate puts its new tests in its own new file: `tests/every_box_1.rs` to 
 Q1 and Q2 are tests for this bug class, not the review gate.
 
 **Acceptance.** Umar's exact case in both languages: type 30000, click محفوظ کریں once, one shop expense of 30,000 under بجلی is saved. No card kind can be left filled and unsavable.
+
+## 21. More from Umar's own test (17-12-2026)
+
+1. **"usman name ki capital add krdo" asks which party.** Usman is a partner and is named. Right answer: سرمایہ جمع, partner عثمان, asks only the amount. "name ki", "naam ki", "ke naam pe", "ke naam se", "wale ki", "sahab", "bhai" are words around a name, never part of it and never a reason to ask. Owner: backend-4, with a line for backend (frame.rs) or backend-2 (hear.rs) where needed. It must work for every party kind, not only a partner.
+2. **The largest amount.** Today the assistant stops above 1 crore (FR-7.99) and every screen takes up to 1,000 crore (Code Standards, Money). Umar wants a maximum such as 5 crore. Waiting for his answer on where it applies. Nothing changes before that.
+3. **A fresh bank (Q3, robustness).** The 349 rows are now the rows we tune on, so their score is no longer an honest measure. Write 200 new messages in Umar's own style (`scripts/ai-eval/fresh-bank.tsv`): short, filler words, "krdo", no amount, "name ki", mixed script, misspelt, two things at once; every entry kind. The builders do not see it before its first live run. Each row says what must be on the card and what it may ask.
