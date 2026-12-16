@@ -454,3 +454,10 @@ Where each stood, to resume exactly from here on START:
 - Bank (live-2026-12-14T18-44-01): 338/349 (96.8%), Critical 0, High 11, $0.057, p50 3.6 s, p95 9.9 s. High: N10 N11 W27 W51 P33 L15 S15 S08 E09 M16 X10.
 - Break (live-2026-12-14T18-50-21): 62 of 72 ran; the OpenRouter key hit its $4.00 total limit (403) on BK-Y01 to Y10. Over the 62: 57 right, Critical 2 (A01 khata way wrong, T01 freight dropped), High 3 (K04, L04, T03). BK-V04 passes.
 - Next: backend fixes A01 and T01 (replay proof). Live recheck of the Y rows and A01, T01 when Umar raises the key limit.
+
+### Small live recheck (commit a04aff71, 17-12-2026)
+
+- 12 break rows only (BK-Y01 to Y10, BK-A01, BK-T01), live-2026-12-16T21-48-32: 12/12 right, 0 Critical, 0 High, $0.004.
+- The full bank was not rerun on a04aff71. Its last full run (3385bd7b) was 338/349, 0 Critical, 11 High.
+- Known gaps, High. Bank: N10 N11 W27 W51 P33 L15 S15 S08 E09 M16 X10. Break: K04 L04 T03.
+- Result folders are kept in ~/MandiEvalArchive (backend/target was cleaned at Umar's request).
