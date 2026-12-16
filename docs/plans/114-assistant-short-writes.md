@@ -470,3 +470,27 @@ Where each stood, to resume exactly from here on START:
 - Cause: the model puts the same fact in another box and the app reads only one box. Examples: the reason in "for" and not "reason" (A01, K15); the item in "words" and not "who" (N30); "usman" returned as "عثمان" is not matched (S02); the kind left empty though he typed "udhar" (L02) or "band kar do" (G16).
 - M15: the model sent the last amount (q.n6) twice, once with no name. The app gave the nameless row the name before it, so Abdul Rehman got 6000 that was Haroon's. Rule needed: one amount belongs to one row; a nameless row never takes a neighbour's name.
 - Next, if Umar agrees: fix these in the app against the saved replies of all four full runs (no credit), then one live run.
+
+## 19. Every-box round (Umar, 17-12-2026: "fix")
+
+**Goal.** The app gives the same right card however the model words its call. One backend teammate. No live run by the teammate.
+
+**Inputs.** Saved calls of four full bank runs in `~/MandiEvalArchive/ai-eval-real-user/`: live-2026-12-14T12-19-39, live-2026-12-14T12-27-25, live-2026-12-14T18-44-01, live-2026-12-16T21-52-14 (`results.json` holds each row's `calls`; `failures.tsv` the reasons). Expected answers: `scripts/ai-eval/real-user-bank.tsv`.
+
+**Tasks**
+
+- **E1 Replay.** One command replays the saved calls of a run through the current app code and scores it with `gate.mjs`. No network, no key. This is the measure for the round. `--retry` on a live run is not a measure.
+- **E2 One amount, one row (Critical, M15).** An amount token belongs to one entry. When a call uses it twice, the row with a name keeps it and the nameless twin is dropped. A nameless row never takes a neighbour's name: it asks. Two people who truly have equal amounts ("haroon 1000, mani 1000") are two tokens and stay two rows.
+- **E3 Read every box, then his words, before asking.** One shared step, not one patch per row. Before any question the app looks for the fact in every box of the call (`who`, every `words` key, `kind`, `step`), then in his own message. Covers: reason in "for" (A01, K15); item in "words" (N30); garden with extra words, amount sent as "rate" (G20); khata named in "head" (K08); kind or close left empty though he typed it (L02, G16); side word sent as a name (P32).
+- **E4 Names in either script.** A name the model returns in the other script matches the record (S02, "usman" returned as عثمان). Exact match after transliteration only. A near name still asks, as now.
+- **E5 Failed before too.** M16 S08 S15 X10 (all four runs), then K11 K33 N33 P14 T12 W27 W28.
+
+**Limits.** Never fill a box by guessing. If two boxes disagree, ask. G1 (no number dropped) stays. No prompt or D6 change. No expected value in the bank is changed; if one looks wrong, report it to the lead.
+
+**Acceptance**
+
+1. Replay of all four runs: 0 Critical in each; High rows listed, with a reason for each one left.
+2. No row that is right today in a replay becomes wrong.
+3. A unit or engine test for E2, E3 and E4, each with the model's wording varied.
+4. Touched test files, then `cargo test -p mandi-assistant` once, fmt and clippy clean.
+5. The lead then runs one live bank (about $0.05).
