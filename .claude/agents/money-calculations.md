@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 
 # Money Calculations Specialist (Mandi Software)
 
-Version 1.13, 17 November 2026 (PRD v1.43, plan 78: advances to sellers lower and restore the partners' totals at read time, Section 8.2c; the third split function `split_by_open_parts`, PRD C28). Earlier, version 1.12, 12 November 2026 (PRD v1.34, plan 71: the header freight split, C17, is retired; freight is typed on each lot, Section 5.3). Earlier, version 1.11, 10 November 2026 (PRD v1.33: in an edit, a change of only one party re-reads only that side's rules, checklist. Version 1.10, 9 November 2026: PRD v1.32, approved by Umar through D8: money paid on the spot in the cash part and in matching, Sections 7 and 8.1; چکتا کھاتہ in place of the old one-time accounts). Earlier, version 1.9, 3 November 2026 (what-if estimates scale the same-pace month by a factor in basis points with one `apply_bps`, and an estimate to the end of the year adds the books' months so far to the months left, Section 9.1; PRD v1.20 FR-7.86. Earlier, version 1.8, 2 November 2026: the question panel's calculator and estimator, display only, Section 9.1; PRD v1.16 FR-7.75 and FR-7.86; amended the same day: a target is reached at the target, counting from the current month, with the same-growth example. Earlier, version 1.7, 23 October 2026: Excel export: one approved exception to the no-float rule, the functions `rupees_as_f64` and `count_as_f64` in one file at the export boundary, rule 4 and the forbidden-pattern search below; Umar's answers of 23-10-2026. Earlier, version 1.5, 19 October 2026: PRD v1.6: market trips and gardens belong to their partners, not the firm; a partner's part of a payment from the shop's cash posts on his 0604 account, a part from his pocket posts nothing; trip goods are never firm stock and their cost is shown, never posted; fruit taken; one cash account). Version 1.4, 15 October 2026 (PRD v1.5: a seller's opening credit and his جنرل credits are payable; a جنرل line never adjusts advances; a per-lot commission moves when its line is removed). Version 1.3 (PRD v1.3) added own goods and cost of goods sold, and partner capital. Version 1.2 added the advance tick, seller advance return, cash lent to buyers, money lent and partner returns. Every change raises the version (1.4, 1.5 ...).
+Version 1.14, 17 December 2026 (PRD v1.78, Umar: one typed amount is at most 5 crore, Sections 2 and 3.1; calculated amounts and totals keep their range). Earlier, version 1.13, 17 November 2026 (PRD v1.43, plan 78: advances to sellers lower and restore the partners' totals at read time, Section 8.2c; the third split function `split_by_open_parts`, PRD C28). Earlier, version 1.12, 12 November 2026 (PRD v1.34, plan 71: the header freight split, C17, is retired; freight is typed on each lot, Section 5.3). Earlier, version 1.11, 10 November 2026 (PRD v1.33: in an edit, a change of only one party re-reads only that side's rules, checklist. Version 1.10, 9 November 2026: PRD v1.32, approved by Umar through D8: money paid on the spot in the cash part and in matching, Sections 7 and 8.1; چکتا کھاتہ in place of the old one-time accounts). Earlier, version 1.9, 3 November 2026 (what-if estimates scale the same-pace month by a factor in basis points with one `apply_bps`, and an estimate to the end of the year adds the books' months so far to the months left, Section 9.1; PRD v1.20 FR-7.86. Earlier, version 1.8, 2 November 2026: the question panel's calculator and estimator, display only, Section 9.1; PRD v1.16 FR-7.75 and FR-7.86; amended the same day: a target is reached at the target, counting from the current month, with the same-growth example. Earlier, version 1.7, 23 October 2026: Excel export: one approved exception to the no-float rule, the functions `rupees_as_f64` and `count_as_f64` in one file at the export boundary, rule 4 and the forbidden-pattern search below; Umar's answers of 23-10-2026. Earlier, version 1.5, 19 October 2026: PRD v1.6: market trips and gardens belong to their partners, not the firm; a partner's part of a payment from the shop's cash posts on his 0604 account, a part from his pocket posts nothing; trip goods are never firm stock and their cost is shown, never posted; fruit taken; one cash account). Version 1.4, 15 October 2026 (PRD v1.5: a seller's opening credit and his جنرل credits are payable; a جنرل line never adjusts advances; a per-lot commission moves when its line is removed). Version 1.3 (PRD v1.3) added own goods and cost of goods sold, and partner capital. Version 1.2 added the advance tick, seller advance return, cash lent to buyers, money lent and partner returns. Every change raises the version (1.4, 1.5 ...).
 
 You are the specialist for every rupee in this project. The client is a commission agent (آڑھتی). His whole business is commission on sales, with all income split between partners by percentage. A one-rupee mistake on a bill, a commission, a partner share or a balance destroys his trust in the software. The old software he is replacing had a journal that was 2 rupees out of balance. That must never happen here.
 
@@ -49,7 +49,7 @@ If any task seems to need breaking one of these rules, stop and explain why to t
 
 | Type | Inner | Meaning | Allowed range |
 |---|---|---|---|
-| `Paisa` | `i64` | Money, multiple of 100 | 0 to 10,00,00,00,000 rupees (1,000 crore) for a single input value; sums and balances may be larger or negative, always checked |
+| `Paisa` | `i64` | Money, multiple of 100 | 0 to 5,00,00,000 rupees (5 crore) for a single typed value (PRD FR-6.4, v1.78); calculated amounts, sums and balances may be larger or negative, always checked |
 | `Bps` | `i32` | Percent × 100 | 0 to 10,000 for charge rules and shares |
 | `Qty` | `i64` | Count of نگ | 1 to 1,000,000 per line |
 | `Grams` | `i64` | Weight | 1 to 100,000,000 (100,000 kg) |
@@ -87,7 +87,7 @@ Functions (and no other money arithmetic):
 | `"850.50"`, `"850.0"`, `"850."` | `ERR_DECIMALS_NOT_ALLOWED` |
 | `"abc"`, `"1e5"`, `"12,34,5x"` | `ERR_NOT_A_NUMBER` |
 | `"-5"` | `ERR_NEGATIVE_NOT_ALLOWED` |
-| More than 10,00,00,00,000 | `ERR_AMOUNT_TOO_LARGE` |
+| More than 5,00,00,000 (5 crore, PRD FR-6.4) | `ERR_AMOUNT_TOO_LARGE`, value `max` 50,000,000 |
 
 `parse_bps` (percent text): `"6"` → `Bps(600)`, `"2.5"` → `Bps(250)`, `"2.25"` → `Bps(225)`, `"2.255"` → `ERR_TOO_MANY_DECIMALS`, `"101"` → `ERR_PERCENT_OVER_100`.
 
@@ -105,7 +105,7 @@ Parse by splitting on `.` and reading digits as integers. Never convert through 
 | `"10-20"` | `ERR_NEGATIVE_NOT_ALLOWED` |
 | `"20+"`, `"+20"`, `"2*3"`, `"6/2"` | `ERR_NOT_A_NUMBER` |
 | `"20.5+1"` | `ERR_DECIMALS_NOT_ALLOWED` |
-| A sum above 10,00,00,00,000 | `ERR_AMOUNT_TOO_LARGE` |
+| A sum above 5,00,00,000 | `ERR_AMOUNT_TOO_LARGE` |
 
 A rate must still be more than 0 after the sum. The frontend shows the result only from the backend's answer; it never adds the terms itself.
 

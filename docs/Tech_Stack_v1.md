@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Version | 1.17 (plan 114 live gate, the forced tool on writes); 1.16 (plan 114 of 10-12-2026, output tokens; plan 113 of 07-12-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate of 19-11-2026; Umar's changes of 11-10-2026, 15-10-2026, 19-10-2026, 22-10-2026, 27-10-2026, 30-10-2026, 01-11-2026, 09-11-2026, 12-11-2026 and 18-11-2026) |
+| Version | 1.18 (PRD v1.78 of 17-12-2026, the typed limit of 5 crore); 1.17 (plan 114 live gate, the forced tool on writes); 1.16 (plan 114 of 10-12-2026, output tokens; plan 113 of 07-12-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate of 19-11-2026; Umar's changes of 11-10-2026, 15-10-2026, 19-10-2026, 22-10-2026, 27-10-2026, 30-10-2026, 01-11-2026, 09-11-2026, 12-11-2026 and 18-11-2026) |
 | Date | 12 November 2026 |
 | Status | Final for build |
 | Depends on | PRD v1.34 (the master), NFR v1.17 |
@@ -199,7 +199,7 @@ Candidates from the three sources are merged in that order (learned pairs first)
 
 ### 4.5 Numbers, words and dates in both languages
 
-- Amount in Urdu words: our own Rust module `urdu_words` in the `core` crate, using Pakistani grouping (ہزار، لاکھ، کروڑ، ارب). Covers every whole-rupee amount from 0 to the largest allowed amount, 10,00,00,00,000 (دس ارب), tested with known samples and boundaries. Example: 1,316,040 → "تیرہ لاکھ سولہ ہزار چالیس روپے".
+- Amount in Urdu words: our own Rust module `urdu_words` in the `core` crate, using Pakistani grouping (ہزار، لاکھ، کروڑ، ارب). Covers every whole-rupee amount from 0 to 10,00,00,00,000 (دس ارب), the largest total (one typed amount is at most 5 crore, PRD FR-6.4), tested with known samples and boundaries. Example: 1,316,040 → "تیرہ لاکھ سولہ ہزار چالیس روپے".
 - Amount in English words: our own module `english_words` in the `core` crate, with two groupings (thousand, million, billion; or thousand, lakh, crore), chosen by the number grouping setting (PRD FR-19.7). Same range and the same kind of tests. Example: 19,316 → "Nineteen thousand three hundred sixteen rupees only".
 - Dates: stored as `YYYY-MM-DD`, shown as `DD-MM-YYYY` in both languages. Month names come from Fluent in the current or print language.
 - Digits are 0 to 9 in both languages, on screens and on every print and PDF. Urdu digits (۰ to ۹) are never used (PRD v1.32).
@@ -475,6 +475,7 @@ Urdu words in code: we use simple English transliteration for business terms tha
 | 1.7 | 30-10-2026 | Approved by Umar (PRD v1.9): numbers centred under their column heading (4.3). |
 | 1.8 | 01-11-2026 | Approved by Umar (PRD v1.16): ask the app (4.8), the `reqwest` client for its one OpenRouter call (2), the module and crate `assistant` (5.2, 5.4). Amended 02-11-2026 before release (Umar): every request goes only to the zero-retention Azure endpoint of the model, with no fallback (4.8). Further amended 02-11-2026 (Umar): the instructions, tools and answer schema are four fixed files copied from `D6-system-prompt.md`, measured at 7,584 tokens; advice; `where` and sort on reports and views; typed result values; the partner pause (4.8). |
 | 1.9 | 09-11-2026 | PRD v1.32, approved by Umar through D8: the module `pukhta_khata` is out and `party_ledgers` is in (5.2, 6); digits 0 to 9 only (4.1, 4.5); the Mac print path (7). |
+| 1.18 | 17-12-2026 | PRD v1.78 (Umar): amounts in words cover totals up to 1,000 crore; one typed amount is at most 5 crore. |
 | 1.17 | 11-12-2026 | Plan 114 live gate 1: the first model call of a write names `prepare_entry` in `tool_choice`, with one forced retry when the reply is text; a question is never forced. |
 | 1.16 | 10-12-2026 | Plan 114: `max_completion_tokens` from 5,000 output tokens a question, at most 3,000 a call (4,000 before), for 50 entries in one message. |
 | 1.15 | 07-12-2026 | Plan 113 (PRD v1.69): entry cards and the two new tools (4.8). |

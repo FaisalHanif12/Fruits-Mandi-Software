@@ -37,7 +37,7 @@ Test every area below that applies to the feature. Each test has a clear pass or
 
 For every input field and command the feature touches:
 
-- Money with decimals (`850.50`), negatives, zero where not allowed, empty, spaces, commas in odd places, Urdu digits (`۶۰۰`), amounts above 10,00,00,00,000, and text like `1e5`.
+- Money with decimals (`850.50`), negatives, zero where not allowed, empty, spaces, commas in odd places, Urdu digits (`۶۰۰`), amounts above 5,00,00,000 (and exactly 5,00,00,000, which is allowed), and text like `1e5`.
 - Quantities and weights at and past their limits. Percent above 100 or with too many decimals.
 - Dates: impossible dates, on or before the "closed up to" date, after today.
 - Codes: unknown, inactive, reserved serials, short codes that fit two types.

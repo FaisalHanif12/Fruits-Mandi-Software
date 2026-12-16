@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Version | 1.33 (plan 114 of 10-12-2026, the assistant limits for 50 entries in one message; PRD v1.70 of 07-12-2026, the sign check; plan 113 of 07-12-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 14-10-2026, 15-10-2026, 18-10-2026, 19-10-2026, 22-10-2026, 23-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 05-11-2026, 06-11-2026, 09-11-2026 and 17-11-2026) |
+| Version | 1.34 (PRD v1.78 of 17-12-2026, one typed amount is at most 5 crore); 1.33 (plan 114 of 10-12-2026, the assistant limits for 50 entries in one message; PRD v1.70 of 07-12-2026, the sign check; plan 113 of 07-12-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 14-10-2026, 15-10-2026, 18-10-2026, 19-10-2026, 22-10-2026, 23-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 05-11-2026, 06-11-2026, 09-11-2026 and 17-11-2026) |
 | Date | 12 November 2026 |
 | Status | Final for build |
 | Depends on | PRD v1.43 (the master), NFR v1.17, Tech Stack v1.10 |
@@ -94,7 +94,7 @@ Rule V0: the backend MUST treat everything from the frontend as untrusted, even 
 
 | Field type | Accepted input | Rejected | Stored as |
 |---|---|---|---|
-| Money | Whole rupees: digits with optional commas. Urdu digits (۰-۹) accepted and converted. Max 10,00,00,00,000 (1,000 crore) per value | Letters, any decimal point, negative, empty when required | `INTEGER` paisa (multiple of 100), column `*_paisa` |
+| Money | Whole rupees: digits with optional commas. Urdu digits (۰-۹) accepted and converted. Max 5,00,00,000 (5 crore) per typed value (PRD FR-6.4, v1.78); calculated amounts and totals may go up to 10,00,00,00,000 | Letters, any decimal point, negative, empty when required | `INTEGER` paisa (multiple of 100), column `*_paisa` |
 | Paid on the spot (موقع پر جمع) | Same as money. Empty means 0. From 0 up to the line's buyer total (PRD FR-12.44). A buyer who must pay in full is set by the backend, never typed | More than the line's buyer total (`ERR_PAID_EXCEEDS_TOTAL`, with `max`, at `lots[i].sales[j].paid`), negative, decimals | `INTEGER` `paid_paisa`, multiple of 100, not above `buyer_total_paisa` |
 | Rate (money per نگ or per kg) | Same as money, must be more than 0 | 0, negative, decimals | `INTEGER` paisa |
 | Percent | Digits with up to 2 decimals, 0 to 100 | More than 100, more than 2 decimals | `INTEGER` bps |
@@ -491,6 +491,7 @@ A change is done only when every box is ticked:
 | 1.20 | 06-11-2026 | Approved by Umar (NFR v1.16): `MAX_PREFIX_TOKENS` is 11,600 (Q9). |
 | 1.21 | 09-11-2026 | PRD v1.32, approved by Umar through D8: the field rule for paid on the spot (4.2); چکتا کھاتہ in the account code rule (4.2) and F41; `Backspace` and `Delete` (F27); golden tests E2E-64 to E2E-69 (9.2), and E2E-21 replaced. |
 | 1.22 | 10-11-2026 | Correction from the D8 end gate: the files of golden tests E2E-64 to E2E-68 in 9.2. No rule changed. |
+| 1.34 | 17-12-2026 | PRD v1.78 (Umar): the typed money limit is 5 crore (4.2); calculated amounts keep 1,000 crore. |
 | 1.33 | 10-12-2026 | Plan 114 (PRD v1.72 FR-7.101, 50 entries in one message): Q9 limits raised: output 5,000 tokens a question and 3,000 a call, a question of up to 2,500 characters, up to 60 numbers cited from it. Other free text stays 500 characters. |
 | 1.32 | 07-12-2026 | PRD v1.70 (Umar): the sign is matched in a question only beside a sign word or after an edit request (Q13). |
 | 1.31 | 07-12-2026 | Plan 113 (Umar): `prepare_entry` and the card save (Q2), draft values (Q12), secrets (Q13), 40 a day (Q9). |

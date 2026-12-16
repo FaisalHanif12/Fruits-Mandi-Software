@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Version | 1.31 (Umar 10-12-2026, writes not counted; plan 114 of 10-12-2026, output tokens for 50 entries; Umar 07-12-2026, the assistant's cost; plan 113 of 07-12-2026; plan 107 of 30-11-2026; plan 100 of 28-11-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 11-10-2026, 15-10-2026, 18-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 04-11-2026, 06-11-2026, 09-11-2026, 12-11-2026, 15-11-2026 and 18-11-2026) |
+| Version | 1.32 (PRD v1.78 of 17-12-2026, the typed limit of 5 crore); 1.31 (Umar 10-12-2026, writes not counted; plan 114 of 10-12-2026, output tokens for 50 entries; Umar 07-12-2026, the assistant's cost; plan 113 of 07-12-2026; plan 107 of 30-11-2026; plan 100 of 28-11-2026; plan 99 of 27-11-2026; plans 81 and 82 of 20-11-2026; the plan 80 gate decisions of 19-11-2026; Umar's changes of 11-10-2026, 15-10-2026, 18-10-2026, 27-10-2026, 30-10-2026, 31-10-2026, 01-11-2026, 02-11-2026, 04-11-2026, 06-11-2026, 09-11-2026, 12-11-2026, 15-11-2026 and 18-11-2026) |
 | Date | 12 November 2026 |
 | Status | Final for build |
 | Client | Maher Adnan and Brothers, New Sabzi Mandi, Kot Radha Kishan |
@@ -293,7 +293,7 @@ Everyday example of what we avoid: Google may translate "Save and New" as "مح�
 | NFR-URD-12 | In Urdu the whole app is right-to-left: menus, grids, forms, dialogs, charts, prints. In English all of them are left-to-right (PRD FR-7.31). |
 | NFR-URD-13 | Mixed text never jumbles: numbers, codes, truck numbers, phone numbers and Latin names inside Urdu text keep their order. Example: "(کیلا 16 @ 900)" always reads correctly, unlike the old report's "(575 . 1 کیلا)". |
 | NFR-URD-14 | Digits: 0 to 9 only, on every screen, print and PDF, in both languages, with grouping: 2024, 10,000, 06-11-2026. Urdu digits (۰ to ۹) are never used, and no setting offers them (v1.17). |
-| NFR-URD-15 | Amounts in words are grammatically correct Urdu, for every whole-rupee amount from 0 up to the largest allowed amount, 10,00,00,00,000 (دس ارب). Example: 19,316 = "انیس ہزار تین سو سولہ روپے"; 1,00,000 = "ایک لاکھ روپے". |
+| NFR-URD-15 | Amounts in words are grammatically correct Urdu, for every whole-rupee amount from 0 up to 10,00,00,00,000 (دس ارب), the largest total (one typed amount is at most 5 crore, PRD FR-6.4). Example: 19,316 = "انیس ہزار تین سو سولہ روپے"; 1,00,000 = "ایک لاکھ روپے". |
 | NFR-URD-16 | Dates print as DD-MM-YYYY. Month names in the print language (جنوری، فروری ... or January, February ...). |
 
 ### 7.3 Typing and searching
@@ -414,6 +414,7 @@ Umar (01-11-2026 and 02-11-2026): the model is the brain of the question panel o
 | 1.16 | 06-11-2026 | Approved by Umar (PRD v1.29): the fixed part of an assistant request may be 11,600 tokens (NFR-AI-5), for the item group filter. |
 | 1.17 | 09-11-2026 | PRD v1.32, approved by Umar through D8 (his demo feedback of 08-11-2026): 1,000 sale lines in one بکری (NFR-SCL-3); 4 fields and 4 `Enter`s when a line may take credit (NFR-USE-6); digits 0 to 9 only (NFR-URD-14). |
 | 1.18 | 12-11-2026 | PRD v1.35, approved by Umar (12-11-2026): the wrong-try limit of the password and the partner code goes from 5 to 10 (NFR-SEC-2, NFR-SEC-14). |
+| 1.32 | 17-12-2026 | PRD v1.78 (Umar): NFR-URD-15 names the largest total; one typed amount is at most 5 crore. No target changed. |
 | 1.31 | 10-12-2026 | Umar: write requests are not counted in the 40 questions a day (NFR-AI-5, PRD v1.74). |
 | 1.30 | 10-12-2026 | Plan 114 (PRD v1.72 FR-7.101, 50 entries in one message): output 5,000 tokens a question and 3,000 a call (4,000 before). The worst case of one question rises by 1,000 × $0.50 ÷ 1,000,000 = $0.0005. |
 | 1.29 | 07-12-2026 | Umar: the worst month at 40 questions is $14.39 with the limits of v1.12 (the $9.82 of v1.28 used the older 60,000 and 3,000); the key's credit limit is $20 (NFR-AI-5). |
