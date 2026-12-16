@@ -461,3 +461,12 @@ Where each stood, to resume exactly from here on START:
 - The full bank was not rerun on a04aff71. Its last full run (3385bd7b) was 338/349, 0 Critical, 11 High.
 - Known gaps, High. Bank: N10 N11 W27 W51 P33 L15 S15 S08 E09 M16 X10. Break: K04 L04 T03.
 - Result folders are kept in ~/MandiEvalArchive (backend/target was cleaned at Umar's request).
+
+### Full bank on a04aff71 (17-12-2026, one run)
+
+- live-2026-12-16T21-52-14: 328/349 (94.0%), Critical 1, High 20, Minor 26, $0.052, p50 2.8 s, p95 7.1 s.
+- Failed in an earlier run too (11 High): K11 K33 M16 N33 P14 S08 S15 T12 W27 W28 X10. Wrong in all four full runs: M16 S08 S15 X10.
+- New (1 Critical M15, 9 High): A01 G16 G20 K08 K15 L02 N30 P32 S02. In all ten the model's call differs from run 18-44-01. No sign that a04aff71 caused them.
+- Cause: the model puts the same fact in another box and the app reads only one box. Examples: the reason in "for" and not "reason" (A01, K15); the item in "words" and not "who" (N30); "usman" returned as "عثمان" is not matched (S02); the kind left empty though he typed "udhar" (L02) or "band kar do" (G16).
+- M15: the model sent the last amount (q.n6) twice, once with no name. The app gave the nameless row the name before it, so Abdul Rehman got 6000 that was Haroon's. Rule needed: one amount belongs to one row; a nameless row never takes a neighbour's name.
+- Next, if Umar agrees: fix these in the app against the saved replies of all four full runs (no credit), then one live run.
