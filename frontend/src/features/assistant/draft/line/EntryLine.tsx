@@ -4,7 +4,7 @@
 // put on the card, and nothing is worked out: an amount is shown as the text it came as, with the group marks of the
 // app's grouping (display only).
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import type { ReactNode } from 'react';
 import type { DraftCard } from '../../../../bindings/DraftCard';
 import { useDayStatus } from '../../../../app/use-day-status';
@@ -16,6 +16,7 @@ import { Joined } from './Sep';
 import { ValueText } from './ValueText';
 import { Button } from '../../../../shared/ui';
 import { useCardStore } from '../card-store';
+import { titleIdOf } from '../model';
 
 /** Who the entry is about, in the order the keys are looked for. */
 export const WHO = ['party', 'khata', 'person', 'head', 'partner', 'garden', 'trip'];
@@ -103,11 +104,21 @@ const EXTRAS: Readonly<Record<string, string | null>> = {
 /** A day that is only told when it is not the day of the entry or today: the app fills it, so it is no news. */
 const DAYS_OF_THE_APP = new Set(['opening_date', 'from_date', 'sell_date']);
 
+/** True when the words of the card's kind (a shop expense) are the words of its title, so they need not be said twice. */
+function useKindRepeatsTitle(card: DraftCard): boolean {
+  const { l10n } = useLocalization();
+  const kind = valuesOf(card)['kind'] ?? '';
+  const words = kind === '' ? null : choiceId('kind', kind);
+  if (words === null) return false;
+  const plain = (id: string) => l10n.getString(id).replace(/[\u2068\u2069]/g, '');
+  return plain(words) === plain(titleIdOf(card.action));
+}
+
 /**
  * What follows the amount: the date when it is not today, then every other value the app read. Each part is a node of
  * the line; a row of a list, whose name and amount the backend gives, uses only this.
  */
-function tailOf(card: DraftCard, today: string | undefined): ReactNode[] {
+function tailOf(card: DraftCard, today: string | undefined, repeated: boolean): ReactNode[] {
   const v = valuesOf(card);
   const date = v['date'] ?? '';
   const parts: ReactNode[] = [];
@@ -121,7 +132,10 @@ function tailOf(card: DraftCard, today: string | undefined): ReactNode[] {
   }
   const quiet = (key: string) =>
     DAYS_OF_THE_APP.has(key) && ((v[key] ?? '') === today || (v[key] ?? '') === date);
-  for (const key of Object.keys(EXTRAS).filter((extra) => !isEmpty(v[extra]) && !quiet(extra))) {
+  // The kind of an expense says the same words as the title of the card: it is told once.
+  const shown = (extra: string) =>
+    !isEmpty(v[extra]) && !quiet(extra) && !(repeated && extra === 'kind');
+  for (const key of Object.keys(EXTRAS).filter(shown)) {
     const label = EXTRAS[key];
     parts.push(
       <span key={key} className="inline-flex items-baseline gap-1">
@@ -140,7 +154,7 @@ function tailOf(card: DraftCard, today: string | undefined): ReactNode[] {
 /** The parts after the amount, for a row of a list: its name and amount come from the backend, only this is read here. */
 export function useTail(card: DraftCard): ReactNode[] {
   const today = useDayStatus().data?.today;
-  return tailOf(card, today);
+  return tailOf(card, today, useKindRepeatsTitle(card));
 }
 
 export function EntryLine({ card }: { card: DraftCard }) {
@@ -162,7 +176,7 @@ export function EntryLine({ card }: { card: DraftCard }) {
   const side = v['opening_side'] === 'dr' || v['opening_side'] === 'cr' ? v['opening_side'] : null;
   const sideWords = side === null ? null : choiceId('opening_side', side);
 
-  const tail = tailOf(card, today);
+  const tail = tailOf(card, today, useKindRepeatsTitle(card));
   // A vague message ("wasooli likh do") has nothing to say yet: no empty strip stands above the questions.
   if (who === undefined && ownName === '' && amount === '' && tail.length === 0) return null;
   return (

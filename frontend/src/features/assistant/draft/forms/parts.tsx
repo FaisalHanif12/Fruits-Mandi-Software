@@ -101,7 +101,8 @@ export function useStartAt(key: string | null | undefined) {
     const inBox = ['input', 'textarea', '[role="combobox"]'].map(
       (what) => `[data-box="${wanted}"] ${what}`,
     );
-    root.current?.querySelector<HTMLElement>(inBox.join(', '))?.focus();
+    // Without scrolling: the card opens at its top, so the first line is in view whatever box the cursor starts in.
+    root.current?.querySelector<HTMLElement>(inBox.join(', '))?.focus({ preventScroll: true });
   }, []);
   return root;
 }

@@ -5,10 +5,11 @@
 // about, also when the backend sent no name.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftAction } from '../../src/bindings/DraftAction';
 import type { DraftList } from '../../src/bindings/DraftList';
+import { choiceId } from '../../src/features/assistant/draft/choice-words';
 import { useListStore } from '../../src/features/assistant/draft/list/list-store';
 import { ListCardView } from '../../src/features/assistant/draft/list/ListCardView';
 import { EntryLine } from '../../src/features/assistant/draft/line/EntryLine';
@@ -67,6 +68,7 @@ beforeEach(() => {
     number: 3,
     item: MANGO,
     packing: CRATE,
+    garden: { id: 1, number: 80, code: '0080', name_ur: 'شاہ پور باغ', name_en: 'Shahpur Garden' },
   } as never);
   vi.mocked(fruitApi.fruitLots).mockResolvedValue({
     rows: [
@@ -250,6 +252,55 @@ describe.each(LANGUAGES)('what the short card tells (%s)', (language) => {
     expect(rows[0]).toContain('500');
     expect(rows[1]).toContain('10');
     expect(rows[1]).toContain('800');
+  });
+
+  // The heading of a changed مال آیا or خریداری names its item; the garden or trip stands under it, and the lines show.
+  it.each([
+    [
+      'garden_arrival',
+      { garden: 'g1', l1_item: 'i3', l1_packing: 'p4', l1_qty: '100' },
+      'Shahpur Garden',
+      'شاہ پور باغ',
+    ],
+    [
+      'trip_purchase',
+      { trip: 'r1', l1_item: 'i3', l1_packing: 'p4', l1_qty: '20', l1_rate: '500' },
+      'Multan trip',
+      'ملتان سفر',
+    ],
+  ] as const)(
+    'an edit card of %s names its venture and shows its lines',
+    async (action, boxes, en, ur) => {
+      told({ ...cardOf(action, boxes), mode: 'edit', entity_id: 3 }, language);
+      await waitFor(() => {
+        expect(visible(document.body.textContent)).toContain(pick(language, ur, en));
+      });
+      await waitFor(() => {
+        expect(visible(document.body.textContent)).toContain(`item-3-${language}`);
+      });
+    },
+  );
+
+  // The kind of an expense says the words of the card's title: it is told once, not twice.
+  it('does not say the kind of an expense again after the title, but keeps a kind that adds something', async () => {
+    const kindWords = (kind: string) => visible(message(language, choiceId('kind', kind) ?? ''));
+    told(cardOf('shop_expense', { kind: 'shop', head: 'h3', amount: '3000' }), language);
+    await waitFor(() => {
+      expect(visible(document.body.textContent)).toContain(`expense_head-3-${language}`);
+    });
+    expect(visible(document.body.textContent)).not.toContain(kindWords('shop'));
+    // A new account's kind (a buyer) is not its title, so it stays.
+    cleanup();
+    told(
+      cardOf('account', {
+        kind: 'buyer',
+        name_en: 'Tariq',
+        opening_side: 'dr',
+        opening_amount: '1000',
+      }),
+      language,
+    );
+    expect(visible(document.body.textContent)).toContain(kindWords('buyer'));
   });
 
   it('draws nothing for a card with no lines', () => {

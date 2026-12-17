@@ -235,7 +235,8 @@ export function PurchaseCardForm({
           <CardPart titleId="assistant-draft-form-part-effect">
             {preview === undefined ? null : (
               <>
-                <EntryPartsCard parts={preview.parts} title={l10n.getString('trips-parts-title')} />
+                {/* The cost of each line (freight, labour and the total cost) stands right under the lines, above the
+                    partners' parts, so it is in view at 1024 x 600 without scrolling (FR-7.97). */}
                 <PurchaseEntryNumbersCard
                   lines={preview.lines.map((line, index) => ({
                     key: line.key,
@@ -245,6 +246,7 @@ export function PurchaseCardForm({
                   total={preview.paid_now_total}
                   empty={false}
                 />
+                <EntryPartsCard parts={preview.parts} title={l10n.getString('trips-parts-title')} />
                 <CashLine cash={preview.cash} />
                 <CashNote cash={preview.cash} />
               </>

@@ -10,6 +10,8 @@ import { GardenCardForm } from '../../src/features/assistant/draft/forms/GardenC
 import { GardenCloseCardForm } from '../../src/features/assistant/draft/forms/GardenCloseCardForm';
 import { GardenEntryCardForm } from '../../src/features/assistant/draft/forms/GardenEntryCardForm';
 import { PurchaseCardForm } from '../../src/features/assistant/draft/forms/PurchaseCardForm';
+import { ShortProvider } from '../../src/features/assistant/draft/forms/short';
+import type { DraftFormProps } from '../../src/features/assistant/draft/forms/types';
 import { TripCardForm } from '../../src/features/assistant/draft/forms/TripCardForm';
 import { TripCostCardForm } from '../../src/features/assistant/draft/forms/TripCostCardForm';
 import { TripSaleCardForm } from '../../src/features/assistant/draft/forms/TripSaleCardForm';
@@ -450,6 +452,47 @@ describe.each(LANGUAGES)('the market trip card forms (%s)', (language) => {
       lines: [{ item_id: 61, packing_id: 71, qty: '20', rate: '500', freight: '300' }],
     });
     expect(input?.parts[1]?.source).toBe('pocket');
+  });
+
+  // The short card at 1024 x 600 shows the cost of the purchase before the partners' parts: the freight he typed on its
+  // line, and the total cost of each line (the backend's figure) right under the lines, so he need not scroll (FR-7.97).
+  it('خریداری on the short card: freight on its line, the total cost above the partners parts', async () => {
+    const probe = newProbe();
+    const Short = (props: DraftFormProps) => (
+      <ShortProvider value={{ yes: null, claimYes: () => undefined }}>
+        <PurchaseCardForm {...props} />
+      </ShortProvider>
+    );
+    renderIn(
+      language,
+      <CardShell
+        Form={Short}
+        probe={probe}
+        card={cardOf('trip_purchase', {
+          trip: { text: 'r1', required: true },
+          date: { text: TODAY, required: true },
+          l1_item: { text: 'i61', required: true },
+          l1_packing: { text: 'p71', required: true },
+          l1_qty: { text: '20', required: true },
+          l1_rate: { text: '500', required: true },
+          l1_freight: '300',
+          l1_labour: '100',
+          p1_partner: 's2',
+          p1_source: 'pocket',
+        })}
+      />,
+    );
+    await ready();
+    const list = await screen.findByRole('list', {
+      name: message(language, 'cashbook-general-lines-title'),
+    });
+    const line = within(list).getByRole('listitem');
+    expect(visible(line.textContent)).toContain(visible(message(language, 'glossary-kiraya')));
+    expect(visible(line.textContent)).toContain('300');
+    const cost = await screen.findByText(said(message(language, 'purchases-line-total-cost')));
+    const parts = await screen.findByText(said(message(language, 'trips-parts-title')));
+    // The cost stands before the partners' parts in the card.
+    expect(cost.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
   it('سفر خرچ saves with the origin', async () => {

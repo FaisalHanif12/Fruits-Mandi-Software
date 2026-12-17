@@ -194,6 +194,42 @@ describe.each(LANGUAGES)('the جنرل card form (%s)', (language) => {
     expect(second).toContain(visible(message(language, 'assistant-draft-choice-line-side-dr')));
   });
 
+  // The card opens at its top: the cursor goes to the reason box without scrolling, so the first line is in view even
+  // with ten lines (the lead's point 3). A box that scrolls into view moves the card's body down.
+  it('shows ten lines and starts the cursor without scrolling the card', async () => {
+    const probe = newProbe();
+    const card = balanced();
+    const more = Array.from({ length: 8 }, (_, index) => {
+      const n = index + 3;
+      const side = n % 2 === 1 ? 'dr' : 'cr';
+      const account = n % 2 === 1 ? 'a21' : 'a1';
+      return [
+        { key: `l${String(n)}_account`, text: account },
+        { key: `l${String(n)}_side`, text: side },
+        { key: `l${String(n)}_amount`, text: '100' },
+      ].map((field) => ({ ...field, source: 'question' as const, required: false }));
+    }).flat();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    renderIn(
+      language,
+      <CardShell
+        Form={ShortGeneral}
+        probe={probe}
+        card={{ ...card, fields: [...card.fields, ...more] }}
+      />,
+    );
+    const list = await screen.findByRole('list', {
+      name: message(language, 'cashbook-general-lines-title'),
+    });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    await waitFor(() => {
+      expect(focus).toHaveBeenCalled();
+    });
+    // Every focus the card made on opening kept the body where it was.
+    expect(focus.mock.calls.every(([options]) => options?.preventScroll === true)).toBe(true);
+    focus.mockRestore();
+  });
+
   it('says the two sides are not equal when they differ, and is not ready', async () => {
     const probe = newProbe();
     const user = userEvent.setup();

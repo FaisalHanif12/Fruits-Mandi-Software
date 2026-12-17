@@ -109,8 +109,9 @@ beforeEach(() => {
 });
 
 describe('the edit card of a garden or trip entry', () => {
-  // The money entries have no garden or trip box, so the fixed header is where it is named.
-  it('names the garden in the heading of a money entry, and not the item of goods', () => {
+  // The money entries have no garden or trip box, so the fixed header is where it is named. The goods entries are named by
+  // their item (what the backend sends), and their garden or trip stands under the heading.
+  it('names the garden in the heading of a money entry, and the item of goods', () => {
     const named = (action: DraftAction) => {
       const card = {
         ...editCard(action, { amount: same('1') }),
@@ -135,7 +136,9 @@ describe('the edit card of a garden or trip entry', () => {
     };
 
     expect(named('garden_cost')).toContain('Shahpur Garden');
-    expect(named('garden_arrival')).not.toContain('Shahpur Garden');
+    // The name of a مال آیا and of a خریداری is its item, and it is in the heading now.
+    expect(named('garden_arrival')).toContain('Shahpur Garden');
+    expect(named('trip_purchase')).toContain('Shahpur Garden');
   });
 
   it('changes only the amount of an installment, and keeps its reason and day', async () => {

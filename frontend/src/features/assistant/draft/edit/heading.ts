@@ -7,8 +7,14 @@ import { isoToDisplayDate } from '../../../../shared/format';
 import { displayName, type useLanguage } from '../../../../shared/i18n';
 import { savedTitleIdOf, titleIdOf } from '../model';
 
-/** The changes whose entry is named by its garden or trip. A مال آیا and a خریداری are named by the item. */
+/**
+ * The changes whose entry is named in the heading: by its garden or trip, and a مال آیا and a خریداری by the item (the
+ * name the backend sends for them). The garden or trip of those two stands under the heading (line/Lines.tsx), so the
+ * Owner sees both before he signs (S16).
+ */
 const VENTURE_NAMED: ReadonlySet<DraftCard['action']> = new Set([
+  'garden_arrival',
+  'trip_purchase',
   'garden_new',
   'garden_installment',
   'garden_cost',

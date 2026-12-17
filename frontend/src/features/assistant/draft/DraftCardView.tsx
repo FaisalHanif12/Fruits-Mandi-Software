@@ -207,15 +207,17 @@ function CardBody({ open }: { open: OpenCard }) {
         ? root.current?.querySelector<HTMLElement>('[data-draft-question="amount"]')
         : null;
     if (retype === null && needsConfirm && !confirmed && !covered) {
-      root.current?.querySelector<HTMLElement>('[data-yes] button')?.focus();
+      root.current?.querySelector<HTMLElement>('[data-yes] button')?.focus({ preventScroll: true });
     } else if (asked !== undefined) {
       // The card asks something: its box, or its first button (plan 114 Section 16 D6).
       const first = retype ?? root.current?.querySelector<HTMLElement>('[data-draft-question]');
       (
         first?.querySelector<HTMLElement>('input') ?? first?.querySelector<HTMLElement>('button')
-      )?.focus();
+      )?.focus({ preventScroll: true });
     } else if (ready && nothingMissing) {
-      root.current?.querySelector<HTMLElement>('[data-draft-save] button')?.focus();
+      root.current
+        ?.querySelector<HTMLElement>('[data-draft-save] button')
+        ?.focus({ preventScroll: true });
     }
     // The focus moves when the state changes, not on every typed letter.
   }, [needsConfirm, confirmed, covered, ready, nothingMissing, stage, asked]);
