@@ -576,3 +576,4 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - Paid and not paid in one message: a card only for the part that is clearly done. In doubt no card, and `assistant-one-at-a-time` says why.
     - Adaigi to a name that is only an expense head is a دکان خرچہ. Peshgi with money going out is always پیشگی (FR-15.7).
     - Short cards show what is saved before Save can be pressed: a جنرل shows each line with its side and amount.
+14. **From backend-4's money review (clean).** L1 also covers: "0 rupay", a Unicode minus and "6 crore" typed in a card box each give their own reason, not "not a number". Follow-ups, minor: "naqdi mandi se 5000 wasooli" says not found but not why; an expense head matched only by sound is taken without a question (the card shows it).
