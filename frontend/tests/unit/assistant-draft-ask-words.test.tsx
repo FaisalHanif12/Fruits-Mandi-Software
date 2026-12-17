@@ -124,8 +124,11 @@ describe('the words of a question', () => {
 
   it('takes one typed name, shows the other spelling under it, and answers both on Enter', async () => {
     const user = userEvent.setup();
-    const answered = vi.fn();
-    renderIn('en', <NameQuestion card={CARD} stem="name" onAnswer={answered} />);
+    const answered = vi.fn(() => Promise.resolve({ reply: null, error: null }));
+    renderIn(
+      'en',
+      <NameQuestion card={CARD} stem="name" onAnswer={answered} current={() => CARD} />,
+    );
     const english = screen.getByLabelText(message('en', 'accounts-field-name-en'));
     const urdu = screen.getByLabelText(message('en', 'accounts-field-name-ur'));
     await user.type(english, 'Boon');
@@ -137,9 +140,11 @@ describe('the words of a question', () => {
     expect(urdu).toHaveFocus();
     expect(answered).not.toHaveBeenCalled();
     await user.keyboard('{Enter}');
-    expect(answered).toHaveBeenCalledWith([
-      { key: 'name_ur', text: 'بون' },
-      { key: 'name_en', text: 'Boon' },
-    ]);
+    await waitFor(() => {
+      expect(answered.mock.calls).toEqual([
+        ['name_ur', { text: 'بون' }],
+        ['name_en', { text: 'Boon' }],
+      ]);
+    });
   });
 });

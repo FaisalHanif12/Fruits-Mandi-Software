@@ -143,11 +143,10 @@ export function GardenEntryCardForm({
     );
   const filled = !isEmpty(v['amount']) || !isEmpty(v['reason']) || !isEmpty(v['qty']);
   const asked = useStable(garden === undefined || !filled ? null : inputOf(false));
-  const { query, current } = usePreviewQuery<ReturnType<typeof inputOf>, GardenEntryPreview>(
-    ['assistant-draft', 'garden-entry-preview'],
-    asked,
-    gardensEntryPreview,
-  );
+  const { query, current, reading } = usePreviewQuery<
+    ReturnType<typeof inputOf>,
+    GardenEntryPreview
+  >(['assistant-draft', 'garden-entry-preview'], asked, gardensEntryPreview);
   const preview = asked === null ? undefined : query.data;
   const noted = noteWarnings(preview?.warnings, card);
   const complete =
@@ -161,6 +160,7 @@ export function GardenEntryCardForm({
     complete,
     // A quantity above what the line has for another shop comes back from the preview itself (FR-12.41).
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

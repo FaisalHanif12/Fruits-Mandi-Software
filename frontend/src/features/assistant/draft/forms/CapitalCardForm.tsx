@@ -118,7 +118,7 @@ export function CapitalCardForm({
   const entry = useStable<VoucherEntry | null>(
     isEmpty(v['partner']) ? null : { type, ...inputOf(false) },
   );
-  const { query, current } = usePreviewQuery<VoucherEntry, VoucherPreview>(
+  const { query, current, reading } = usePreviewQuery<VoucherEntry, VoucherPreview>(
     ['assistant-draft', 'capital-preview'],
     entry,
     (asked) => vouchersPreview(asked, null),
@@ -133,6 +133,7 @@ export function CapitalCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

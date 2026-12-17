@@ -9,6 +9,7 @@ import type { DraftListRow } from '../../../../bindings/DraftListRow';
 import type { DraftListTotals } from '../../../../bindings/DraftListTotals';
 import { isConfirmed, mergedCard, signatureOf, withField, yesAfterCheck } from '../card-fields';
 import { isStop } from '../model';
+import { forgetTyped, type Answered } from '../typed';
 import type { DraftFormState, DraftSaved } from '../forms/types';
 
 export interface ListRowView {
@@ -32,6 +33,8 @@ export interface OpenList {
   tooMany: boolean;
   /** The number of the row at which a save was refused: its line then shows why. */
   stoppedAt: number | null;
+  /** By draft id: what came back for a row's last answer besides the list (words, or a refusal). */
+  said: Readonly<Record<string, Answered>>;
   ended: 'expired' | null;
   /** When the Owner last touched it: it ends after 30 minutes untouched, as the single card does. */
   touchedAt: number;
@@ -61,6 +64,7 @@ interface ListStore {
   /** The row is gone from the screen (removed by the Owner). */
   drop: (draftId: string) => void;
   stop: (number: number | null) => void;
+  say: (draftId: string, answered: Answered) => void;
   expire: () => void;
   close: () => void;
 }
@@ -131,6 +135,7 @@ export const useListStore = create<ListStore>((set, get) => {
           unread: list.unread,
           tooMany: list.too_many,
           stoppedAt: null,
+          said: {},
           ended: null,
           touchedAt: now,
         },
@@ -181,11 +186,19 @@ export const useListStore = create<ListStore>((set, get) => {
       const { open } = get();
       if (open !== null) set({ open: { ...open, stoppedAt: number } });
     },
+    say: (draftId, answered) => {
+      const { open } = get();
+      if (open !== null) set({ open: { ...open, said: { ...open.said, [draftId]: answered } } });
+    },
     expire: () => {
       const { open } = get();
       if (open !== null) set({ open: { ...open, ended: 'expired' } });
     },
     close: () => {
+      // What he typed in a row goes with the list.
+      const gone = get().open;
+      for (const view of gone?.rows ?? []) forgetTyped(view.row.card.draft_id);
+      if (gone !== null) forgetTyped(gone.listId);
       set({ open: null });
     },
   };

@@ -8,7 +8,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import type { AskReply } from '../../../bindings/AskReply';
 import type { DraftCloseOutcome } from '../../../bindings/DraftCloseOutcome';
-import type { UiError } from '../../../bindings/UiError';
 import { uiErrorOf } from '../../../shared/api';
 import { assistantDraftAnswer, assistantDraftClose } from '../api';
 import { useAssistantStore } from '../store';
@@ -16,6 +15,7 @@ import { SYNCED_BOXES } from './card-fields';
 import { useCardStore } from './card-store';
 import { isPicking } from './edit/model';
 import type { DraftSaveFn } from './forms/types';
+import { inTurn, type Answered } from './typed';
 
 /** A card ends after this long untouched (plan 113 S14, PRD FR-7.94): 30 minutes. */
 export const DRAFT_IDLE_MS = 30 * 60 * 1000;
@@ -87,16 +87,10 @@ export function applyCardReply(reply: AskReply, asked: string): AskReply | null 
 /** The codes after which the backend no longer knows the card: it is over, whatever the screen shows. */
 const GONE_CODES = ['ERR_DRAFT_NOT_FOUND', 'ERR_DRAFT_NOT_OPEN'];
 
-/** What came of an answer: the reply to show beside the card (words, not a card), or what the backend refused. */
-export interface CardAnswer {
-  reply: AskReply | null;
-  error: UiError | null;
-}
-
 /** What the shell does with the card. */
 export interface CardRunner {
   /** Answers the card's question: a typed answer or a button, one of the two. */
-  answer: (key: string, answer: { text: string } | { choice: string }) => Promise<CardAnswer>;
+  answer: (key: string, answer: { text: string } | { choice: string }) => Promise<Answered>;
   /** The one press: the form's own save, with the Owner's yes when the form asked for one. */
   save: (save: DraftSaveFn | null, confirmed: boolean) => Promise<void>;
   /** "رہنے دیں": the card ends, nothing is saved. */
@@ -107,28 +101,38 @@ export function useCardRunner(): CardRunner {
   const queryClient = useQueryClient();
   // One save at a time: a second press while one is on its way does nothing (NFR-REL-1).
   const saving = useRef(false);
-  const answer = useCallback<CardRunner['answer']>(async (key, given) => {
-    const { open } = useCardStore.getState();
-    if (open === null) return { reply: null, error: null };
-    try {
-      const reply = await assistantDraftAnswer({
-        conversation_id: useAssistantStore.getState().conversationId ?? '',
-        draft_id: open.card.draft_id,
-        key,
-        text: 'text' in given ? given.text : null,
-        choice: 'choice' in given ? given.choice : null,
-      });
-      return { reply: applyCardReply(reply, open.card.draft_id), error: null };
-    } catch (failure: unknown) {
-      const error = uiErrorOf(failure);
-      // The backend no longer knows the card (the app restarted, or it ended long ago): the card says so (S14).
-      if (error.errors.some((item) => GONE_CODES.includes(item.code))) {
-        useCardStore.getState().end('expired');
+  const answer = useCallback<CardRunner['answer']>((key, given) => {
+    const asked = useCardStore.getState().open?.card.draft_id;
+    if (asked === undefined) return Promise.resolve({ reply: null, error: null });
+    // One after another: the backend reads one answer at a time.
+    return inTurn(asked, async (): Promise<Answered> => {
+      const { open } = useCardStore.getState();
+      // The card has gone, or is saved: an answer about it changes nothing.
+      if (open?.card.draft_id !== asked || open.stage !== 'open') {
         return { reply: null, error: null };
       }
-      // Anything else changed nothing: the Owner reads why, and can answer again or type into the card.
-      return { reply: null, error };
-    }
+      try {
+        const reply = await assistantDraftAnswer({
+          conversation_id: useAssistantStore.getState().conversationId ?? '',
+          draft_id: asked,
+          key,
+          text: 'text' in given ? given.text : null,
+          choice: 'choice' in given ? given.choice : null,
+        });
+        return { reply: applyCardReply(reply, asked), error: null };
+      } catch (failure: unknown) {
+        const error = uiErrorOf(failure);
+        // The backend no longer knows the card (the app restarted, or it ended long ago): the card says so (S14).
+        if (error.errors.some((item) => GONE_CODES.includes(item.code))) {
+          if (useCardStore.getState().open?.card.draft_id === asked) {
+            useCardStore.getState().end('expired');
+          }
+          return { reply: null, error: null };
+        }
+        // Anything else changed nothing: the Owner reads why, and can answer again or type into the card.
+        return { reply: null, error };
+      }
+    });
   }, []);
   const save = useCallback<CardRunner['save']>(
     async (saveFn, confirmed) => {
@@ -191,13 +195,15 @@ export function useCardSync(): void {
           told.current.set(mark, box.text);
           const how = SYNCED_BOXES[box.key];
           try {
-            const reply = await assistantDraftAnswer({
-              conversation_id: useAssistantStore.getState().conversationId ?? '',
-              draft_id: id,
-              key: box.key,
-              text: how === 'text' ? box.text : null,
-              choice: how === 'choice' ? box.text : null,
-            });
+            const reply = await inTurn(id, () =>
+              assistantDraftAnswer({
+                conversation_id: useAssistantStore.getState().conversationId ?? '',
+                draft_id: id,
+                key: box.key,
+                text: how === 'text' ? box.text : null,
+                choice: how === 'choice' ? box.text : null,
+              }),
+            );
             if (reply.draft !== undefined) {
               useCardStore.getState().updateCard(reply.draft, Date.now(), 'sync');
             }

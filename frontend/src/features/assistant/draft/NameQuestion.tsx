@@ -1,53 +1,71 @@
 // "نام کیا ہے؟" asked once (plan 114 Section 17 W4): a name has an Urdu and an English form (PRD FR-7.24), so the one
 // box is the shared name pair. He types one, the app makes the other under it, Enter moves to it to check it, and Enter
 // again answers both. The words the spelling rules made alone are marked, and the save asks about them (FR-7.66).
+// Leaving the two boxes, or pressing Save, answers them too (plan 114 Section 20): what he typed counts.
 
 import { Localized } from '@fluent/react';
-import { useId, useState } from 'react';
+import { useId, type FocusEvent } from 'react';
 import type { DraftCard } from '../../../bindings/DraftCard';
 import { useFormNavigation } from '../../../shared/keyboard';
 import { NamePair, type NamePairValue } from '../../../shared/ui';
-import { useNameMarks } from './name-marks';
 import { textOf, type NameStem } from './model';
-
-/** One typed answer to one box. */
-export interface NameAnswer {
-  key: string;
-  text: string;
-}
+import {
+  afterPress,
+  leaveEmptyNames,
+  sendNames,
+  textSlot,
+  useTypedStore,
+  type Answered,
+} from './typed';
 
 interface NameQuestionProps {
   card: DraftCard;
   /** Which name of the card is asked. */
   stem: NameStem;
-  /** Answers the boxes still empty, one after the other. */
-  onAnswer: (answers: NameAnswer[]) => void;
+  /** Answers one box. `left`: it was sent by leaving the boxes. */
+  onAnswer: (key: string, given: { text: string }, left?: boolean) => Promise<Answered>;
+  /** The card as it is after an answer. */
+  current: () => DraftCard | undefined;
 }
 
-export function NameQuestion({ card, stem, onAnswer }: NameQuestionProps) {
+export function NameQuestion({ card, stem, onAnswer, current }: NameQuestionProps) {
   const titleId = useId();
-  const urduKey = `${stem}_ur`;
-  const englishKey = `${stem}_en`;
-  const [, keepMarks] = useNameMarks(card.draft_id);
+  const typed = useTypedStore((state) => state.names[textSlot(card.draft_id, stem)]);
   // A name the app already has in one script fills the other when the box opens.
-  const [names, setNames] = useState<NamePairValue>(() => ({
-    urdu: textOf(card, urduKey),
-    english: textOf(card, englishKey),
-  }));
-  const submit = () => {
-    const answers = [
-      { key: urduKey, text: names.urdu.trim() },
-      { key: englishKey, text: names.english.trim() },
-    ].filter((answer) => answer.text !== '' && textOf(card, answer.key) === '');
-    if (answers.length === 0) return;
-    keepMarks(names.spelling);
-    onAnswer(answers);
+  const names: NamePairValue = typed ?? {
+    urdu: textOf(card, `${stem}_ur`),
+    english: textOf(card, `${stem}_en`),
   };
-  const navigation = useFormNavigation(submit);
+  const setNames = (next: NamePairValue) => {
+    useTypedStore.getState().setNames(card.draft_id, stem, next);
+  };
+  const send = (left: boolean) => {
+    void sendNames(
+      card,
+      stem,
+      (key, given) => (left ? onAnswer(key, given, true) : onAnswer(key, given)),
+      current,
+      left,
+    );
+  };
+  const navigation = useFormNavigation(() => {
+    send(false);
+  });
+  // Leaving both boxes sends the name. The window itself going to the back is not leaving.
+  const leftBoxes = (event: FocusEvent<HTMLElement>) => {
+    const box = event.target;
+    const both = event.currentTarget;
+    afterPress(() => {
+      if (document.activeElement === box || both.contains(document.activeElement)) return;
+      send(true);
+      leaveEmptyNames(card.draft_id, stem);
+    });
+  };
   return (
     <section
       aria-labelledby={titleId}
       data-draft-question=""
+      onBlur={leftBoxes}
       className="flex flex-col gap-1 rounded-3 border border-border bg-surface-sunken px-3 py-2 shortest:py-1"
     >
       <Localized id="assistant-draft-ask-name">

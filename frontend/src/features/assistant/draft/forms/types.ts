@@ -22,6 +22,12 @@ export interface DraftFormState {
   onlyAboutAmount?: boolean;
   /** A save is on its way: nothing else can be pressed. */
   saving: boolean;
+  /** The backend is still reading what is on the card: a press of Save waits for it (plan 114 Section 20). */
+  reading?: boolean;
+  /** The signature of the card this was worked out from (`signatureOf`), so an older report is not taken. */
+  of?: string;
+  /** The Fluent id of what only the form knows is missing (the proof of an edit), for the line under Save. */
+  needs?: string;
 }
 
 /** What a saved entry says, for the card's saved line. Every figure is the backend's. */

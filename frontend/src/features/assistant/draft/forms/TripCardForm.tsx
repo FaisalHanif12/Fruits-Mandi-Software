@@ -67,6 +67,7 @@ export function TripCardForm({
     complete,
     // A total that could not be had does not stop the save: the backend checks it again (as on the screen).
     blocked: total.state === 'bad' || total.state === 'checking',
+    reading: defaults.isFetching || (rows.length > 0 && total.state === 'checking'),
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {

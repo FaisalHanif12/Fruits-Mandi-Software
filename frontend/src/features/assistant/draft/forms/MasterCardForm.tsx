@@ -588,6 +588,8 @@ export function MasterCardForm({
     complete,
     // These have no preview: the backend's checks come with the save, and its refusal shows under the box.
     blocked: false,
+    // The next free code goes into the save.
+    reading: nextCode.isFetching,
     warnings: [],
     cashNeedsConfirm: false,
     save: async () => {

@@ -64,6 +64,7 @@ const WHICH: DraftCard = {
   missing: ['entry'],
   question: {
     key: 'entry',
+    ask: 'assistant-ask-which',
     choices: [
       { value: 'vo7', entry: ENTRY(7, 1) },
       { value: 'vo9', entry: ENTRY(9, 3) },
@@ -72,6 +73,7 @@ const WHICH: DraftCard = {
   questions: [
     {
       key: 'entry',
+      ask: 'assistant-ask-which',
       choices: [
         { value: 'vo7', entry: ENTRY(7, 1) },
         { value: 'vo9', entry: ENTRY(9, 3) },

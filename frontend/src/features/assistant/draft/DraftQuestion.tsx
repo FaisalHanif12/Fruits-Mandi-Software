@@ -3,9 +3,12 @@
 // box when it is typed (raw text, like a picker or the question box: search takes the letters as typed, PRD FR-7.22). Only a compulsory input is ever asked; an optional one is a box on the card. The
 // Owner may also ignore it and type straight into the card. A typed answer is read by the app first
 // (`assistant_draft_answer`); only one it cannot read goes to the model.
+//
+// What he typed counts (plan 114 Section 20): `Enter` sends it, leaving the box sends it, and Save sends it before it
+// saves. The words live in `typed.ts`, not in this component.
 
 import { Localized, useLocalization } from '@fluent/react';
-import { useId, useState } from 'react';
+import { useId, type FocusEvent } from 'react';
 import type { AnswerName } from '../../../bindings/AnswerName';
 import type { AnswerOption } from '../../../bindings/AnswerOption';
 import type { DraftAction } from '../../../bindings/DraftAction';
@@ -18,8 +21,18 @@ import { OptionsList } from '../components/OptionsList';
 import { askId, choiceId, promptOf, shareRowOf } from './choice-words';
 import { EntryChoices } from './edit/EntryChoices';
 import { entryOfChoice } from './edit/model';
+import {
+  afterPress,
+  leaveEmpty,
+  sendTyped,
+  textSlot,
+  typedText,
+  useTypedStore,
+  type Answered,
+} from './typed';
 
 interface DraftQuestionProps {
+  draftId: string;
   question: DraftQuestionData;
   /** For a custom share: the record key of the partner whose row is asked (`s4`), as the card holds it. */
   partnerKey?: string | undefined;
@@ -31,8 +44,12 @@ interface DraftQuestionProps {
   compact?: boolean;
   /** One of several on a card: less space around it. */
   dense?: boolean;
-  /** Sends the answer: a typed text or the value of a button. */
-  onAnswer: (key: string, answer: { text: string } | { choice: string }) => void;
+  /** Sends the answer: a typed text or the value of a button. `left`: it was sent by leaving the box. */
+  onAnswer: (
+    key: string,
+    answer: { text: string } | { choice: string },
+    left?: boolean,
+  ) => Promise<Answered>;
 }
 
 /** The boxes whose typed answer is a figure or a date. */
@@ -99,6 +116,7 @@ function meantWho(
 }
 
 export function DraftQuestion({
+  draftId,
   question,
   partnerKey,
   about,
@@ -111,7 +129,28 @@ export function DraftQuestion({
   const { l10n } = useLocalization();
   const language = useLanguage();
   const grouping = useGrouping();
-  const [typed, setTyped] = useState('');
+  const typed = useTypedStore((state) => state.texts[textSlot(draftId, question.key)] ?? '');
+  const setTyped = (text: string) => {
+    useTypedStore.getState().setText(draftId, question, text);
+  };
+  const send = (left: boolean) => {
+    void sendTyped(
+      draftId,
+      question.key,
+      (given) => (left ? onAnswer(question.key, given, true) : onAnswer(question.key, given)),
+      left,
+    );
+  };
+  // Leaving the box sends what is in it (rule 4). The window itself going to the back is not leaving: the box is then
+  // still the one with the focus. The look is later, when the focus has gone where it goes and any click is over.
+  const leftBox = (event: FocusEvent<HTMLElement>) => {
+    const box = event.target;
+    afterPress(() => {
+      if (document.activeElement === box) return;
+      if (typedText(draftId, question.key).trim() === '') leaveEmpty(draftId, question.key);
+      else send(true);
+    });
+  };
   // A share row keeps its own question (it names the partner); every other one is the id the backend names.
   const fallback = askId(question.key);
   const records = question.choices.flatMap((choice) =>
@@ -127,7 +166,7 @@ export function DraftQuestion({
       <EntryChoices
         choices={entries}
         onPick={(value) => {
-          onAnswer(question.key, { choice: value });
+          void onAnswer(question.key, { choice: value });
         }}
       />
     );
@@ -179,7 +218,7 @@ export function DraftQuestion({
             <Button
               key={choice.value}
               onClick={() => {
-                onAnswer(question.key, { choice: choice.value });
+                void onAnswer(question.key, { choice: choice.value });
               }}
             >
               <Localized id="assistant-draft-list-row" vars={{ number: choice.value }}>
@@ -197,7 +236,7 @@ export function DraftQuestion({
           mainFirst={question.ask === 'assistant-ask-meant'}
           options={records}
           onPick={(key) => {
-            onAnswer(question.key, { choice: key });
+            void onAnswer(question.key, { choice: key });
           }}
         />
       )}
@@ -212,7 +251,7 @@ export function DraftQuestion({
                 <Button
                   key={choice.value}
                   onClick={() => {
-                    onAnswer(question.key, { choice: choice.value });
+                    void onAnswer(question.key, { choice: choice.value });
                   }}
                 >
                   <bdi dir="ltr" className="type-number">
@@ -225,7 +264,7 @@ export function DraftQuestion({
               <Button
                 key={choice.value}
                 onClick={() => {
-                  onAnswer(question.key, { choice: choice.value });
+                  void onAnswer(question.key, { choice: choice.value });
                 }}
               >
                 <Localized id={id}>
@@ -243,10 +282,9 @@ export function DraftQuestion({
           className={`w-full min-w-0 ${SHORT_ANSWERS.has(question.key) ? 'max-w-date' : 'max-w-field'}`}
           onSubmit={(event) => {
             event.preventDefault();
-            if (typed.trim() === '') return;
-            onAnswer(question.key, { text: typed.trim() });
-            setTyped('');
+            send(false);
           }}
+          onBlur={leftBox}
         >
           <Field label={<Localized id="assistant-draft-answer-label" />} hideLabel>
             {(props) => <TextInput {...props} value={typed} onChange={setTyped} />}

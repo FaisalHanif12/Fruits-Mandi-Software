@@ -4,7 +4,7 @@
 
 import type { DraftCard } from '../../../bindings/DraftCard';
 import { textOf } from './model';
-import type { NameAnswer } from './NameQuestion';
+import type { NameAnswer } from './typed';
 
 export async function answerName<Result extends { error: unknown }>(
   answers: readonly NameAnswer[],

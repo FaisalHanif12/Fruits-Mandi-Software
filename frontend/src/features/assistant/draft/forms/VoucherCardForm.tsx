@@ -248,7 +248,7 @@ export function VoucherCardForm({
         };
   const built = draft === null ? null : buildVoucher(draft, false);
   const entry = useStable(built === null ? null : entryOf(built));
-  const { query, current } = usePreviewQuery<VoucherEntry, VoucherPreview>(
+  const { query, current, reading } = usePreviewQuery<VoucherEntry, VoucherPreview>(
     ['assistant-draft', 'voucher-preview'],
     entry,
     (asked) => vouchersPreview(asked, null),
@@ -271,6 +271,7 @@ export function VoucherCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings,
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

@@ -13,11 +13,13 @@
 //   handlers on the screen under it.
 // - A warned entry is saved only after the Owner's own "ہاں، پھر بھی" (FR-7.99), on the line of the warning.
 // - The card holds nothing the backend did not send or the Owner did not type (CLAUDE.md rule 11), and it works out no
-//   money (rule 1). A language switch keeps everything (F39): the text is in the card store.
+//   money (rule 1). A language switch keeps everything (F39): the text is in the card store and in `typed.ts`.
+// - What he typed counts (plan 114 Section 20): Save first sends the typed answers, and saves in the same press only
+//   when what he sees is what is saved. A locked Save says in one line what is missing.
 
 import { Localized, useLocalization } from '@fluent/react';
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AskReply } from '../../../bindings/AskReply';
 import type { UiError } from '../../../bindings/UiError';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../shared/keyboard';
@@ -27,7 +29,7 @@ import { useAssistantRunner } from '../hooks';
 import { useAssistantNavigation } from '../navigation';
 import { ReplyBody } from '../components/ReplyBody';
 import { useCardStore, type OpenCard } from './card-store';
-import { checkCovers, isConfirmed } from './card-fields';
+import { checkCovers, isConfirmed, signatureOf } from './card-fields';
 import { useLanguage } from '../../../shared/i18n';
 import { ActionForm } from './ActionForm';
 import { headingOf } from './edit/heading';
@@ -45,17 +47,17 @@ import { QueuedEntries } from './line/QueuedEntries';
 import { Yes } from './line/Yes';
 import {
   AMOUNT_CHECK,
-  drawnQuestions,
   figureOf,
   isRecordAction,
   nameStemOf,
   nextOnLeave,
-  openQuestionsOf,
   textOf,
   titleIdOf,
+  waitsOnChoice,
 } from './model';
-import { answerName } from './answer-in-turn';
 import { NameQuestion } from './NameQuestion';
+import { flushTyped, keepFocus, missingWordsOf, savesNow, whenRead } from './save-press';
+import { boxesOf, holdsTyped, unread, useTypedStore, type Answered } from './typed';
 
 /** The first compulsory box that is still empty, for the question to know what is missing. */
 function firstMissingKey(open: OpenCard): string | null {
@@ -65,17 +67,8 @@ function firstMissingKey(open: OpenCard): string | null {
   return empty?.key ?? null;
 }
 
-/**
- * A question no box on the card can answer ("نیا خرچہ یا پچھلا بدلنا ہے؟", the key `mode`): only its buttons do, so the
- * entry is not ready to save whatever its form says (plan 114 E6). A missing key that has a box is the form's own to
- * judge: a reason typed on an edit line does not come back from the backend.
- */
-function waitsOnChoice(card: OpenCard['card']): boolean {
-  return card.missing.some((key) => !card.fields.some((field) => field.key === key));
-}
-
 /** The button that opens the entry's own screen: filled in for a new entry, the saved entry for a change. */
-function FullFormButton({ open }: { open: OpenCard }) {
+function FullFormButton({ open, send }: { open: OpenCard; send: () => Promise<void> }) {
   const navigation = useAssistantNavigation();
   const [failed, setFailed] = useState(false);
   const { card } = open;
@@ -92,9 +85,12 @@ function FullFormButton({ open }: { open: OpenCard }) {
     <span className="ms-auto flex flex-col items-end gap-1">
       <LinkButton
         onClick={() => {
-          void navigation.openCard(card).then((opened) => {
-            setFailed(!opened);
-          });
+          // What he typed goes to the full form too.
+          void send()
+            .then(() => navigation.openCard(useCardStore.getState().open?.card ?? card))
+            .then((opened) => {
+              setFailed(!opened);
+            });
         }}
       >
         <Localized id="assistant-line-full-form" />
@@ -128,6 +124,9 @@ function CardBody({ open }: { open: OpenCard }) {
     reply: null,
     error: null,
   });
+  // A press of Save that is sending typed answers: a second press does nothing meanwhile.
+  const pressing = useRef(false);
+  const [sending, setSending] = useState(false);
 
   const needsConfirm = open.form?.needsConfirm === true;
   const confirmed = isConfirmed(open.yes, open.card);
@@ -135,6 +134,24 @@ function CardBody({ open }: { open: OpenCard }) {
   const covered = checkCovers(open.card, open.form);
   const ready = open.form?.ready === true && !waitsOnChoice(open.card);
   const saving = open.form?.saving === true;
+  // The form still reads what is on the card (or has not yet spoken about the card as it is now).
+  const reading =
+    open.form?.reading === true ||
+    (open.form?.of !== undefined && open.form.of !== signatureOf(open.card));
+  // The boxes of the card: what it asks, and every box that still holds his words though the card has moved on.
+  const texts = useTypedStore((state) => state.texts);
+  const names = useTypedStore((state) => state.names);
+  const askedBoxes = useTypedStore((state) => state.questions);
+  const typedNow = { texts, names, questions: askedBoxes };
+  // A question box holds words the app has not read: Save sends them.
+  const held = open.stage === 'open' && holdsTyped(open.card, typedNow);
+  const { questions, emptied } = useMemo(
+    () =>
+      open.stage === 'open'
+        ? boxesOf(open.card, { texts, names, questions: askedBoxes })
+        : { questions: [], emptied: undefined },
+    [open.stage, open.card, texts, names, askedBoxes],
+  );
   const { stage } = open;
   const then = open.card.then;
   // "رہنے دیں": the card ends. The next entry of the same message still comes (plan 114 batch 3).
@@ -150,10 +167,6 @@ function CardBody({ open }: { open: OpenCard }) {
     chat.write(then, open.saved?.named);
   }, [stage, then, chat, open.saved]);
   const nothingMissing = firstMissingKey(open) === null;
-  const questions = useMemo(
-    () => (open.stage === 'open' ? drawnQuestions(openQuestionsOf(open.card)) : []),
-    [open.stage, open.card],
-  );
   // The questions on the card now, as one string, so the focus goes to the first of them when one is answered.
   const asked =
     questions.length === 0
@@ -161,6 +174,8 @@ function CardBody({ open }: { open: OpenCard }) {
       : questions.map((question) => `${question.key}:${question.ask}`).join(' ');
   // The box last answered: "which one?" under the card answers that one again.
   const answered = useRef<string | null>(null);
+  // The last answer was sent by leaving its box: he has gone somewhere, and the card does not pull him back.
+  const leftByHim = useRef(false);
 
   // Esc leaves the card (nothing is saved). It answers before the panel's own Esc, which would close the whole window
   // (FR-7.18), because it registers later.
@@ -177,6 +192,7 @@ function CardBody({ open }: { open: OpenCard }) {
   useEffect(() => {
     if (stage !== 'open') return;
     const active = document.activeElement;
+    if (leftByHim.current && active !== document.body) return;
     // Never take the focus from a box the Owner is typing in. An empty box (the question box after his message was
     // sent) is not typing: the focus goes to the button that is the one press, and a key he types goes to the
     // question box again (the dock sends it there).
@@ -210,15 +226,85 @@ function CardBody({ open }: { open: OpenCard }) {
   const canSave = !picking && hasForm(open.card);
   // A warned entry waits for his yes: the press that saves is then his second, and it is on the screen (FR-7.99).
   const canPress = ready && (!needsConfirm || confirmed) && !saving;
-  const doSave = () => {
-    void runner.save(saveFn.current, needsConfirm);
+  // Only the reading is left: nothing is asked, no yes is owed and the form names nothing it misses.
+  const onlyReading =
+    reading &&
+    nothingMissing &&
+    questions.length === 0 &&
+    open.form?.needs === undefined &&
+    (!needsConfirm || confirmed);
+  // Save is pressable when the card is ready, while a box holds what he typed, and while the card is still read. A box
+  // he emptied while it was being read locks it: what the card holds is then not what he sees.
+  const pressable =
+    !saving && !sending && emptied === undefined && (canPress || held || onlyReading);
+  // The answer of a question or of a name box, and what came back besides the card.
+  const answerFor = (
+    key: string,
+    given: { text: string } | { choice: string },
+    left = false,
+  ): Promise<Answered> => {
+    answered.current = key;
+    leftByHim.current = left;
+    return runner.answer(key, given).then((result) => {
+      setOther(result);
+      return result;
+    });
   };
+  const draftId = open.card.draft_id;
+  const cardNow = () => {
+    const now = useCardStore.getState().open;
+    return now?.stage === 'open' && now.card.draft_id === draftId ? now : null;
+  };
+  /** Sends what he typed; true when it may be saved in the same press. */
+  const sendHeld = () => flushTyped(draftId, () => cardNow()?.card, answerFor);
+  // One press: what he typed is sent first, and saved in the same press only when what he sees is what is saved
+  // (plan 114 Section 20 rules 1 to 3).
+  const press = async () => {
+    if (pressing.current || saving || !canSave || emptied !== undefined) return;
+    if (!held && !reading) {
+      if (canPress) await runner.save(saveFn.current, needsConfirm);
+      return;
+    }
+    pressing.current = true;
+    setSending(true);
+    // What he changes on the card after this press is not saved by it: it is read, and he presses again (rule 5).
+    const at = useTypedStore.getState().edits;
+    try {
+      const sent = await sendHeld();
+      const after = cardNow();
+      if (!sent.saves || after === null) return;
+      const read = await whenRead(useCardStore, () => cardNow());
+      const last = cardNow();
+      if (read === null || last === null) return;
+      // Looked at again right before the save: what is saved is exactly what the card shows now.
+      const typed = useTypedStore.getState();
+      if (typed.edits !== at || unread(read.card, typed)) return;
+      if (signatureOf(read.card) !== signatureOf(after.card)) return;
+      if (savesNow(read, last.yes)) await runner.save(saveFn.current, read.form.needsConfirm);
+    } finally {
+      pressing.current = false;
+      setSending(false);
+    }
+  };
+  // Why Save is locked, in one short line, so it never looks dead (rule 6).
+  const locked = (): string | null => {
+    if (pressable || saving || sending || !canSave) return null;
+    const [first] = questions;
+    if (first !== undefined) return missingWordsOf(first.key);
+    if (needsConfirm && !confirmed) return 'assistant-draft-locked-yes';
+    if (open.form === null || reading) return null;
+    if (open.form.needs !== undefined) return open.form.needs;
+    if (!nothingMissing) return 'assistant-draft-locked-form';
+    return open.form.ready ? null : 'assistant-draft-locked-fix';
+  };
+  const lockedId = locked();
+  const lockedLineId = useId();
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // F10 saves this card. The screen under the panel has its own F10, which must not also fire.
     if (open.stage === 'open' && matchesShortcut(event.nativeEvent, SHORTCUTS.save)) {
       event.preventDefault();
       event.stopPropagation();
-      if (canPress) doSave();
+      void press();
     }
   };
   const yes = useMemo(
@@ -257,6 +343,9 @@ function CardBody({ open }: { open: OpenCard }) {
   return (
     <section
       ref={root}
+      onInputCapture={() => {
+        useTypedStore.getState().touch();
+      }}
       aria-label={l10n.getString('assistant-draft-label')}
       data-slot="assistant-draft"
       onKeyDown={onKeyDown}
@@ -274,16 +363,18 @@ function CardBody({ open }: { open: OpenCard }) {
           >
             {title}
           </h2>
-          <Button
-            variant="ghost"
-            small
-            iconOnly
-            accessibleName={l10n.getString('assistant-draft-card-close')}
-            title={l10n.getString('assistant-draft-leave')}
-            onClick={leave}
-          >
-            <X aria-hidden="true" className="size-icon-md" />
-          </Button>
+          <span onMouseDownCapture={keepFocus}>
+            <Button
+              variant="ghost"
+              small
+              iconOnly
+              accessibleName={l10n.getString('assistant-draft-card-close')}
+              title={l10n.getString('assistant-draft-leave')}
+              onClick={leave}
+            >
+              <X aria-hidden="true" className="size-icon-md" />
+            </Button>
+          </span>
         </div>
         {open.card.mode === 'edit' || picking ? null : (
           <div className="px-4 pt-3 short:pt-2 shortest:pt-1 empty:hidden">
@@ -338,27 +429,20 @@ function CardBody({ open }: { open: OpenCard }) {
                   key={question.key}
                   // Several at once: each keeps its own heading, drawn tighter so they are all in view (plan 114 17.6).
                   dense={questions.length > 1}
+                  draftId={draftId}
                   question={question}
                   about={{ name: open.card.name, action: open.card.action }}
                   figure={figureOf(open.card, question.key)}
                   partnerKey={textOf(open.card, `p${shareRowOf(question.key) ?? ''}_partner`)}
-                  onAnswer={(key, answer) => {
-                    answered.current = key;
-                    void runner.answer(key, answer).then(setOther);
-                  }}
+                  onAnswer={answerFor}
                 />
               ) : (
                 <NameQuestion
                   key="names"
                   card={open.card}
                   stem={stem}
-                  onAnswer={(answers) => {
-                    void answerName(
-                      answers,
-                      runner.answer,
-                      () => useCardStore.getState().open?.card,
-                    ).then(setOther);
-                  }}
+                  onAnswer={answerFor}
+                  current={() => cardNow()?.card}
                 />
               );
             })}
@@ -391,7 +475,12 @@ function CardBody({ open }: { open: OpenCard }) {
       </div>
       {open.stage === 'open' ? <QueuedEntries card={open.card} /> : null}
       {/* Fixed under the body: Save and Never mind are always in view, whatever the effect's length (plan 114 item 10). */}
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-2 shortest:py-1">
+      <footer
+        // A press on a button here leaves the cursor in a box that holds words, so they are not sent by leaving it:
+        // Save sends them itself, and "never mind" sends nothing.
+        onMouseDownCapture={keepFocus}
+        className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-2 shortest:py-1"
+      >
         {open.stage !== 'open' ? (
           <>
             {open.stage === 'saved' ? (
@@ -415,9 +504,12 @@ function CardBody({ open }: { open: OpenCard }) {
                 <Button
                   variant="primary"
                   shortcut={SHORTCUTS.save}
-                  disabled={!ready || (needsConfirm && !confirmed)}
-                  busy={saving}
-                  onClick={doSave}
+                  disabled={!pressable}
+                  busy={saving || sending}
+                  {...(lockedId === null ? {} : { describedBy: lockedLineId })}
+                  onClick={() => {
+                    void press();
+                  }}
                 >
                   <Localized id="assistant-draft-save" />
                 </Button>
@@ -426,7 +518,21 @@ function CardBody({ open }: { open: OpenCard }) {
             <Button variant="secondary" onClick={leave}>
               <Localized id="assistant-draft-leave" />
             </Button>
-            <FullFormButton open={open} />
+            {lockedId === null ? null : (
+              <Localized id={lockedId}>
+                <p
+                  id={lockedLineId}
+                  data-slot="assistant-draft-locked"
+                  className="min-w-0 grow basis-locked-line type-label text-ink-muted"
+                />
+              </Localized>
+            )}
+            <FullFormButton
+              open={open}
+              send={async () => {
+                if (held) await sendHeld();
+              }}
+            />
           </>
         )}
       </footer>

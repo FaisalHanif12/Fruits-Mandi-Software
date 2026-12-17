@@ -325,8 +325,8 @@ describe.each(LANGUAGES)('the question of the card, and what goes wrong (%s)', (
     const asking = receiptCard(
       {
         missing: ['party'],
-        question: { key: 'party', choices: [] },
-        questions: [{ key: 'party', choices: [] }],
+        question: { key: 'party', ask: 'assistant-ask-party', choices: [] },
+        questions: [{ key: 'party', ask: 'assistant-ask-party', choices: [] }],
       },
       '5000',
       '',
@@ -354,8 +354,8 @@ describe.each(LANGUAGES)('the question of the card, and what goes wrong (%s)', (
     const asking = receiptCard(
       {
         missing: ['party'],
-        question: { key: 'party', choices: [] },
-        questions: [{ key: 'party', choices: [] }],
+        question: { key: 'party', ask: 'assistant-ask-party', choices: [] },
+        questions: [{ key: 'party', ask: 'assistant-ask-party', choices: [] }],
       },
       '5000',
       '',
@@ -606,7 +606,12 @@ describe.each(LANGUAGES)(
     // out of sight. They are shown as the backend sent them (nothing is worked out) and only while the card is open.
     it('shows the entries that wait behind the card with their kind and numbers, and nothing when none wait', async () => {
       await renderShellRouted();
-      const box = (key: string, text: string) => ({ key, text, source: 'question' as const });
+      const box = (key: string, text: string) => ({
+        key,
+        text,
+        source: 'question' as const,
+        required: true,
+      });
       const first = receiptCard({
         action: 'garden_cost',
         draft_id: 'd-1',

@@ -30,3 +30,8 @@ export function useNameMarks(draftId: string): [Marks, (marks: Marks) => void] {
     },
   ];
 }
+
+/** Keeps the marks of the names a question sends, from outside a component. */
+export function keepNameMarks(draftId: string, marks: Marks): void {
+  useStore.getState().set(draftId, marks);
+}

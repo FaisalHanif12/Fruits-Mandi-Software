@@ -33,5 +33,7 @@ export function usePreviewQuery<Input, Answer>(
     gcTime: 0,
   });
   const current = settled === input && !query.isPlaceholderData && query.isSuccess;
-  return { settled, query, current };
+  // The answer for what is typed now is still on its way (not: it came back with an error).
+  const reading = input !== null && (settled !== input || query.isFetching);
+  return { settled, query, current, reading };
 }

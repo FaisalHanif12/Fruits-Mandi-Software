@@ -179,7 +179,7 @@ export function GardenCardForm({
   const asked = useStable(
     rows.length === 0 || (rent === '' && paidNow === '') ? null : inputOf(false),
   );
-  const { query, current } = usePreviewQuery(
+  const { query, current, reading } = usePreviewQuery(
     ['assistant-draft', 'garden-preview'],
     asked,
     gardensCreatePreview,
@@ -199,6 +199,7 @@ export function GardenCardForm({
     complete,
     // A total that could not be had does not stop the save: the backend checks it again (as on the screen).
     blocked: !current || found.length > 0 || total.state === 'bad' || total.state === 'checking',
+    reading: reading || (rows.length > 0 && total.state === 'checking'),
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

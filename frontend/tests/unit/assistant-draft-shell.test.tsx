@@ -139,7 +139,7 @@ describe.each(LANGUAGES)('the entry card (%s)', (language) => {
     vi.mocked(assistantApi.assistantAsk).mockResolvedValue({
       ...REPLY_CHANGE_REFUSED,
       entry_route: { screen: screenName, party: null, start },
-      edit_refusal: { error: { code, field: null, values: {} }, entry: null },
+      edit_refusal: { error: { code, field: '', values: {} }, entry: null },
     });
     vi.mocked(assistantApi.assistantDraftStart).mockResolvedValue(READY);
     const user = userEvent.setup();

@@ -289,7 +289,7 @@ export function FruitCardForm({
     input.rate !== '' &&
     (shop ? input.lot_id !== null : input.agent_account_id !== null);
   const asked = useStable(enough ? input : null);
-  const { query, current } = usePreviewQuery<FruitInput, FruitPreviewAnswer>(
+  const { query, current, reading } = usePreviewQuery<FruitInput, FruitPreviewAnswer>(
     ['assistant-draft', 'fruit-preview'],
     asked,
     (value) => fruitPreview(value),
@@ -304,6 +304,7 @@ export function FruitCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {

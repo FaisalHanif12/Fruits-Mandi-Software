@@ -56,7 +56,7 @@ export function ArrivalCardForm({
     lines,
   });
   const asked = useStable(gardenId === null || lines.length === 0 ? null : inputOf());
-  const { query, current } = usePreviewQuery<ArrivalEntryInput, ArrivalEntryPreview>(
+  const { query, current, reading } = usePreviewQuery<ArrivalEntryInput, ArrivalEntryPreview>(
     ['assistant-draft', 'arrival-preview'],
     asked,
     gardensArrivalEntryPreview,
@@ -72,6 +72,7 @@ export function ArrivalCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {

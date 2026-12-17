@@ -233,7 +233,7 @@ export function ExpenseCardForm({
   };
   const chosen = type === 'shop_expense' ? !isEmpty(v['head']) : partnerId !== null;
   const entry = useStable<ExpenseEntry | null>(chosen ? entryOf(false) : null);
-  const { query, current } = usePreviewQuery<
+  const { query, current, reading } = usePreviewQuery<
     ExpenseEntry,
     Awaited<ReturnType<typeof expensePreview>>
   >(['assistant-draft', 'expense-preview'], entry, (asked) => expensePreview(asked, null));
@@ -247,6 +247,7 @@ export function ExpenseCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

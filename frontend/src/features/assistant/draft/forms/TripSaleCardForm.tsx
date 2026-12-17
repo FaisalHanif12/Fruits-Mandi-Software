@@ -129,7 +129,7 @@ export function TripSaleCardForm({
     );
   const filled = !isEmpty(v['amount']) || !isEmpty(v['qty']);
   const asked = useStable(tripId === null || !filled ? null : inputOf());
-  const { query, current } = usePreviewQuery<OtherSaleInput, OtherSalePreview>(
+  const { query, current, reading } = usePreviewQuery<OtherSaleInput, OtherSalePreview>(
     ['assistant-draft', 'trip-sale-preview'],
     asked,
     tripsOtherSalePreview,
@@ -147,6 +147,7 @@ export function TripSaleCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {

@@ -44,6 +44,7 @@ import {
   useStartAt,
   type BoxSpec,
 } from './parts';
+import { useShort } from './short';
 import type { DraftFormProps } from './types';
 import { useCardForm, useStable } from './useCardForm';
 
@@ -191,7 +192,9 @@ export function GeneralCardForm({
   const language = useLanguage();
   const v = valuesOf(card);
   const readAgain = useReadAgain();
-  const root = useStartAt(autoFocusKey);
+  const short = useShort() !== null;
+  // With nothing asked, the cursor starts on the reason: the one thing the card still needs.
+  const root = useStartAt(autoFocusKey ?? (card.missing.length === 0 ? 'reason' : null));
   // The reason and the sign stay in this form only: never in the card's store, a log or a message (plan 113 W11).
   const [reason, setReason] = useState('');
   const [sign, setSign] = useState('');
@@ -201,7 +204,7 @@ export function GeneralCardForm({
   const date = dateShown(v['date'] ?? '');
   const lines = sent.map((entry) => entry.line);
   const asked = useStable(sent.length === 0 ? null : { date: date === '' ? null : date, lines });
-  const { query, current } = usePreviewQuery<
+  const { query, current, reading } = usePreviewQuery<
     { date: string | null; lines: GeneralLineInput[] },
     GeneralPreview
   >(['assistant-draft', 'general-preview'], asked, (input) => generalPreview(input));
@@ -222,6 +225,8 @@ export function GeneralCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0 || preview?.can_save === false,
+    reading,
+    needs: reason.trim() === '' || sign.trim() === '' ? 'assistant-draft-locked-general' : null,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {
@@ -246,18 +251,27 @@ export function GeneralCardForm({
   const boxes: BoxSpec[] = [
     { key: 'lines', required: true, wide: true, node: general.linesNode(shownError) },
     {
+      // The reason and the sign are this form's own boxes, so the short card draws them too (`proof`): without them a
+      // جنرل could never be saved from the card (plan 114 Section 20). The day and "add a line" belong to the whole form.
       key: 'proof',
       required: true,
       wide: true,
+      proof: true,
       node: (
-        <div className="grid grid-cols-4 items-end gap-3">
-          <DateBox
-            name="date"
-            labelId="cashbook-field-date"
-            value={v['date'] ?? ''}
-            onChange={onChange}
-            error={shownError('date')}
-          />
+        <div
+          className={
+            short ? 'grid grid-cols-2 items-end gap-3' : 'grid grid-cols-4 items-end gap-3'
+          }
+        >
+          {short ? null : (
+            <DateBox
+              name="date"
+              labelId="cashbook-field-date"
+              value={v['date'] ?? ''}
+              onChange={onChange}
+              error={shownError('date')}
+            />
+          )}
           <div data-box="reason">
             <Field
               label={<Localized id="assistant-draft-form-reason" />}
@@ -287,7 +301,7 @@ export function GeneralCardForm({
               )}
             </Field>
           </div>
-          <div>{general.addButton}</div>
+          {short ? null : <div>{general.addButton}</div>}
         </div>
       ),
     },

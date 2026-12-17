@@ -70,7 +70,7 @@ export function TripCostCardForm({
     );
   const filled = !isEmpty(v['amount']) || !isEmpty(v['reason']);
   const asked = useStable(trip === undefined || !filled ? null : inputOf(false));
-  const { query, current } = usePreviewQuery<TripCostInput, TripCostPreview>(
+  const { query, current, reading } = usePreviewQuery<TripCostInput, TripCostPreview>(
     ['assistant-draft', 'trip-cost-preview'],
     asked,
     tripsCostPreview,
@@ -87,6 +87,7 @@ export function TripCostCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

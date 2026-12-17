@@ -172,7 +172,10 @@ export interface BoxSpec {
   pair?: boolean;
   /** An optional box that holds nothing and has nothing to say: it may wait behind "more boxes" (PRD FR-7.97). */
   fold?: boolean;
-  /** The reason, sign or partner code of an edit: the only boxes the short mode still draws (PRD FR-7.100). */
+  /**
+   * The reason, sign or partner code (of an edit, or of a new جنرل): the only boxes the short mode still draws
+   * (PRD FR-7.100).
+   */
   proof?: boolean;
 }
 
@@ -245,7 +248,7 @@ export function Boxes({
   const more = useMoreBoxes(optional, optionalGrid);
   const short = useShort() !== null;
   if (short) {
-    // The short mode: what the entry does and says, then only the boxes of the proof of an edit.
+    // The short mode: what the entry does and says, then only the boxes of the proof.
     const proof = shown.filter((box) => box.proof === true);
     return (
       <>

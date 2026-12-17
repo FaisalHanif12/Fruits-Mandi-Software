@@ -14,6 +14,8 @@ import { choiceId } from '../choice-words';
 import { dateShown, isEmpty, valuesOf } from '../forms/fields';
 import { Joined } from './Sep';
 import { ValueText } from './ValueText';
+import { Button } from '../../../../shared/ui';
+import { useCardStore } from '../card-store';
 
 /** Who the entry is about, in the order the keys are looked for. */
 export const WHO = ['party', 'khata', 'person', 'head', 'partner', 'garden', 'trip'];
@@ -144,11 +146,47 @@ export function EntryLine({ card }: { card: DraftCard }) {
           ) : null}
         </p>
       )}
+      {card.action === 'account' && card.mode !== 'edit' && side !== null && opening !== '' ? (
+        <Owes
+          side={side}
+          name={ownName}
+          amount={/^\d+$/.test(opening) ? groupDigits(opening, grouping) : opening}
+        />
+      ) : null}
       {tail.length === 0 ? null : (
         <p className="flex flex-wrap items-baseline gap-x-2 type-body text-ink-muted">
           <Joined parts={tail} />
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Who owes whom, in plain words, before the one press (PRD FR-7.98, v1.79): the amount of a new account is its opening
+ * balance, and the app takes the side from the role without asking. One press writes it on the other side.
+ */
+function Owes({ side, name, amount }: { side: 'dr' | 'cr'; name: string; amount: string }) {
+  if (name === '') return null;
+  return (
+    <p data-slot="assistant-draft-owes" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Localized
+        id={side === 'dr' ? 'assistant-draft-owes-shop' : 'assistant-draft-owes-them'}
+        vars={{ name, amount }}
+      >
+        <span className="type-lead text-ink" />
+      </Localized>
+      <Button
+        variant="secondary"
+        small
+        onClick={() => {
+          useCardStore.getState().setField('opening_side', side === 'dr' ? 'cr' : 'dr', Date.now());
+        }}
+      >
+        <Localized
+          id={side === 'dr' ? 'assistant-draft-owes-to-jama' : 'assistant-draft-owes-to-banam'}
+        />
+      </Button>
+    </p>
   );
 }

@@ -5,7 +5,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AskReply } from '../../../../bindings/AskReply';
-import type { UiError } from '../../../../bindings/UiError';
 import { uiErrorOf } from '../../../../shared/api';
 import { assistantDraftAnswer, assistantDraftClose } from '../../api';
 import { useAssistantStore } from '../../store';
@@ -13,6 +12,7 @@ import { SYNCED_BOXES } from '../card-fields';
 import type { DraftSaveFn } from '../forms/types';
 import { CARD_SYNC_MS, closeOnBackend, DRAFT_IDLE_MS, saysMore } from '../hooks';
 import { openCardFromList } from '../open-draft';
+import { inTurn, unread, useTypedStore, type Answered } from '../typed';
 import { assistantListRefresh } from './api';
 import { standingOf, useListStore, type ListRowView } from './list-store';
 
@@ -39,12 +39,6 @@ async function readList(): Promise<void> {
   }
 }
 
-/** What came of an answer: words to show under the row, or what the backend refused. */
-export interface RowAnswer {
-  reply: AskReply | null;
-  error: UiError | null;
-}
-
 export interface ListRunner {
   /** A row's form gives its save here, and null when it goes. */
   register: (draftId: string, save: DraftSaveFn | null) => void;
@@ -53,7 +47,7 @@ export interface ListRunner {
     draftId: string,
     key: string,
     given: { text: string } | { choice: string },
-  ) => Promise<RowAnswer>;
+  ) => Promise<Answered>;
   remove: (draftId: string) => Promise<void>;
   /** "رہنے دیں": the rows not saved end; saved rows stay saved. */
   leave: () => void;
@@ -115,6 +109,8 @@ export function useListRunner(): ListRunner {
             // Judged again each time: an earlier row's save can give a later one a warning.
             const view = rowOf(draftId);
             if (view === undefined || standingOf(view) !== 'ready') continue;
+            // A box of the row shows something the app has not read: that row is not saved (rule 5).
+            if (unread(view.row.card, useTypedStore.getState())) continue;
             if (!(await saveOne(draftId, view.form?.needsConfirm === true))) {
               useListStore.getState().stop(view.row.number);
               return;
@@ -135,25 +131,36 @@ export function useListRunner(): ListRunner {
     [oneAtATime, saveOne],
   );
 
-  const answer = useCallback<ListRunner['answer']>(async (draftId, key, given) => {
-    try {
-      const reply: AskReply = await assistantDraftAnswer({
-        conversation_id: conversation(),
-        draft_id: draftId,
-        key,
-        text: 'text' in given ? given.text : null,
-        choice: 'choice' in given ? given.choice : null,
-      });
-      if (reply.list === undefined) return { reply, error: null };
-      const entryId = useListStore.getState().open?.entryId;
-      useListStore.getState().update(reply.list, Date.now(), 'reply');
-      // The row that asked is gone and its saved entry comes with the list (plan 114 E6): the edit card opens or waits.
-      if (reply.draft !== undefined && entryId !== undefined)
-        openCardFromList(entryId, reply.draft);
-      return { reply: saysMore(reply) ? reply : null, error: null };
-    } catch (failure: unknown) {
-      return { reply: null, error: uiErrorOf(failure) };
-    }
+  const answer = useCallback<ListRunner['answer']>((draftId, key, given) => {
+    const send = async (): Promise<Answered> => {
+      try {
+        const reply: AskReply = await assistantDraftAnswer({
+          conversation_id: conversation(),
+          draft_id: draftId,
+          key,
+          text: 'text' in given ? given.text : null,
+          choice: 'choice' in given ? given.choice : null,
+        });
+        if (reply.list === undefined) return { reply, error: null };
+        const entryId = useListStore.getState().open?.entryId;
+        useListStore.getState().update(reply.list, Date.now(), 'reply');
+        // The row that asked is gone and its saved entry comes with the list (plan 114 E6): the edit card opens or
+        // waits.
+        if (reply.draft !== undefined && entryId !== undefined) {
+          openCardFromList(entryId, reply.draft);
+        }
+        return { reply: saysMore(reply) ? reply : null, error: null };
+      } catch (failure: unknown) {
+        return { reply: null, error: uiErrorOf(failure) };
+      }
+    };
+    // The rows of one list answer one after another, as the backend reads them.
+    const listId = useListStore.getState().open?.listId ?? draftId;
+    return inTurn(listId, async () => {
+      const answered = await send();
+      useListStore.getState().say(draftId, answered);
+      return answered;
+    });
   }, []);
 
   const leave = useCallback(() => {
@@ -218,13 +225,16 @@ export function useListSync(): void {
           told.current.set(mark, box.text);
           const how = SYNCED_BOXES[box.key];
           try {
-            const reply: AskReply = await assistantDraftAnswer({
-              conversation_id: conversation(),
-              draft_id: box.id,
-              key: box.key,
-              text: how === 'text' ? box.text : null,
-              choice: how === 'choice' ? box.text : null,
-            });
+            const listId = useListStore.getState().open?.listId ?? box.id;
+            const reply: AskReply = await inTurn(listId, () =>
+              assistantDraftAnswer({
+                conversation_id: conversation(),
+                draft_id: box.id,
+                key: box.key,
+                text: how === 'text' ? box.text : null,
+                choice: how === 'choice' ? box.text : null,
+              }),
+            );
             if (reply.list !== undefined) {
               useListStore.getState().update(reply.list, Date.now(), 'sync');
             }

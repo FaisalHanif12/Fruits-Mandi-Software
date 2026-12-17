@@ -13,6 +13,7 @@ import { mergedCard, signatureOf, withField, yesAfterCheck } from './card-fields
 import { isPicking } from './edit/model';
 import type { DraftCard } from '../../../bindings/DraftCard';
 import type { DraftFormState, DraftSaved } from './forms/types';
+import { forgetTyped } from './typed';
 
 /** How far the card has got: boxes open, saved, or ended without a save. */
 export type CardStage = 'open' | 'saved' | 'ended';
@@ -175,6 +176,9 @@ export const useCardStore = create<CardStore>((set, get) => ({
       was.needsConfirm === form.needsConfirm &&
       was.onlyAboutAmount === form.onlyAboutAmount &&
       was.saving === form.saving &&
+      was.reading === form.reading &&
+      was.of === form.of &&
+      was.needs === form.needs &&
       was.warnings.join() === form.warnings.join()
     ) {
       return;
@@ -197,6 +201,9 @@ export const useCardStore = create<CardStore>((set, get) => ({
     set({ open: { ...open, stage: 'ended', ended: reason } });
   },
   close: () => {
+    // What he typed goes with the card (the app locked, he signed out, or he left it).
+    const gone = get().open?.card.draft_id;
+    if (gone !== undefined) forgetTyped(gone);
     set({ open: null, waiting: null });
   },
 }));

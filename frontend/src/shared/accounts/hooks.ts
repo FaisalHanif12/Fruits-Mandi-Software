@@ -142,7 +142,7 @@ export function useSimilarAccounts(
   }, [nameUr, nameEn, phone, tag]);
   // The tag alone does not start a search: it only tells a duplicate from a look-alike (E38).
   const typed = settled.ur !== '' || settled.en !== '' || settled.phone !== '';
-  return useQuery({
+  const query = useQuery({
     queryKey: [
       ...ACCOUNTS_KEY,
       'similar',
@@ -163,6 +163,14 @@ export function useSimilarAccounts(
     enabled: typed,
     placeholderData: keepPreviousData,
   });
+  // True until the answer for what is typed now has come.
+  const pending =
+    settled.ur !== nameUr.trim() ||
+    settled.en !== nameEn.trim() ||
+    settled.phone !== phone.trim() ||
+    settled.tag !== tag.trim() ||
+    query.isFetching;
+  return { ...query, pending };
 }
 
 function useRefreshAfterChange() {

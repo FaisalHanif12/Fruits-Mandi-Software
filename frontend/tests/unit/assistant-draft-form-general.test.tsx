@@ -7,6 +7,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralCardForm } from '../../src/features/assistant/draft/forms/GeneralCardForm';
+import { ShortProvider } from '../../src/features/assistant/draft/forms/short';
+import type { DraftFormProps } from '../../src/features/assistant/draft/forms/types';
 import * as cashbookApi from '../../src/features/cashbook/api';
 import { LANGUAGES } from '../../src/i18n';
 import { useLanguageStore } from '../../src/shared/i18n';
@@ -47,6 +49,15 @@ function balanced() {
     date: { text: '2026-10-10', required: true },
     narration: '',
   });
+}
+
+/** The form as the panel draws it: the short card (plan 114 Section 5), not the whole form. */
+function ShortGeneral(props: DraftFormProps) {
+  return (
+    <ShortProvider value={{ yes: null, claimYes: () => undefined }}>
+      <GeneralCardForm {...props} />
+    </ShortProvider>
+  );
 }
 
 describe.each(LANGUAGES)('the جنرل card form (%s)', (language) => {
@@ -106,6 +117,28 @@ describe.each(LANGUAGES)('the جنرل card form (%s)', (language) => {
     // The sign is in no field of the card and in no text of the entry.
     expect(JSON.stringify(input)).not.toContain('adnan');
     expect(JSON.stringify(probe.card())).not.toContain('adnan');
+  });
+
+  // Plan 114 Section 20: no card can be left unsavable. The reason and the sign are the form's own boxes, so the short
+  // card must draw them, and only them.
+  it('draws the reason and the masked sign on the short card, and saves with them', async () => {
+    const probe = newProbe();
+    const user = userEvent.setup();
+    renderIn(language, <CardShell Form={ShortGeneral} probe={probe} card={balanced()} />);
+    await screen.findByText(message(language, 'assistant-draft-form-general-balanced'));
+    expect(screen.getByLabelText(signLabel(language))).toHaveAttribute('type', 'password');
+    expect(
+      screen.queryByRole('group', { name: message(language, 'cashbook-general-lines-title') }),
+    ).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(message(language, 'assistant-draft-form-reason')), 'fix');
+    await user.type(screen.getByLabelText(signLabel(language)), 'adnan');
+    await waitFor(() => {
+      expect(screen.getByTestId('ready')).toHaveAttribute('data-state', 'ready');
+    });
+    press('F10');
+    await waitFor(() => {
+      expect(probe.saved).toHaveLength(1);
+    });
   });
 
   it('says the two sides are not equal when they differ, and is not ready', async () => {

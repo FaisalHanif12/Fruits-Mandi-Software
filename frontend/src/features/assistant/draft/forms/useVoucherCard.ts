@@ -31,7 +31,7 @@ export function useVoucherCard(options: VoucherCardOptions) {
   const { card } = options;
   const readAgain = useReadAgain();
   const entry = useStable(options.entry);
-  const { query, current } = usePreviewQuery<VoucherEntry, VoucherPreview>(
+  const { query, current, reading } = usePreviewQuery<VoucherEntry, VoucherPreview>(
     ['assistant-draft', 'voucher-preview'],
     entry,
     (asked) => vouchersPreview(asked, null),
@@ -46,6 +46,7 @@ export function useVoucherCard(options: VoucherCardOptions) {
     registerSave: options.registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: [...noted.map((warning) => warning.code), ...(options.extraWarnings ?? [])],
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

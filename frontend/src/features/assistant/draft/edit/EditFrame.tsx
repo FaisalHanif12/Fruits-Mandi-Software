@@ -25,7 +25,7 @@ import { Boxes, SaveRefusal, WarningNotes, useStartAt, type BoxSpec } from '../f
 import type { DraftFormProps, DraftSaved } from '../forms/types';
 import { useCardForm } from '../forms/useCardForm';
 import { editOf } from './model';
-import { proofBoxes, useProof, type Proof } from './proof';
+import { proofBoxes, useProof, type Proof, type ProofState } from './proof';
 
 /** The date box is left out of every edit card: the day of a saved entry never changes (PRD FR-7.70, E76). */
 const NEVER_EDITED = new Set(['date']);
@@ -70,6 +70,16 @@ export interface EditFrameProps extends Pick<
   locked?: boolean;
 }
 
+/** What the edit still waits for, for the line under Save (plan 114 Section 20): the proof first, then a change. */
+function proofNeeds(proof: ProofState, changed: boolean, locked: boolean): string | null {
+  // A locked entry says why in the card itself.
+  if (locked) return null;
+  if (!proof.complete) {
+    return proof.needsCode ? 'assistant-draft-locked-proof-code' : 'assistant-draft-locked-proof';
+  }
+  return changed ? null : 'assistant-draft-locked-unchanged';
+}
+
 export function EditFrame(props: EditFrameProps) {
   const { locked = false, waiting = false, cashNeedsConfirm = false, oneAtATime = false } = props;
   const errors = props.errors ?? [];
@@ -95,6 +105,8 @@ export function EditFrame(props: EditFrameProps) {
       !props.changed,
     warnings: warnings.map((warning) => warning.code),
     cashNeedsConfirm,
+    reading: !props.read || waiting,
+    needs: proofNeeds(proof, props.changed, lockedId !== null || locked),
     save: (confirmed) => props.save(proof.typed(), confirmed),
   });
 

@@ -140,6 +140,15 @@ export function nextOnLeave(card: DraftCard): DraftAction | null {
     : null;
 }
 
+/**
+ * A question no box on the card can answer ("نیا خرچہ یا پچھلا بدلنا ہے؟", the key `mode`): only its buttons do, so the
+ * entry is not ready to save whatever its form says (plan 114 E6). A missing key that has a box is the form's own to
+ * judge: a reason typed on an edit line does not come back from the backend.
+ */
+export function waitsOnChoice(card: DraftCard): boolean {
+  return card.missing.some((key) => !card.fields.some((field) => field.key === key));
+}
+
 /** The figure a question says: the amount it checks, or the opening amount of a new account. */
 export function figureOf(card: DraftCard, key: string): string {
   const opening = textOf(card, 'opening_amount');

@@ -70,6 +70,7 @@ const CODE_ATTRIBUTES = new Set([
   'finishId',
   'toastId',
   'saveId',
+  'draftId',
   'lotKey',
   'screen',
   'scope',

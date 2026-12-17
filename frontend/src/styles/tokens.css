@@ -177,6 +177,8 @@
      width: the form takes two thirds and the preview one third (`@beside:`, set below). */
   --field-date-w: 128px;
   --field-mid-w: 168px;
+  /* The narrowest the line that says why Save is locked may be, so the card's buttons stay on one row. */
+  --locked-line-w: 128px;
 
   /* The least room the tabs of a section keep in a one-row toolbar at the compact step: the open tab and "More"
      (the sale book's, in English, is the widest: 128 + 4 + 92). Under it the buttons of the screen go to the row
@@ -458,6 +460,7 @@
   --container-field: var(--field-short-w);
   --container-date: var(--field-date-w);
   --container-mid: var(--field-mid-w);
+  --container-locked-line: var(--locked-line-w);
   --container-section-tabs: var(--section-tabs-min-w);
   --container-filter: var(--field-filter-w);
 

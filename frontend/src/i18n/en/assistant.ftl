@@ -1066,6 +1066,8 @@ assistant-draft-expired = This entry ended after 30 minutes. Ask again to start 
 # review: pending
 assistant-draft-left = The entry was left. Nothing was saved.
 # review: pending
+assistant-nothing-written = Nothing was saved, because you said it is not done yet. Write it again when it is done.
+# review: pending
 assistant-draft-ask-party = Which party?
 # review: pending
 assistant-draft-ask-amount = How much?
@@ -1193,3 +1195,39 @@ assistant-write-chip-fruit = { -phal }
 
 # review: pending
 assistant-write-chip-more = More
+
+## The one short line under a locked Save: what is still missing (plan 114 Section 20).
+# review: pending
+assistant-draft-locked-amount = First write the amount.
+# review: pending
+assistant-draft-locked-name = First write the name.
+# review: pending
+assistant-draft-locked-question = First answer the question.
+# review: pending
+assistant-draft-locked-yes = First press “Yes, still”.
+# review: pending
+assistant-draft-locked-proof = Write why it is changed, and your { -dastakhat }.
+# review: pending
+assistant-draft-locked-proof-code = Write the { -shirakat-dar } code, why, and your { -dastakhat }.
+# review: pending
+assistant-draft-locked-general = Write the reason and your { -dastakhat }.
+# review: pending
+assistant-draft-locked-unchanged = Nothing is changed yet.
+# review: pending
+assistant-draft-locked-form = Fill the rest in the full form.
+# review: pending
+assistant-draft-locked-fix = First put right what is said above.
+# review: pending
+assistant-draft-locked-rows-question = First answer the rows’ questions.
+# review: pending
+assistant-draft-locked-rows-check = First check what the rows say.
+
+## Who owes whom on a new account with an opening balance (PRD FR-7.98, v1.79).
+# review: pending
+assistant-draft-owes-shop = { $name } owes you { $amount }
+# review: pending
+assistant-draft-owes-them = You owe { $name } { $amount }
+# review: pending
+assistant-draft-owes-to-jama = Write as { -jama }
+# review: pending
+assistant-draft-owes-to-banam = Write as { -banaam }

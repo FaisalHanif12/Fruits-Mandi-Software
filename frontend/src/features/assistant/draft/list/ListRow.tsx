@@ -25,20 +25,13 @@ import { ShortProvider } from '../forms/short';
 import { useTail } from '../line/EntryLine';
 import { Joined } from '../line/Sep';
 import { Yes } from '../line/Yes';
-import {
-  AMOUNT_CHECK,
-  drawnQuestions,
-  figureOf,
-  isStop,
-  nameStemOf,
-  openQuestionsOf,
-  textOf,
-  titleIdOf,
-} from '../model';
-import { answerName } from '../answer-in-turn';
+import { AMOUNT_CHECK, figureOf, isStop, nameStemOf, textOf, titleIdOf } from '../model';
 import { NameQuestion } from '../NameQuestion';
-import type { ListRunner, RowAnswer } from './hooks';
+import { boxesOf, unread, useTypedStore, type Answered } from '../typed';
+import type { ListRunner } from './hooks';
 import { standingOf, useListStore, type ListRowView, type RowStanding } from './list-store';
+
+const NOTHING: Answered = { reply: null, error: null };
 
 function Mark({ standing, number }: { standing: RowStanding; number: number | null }) {
   switch (standing) {
@@ -90,7 +83,8 @@ export function ListRow({
   const { l10n } = useLocalization();
   const language = useLanguage();
   const navigation = useAssistantNavigation();
-  const [other, setOther] = useState<RowAnswer>({ reply: null, error: null });
+  // Words or a refusal that came back for this row, shown under it (the list keeps them: "save all" answers too).
+  const other = useListStore((state) => state.open?.said[view.row.card.draft_id]) ?? NOTHING;
   // How many warning lines carry the "ہاں، پھر بھی" button themselves (none: this row's buttons do).
   const [claims, setClaims] = useState(0);
   const inline = claims > 0;
@@ -98,9 +92,16 @@ export function ListRow({
   const { card } = row;
   const draftId = card.draft_id;
   const number = String(row.number);
-  const standing = standingOf(view);
-  const saved = standing === 'saved';
-  const questions = saved ? [] : drawnQuestions(openQuestionsOf(card));
+  const stands = standingOf(view);
+  const saved = stands === 'saved';
+  // A row whose box shows something the app has not read is not ready, whatever it held before.
+  const unreadWords = useTypedStore((state) => !saved && unread(card, state));
+  const standing: RowStanding = unreadWords ? 'waiting' : stands;
+  // What the row asks, and every box that still holds his words though the row has moved on.
+  const texts = useTypedStore((state) => state.texts);
+  const names = useTypedStore((state) => state.names);
+  const asked = useTypedStore((state) => state.questions);
+  const questions = saved ? [] : boxesOf(card, { texts, names, questions: asked }).questions;
   const tail = useTail(card);
   const needsConfirm = view.form?.needsConfirm === true;
   const noted = saved ? [] : (card.warnings ?? []);
@@ -119,13 +120,15 @@ export function ListRow({
     if (answered.current !== AMOUNT_CHECK || !retype) return;
     line.current?.querySelector<HTMLElement>('[data-draft-question="amount"] input')?.focus();
   }, [retype]);
-  const answer = (key: string, given: { text: string } | { choice: string }) => {
+  const answer = (key: string, given: { text: string } | { choice: string }): Promise<Answered> => {
     answered.current = key;
-    void runner.answer(draftId, key, given).then(setOther);
+    return runner.answer(draftId, key, given);
   };
   // The effect, the warnings and what a save refused show on the line only when there is something to say: a clear row
-  // is one short line (plan 114 Section 5.3).
-  const detail = !saved && (warned || stopped);
+  // is one short line (plan 114 Section 5.3). A row to be checked says why, so "save all" is never locked with no
+  // reason to read (plan 114 Section 20 rule 6).
+  const refused = standing === 'check' && view.form?.reading !== true;
+  const detail = !saved && (warned || stopped || refused);
   const yes = useMemo(
     () =>
       warned && !covered ? (
@@ -228,6 +231,7 @@ export function ListRow({
               <DraftQuestion
                 key={question.key}
                 compact
+                draftId={draftId}
                 about={{ name: card.name ?? row.name, action: card.action }}
                 figure={figureOf(card, question.key)}
                 question={question}
@@ -239,16 +243,12 @@ export function ListRow({
                 key="names"
                 card={card}
                 stem={stem}
-                onAnswer={(answers) => {
-                  void answerName(
-                    answers,
-                    (key, given) => runner.answer(draftId, key, given),
-                    () =>
-                      useListStore
-                        .getState()
-                        .open?.rows.find((entry) => entry.row.card.draft_id === draftId)?.row.card,
-                  ).then(setOther);
-                }}
+                onAnswer={answer}
+                current={() =>
+                  useListStore
+                    .getState()
+                    .open?.rows.find((entry) => entry.row.card.draft_id === draftId)?.row.card
+                }
               />
             );
           })}
@@ -265,8 +265,11 @@ export function ListRow({
               }}
               onAsk={() => undefined}
               onPick={(_entryId, choice) => {
-                if (choice.type === 'match')
-                  answer(answered.current ?? questions[0]?.key ?? 'party', { choice: choice.key });
+                if (choice.type === 'match') {
+                  void answer(answered.current ?? questions[0]?.key ?? 'party', {
+                    choice: choice.key,
+                  });
+                }
               }}
               busy={false}
             />

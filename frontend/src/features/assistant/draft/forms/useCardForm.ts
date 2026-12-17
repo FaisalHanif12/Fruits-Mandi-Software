@@ -2,11 +2,12 @@
 // register the save, keep one save at a time (rule W13), and keep what the backend refused in the last save so the form
 // can show it under its box. The form passes what its own preview found; this works nothing out.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { UiError } from '../../../../bindings/UiError';
 import { uiErrorOf } from '../../../../shared/api';
 import { useLatest } from '../../../../shared/hooks';
 import { AMOUNT_WARNINGS } from '../model';
+import { CardOf } from './card-of';
 import { useShort } from './short';
 import { DraftNotSaved, type DraftFormState, type DraftSaved, type DraftSaveFn } from './types';
 
@@ -23,10 +24,15 @@ interface CardFormOptions {
   cashNeedsConfirm: boolean;
   /** Saves with the screen's own command. */
   save: (confirmed: boolean) => Promise<DraftSaved>;
+  /** The preview, or another check the save depends on, is still being read. */
+  reading?: boolean;
+  /** The Fluent id of what only this form knows is missing, or null. */
+  needs?: string | null;
 }
 
 export function useCardForm(options: CardFormOptions) {
-  const { complete, blocked, warnings, cashNeedsConfirm } = options;
+  const { complete, blocked, warnings, cashNeedsConfirm, reading = false, needs = null } = options;
+  const of = useContext(CardOf);
   const [error, setError] = useState<UiError | null>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -42,8 +48,11 @@ export function useCardForm(options: CardFormOptions) {
       needsConfirm: warnings.length > 0 || cashNeedsConfirm,
       onlyAboutAmount: !cashNeedsConfirm && warnings.every((code) => AMOUNT_WARNINGS.has(code)),
       saving,
+      ...(reading ? { reading } : {}),
+      ...(of === undefined ? {} : { of }),
+      ...(needs === null ? {} : { needs }),
     }),
-    [complete, blocked, warnings, cashNeedsConfirm, saving],
+    [complete, blocked, warnings, cashNeedsConfirm, saving, reading, of, needs],
   );
   const latestStateValue = useLatest(state);
   // The shell is told when the content of the state changes, not on every drawing of the form.

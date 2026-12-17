@@ -94,6 +94,8 @@ export const SYNCED_BOXES: Readonly<Record<string, 'text' | 'choice'>> = {
   khata: 'choice',
   head: 'choice',
   item: 'choice',
+  // The side of a new account's opening balance, switched with one press on its line (PRD FR-7.98).
+  opening_side: 'choice',
   // A commission rule is checked against the rules that cover the same dates (X15, PRD FR-11.5).
   side: 'choice',
   charge: 'choice',

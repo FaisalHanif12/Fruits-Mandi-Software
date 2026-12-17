@@ -73,7 +73,7 @@ export function PurchaseCardForm({
     };
   };
   const asked = useStable(trip === undefined || lines.length === 0 ? null : inputOf(false));
-  const { query, current } = usePreviewQuery<PurchaseEntryInput, PurchaseEntryPreview>(
+  const { query, current, reading } = usePreviewQuery<PurchaseEntryInput, PurchaseEntryPreview>(
     ['assistant-draft', 'purchase-preview'],
     asked,
     purchasesEntryPreview,
@@ -89,6 +89,7 @@ export function PurchaseCardForm({
     registerSave,
     complete,
     blocked: !current || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: preview?.cash.needs_confirm === true,
     save: async (confirmed) => {

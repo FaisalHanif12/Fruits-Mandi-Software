@@ -1026,6 +1026,8 @@ assistant-draft-expired = یہ اندراج 30 منٹ بعد ختم ہو گیا�
 # review: pending
 assistant-draft-left = اندراج چھوڑ دیا گیا۔ کچھ محفوظ نہیں ہوا۔
 # review: pending
+assistant-nothing-written = آپ کے مطابق یہ کام ابھی نہیں ہوا، اس لیے کچھ درج نہیں کیا گیا۔ جب ہو جائے تو دوبارہ لکھیں۔
+# review: pending
 assistant-draft-ask-party = کس پارٹی کا؟
 # review: pending
 assistant-draft-ask-amount = کتنی رقم؟
@@ -1153,3 +1155,39 @@ assistant-write-chip-fruit = { -phal }
 
 # review: pending
 assistant-write-chip-more = مزید
+
+## The one short line under a locked Save: what is still missing (plan 114 Section 20).
+# review: pending
+assistant-draft-locked-amount = پہلے رقم لکھیں۔
+# review: pending
+assistant-draft-locked-name = پہلے نام لکھیں۔
+# review: pending
+assistant-draft-locked-question = پہلے سوال کا جواب دیں۔
+# review: pending
+assistant-draft-locked-yes = پہلے ”ہاں، پھر بھی“ دبائیں۔
+# review: pending
+assistant-draft-locked-proof = تبدیلی کی وجہ اور اپنا { -dastakhat } لکھیں۔
+# review: pending
+assistant-draft-locked-proof-code = { -shirakat-dar } کوڈ، وجہ اور اپنا { -dastakhat } لکھیں۔
+# review: pending
+assistant-draft-locked-general = وجہ اور اپنا { -dastakhat } لکھیں۔
+# review: pending
+assistant-draft-locked-unchanged = ابھی کچھ نہیں بدلا۔
+# review: pending
+assistant-draft-locked-form = باقی خانے ”مکمل فارم“ میں بھریں۔
+# review: pending
+assistant-draft-locked-fix = پہلے اوپر لکھی بات درست کریں۔
+# review: pending
+assistant-draft-locked-rows-question = پہلے سطروں کے سوالوں کا جواب دیں۔
+# review: pending
+assistant-draft-locked-rows-check = پہلے سطروں میں لکھی بات دیکھیں۔
+
+## Who owes whom on a new account with an opening balance (PRD FR-7.98, v1.79).
+# review: pending
+assistant-draft-owes-shop = { $name } نے { $amount } دینے ہیں
+# review: pending
+assistant-draft-owes-them = آپ نے { $name } کے { $amount } دینے ہیں
+# review: pending
+assistant-draft-owes-to-jama = { -jama } میں لکھیں
+# review: pending
+assistant-draft-owes-to-banam = { -banaam } میں لکھیں

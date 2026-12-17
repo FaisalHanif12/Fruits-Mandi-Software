@@ -15,6 +15,9 @@ import type { AnswerOption } from '../../src/bindings/AnswerOption';
 import { newClient } from '../helpers/draft-forms';
 import { message, renderIn, visible } from '../helpers/render';
 
+/** The card the question box belongs to. */
+const DRAFT = 'd1';
+
 vi.mock('../../src/features/partners/api');
 
 const PARTNER = { id: 4, name_ur: 'بلال', name_en: 'Bilal' } as Awaited<
@@ -61,7 +64,10 @@ describe.each(LANGUAGES)('the card questions of the later phases (%s)', (languag
     async (key, values, ask, button) => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();
-      renderIn(language, <DraftQuestion question={question(key, values)} onAnswer={onAnswer} />);
+      renderIn(
+        language,
+        <DraftQuestion draftId={DRAFT} question={question(key, values)} onAnswer={onAnswer} />,
+      );
       expect(
         screen.getByText((content) => visible(content) === visible(message(language, ask))),
       ).toBeInTheDocument();
@@ -96,7 +102,10 @@ describe.each(LANGUAGES)('the card questions of the later phases (%s)', (languag
     ['l1_weight', 'assistant-draft-ventures-ask-weight'],
     ['l1_rate', 'assistant-draft-ask-rate'],
   ])('the garden or trip box %s has its own question', (key, ask) => {
-    renderIn(language, <DraftQuestion question={question(key, [])} onAnswer={vi.fn()} />);
+    renderIn(
+      language,
+      <DraftQuestion draftId={DRAFT} question={question(key, [])} onAnswer={vi.fn()} />,
+    );
     expect(
       screen.getByText((content) => visible(content) === visible(message(language, ask))),
     ).toBeInTheDocument();
@@ -105,7 +114,11 @@ describe.each(LANGUAGES)('the card questions of the later phases (%s)', (languag
   it('draws no button for a value it has no words for', () => {
     renderIn(
       language,
-      <DraftQuestion question={question('charge', ['commission', 'mystery'])} onAnswer={vi.fn()} />,
+      <DraftQuestion
+        draftId={DRAFT}
+        question={question('charge', ['commission', 'mystery'])}
+        onAnswer={vi.fn()}
+      />,
     );
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByText('mystery')).toBeNull();
@@ -119,7 +132,12 @@ describe.each(LANGUAGES)('a custom share question names its partner (%s)', (lang
     renderIn(
       language,
       <QueryClientProvider client={newClient()}>
-        <DraftQuestion question={question('p1_share', [])} {...ABOUT} onAnswer={vi.fn()} />
+        <DraftQuestion
+          draftId={DRAFT}
+          question={question('p1_share', [])}
+          {...ABOUT}
+          onAnswer={vi.fn()}
+        />
       </QueryClientProvider>,
     );
     const name = language === 'ur' ? PARTNER.name_ur : PARTNER.name_en;
@@ -167,7 +185,11 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     const ask = id === 'assistant-ask-which-named' ? 'assistant-ask-which' : id;
     renderIn(
       language,
-      <DraftQuestion question={{ key, ask, ...vars, choices: [] }} onAnswer={vi.fn()} />,
+      <DraftQuestion
+        draftId={DRAFT}
+        question={{ key, ask, ...vars, choices: [] }}
+        onAnswer={vi.fn()}
+      />,
     );
     expect(shown(message(language, id, vars))).toBeInTheDocument();
   });
@@ -179,6 +201,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={said(
           'assistant-ask-not-found',
           'مانے',
@@ -198,10 +221,14 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
 
   it('with no close names the answer is a typed box, and typing sends the words', async () => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn();
+    const onAnswer = vi.fn(() => Promise.resolve({ reply: null, error: null }));
     renderIn(
       language,
-      <DraftQuestion question={said('assistant-ask-not-found', 'فراز')} onAnswer={onAnswer} />,
+      <DraftQuestion
+        draftId={DRAFT}
+        question={said('assistant-ask-not-found', 'فراز')}
+        onAnswer={onAnswer}
+      />,
     );
     await user.type(screen.getByRole('textbox'), 'faraz{Enter}');
     expect(onAnswer).toHaveBeenCalledWith('party', { text: 'faraz' });
@@ -211,6 +238,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={said('assistant-ask-meant', 'مانے', [
           { value: 'a44', option: NEAR('a44', '0044', 'مانی', 'Maani') },
         ])}
@@ -230,6 +258,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{
           key: 'amount',
           ask: 'assistant-ask-which-amount',
@@ -249,6 +278,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{
           key: 'mode',
           ask: 'assistant-ask-new-or-edit',
@@ -277,6 +307,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{
           key: 'party',
           ask: 'assistant-ask-meant',
@@ -307,6 +338,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={said('assistant-ask-meant', 'haroon', [{ value: 'a21', option }])}
         onAnswer={vi.fn()}
       />,
@@ -328,6 +360,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={said('assistant-ask-meant', 'bilal', [{ value: 's4', option }])}
         onAnswer={vi.fn()}
       />,
@@ -360,6 +393,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={question('type', ['capital_in', 'personal_expense'])}
         onAnswer={vi.fn()}
       />,
@@ -377,6 +411,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{
           key: 'type',
           ask: 'assistant-ask-type',
@@ -402,6 +437,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
       renderIn(
         language,
         <DraftQuestion
+          draftId={DRAFT}
           question={{ key: 'amount', ask: 'assistant-ask-amount', choices: [] }}
           about={{ name, action }}
           onAnswer={vi.fn()}
@@ -416,6 +452,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{ key: 'amount', ask: 'assistant-ask-amount', choices: [] }}
         about={{ name: null, action: 'receipt' }}
         onAnswer={vi.fn()}
@@ -433,6 +470,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
       renderIn(
         language,
         <DraftQuestion
+          draftId={DRAFT}
           question={{
             key: 'party',
             ask: 'assistant-ask-wrong-side',
@@ -467,6 +505,7 @@ describe.each(LANGUAGES)('the question is the id the backend names (%s)', (langu
     renderIn(
       language,
       <DraftQuestion
+        draftId={DRAFT}
         question={{ key: 'amount', ask: 'assistant-ask-unheard', choices: [] }}
         onAnswer={vi.fn()}
       />,

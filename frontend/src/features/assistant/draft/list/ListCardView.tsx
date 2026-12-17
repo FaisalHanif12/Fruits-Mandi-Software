@@ -1,14 +1,19 @@
 // The list card of the question panel (plan 113 Section 5.3, PRD FR-7.101): many entries of one message, one row each.
 // "سب محفوظ کریں" saves the ready rows one after another, each its own entry; it stops at the first one refused.
+// What he typed in a row's question counts (plan 114 Section 20): the press sends it first, and saves in the same press
+// only when every row so answered shows what he typed.
 // The header (its buttons) and the totals never scroll; only the rows do (PRD FR-7.97). `F10` saves all, `Esc`
 // leaves (asks first). Every total is the backend's; nothing is added up here.
 
 import { Localized, useLocalization } from '@fluent/react';
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../../shared/keyboard';
 import { useSmoothHeight } from '../../../../shared/hooks';
 import { Button, Notice, Num } from '../../../../shared/ui';
+import { signatureOf } from '../card-fields';
+import { flushTyped, keepFocus, whenRead } from '../save-press';
+import { holdsTyped, useTypedStore } from '../typed';
 import { useListExpiry, useListRunner, useListSync } from './hooks';
 import { ListRow } from './ListRow';
 import { standingOf, useListStore, type OpenList } from './list-store';
@@ -67,6 +72,91 @@ function ListBody({ list }: { list: OpenList }) {
   const unsaved = standings.some((standing) => standing !== 'saved');
   const live = list.ended === null && unsaved;
 
+  // A press that is sending typed answers: a second press does nothing meanwhile.
+  const pressing = useRef(false);
+  const [sending, setSending] = useState(false);
+  const unsavedRows = list.rows.filter((view) => view.saved === null);
+  const held = useTypedStore((state) =>
+    unsavedRows.some((view) => holdsTyped(view.row.card, state)),
+  );
+  // A row the backend says is complete, whose form still reads it: the press waits for it.
+  const reading = unsavedRows.some(
+    (view) =>
+      view.row.state === 'ready' &&
+      (view.form?.reading === true ||
+        (view.form?.of !== undefined && view.form.of !== signatureOf(view.row.card))),
+  );
+  const pressable = live && (ready || held || reading);
+
+  const rowNow = (draftId: string) =>
+    useListStore.getState().open?.rows.find((view) => view.row.card.draft_id === draftId);
+  const holding = (draftId: string) => {
+    const view = rowNow(draftId);
+    const typed = useTypedStore.getState();
+    return view !== undefined && holdsTyped(view.row.card, typed);
+  };
+
+  /** Waits until the row's form has read it. False when the row has gone or takes too long. */
+  const readRow = async (draftId: string): Promise<boolean> =>
+    (await whenRead(useListStore, () => {
+      const view = rowNow(draftId);
+      return view === undefined ? null : { card: view.row.card, form: view.form };
+    })) !== null;
+
+  /** Sends the typed answers of the rows; true when each row so answered may be saved in this press. */
+  const sendHeld = async (): Promise<boolean> => {
+    const answered = unsavedRows
+      .map((view) => view.row.card.draft_id)
+      .filter((draftId) => holding(draftId));
+    for (const draftId of answered) {
+      const sent = await flushTyped(
+        draftId,
+        () => rowNow(draftId)?.row.card,
+        (key, given) => runner.answer(draftId, key, given),
+      );
+      if (!sent.saves) return false;
+    }
+    for (const draftId of answered) {
+      if (!(await readRow(draftId))) return false;
+      const view = rowNow(draftId);
+      // Words typed after the press are not saved unseen; a warning or another question ends the press.
+      if (view === undefined || holding(draftId) || standingOf(view) !== 'ready') return false;
+    }
+    // Every other complete row is read too, so "save all" passes none over only because it was slow.
+    for (const view of unsavedRows) {
+      const draftId = view.row.card.draft_id;
+      if (view.row.state === 'ready' && !answered.includes(draftId)) await readRow(draftId);
+    }
+    return true;
+  };
+
+  const press = async () => {
+    if (pressing.current || runner.busy || !live) return;
+    if (!held && !reading) {
+      if (ready) await runner.saveAll();
+      return;
+    }
+    pressing.current = true;
+    setSending(true);
+    // What he changes in the list after this press saves no row: it is read, and he presses again (rule 5).
+    const at = useTypedStore.getState().edits;
+    try {
+      if ((await sendHeld()) && useTypedStore.getState().edits === at) await runner.saveAll();
+    } finally {
+      pressing.current = false;
+      setSending(false);
+    }
+  };
+
+  // Why "save all" is locked, in one short line, so it never looks dead (plan 114 Section 20 rule 6).
+  const locked = (): string | null => {
+    if (!live || pressable || sending || runner.busy) return null;
+    if (standings.includes('waiting')) return 'assistant-draft-locked-rows-question';
+    return standings.includes('check') ? 'assistant-draft-locked-rows-check' : null;
+  };
+  const lockedId = locked();
+  const lockedLineId = useId();
+
   const askOrLeave = () => {
     if (live && list.rows.length > 0) setAsking(true);
     else runner.leave();
@@ -88,13 +178,16 @@ function ListBody({ list }: { list: OpenList }) {
     if (live && matchesShortcut(event.nativeEvent, SHORTCUTS.save)) {
       event.preventDefault();
       event.stopPropagation();
-      if (ready) void runner.saveAll();
+      void press();
     }
   };
 
   return (
     <section
       ref={root}
+      onInputCapture={() => {
+        useTypedStore.getState().touch();
+      }}
       aria-label={l10n.getString('assistant-draft-label')}
       data-slot="assistant-list"
       onKeyDown={onKeyDown}
@@ -199,16 +292,20 @@ function ListBody({ list }: { list: OpenList }) {
           </Notice>
         )}
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-1">
+      <footer
+        onMouseDownCapture={keepFocus}
+        className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-3 short:py-1"
+      >
         {live ? (
           <span data-list-save-all="">
             <Button
               variant="primary"
               shortcut={SHORTCUTS.save}
-              disabled={!ready}
-              busy={runner.busy}
+              disabled={!pressable}
+              busy={runner.busy || sending}
+              {...(lockedId === null ? {} : { describedBy: lockedLineId })}
               onClick={() => {
-                void runner.saveAll();
+                void press();
               }}
             >
               <Localized id="assistant-draft-list-save-all" />
@@ -218,6 +315,15 @@ function ListBody({ list }: { list: OpenList }) {
         <Button variant="secondary" onClick={askOrLeave}>
           <Localized id={live ? 'assistant-draft-leave' : 'assistant-draft-close'} />
         </Button>
+        {lockedId === null ? null : (
+          <Localized id={lockedId}>
+            <p
+              id={lockedLineId}
+              data-slot="assistant-draft-locked"
+              className="min-w-0 grow basis-locked-line type-label text-ink-muted"
+            />
+          </Localized>
+        )}
       </footer>
     </section>
   );

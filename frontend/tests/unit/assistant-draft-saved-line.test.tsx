@@ -2,7 +2,7 @@
 // the noun ("باغ محفوظ ہو گیا" but "وصولی محفوظ ہو گئی", NFR-URD-6). The record below must name every action, so a new
 // one cannot be added without its words.
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { DraftAction } from '../../src/bindings/DraftAction';
 import { DraftSavedLine } from '../../src/features/assistant/draft/DraftSavedLine';
 import { LANGUAGES } from '../../src/i18n';
@@ -13,7 +13,7 @@ type Words = 'm' | 'f' | 'closed';
 /** What the sentence names: the entry's number, the record's code, or neither. */
 type Shows = 'number' | 'code' | 'neither';
 
-const KINDS: Record<DraftAction, [Words, Shows]> = {
+const KINDS: Record<Exclude<DraftAction, 'entry'>, [Words, Shows]> = {
   account: ['m', 'code'],
   money_lent_person: ['m', 'code'],
   khata: ['m', 'code'],
@@ -62,7 +62,7 @@ const URDU_END: Record<Words, string> = {
   closed: 'بند ہو گیا۔',
 };
 
-const ACTIONS = Object.keys(KINDS) as DraftAction[];
+const ACTIONS = Object.keys(KINDS) as (keyof typeof KINDS)[];
 
 describe.each(LANGUAGES)('the saved line of every kind of entry (%s)', (language) => {
   it.each(ACTIONS)('%s has its own sentence', (action) => {
@@ -104,7 +104,6 @@ describe.each(LANGUAGES)('the saved line of every kind of entry (%s)', (language
           balanceAfter: null,
           cashAfter: null,
         }}
-        onAnother={vi.fn()}
       />,
     );
     const expected = message(language, 'assistant-draft-saved', {

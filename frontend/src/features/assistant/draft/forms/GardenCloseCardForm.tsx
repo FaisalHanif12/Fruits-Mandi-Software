@@ -93,7 +93,7 @@ export function GardenCloseCardForm({
     date,
   });
   const asked = useStable(garden === undefined || date === '' ? null : inputOf());
-  const { query, current } = usePreviewQuery<GardenCloseInput, GardenClosePreview>(
+  const { query, current, reading } = usePreviewQuery<GardenCloseInput, GardenClosePreview>(
     ['assistant-draft', 'garden-close-preview'],
     asked,
     gardensClosePreview,
@@ -110,6 +110,7 @@ export function GardenCloseCardForm({
     registerSave,
     complete,
     blocked: !current || numbers === null || (preview?.errors.length ?? 0) > 0,
+    reading,
     warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {

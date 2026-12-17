@@ -407,6 +407,9 @@ export function AccountCardForm({
     complete,
     // An account has no preview: the backend's checks come with the save, and its refusal shows under the box.
     blocked: false,
+    // The look for a name like it, and the next code, are not waited for by the save button, but a press that
+    // sends a typed name waits for them, so their warning is seen first.
+    reading: similar.pending || nextCode.isFetching,
     warnings: (similar.data?.length ?? 0) > 0 ? [SIMILAR] : [],
     cashNeedsConfirm: cashRefused !== null,
     save: async (confirmed) => {
