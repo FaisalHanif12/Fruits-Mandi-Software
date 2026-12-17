@@ -19,7 +19,7 @@
 //! Example: for "bhai akram wale se 5000 aaye hain" the model calls `{"entries": [{"who": "akram",
 //! "amount": "q.n1", "direction": "took", ...}]}`, and the app opens a وصولی for a buyer.
 
-use mandi_services::core::error::{ErrorCode, FieldError};
+use mandi_services::core::error::{ErrorCode, ErrorValue, FieldError};
 use mandi_services::core::money::parse_weight;
 use mandi_services::domain::figures::{NumberUnit, QuestionNumber};
 use mandi_services::{ServiceError, accounts, figures};
@@ -31,8 +31,8 @@ use super::frame::{self, Direction, Frame, Kind, Step};
 use super::keys::{self, FieldKind, FieldSpec};
 use super::state::CardState;
 use super::{
-    DraftAction, DraftCard, DraftEntryRef, EditRefusal, FieldSource, edit, find, hear, list,
-    phase_b, resolve,
+    DraftAction, DraftCard, DraftEntryRef, DraftField, EditRefusal, FieldSource, edit, find, hear,
+    list, phase_b, resolve,
 };
 use crate::answer::{EntryRoute, EntryScreen};
 use crate::conversation::Conversation;
@@ -1066,7 +1066,9 @@ fn new_entry_with(
                 .collect()
         })
         .unwrap_or_default();
-    // Every amount he said is in a box, or the card is not made (G1).
+    // Every amount he said is in a box, or the model is told once and the same number lost again
+    // goes on the card as a note (G1, plan 114 point 25).
+    let mut finished = finished;
     if then.is_none()
         && let Some(draft) = &finished.draft
         && !asks_a_number(
@@ -1075,21 +1077,33 @@ fn new_entry_with(
                 .iter()
                 .map(|f| (f.key.as_str(), f.text.as_str())),
         )
-        && let Some(lost) = unaccounted(
+    {
+        let lost = unaccounted(
             env.numbers,
             &owes_no_box(env.question, env.numbers.len())
                 .into_iter()
                 .chain(asked_freight_places(env, draft))
+                .chain(stated_total(env, frame, &draft.fields))
                 .collect::<Vec<_>>(),
-            draft
-                .fields
-                .iter()
-                .map(|f| f.text.as_str())
-                .chain(waiting.iter().map(String::as_str)),
-        )
-    {
-        run.d.runtime.take_card(&draft.draft_id);
-        return Ok(lost_amount(&lost));
+            number_texts(draft.action, &draft.fields).chain(waiting.iter().map(String::as_str)),
+        );
+        let draft_id = draft.draft_id.clone();
+        if !lost.is_empty() {
+            let numbers: Vec<QuestionNumber> = lost.iter().map(|(_, n)| n.clone()).collect();
+            match settle_lost(run, env, lost) {
+                Err(refusal) => {
+                    run.d.runtime.take_card(&draft_id);
+                    return Ok(refusal);
+                }
+                Ok(notes) => {
+                    if !note_lost(run, &mut finished, notes) {
+                        // No card to carry the note: the card is not shown without it.
+                        run.d.runtime.take_card(&draft_id);
+                        return Ok(lost_amount(&numbers.iter().collect::<Vec<_>>()));
+                    }
+                }
+            }
+        }
     }
     Ok(Prepared::Card(Box::new(finished)))
 }
@@ -1120,15 +1134,15 @@ fn digit_runs(text: &str) -> Vec<String> {
 /// The first amount of his message that is in no box of the cards (G1): a second entry that was
 /// lost, a freight that has no box. Small numbers (a count, a day) and months, days, years and
 /// percents are not looked for here.
-/// True when a box that takes a number is empty: the card asks for it, so nothing is lost.
+/// True when a box that takes a number is empty: the card asks for it, so nothing is lost. Three
+/// boxes are optional and say nothing about a number he gave: the opening amount of a new account
+/// (empty beside "limit 50000"), the weight of a fruit taken and the paid now of a new garden. An
+/// amount left out beside an empty one of them would be nowhere (plan 114 point 21).
 fn asks_a_number<'a>(mut boxes: impl Iterator<Item = (&'a str, &'a str)>) -> bool {
     boxes.any(|(key, text)| {
         text.is_empty()
-            && (key.contains("amount")
-                || matches!(
-                    key,
-                    "rate" | "qty" | "weight" | "value" | "freight" | "paid_now"
-                ))
+            && ((key.contains("amount") && key != "opening_amount")
+                || matches!(key, "rate" | "qty" | "value" | "freight"))
     })
 }
 
@@ -1465,6 +1479,60 @@ fn asked_freight_places(env: &Env<'_>, draft: &DraftCard) -> Vec<usize> {
     }
 }
 
+/// The place (from 0) of a total he said that the card has no box for: a fruit taken with its
+/// quantity and its rate ("5 peti kinu 400 rate se ghar le gaye, kul 2000"). The model gave it as
+/// the amount. It is no amount lost only when all of this holds: his words call it a total (kul,
+/// total), no word of the row holds that place, the card has no weight (a weight changes what the
+/// value is worked from), and it is the quantity times the rate, to the rupee. A total that does not
+/// tie, or ties by chance beside no total word, is not excused (plan 114 point 21).
+fn stated_total(env: &Env<'_>, frame: &Frame, fields: &[DraftField]) -> Vec<usize> {
+    let said = frame.amount.as_str();
+    if fields
+        .iter()
+        .any(|f| f.key == "weight" && !f.text.is_empty())
+        || frame.words.iter().any(|(_, value)| value == said)
+    {
+        return Vec::new();
+    }
+    let whole = |key: &str| {
+        fields
+            .iter()
+            .find(|f| f.key == key)
+            .and_then(|f| f.text.parse::<i64>().ok())
+    };
+    let (Some(qty), Some(rate)) = (whole("qty"), whole("rate")) else {
+        return Vec::new();
+    };
+    let Some(total) = qty.checked_mul(rate) else {
+        return Vec::new();
+    };
+    let Some(at) = said
+        .strip_prefix("q.n")
+        .and_then(|k| k.parse::<usize>().ok())
+        .and_then(|k| k.checked_sub(1))
+    else {
+        return Vec::new();
+    };
+    let Some(number) = env.numbers.get(at).filter(|n| n.number == total) else {
+        return Vec::new();
+    };
+    if says_total(&line_of(env.question, at, number)) {
+        vec![at]
+    } else {
+        Vec::new()
+    }
+}
+
+/// True when the words call a number a total: "kul 2000", "total 2000", "ٹوٹل", "کل".
+fn says_total(part: &str) -> bool {
+    part.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        matches!(
+            word.to_lowercase().as_str(),
+            "kul" | "total" | "tootal" | "ٹوٹل" | "کل"
+        )
+    })
+}
+
 /// True when an amount box ("q.n2") points at one of these places (1 is `q.n1`).
 fn is_one_of(amount: &str, places: &[usize]) -> bool {
     amount
@@ -1489,19 +1557,21 @@ fn owes_no_box(question: &str, numbers: usize) -> Vec<usize> {
     places
 }
 
+/// Every number of his message (its place from 0, and the number) that is in no box and owes none.
 fn unaccounted<'a>(
     numbers: &[QuestionNumber],
     back: &[usize],
     texts: impl Iterator<Item = &'a str>,
-) -> Option<QuestionNumber> {
+) -> Vec<(usize, QuestionNumber)> {
     // Each number of the boxes pays for one number of the message: "5000 5000" is two amounts.
     let mut runs: Vec<String> = texts.flat_map(digit_runs).collect();
     let take = |runs: &mut Vec<String>, wanted: &str| {
         runs.iter()
-            .position(|run| run == wanted)
+            .position(|run| same_number(run, wanted))
             .map(|at| runs.remove(at))
             .is_some()
     };
+    let mut lost = Vec::new();
     for (at, q) in numbers.iter().enumerate() {
         if back.contains(&at)
             || !matches!(q.unit, NumberUnit::Plain | NumberUnit::Amount)
@@ -1512,25 +1582,200 @@ fn unaccounted<'a>(
         if take(&mut runs, &q.number.to_string()) {
             continue;
         }
+        // A number written in groups ("2 50 000") is the same digits; "30 hazar" is 30000, not a 30.
         let parts = digit_runs(&q.text);
-        if !parts.is_empty() && parts.iter().all(|part| runs.contains(part)) {
+        if !parts.is_empty()
+            && same_number(&parts.concat(), &q.number.to_string())
+            && parts
+                .iter()
+                .all(|part| runs.iter().any(|run| same_number(run, part)))
+        {
             for part in &parts {
                 take(&mut runs, part);
             }
             continue;
         }
-        return Some(q.clone());
+        lost.push((at, q.clone()));
     }
-    None
+    lost
 }
 
-fn lost_amount(number: &QuestionNumber) -> Prepared {
+/// What G1 does with the numbers of his message that are in no box (plan 114 point 25). The first
+/// time the model is told and the card is not made. The same number lost again is no more asked: it
+/// comes back as a note, the digits and the part of his message that holds it, so the card is made
+/// after two calls at most.
+fn settle_lost(
+    run: &Run<'_>,
+    env: &Env<'_>,
+    lost: Vec<(usize, QuestionNumber)>,
+) -> Result<Vec<(String, String)>, Prepared> {
+    let fresh: Vec<&QuestionNumber> = lost
+        .iter()
+        .map(|(_, number)| number)
+        .filter(|number| !run.was_told_lost(&number.number.to_string()))
+        .collect();
+    if !fresh.is_empty() {
+        for number in &fresh {
+            run.tell_lost(&number.number.to_string());
+        }
+        return Err(lost_amount(&fresh));
+    }
+    Ok(lost
+        .iter()
+        .map(|(at, number)| {
+            (
+                number.number.to_string(),
+                line_of(env.question, *at, number),
+            )
+        })
+        .collect())
+}
+
+/// The part of his message (between commas and new lines) that holds the number at this place, as
+/// he typed it. A part longer than 100 letters gives the number only.
+fn line_of(question: &str, place: usize, number: &QuestionNumber) -> String {
+    let mut seen = 0usize;
+    for part in hear::parts_of(question) {
+        let count = figures::question_numbers(part).len();
+        if place >= seen && place < seen.saturating_add(count) {
+            let line = part.trim();
+            if !line.is_empty() && line.chars().count() <= 100 {
+                return line.to_owned();
+            }
+            break;
+        }
+        seen = seen.saturating_add(count);
+    }
+    number.text.clone()
+}
+
+/// True when two digit runs are the same number: "0150" and "150", "03001234567" and its phone.
+fn same_number(a: &str, b: &str) -> bool {
+    a.trim_start_matches('0') == b.trim_start_matches('0')
+}
+
+/// The text boxes that hold a number he said: a fruit weight, a packing's kilos, a phone, a code, the
+/// text of a marka. (A note, a name, a reason and a tag do not: a number parked there is no box.)
+const NUMBER_IN_TEXT: [&str; 7] = [
+    "weight",
+    "approx_kg",
+    "phone",
+    "phone1",
+    "phone2",
+    "code",
+    "mark_text",
+];
+
+/// The texts of the boxes that can hold a number he said: a money box or a number box, a date, a
+/// weight, a phone or a code, that the app did not fill by itself. A date he said is in a box with
+/// its year ("5 oct 2025"); the default date of today never counts. A default share, a note, a name
+/// and a record key never count for a number of his message (money review, S1, S4 and N1).
+fn number_texts<'a>(
+    action: DraftAction,
+    fields: &'a [DraftField],
+) -> impl Iterator<Item = &'a str> + 'a {
+    let specs = keys::fields_of(action);
+    fields
+        .iter()
+        .filter(move |f| {
+            f.source != FieldSource::AppDefault
+                && specs.iter().any(|s| {
+                    s.key == f.key
+                        && (matches!(
+                            s.kind,
+                            FieldKind::Money | FieldKind::Number | FieldKind::Date
+                        ) || NUMBER_IN_TEXT.contains(&s.key)
+                            || s.key.ends_with("_weight"))
+                })
+        })
+        .map(|f| f.text.as_str())
+}
+
+/// The notes with the count of boxes of the card that hold each number's digits now: a number of
+/// the same value may stand in a box already ("900 rate, 900 kiraya"), and only a new box counts.
+fn left_out_of(
+    notes: Vec<(String, String)>,
+    action: DraftAction,
+    fields: &[DraftField],
+) -> Vec<(String, String, usize)> {
+    notes
+        .into_iter()
+        .map(|(digits, line)| {
+            let had = boxes_holding(action, fields, &digits);
+            (digits, line, had)
+        })
+        .collect()
+}
+
+/// How many boxes hold these digits as a whole number.
+fn boxes_holding(action: DraftAction, fields: &[DraftField], digits: &str) -> usize {
+    number_texts(action, fields)
+        .flat_map(digit_runs)
+        .filter(|run| same_number(run, digits))
+        .count()
+}
+
+/// Puts the notes on the card on screen: kept on the card, so a later read shows them until the
+/// number stands in a box.
+/// False when the card is not there to carry them: the card is then not shown without them.
+fn note_lost(run: &Run<'_>, finished: &mut Finished, notes: Vec<(String, String)>) -> bool {
+    let Some(shown) = finished.draft.as_ref() else {
+        return false;
+    };
+    let Some(mut card) = run.d.runtime.take_card(&shown.draft_id) else {
+        return false;
+    };
+    card.left_out = left_out_of(notes, card.action, &card.fields);
+    run.d.runtime.put_card(card.clone());
+    finished.draft = Some(engine::shown_card(run, &card));
+    true
+}
+
+/// The note of a card: one warning that holds the part of his message of each number that stands in
+/// no box now (two parts are joined with "; "). The screen shows one note for a code, so all the
+/// parts go in one. There is none when every number stands in a box.
+pub(super) fn left_out_warnings(card: &CardState) -> Vec<FieldError> {
+    let mut lines: Vec<&str> = Vec::new();
+    // How many notes of the same digits came before this one: two numbers of one value ("5000
+    // kiraya, 5000 mazdoori") are two notes, and a box typed clears one of them, not both.
+    let mut before: Vec<(&str, usize)> = Vec::new();
+    for (digits, line, had) in &card.left_out {
+        let earlier = match before.iter_mut().find(|(seen, _)| *seen == digits.as_str()) {
+            Some((_, count)) => std::mem::replace(count, count.saturating_add(1)),
+            None => {
+                before.push((digits.as_str(), 1));
+                0
+            }
+        };
+        // The number is in a box now when more boxes hold its digits than did at the note.
+        let typed = boxes_holding(card.action, &card.fields, digits) > had.saturating_add(earlier);
+        if !typed && !lines.contains(&line.as_str()) {
+            lines.push(line);
+        }
+    }
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        FieldError::new(ErrorCode::ErrAssistantNumberLeftOut, "card")
+            .with("line", ErrorValue::Text(lines.join("; "))),
+    ]
+}
+
+fn lost_amount(numbers: &[&QuestionNumber]) -> Prepared {
+    let texts: Vec<&str> = numbers.iter().map(|number| number.text.as_str()).collect();
+    let (which, are) = if texts.len() == 1 {
+        ("the amount", "is")
+    } else {
+        ("the amounts", "are")
+    };
     wrong(
         "entries",
         &format!(
-            "the amount {} of his message is in no box of the entry: give it in its box, or give \
-             one entry for each amount",
-            number.text
+            "{which} {} of his message {are} in no box of the entry: give it in its box, give one \
+             entry for each amount, or leave it out when it is no amount of his (a count or a \
+             thing)",
+            texts.join(", ")
         ),
         Vec::new(),
     )
@@ -1950,18 +2195,27 @@ fn several(
                 .map(|f| (f.key.as_str(), f.text.as_str())),
         )
     });
-    if !asks
-        && let Some(lost) = unaccounted(
+    if !asks {
+        let lost = unaccounted(
             env.numbers,
             &owes_no_box(env.question, env.numbers.len()),
             // A line given back to the owner is not lost: the owner sees it.
             built
                 .iter()
-                .flat_map(|(card, _)| card.fields.iter().map(|f| f.text.as_str()))
+                .flat_map(|(card, _)| number_texts(card.action, &card.fields))
                 .chain(unread.iter().map(String::as_str)),
-        )
-    {
-        return Ok(lost_amount(&lost));
+        );
+        if !lost.is_empty() {
+            match settle_lost(run, env, lost) {
+                Err(refusal) => return Ok(refusal),
+                // The note stands on the first row: no row is known to hold the number.
+                Ok(notes) => {
+                    if let Some((card, _)) = built.first_mut() {
+                        card.left_out = left_out_of(notes, card.action, &card.fields);
+                    }
+                }
+            }
+        }
     }
     Ok(Prepared::Card(Box::new(list::open(
         run, &conv.id, built, false, unread,
@@ -2028,23 +2282,48 @@ fn one_after_another(
     let asks = std::iter::once(&draft.fields)
         .chain(rest.iter().map(|card| &card.fields))
         .any(|fields| asks_a_number(fields.iter().map(|f| (f.key.as_str(), f.text.as_str()))));
-    if !asks
-        && let Some(lost) = unaccounted(
-            env.numbers,
-            &owes_no_box(env.question, env.numbers.len()),
-            draft
-                .fields
-                .iter()
-                .chain(rest.iter().flat_map(|card| card.fields.iter()))
-                .map(|f| f.text.as_str()),
+    let totals: Vec<usize> = std::iter::once(stated_total(env, frame, &draft.fields))
+        .chain(
+            rows.iter()
+                .skip(1)
+                .zip(&rest)
+                .map(|((_, said), card)| stated_total(env, said, &card.fields)),
         )
-    {
-        run.d.runtime.take_card(&draft.draft_id);
-        return Ok(lost_amount(&lost));
+        .flatten()
+        .collect();
+    let mut notes = Vec::new();
+    let mut told: Vec<QuestionNumber> = Vec::new();
+    if !asks {
+        let lost = unaccounted(
+            env.numbers,
+            &owes_no_box(env.question, env.numbers.len())
+                .into_iter()
+                .chain(totals)
+                .collect::<Vec<_>>(),
+            number_texts(draft.action, &draft.fields).chain(
+                rest.iter()
+                    .flat_map(|card| number_texts(card.action, &card.fields)),
+            ),
+        );
+        if !lost.is_empty() {
+            told = lost.iter().map(|(_, n)| n.clone()).collect();
+            match settle_lost(run, env, lost) {
+                Err(refusal) => {
+                    run.d.runtime.take_card(&draft.draft_id);
+                    return Ok(refusal);
+                }
+                Ok(found) => notes = found,
+            }
+        }
+    }
+    let draft_id = draft.draft_id.clone();
+    let mut finished = finished;
+    if !notes.is_empty() && !note_lost(run, &mut finished, notes) {
+        run.d.runtime.take_card(&draft_id);
+        return Ok(lost_amount(&told.iter().collect::<Vec<_>>()));
     }
     run.d.runtime.put_queue(&conv.id, rest);
     // The card on screen shows the entries that wait behind it (a later `shown_card` does the same).
-    let mut finished = finished;
     if let Some(shown) = finished.draft.as_mut() {
         shown.queued = Some(run.d.runtime.queued_entries(&conv.id)).filter(|q| !q.is_empty());
     }
@@ -2196,4 +2475,48 @@ pub(crate) fn call(
         finished.finish_reason = Some("tool_calls".to_owned());
     }
     Ok(prepared)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(text: &str) -> Vec<QuestionNumber> {
+        figures::question_numbers(text)
+    }
+
+    /// "30 hazar" is 30,000. A box that holds a 30 (a share, a month of a date) does not pay for it.
+    #[test]
+    fn a_scaled_amount_is_not_paid_by_the_digits_of_its_words() {
+        let numbers = said("abhi 30 hazar diye");
+        assert_eq!(numbers.len(), 1, "{numbers:?}");
+        assert_eq!(
+            unaccounted(&numbers, &[], ["30", "40", "12"].into_iter()).len(),
+            1
+        );
+        assert!(unaccounted(&numbers, &[], ["30000"].into_iter()).is_empty());
+    }
+
+    /// A box that holds the same number is the number, with a leading zero or not: a code "0150",
+    /// a phone "03001234567".
+    #[test]
+    fn a_leading_zero_does_not_hide_the_same_number() {
+        let numbers = said("code 150 hai");
+        assert!(unaccounted(&numbers, &[], ["0150"].into_iter()).is_empty());
+        let numbers = said("phone 3001234567 hai");
+        assert!(unaccounted(&numbers, &[], ["03001234567"].into_iter()).is_empty());
+        let numbers = said("limit 5000 hai");
+        assert_eq!(unaccounted(&numbers, &[], ["0150"].into_iter()).len(), 1);
+        assert!(same_number("0150", "150"));
+        assert!(!same_number("150", "1500"));
+    }
+
+    /// Each number of the boxes pays for one number of the message.
+    #[test]
+    fn one_box_pays_for_one_number_only() {
+        let numbers = said("rate 900, kiraya 900");
+        assert_eq!(numbers.len(), 2, "{numbers:?}");
+        assert_eq!(unaccounted(&numbers, &[], ["900"].into_iter()).len(), 1);
+        assert!(unaccounted(&numbers, &[], ["900", "900"].into_iter()).is_empty());
+    }
 }

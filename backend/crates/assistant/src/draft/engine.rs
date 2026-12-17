@@ -1746,6 +1746,11 @@ pub(super) fn shown_card(run: &Run<'_>, card: &CardState) -> DraftCard {
     let card = &narrowed;
     let partners = partner_options(run);
     let mut shown = card.to_card(warnings_of(run, card), &partners, &khata_options(run, card));
+    // The numbers of his message the model lost (plan 114 point 25) stay a note until a box holds them.
+    let left_out = super::prepare::left_out_warnings(card);
+    if !left_out.is_empty() {
+        shown.warnings.get_or_insert_with(Vec::new).extend(left_out);
+    }
     shown.name = list::name_of(run, card);
     shown.queued = Some(run.d.runtime.queued_entries(&card.conversation_id))
         .filter(|q| !q.is_empty())
@@ -3350,6 +3355,7 @@ pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskRepl
             let (_, mut other) = alternates.swap_remove(at);
             other.draft_id.clone_from(&card.draft_id);
             other.opened = card.opened;
+            other.left_out = std::mem::take(&mut card.left_out);
             card = other;
         }
         let named = assistant_drafts::set_action(d.ctx, &card.draft_id, card.action.word());

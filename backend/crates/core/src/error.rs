@@ -585,11 +585,16 @@ pub enum ErrorCode {
     /// or the same phone exists. Field `name_ur`. Values `account_id`, `code` and `is_duplicate`
     /// (1 when its name, tag and phone are all the same).
     ErrSimilarName,
+    /// A WARNING on a card (plan 114 Section 21 point 25): a number of the Owner's message is on no
+    /// box of the card, because the model lost it twice. The card is shown as it is and the note
+    /// asks him to look. Field `card`. Value `line` (the part of his message with the number, as he
+    /// typed it). It goes when the number stands in a box.
+    ErrAssistantNumberLeftOut,
 }
 
 impl ErrorCode {
     /// Every code, in the order above. Tests use it to check the exported list.
-    pub const ALL: [ErrorCode; 197] = [
+    pub const ALL: [ErrorCode; 198] = [
         ErrorCode::ErrNotImplemented,
         ErrorCode::ErrInternal,
         ErrorCode::ErrDiskFull,
@@ -787,6 +792,7 @@ impl ErrorCode {
         ErrorCode::ErrDateNotToday,
         ErrorCode::ErrSimilarName,
         ErrorCode::ErrRuleOverlap,
+        ErrorCode::ErrAssistantNumberLeftOut,
     ];
 }
 

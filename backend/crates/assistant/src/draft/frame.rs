@@ -1133,11 +1133,39 @@ fn in_urdu(words: &str) -> bool {
 /// The box the frame's amount fills. It is never a پھل rate: the number there may be the whole
 /// value, so a rate comes only from his word "rate". With the word "limit" and no plain opening
 /// word, it is the credit limit or nothing, never an opening balance. A saved record's opening
-/// changes only when he speaks of it. A box he named with its own number keeps it.
+/// changes only when he speaks of it. A box he named with its own number keeps it. When the model
+/// gave the limit its own number and the frame's amount is another place of the message, the amount
+/// is no limit: "limit 50000, pehle ka baqaya 12000" is the limit and the opening balance (plan
+/// 114 point 21). That holds for a new account only, with his word of an opening beside it, when no
+/// other word of the row holds the amount's place, and when the limit points at the number beside
+/// his word "limit" and the amount does not. A row that fails one of these keeps the old reading.
 fn amount_box(env: &Env<'_>, frame: &Frame, has: &impl Fn(&str) -> bool) -> Option<&'static str> {
+    let amount = amount_of(env, &frame.amount);
+    let beside_limit = places_beside(env.question, hear::says_a_limit);
+    let beside_opening = places_beside(env.question, decide::mentions_opening);
+    let in_limit = |place: &str| place_of(place).is_some_and(|at| beside_limit.contains(&at));
+    let in_opening = |place: &str| place_of(place).is_some_and(|at| beside_opening.contains(&at));
+    let limit_has_its_own_number = frame.entry.is_empty()
+        && decide::mentions_opening(env.question)
+        && amount.as_deref().is_some_and(|place| {
+            !in_limit(place)
+                && in_opening(place)
+                && frame.words.iter().all(|(k, value)| {
+                    // The limit and the opening's own words may hold the place: they are the boxes.
+                    k == "credit_limit"
+                        || k.contains("opening")
+                        || amount_of(env, value).as_deref() != Some(place)
+                })
+        })
+        && frame.words.iter().any(|(k, value)| {
+            k == "credit_limit"
+                && amount_of(env, value)
+                    .is_some_and(|place| Some(&place) != amount.as_ref() && in_limit(&place))
+        });
     let limit = has("credit_limit")
         && hear::says_a_limit(env.question)
-        && !hear::says_an_opening(env.question);
+        && !hear::says_an_opening(env.question)
+        && !limit_has_its_own_number;
     let key = if limit {
         "credit_limit"
     } else {
@@ -1149,11 +1177,54 @@ fn amount_box(env: &Env<'_>, frame: &Frame, has: &impl Fn(&str) -> bool) -> Opti
     {
         return None;
     }
-    let numbered = frame
-        .words
-        .iter()
-        .any(|(k, value)| k == key && find::owners_number(env, value).is_some());
+    // The model swapped the two places of a new account ("limit 50000, pehle ka baqaya 12000" with
+    // the limit at the 12000): the amount is the number beside his word "limit", so the limit's own
+    // word does not keep the box. The other number is then told to the model, never saved as the
+    // limit (money review, W1).
+    let swapped = key == "credit_limit"
+        && frame.entry.is_empty()
+        && beside_limit.len() == 1
+        && amount.as_deref().is_some_and(in_limit)
+        && frame.words.iter().any(|(k, value)| {
+            k == "credit_limit"
+                && amount_of(env, value)
+                    .is_some_and(|place| Some(&place) != amount.as_ref() && !in_limit(&place))
+        });
+    let numbered = !swapped
+        && frame
+            .words
+            .iter()
+            .any(|(k, value)| k == key && find::owners_number(env, value).is_some());
     (!numbered).then_some(key)
+}
+
+/// The place (from 0) of a number written `q.n3`.
+fn place_of(text: &str) -> Option<usize> {
+    text.strip_prefix("q.n")?
+        .parse::<usize>()
+        .ok()?
+        .checked_sub(1)
+}
+
+/// The places (from 0) of the numbers of the part of his message (between commas and the words
+/// "aur" and "or") that holds a word he says: of a limit, of an opening.
+fn places_beside(question: &str, says: impl Fn(&str) -> bool) -> Vec<usize> {
+    let mut places = Vec::new();
+    let mut seen = 0usize;
+    for part in hear::parts_of(question) {
+        let mut pieces = vec![part];
+        for joiner in [" aur ", " or ", " اور "] {
+            pieces = pieces.into_iter().flat_map(|p| p.split(joiner)).collect();
+        }
+        for piece in pieces {
+            let count = figures::question_numbers(piece).len();
+            if says(piece) {
+                places.extend(seen..seen.saturating_add(count));
+            }
+            seen = seen.saturating_add(count);
+        }
+    }
+    places
 }
 
 /// The boxes of the chosen entry that the frame fills, as key and value. Nothing he said is dropped

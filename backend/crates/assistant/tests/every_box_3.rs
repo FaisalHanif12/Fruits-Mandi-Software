@@ -1785,8 +1785,10 @@ mod trips {
             );
             let reply = Books::new().say(message, &[said]);
             let texts: Vec<String> = fields_of(&reply).iter().map(|f| f.text.clone()).collect();
+            // In a box, or on the note of a number the model lost twice (plan 114 point 25).
+            let noted = super::left_out_note(&reply).is_some_and(|line| line.contains("2000"));
             assert!(
-                reply.draft.is_none() || texts.iter().any(|t| t == "2000"),
+                reply.draft.is_none() || texts.iter().any(|t| t == "2000") || noted,
                 "{message}: the 2000 is nowhere: {reply:#?}"
             );
             // The model also sends the 2000 as a row of its own: it is queued, and the freight is not.
@@ -1810,4 +1812,1000 @@ mod trips {
             );
         }
     }
+}
+
+// ---- plan 114 point 21: the next part speaks of an owed sum again, and "arshad ne bhi baaki 3000" ---
+
+/// Nothing is dropped when the reply holds a card for each row, or holds none (the app sent the
+/// rows back to the model, which loses nothing). One card for two rows is a lost number.
+fn nothing_dropped(reply: &AskReply, rows: usize, said: &[&str]) -> Result<(), String> {
+    let amounts = amounts_of(reply);
+    let known = amounts
+        .iter()
+        .all(|a| a.is_empty() || said.contains(&a.as_str()));
+    let count = entries_of(reply);
+    if (count == rows || count == 0) && known {
+        Ok(())
+    } else {
+        Err(format!("{count} of {rows} cards, amounts {amounts:?}"))
+    }
+}
+
+#[test]
+fn a_part_that_speaks_of_the_owed_sum_again_never_drops_it() {
+    let shapes: [[(&str, &str); 2]; 3] = [
+        [("akram", "q.n1"), ("akram", "q.n2")],
+        [("akram", "q.n1"), ("", "q.n2")],
+        [("akram", "q.n1"), ("arshad", "q.n2")],
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for text in [
+        // The lead's condition (b): the next part speaks of the 3000 again.
+        "akram ne 5000 diye, 3000 baaki hai, woh bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, wo bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, ye bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, yeh bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, jo bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, wo bhi de diya",
+        "akram ne 5000 diye, 3000 baaki hai, wo bhi de diye",
+        "akram ne 5000 diye, 3000 baaki hai, woh bhi de diya",
+        "akram ne 5000 diye 3000 baaki hai woh bhi mil gaye",
+        "akram ne 5000 diye, baaki 3000 hai, woh bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki, woh bhi mil gaye",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، وہ بھی مل گئے",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، یہ بھی مل گئے",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، وہ بھی دے دیا",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، وہ بھی دے دیے",
+        // The reviewer's second wording: arshad's 3000 is not an owed sum.
+        "akram ne 5000 diye aur arshad ne bhi baaki 3000",
+        "akram ne 5000 diye, aur arshad ne bhi baaki 3000",
+        "akram ne 5000 diye aur arshad ne bhi 3000 baaki",
+        "اکرم نے 5000 دیے اور ارشد نے بھی باقی 3000",
+        "اکرم نے 5000 دیے اور ارشد نے بھی 3000 باقی",
+    ] {
+        for rows in shapes {
+            let reply = books()
+                .ask(text, None, vec![prepare_two(rows[0], rows[1])])
+                .0;
+            if let Err(why) = nothing_dropped(&reply, 2, &["3000", "5000"]) {
+                bad.push(format!("{text} | {rows:?}: {why}"));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "the 3000 was dropped in:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// The model sends the 5000 only, for a message with two amounts. The other line is given back to
+/// the owner as an unread line, so no number is nowhere: it is in a card amount or in a line.
+#[test]
+fn a_single_row_for_two_amounts_gives_the_other_line_back() {
+    let mut bad: Vec<String> = Vec::new();
+    for text in [
+        "akram ne 5000 diye, arshad ne 3000 diye",
+        "akram ne 5000 diye, 3000 baaki hai, woh bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, ye bhi mil gaye",
+        "akram ne 5000 diye, 3000 baaki hai, wo bhi de diya",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، وہ بھی مل گئے",
+        "akram ne 5000 diye aur arshad ne bhi baaki 3000",
+        "اکرم نے 5000 دیے اور ارشد نے بھی باقی 3000",
+    ] {
+        let reply = books()
+            .ask(text, None, vec![prepare_rows(&[("akram", "q.n1")])])
+            .0;
+        let lines: Vec<String> = reply
+            .list
+            .iter()
+            .flat_map(|list| list.unread.clone())
+            .collect();
+        let shown = amounts_of(&reply).iter().any(|a| a == "3000")
+            || lines.iter().any(|line| line.contains("3000"));
+        if !shown {
+            bad.push(format!(
+                "{text}: cards {:?}, lines {lines:?}",
+                amounts_of(&reply)
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "the 3000 is in no card and in no line:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// G1 skipped a whole card when ANY empty box had "amount" in its key or was rate, qty, weight,
+/// value, freight or paid_now, even an optional one the card never asks for. Three such boxes:
+/// the opening amount of a new account (empty beside "limit 50000"), the weight of a fruit taken
+/// and the paid now of a new garden. A second amount the model left out was then nowhere: no box,
+/// no unread line, no second request. It must be in a box, in a line given back, or the model is
+/// told (plan 114 point 21).
+#[test]
+fn an_amount_beside_an_empty_optional_box_is_never_silent() {
+    let account = |text: &'static str| {
+        let row = json!({"who": "bilal", "amount": "q.n1", "direction": "none", "kind": "account",
+            "step": "", "role": "buyer", "date": "", "entry": "",
+            "words": [{"key": "credit_limit", "value": "q.n1"}]});
+        (text, "12000", row)
+    };
+    let fruit = |text: &'static str| {
+        let row = json!({"who": "", "amount": "", "direction": "none", "kind": "fruit", "step": "",
+            "role": "", "date": "", "entry": "",
+            "words": [{"key": "item", "value": "saib"}, {"key": "qty", "value": "q.n1"},
+                      {"key": "rate", "value": "q.n2"}]});
+        (text, "3000", row)
+    };
+    let garden = |text: &'static str| {
+        let row = json!({"who": "pump wala", "amount": "q.n1", "direction": "none", "kind": "bagh",
+            "step": "new", "role": "", "date": "", "entry": "",
+            "words": [{"key": "rent", "value": "q.n1"}]});
+        (text, "7000", row)
+    };
+    let mut bad: Vec<String> = Vec::new();
+    for (text, stray, row) in [
+        account("naya gahak bilal banao, limit 50000, pehle ka baqaya 12000"),
+        account("naya gahak bilal banao, limit 50000, 12000 dene hain"),
+        account("naya gahak bilal banao, limit 50000 aur 12000 ka maal"),
+        account("نیا گاہک بلال بناؤ، لمٹ 50000، پہلے کا بقایا 12000"),
+        fruit("ghar ke liye 5 peti saib 900 rate, 3000 mazdoori"),
+        fruit("5 peti saib 900 rate ghar ke liye, 3000 mazdoori"),
+        fruit("5 peti saib 900 rate ghar ke liye li, mazdoori 3000 di"),
+        fruit("گھر کے لیے 5 پیٹی سیب 900 ریٹ، 3000 مزدوری"),
+        garden("naya bagh pump wala banao thekka 250000, 7000 mazdoori"),
+        garden("naya bagh pump wala banao thekka 250000 aur 7000 ka maal"),
+        garden("نیا باغ پمپ والا ٹھیکہ 250000، 7000 مزدوری"),
+    ] {
+        let tool = tool_call("prepare_entry", &json!({"entries": [row]}));
+        let (reply, requests) = books().ask(text, None, vec![tool.clone(), tool]);
+        let in_a_box = fields_of(&reply).iter().any(|f| f.text == stray);
+        let in_a_line = reply
+            .list
+            .iter()
+            .flat_map(|list| list.unread.iter())
+            .any(|line| line.contains(stray));
+        let model_told = requests.len() >= 2;
+        if !(in_a_box || in_a_line || model_told) {
+            bad.push(format!(
+                "{text}: {} request(s), cards {}, outcome {:?}",
+                requests.len(),
+                entries_of(&reply),
+                reply.outcome
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "the amount is in no box, no line, and the model was not told:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// A model row for these tests: one entry with its boxes as words.
+fn plain_row(who: &str, amount: &str, kind: &str, step: &str, words: &[(&str, &str)]) -> Value {
+    let words: Vec<Value> = words
+        .iter()
+        .map(|(key, value)| json!({"key": key, "value": value}))
+        .collect();
+    json!({"who": who, "amount": amount, "direction": "none", "kind": kind, "step": step,
+        "role": "", "date": "", "entry": "", "words": words})
+}
+
+/// The model's `prepare_entry` replies, one entry each, the last one repeated up to `calls` times.
+fn replies_of(rows: &[Value], calls: usize) -> Vec<Value> {
+    let mut replies: Vec<Value> = rows
+        .iter()
+        .map(|row| tool_call("prepare_entry", &json!({"entries": [row]})))
+        .collect();
+    while replies.len() < calls {
+        let last = replies.last().cloned().unwrap_or(Value::Null);
+        replies.push(last);
+    }
+    replies
+}
+
+fn box_text(reply: &AskReply, key: &str) -> String {
+    fields_of(reply)
+        .iter()
+        .find(|f| f.key == key)
+        .map(|f| f.text.clone())
+        .unwrap_or_default()
+}
+
+/// The fix must not cost a second model call on a clear message: when the model gives the amount
+/// in its box, the card comes at once. A garden paid now, a fruit weight he said and an opening
+/// amount beside a limit (plan 114 point 21).
+#[test]
+fn a_clear_message_beside_an_optional_box_needs_no_second_call() {
+    let garden = plain_row(
+        "pump wala",
+        "q.n1",
+        "bagh",
+        "new",
+        &[("rent", "q.n1"), ("installment", "q.n2")],
+    );
+    for text in [
+        "naya bagh pump wala banao thekka 250000, abhi 5000 diye",
+        "naya bagh pump wala banao thekka 250000, pehli qist 5000 di",
+        "naya bagh pump wala banao thekka 250000, 5000 pehle de diye",
+        "نیا باغ پمپ والا ٹھیکہ 250000 پہلی قسط 5000",
+    ] {
+        let (reply, requests) =
+            books().ask(text, None, replies_of(std::slice::from_ref(&garden), 2));
+        assert_eq!(requests.len(), 1, "{text}: a second model call");
+        assert_eq!(box_text(&reply, "rent"), "250000", "{text}");
+        assert_eq!(box_text(&reply, "paid_now"), "5000", "{text}");
+    }
+    let fruit = plain_row(
+        "",
+        "",
+        "fruit",
+        "",
+        &[
+            ("item", "saib"),
+            ("qty", "q.n1"),
+            ("rate", "q.n2"),
+            ("weight", "q.n3"),
+        ],
+    );
+    let text = "ghar ke liye 5 peti saib 900 rate, wazan 120 kilo";
+    let (reply, requests) = books().ask(text, None, replies_of(&[fruit], 2));
+    assert_eq!(requests.len(), 1, "{text}: a second model call");
+    assert_eq!(box_text(&reply, "weight"), "120", "{text}");
+    // The limit and the opening amount each in its own box: nothing is left to ask.
+    let account = plain_row(
+        "bilal",
+        "",
+        "account",
+        "",
+        &[("credit_limit", "q.n1"), ("opening_amount", "q.n2")],
+    );
+    let text = "naya gahak bilal banao, limit 50000, pehle ka baqaya 12000";
+    let (reply, requests) = books().ask(text, None, replies_of(&[account], 2));
+    assert_eq!(requests.len(), 1, "{text}: a second model call");
+    assert_eq!(box_text(&reply, "credit_limit"), "50000", "{text}");
+    assert_eq!(box_text(&reply, "opening_amount"), "12000", "{text}");
+}
+
+/// A garden row that lost the paid amount is told once. The second reply that carries it gives the
+/// card with the amount in `paid_now`.
+#[test]
+fn a_garden_row_that_lost_the_paid_amount_gets_it_on_the_second_reply() {
+    let text = "naya bagh pump wala banao thekka 250000, abhi 5000 diye";
+    let lost = plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]);
+    let found = plain_row(
+        "pump wala",
+        "q.n1",
+        "bagh",
+        "new",
+        &[("rent", "q.n1"), ("installment", "q.n2")],
+    );
+    let (reply, requests) = books().ask(text, None, replies_of(&[lost, found], 2));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert_eq!(box_text(&reply, "paid_now"), "5000");
+}
+
+/// The old rows of the second money check: a new account whose amount the model left out (or put in
+/// the code box). The first reply is the old row. When the second reply carries the amount, the
+/// card has it in the opening box, on the right side, after two requests (plan 114 point 21).
+#[test]
+fn an_account_row_that_lost_the_opening_amount_gets_it_on_the_second_reply() {
+    for (text, old, side) in [
+        (
+            "naya khareedar nadeem, 5000 lene hain",
+            plain_row("nadeem", "", "account", "", &[("code", "5000")]),
+            Some("dr"),
+        ),
+        (
+            "naya bechne wala zahid, usko 5000 lena hai",
+            plain_row("zahid", "", "account", "", &[]),
+            // What we owe him: the side is asked, never بنام.
+            None,
+        ),
+        (
+            "naya khareedar zahid, us se 5000 lena hai",
+            plain_row("zahid", "", "account", "", &[]),
+            Some("dr"),
+        ),
+    ] {
+        let name = old["who"].as_str().unwrap_or_default().to_owned();
+        let found = plain_row(&name, "q.n1", "account", "", &[]);
+        let (reply, requests) = books().ask(text, None, replies_of(&[old, found], 2));
+        assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+        assert_eq!(box_text(&reply, "opening_amount"), "5000", "{text}");
+        match side {
+            Some(side) => assert_eq!(box_text(&reply, "opening_side"), side, "{text}"),
+            None => assert_ne!(box_text(&reply, "opening_side"), "dr", "{text}"),
+        }
+    }
+}
+
+/// A model that never gives the amount: the old rows, a garden without its paid amount. The card
+/// comes after two calls and the amount is in a box or on the note, never lost in silence.
+#[test]
+fn a_model_that_never_gives_the_amount_never_leaves_a_silent_card() {
+    let account = |name: &str, words: &[(&str, &str)]| plain_row(name, "", "account", "", words);
+    let garden = plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]);
+    for (text, row, amount) in [
+        (
+            "naya khareedar nadeem, 5000 lene hain",
+            account("nadeem", &[("code", "5000")]),
+            "5000",
+        ),
+        (
+            "naya bechne wala zahid, usko 5000 lena hai",
+            account("zahid", &[]),
+            "5000",
+        ),
+        (
+            "naya khareedar zahid, us se 5000 lena hai",
+            account("zahid", &[]),
+            "5000",
+        ),
+        (
+            "naya bagh pump wala banao thekka 250000, abhi 5000 diye",
+            garden,
+            "5000",
+        ),
+    ] {
+        let (reply, requests) = books().ask(text, None, replies_of(&[row], 9));
+        let in_a_box = fields_of(&reply).iter().any(|f| f.text == amount);
+        let in_a_line = reply
+            .list
+            .iter()
+            .flat_map(|list| list.unread.iter())
+            .any(|line| line.contains(amount));
+        let on_the_note = left_out_note(&reply).is_some_and(|line| line.contains(amount));
+        assert!(
+            reply.draft.is_none() || in_a_box || in_a_line || on_the_note,
+            "{text}: a card without the {amount}, {} request(s): {reply:#?}",
+            requests.len()
+        );
+        // The model was told once, and the card came the second time (plan 114 point 25).
+        assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+    }
+}
+
+/// A total he says beside a quantity and a rate has no box on a fruit card. It is no amount lost
+/// when it is exactly the quantity times the rate, so a clear message costs no second call. A total
+/// that does not tie is told to the model and is never left out in silence.
+#[test]
+fn a_stated_total_is_excused_only_when_it_ties_to_the_quantity_times_the_rate() {
+    let fruit = plain_row("", "q.n3", "phal", "", &[("qty", "q.n1"), ("rate", "q.n2")]);
+    let text = "5 peti kinu 400 rate se ghar le gaye, kul 2000";
+    let (reply, requests) = books().ask(text, None, replies_of(std::slice::from_ref(&fruit), 2));
+    assert_eq!(requests.len(), 1, "{text}: a second model call");
+    assert_eq!(box_text(&reply, "qty"), "5", "{text}");
+    assert_eq!(box_text(&reply, "rate"), "400", "{text}");
+    let text = "5 peti kinu 400 rate se ghar le gaye, kul 2500";
+    let (reply, requests) = books().ask(text, None, replies_of(&[fruit], 9));
+    let in_a_box = fields_of(&reply).iter().any(|f| f.text == "2500");
+    let noted = left_out_note(&reply).is_some_and(|line| line.contains("2500"));
+    assert!(
+        reply.draft.is_none() || in_a_box || noted,
+        "{text}: a card without the 2500: {reply:#?}"
+    );
+    // The model is told once, and the card comes the second time with the 2500 on a note.
+    assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+}
+
+/// "limit 50000, pehle ka baqaya 12000" is one message of the Owner with two amounts: the limit
+/// and the opening balance of a new account. The model may give the amount as the second number,
+/// with or without a word of its own for each box. Both land in their boxes after one call, and
+/// the side comes from the role: بنام for a گاہک, جمع for a بیوپاری (PRD FR-7.98, v1.79).
+#[test]
+fn a_limit_and_an_opening_balance_in_one_message_fill_both_boxes() {
+    // The text, the place of the limit, the place of the opening balance, the role, the side.
+    let cases = [
+        (
+            "naya gahak bilal banao, limit 50000, pehle ka baqaya 12000",
+            "q.n1",
+            "q.n2",
+            "buyer",
+            "dr",
+        ),
+        (
+            "naya khareedar bilal banao, pehle ka baqaya 12000, limit 50000",
+            "q.n2",
+            "q.n1",
+            "buyer",
+            "dr",
+        ),
+        (
+            "naya gahak bilal banao, limit 50000 aur pehle ka baqaya 12000 hai",
+            "q.n1",
+            "q.n2",
+            "buyer",
+            "dr",
+        ),
+        (
+            "نیا گاہک بلال بناؤ، لمٹ 50000، پہلے کا بقایا 12000",
+            "q.n1",
+            "q.n2",
+            "buyer",
+            "dr",
+        ),
+        (
+            "نیا بیوپاری بلال بناؤ، لمٹ 50000، پہلے کا بقایا 12000",
+            "q.n1",
+            "q.n2",
+            "seller",
+            "cr",
+        ),
+        (
+            "naya beopari bilal banao, limit 50000, pehle ka baqaya 12000",
+            "q.n1",
+            "q.n2",
+            "seller",
+            "cr",
+        ),
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for (text, limit, opening, role, side) in cases {
+        let row = |amount: &str, words: &[(&str, &str)]| {
+            let mut row = plain_row("bilal", amount, "account", "", words);
+            row["role"] = json!(role);
+            row
+        };
+        for (shape, said) in [
+            ("amount", row(opening, &[("credit_limit", limit)])),
+            (
+                "opening_balance",
+                row(
+                    opening,
+                    &[("credit_limit", limit), ("opening_balance", opening)],
+                ),
+            ),
+            (
+                "opening_amount",
+                row("", &[("credit_limit", limit), ("opening_amount", opening)]),
+            ),
+        ] {
+            let (reply, requests) = books().ask(text, None, replies_of(&[said], 2));
+            let got = (
+                requests.len(),
+                box_text(&reply, "opening_amount"),
+                box_text(&reply, "credit_limit"),
+                box_text(&reply, "opening_side"),
+            );
+            if got != (1, "12000".to_owned(), "50000".to_owned(), side.to_owned()) {
+                bad.push(format!("{text} [{shape}]: {got:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- plan 114 point 25: a number the model loses twice comes back as a note on the card ----------
+
+/// The note of the card on screen: the part of his message it names, or none. One note only (the
+/// screen shows one note for a code, so every part is joined in it).
+fn left_out_note(reply: &AskReply) -> Option<String> {
+    let notes: Vec<String> = reply
+        .draft
+        .iter()
+        .flat_map(|card| card.warnings.iter().flatten())
+        .filter(|warning| warning.code == ErrorCode::ErrAssistantNumberLeftOut)
+        .map(|warning| match warning.values.get("line") {
+            Some(mandi_services::core::error::ErrorValue::Text(line)) => line.clone(),
+            other => format!("no line: {other:?}"),
+        })
+        .collect();
+    assert!(notes.len() <= 1, "more than one note: {notes:?}");
+    notes.into_iter().next()
+}
+
+/// True when a box of the reply holds this number, as a whole number (5000 is not in 250000).
+fn holds(reply: &AskReply, digits: &str) -> bool {
+    fields_of(reply).iter().any(|field| {
+        field
+            .text
+            .split(|c: char| !c.is_ascii_digit())
+            .any(|run| run == digits)
+    })
+}
+
+/// Every kind of card, once: the model loses a number and gives the same row again. The model is
+/// told once, and the second time the card comes, with the part of his message on a note, after
+/// exactly two calls (plan 114 point 25).
+#[test]
+fn a_number_the_model_loses_twice_comes_as_a_note_after_two_calls() {
+    let trip = plain_row(
+        "",
+        "",
+        "safar",
+        "new",
+        &[
+            ("trip", "multan"),
+            ("partner", "adnan"),
+            ("share", "q.n1"),
+            ("partner", "usman"),
+            ("share", "q.n2"),
+        ],
+    );
+    let fruit = plain_row(
+        "",
+        "",
+        "fruit",
+        "",
+        &[("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")],
+    );
+    // The text, the model's row, the card, the number lost and the part of the message that holds it.
+    let cases = [
+        (
+            "naya khareedar nadeem, 5000 lene hain",
+            plain_row("nadeem", "", "account", "", &[("code", "5000")]),
+            DraftAction::Account,
+            "5000",
+            "5000 lene hain",
+        ),
+        (
+            "naya bagh pump wala banao thekka 250000, abhi 5000 diye",
+            plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]),
+            DraftAction::GardenNew,
+            "5000",
+            "abhi 5000 diye",
+        ),
+        (
+            "naya market safar banao multan adnan 60 usman 40, abhi 5000 diye",
+            trip,
+            DraftAction::TripNew,
+            "5000",
+            "abhi 5000 diye",
+        ),
+        (
+            "ghar ke liye 5 peti saib 900 rate, wazan 120 kilo",
+            fruit,
+            DraftAction::Fruit,
+            "120",
+            "wazan 120 kilo",
+        ),
+        (
+            "akram se 5000 aaye 3000 mazdoori",
+            plain_row("akram", "q.n1", "", "", &[]),
+            DraftAction::Receipt,
+            "3000",
+            "akram se 5000 aaye 3000 mazdoori",
+        ),
+        (
+            "karim ko 7000 diye 1500 mazdoori",
+            plain_row("karim", "q.n1", "", "", &[]),
+            DraftAction::Payment,
+            "1500",
+            "karim ko 7000 diye 1500 mazdoori",
+        ),
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for (text, row, action, digits, line) in cases {
+        let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+        let card_action = reply.draft.as_ref().map(|card| card.action);
+        let note = left_out_note(&reply);
+        if requests.len() != 2
+            || card_action != Some(action)
+            || note.as_deref() != Some(line)
+            || holds(&reply, digits)
+        {
+            bad.push(format!(
+                "{text}: {} request(s), card {card_action:?}, note {note:?}, box holds it: {}",
+                requests.len(),
+                holds(&reply, digits)
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Two numbers lost at once: the model is told both in the first refusal, so the card still comes
+/// after two calls, with one note that names both parts.
+#[test]
+fn two_numbers_lost_at_once_come_as_one_note_after_two_calls() {
+    let text = "naya bagh pump wala banao thekka 250000, abhi 5000 diye, 3000 mazdoori bhi";
+    let row = plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]);
+    let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert_eq!(
+        left_out_note(&reply).as_deref(),
+        Some("abhi 5000 diye; 3000 mazdoori bhi"),
+        "{reply:#?}"
+    );
+    let told = requests[0].to_string();
+    assert!(
+        !told.contains("is in no box") || told.contains("5000"),
+        "the first refusal names the amounts"
+    );
+}
+
+/// The note stays while no box holds the number, and goes when the Owner types it into a box.
+#[test]
+fn the_note_goes_when_the_number_is_typed_into_a_box() {
+    use mandi_assistant::client::RecordedClient;
+    use mandi_assistant::draft::{AssistantDraftAnswerInput, engine};
+    use mandi_assistant::step::AssistantStep;
+
+    let h = books();
+    let row = plain_row("nadeem", "", "account", "", &[("code", "5000")]);
+    let (reply, requests) = h.ask(
+        "naya khareedar nadeem, 5000 lene hain",
+        None,
+        replies_of(&[row], 6),
+    );
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert_eq!(
+        left_out_note(&reply).as_deref(),
+        Some("5000 lene hain"),
+        "{reply:#?}"
+    );
+    let draft_id = reply.draft.as_ref().map(|card| card.draft_id.clone());
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let type_into = |key: &str, text: &str| {
+        engine::answer(
+            &h.deps(&client, &emit),
+            &AssistantDraftAnswerInput {
+                conversation_id: reply.conversation_id.clone(),
+                draft_id: draft_id.clone().unwrap_or_default(),
+                key: key.to_owned(),
+                text: Some(text.to_owned()),
+                choice: None,
+            },
+        )
+    };
+    // Another box does not take the note away.
+    let other = type_into("credit_limit", "300").map_err(|e| format!("{e:?}"));
+    let other = other.unwrap_or_else(|e| panic!("credit_limit: {e}"));
+    assert_eq!(
+        left_out_note(&other).as_deref(),
+        Some("5000 lene hain"),
+        "{other:#?}"
+    );
+    // The number in a box does.
+    let typed = type_into("opening_amount", "5000").map_err(|e| format!("{e:?}"));
+    let typed = typed.unwrap_or_else(|e| panic!("opening_amount: {e}"));
+    assert_eq!(box_text(&typed, "opening_amount"), "5000", "{typed:#?}");
+    assert_eq!(left_out_note(&typed), None, "{typed:#?}");
+}
+
+/// A clear message never shows the note: the number is in its box after one call, or after the
+/// second reply when the first one lost it.
+#[test]
+fn a_clear_message_never_shows_the_note() {
+    let garden = |words: &[(&str, &str)]| {
+        let mut all = vec![("rent", "q.n1")];
+        all.extend_from_slice(words);
+        plain_row("pump wala", "q.n1", "bagh", "new", &all)
+    };
+    let account = |words: &[(&str, &str)]| {
+        let mut row = plain_row("nadeem", "", "account", "", words);
+        row["role"] = json!("buyer");
+        row
+    };
+    let cases = [
+        (
+            "naya bagh pump wala banao thekka 250000, abhi 5000 diye",
+            vec![garden(&[("installment", "q.n2")])],
+            1,
+        ),
+        (
+            "naya bagh pump wala banao thekka 250000, abhi 5000 diye",
+            vec![garden(&[]), garden(&[("installment", "q.n2")])],
+            2,
+        ),
+        (
+            "naya gahak nadeem banao, limit 50000, pehle ka baqaya 12000",
+            vec![account(&[
+                ("credit_limit", "q.n1"),
+                ("opening_amount", "q.n2"),
+            ])],
+            1,
+        ),
+        (
+            "akram se 5000 aaye",
+            vec![plain_row("akram", "q.n1", "", "", &[])],
+            1,
+        ),
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for (text, rows, calls) in cases {
+        let (reply, requests) = books().ask(text, None, replies_of(&rows, 6));
+        let note = left_out_note(&reply);
+        if requests.len() != calls || note.is_some() || reply.draft.is_none() {
+            bad.push(format!(
+                "{text}: {} request(s), note {note:?}, card {}",
+                requests.len(),
+                reply.draft.is_some()
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// An expense with two numbers is read by the app, with no model call, and its amount box is left
+/// empty and asked: no number is lost in silence, so the card needs no note.
+#[test]
+fn an_expense_with_two_numbers_asks_its_amount_and_needs_no_note() {
+    let reply = alone("dukan ka kharcha 1200 bijli ka aur 700 mazdoori ka");
+    assert!(reply.draft.is_some() || reply.list.is_some(), "{reply:#?}");
+    assert_eq!(left_out_note(&reply), None, "{reply:#?}");
+    for card in reply.draft.iter() {
+        assert!(
+            card.missing.iter().any(|key| key == "amount"),
+            "the amount is asked: {card:#?}"
+        );
+    }
+}
+
+// A row of a list has no test of its own here, on purpose. In a list (several vouchers of one
+// message) the app first makes the rows agree with the lines of the message (`list::agree`): a
+// wrong or doubled amount is blanked and asked, and a line no row holds is given back as `unread`.
+// Eight wordings (a doubled place, a swapped place, a literal amount, a third line with a total, a
+// line with two numbers) all ended there, so the check that makes the note (`settle_lost` in the
+// list path) never ran. The code is the same as for one card and puts the note on the first row.
+
+// ---- the money review of patches 1 to 3 (R1 to R4) -----------------------------------------------
+
+/// R1: a card with a weight is worked from the weight, so quantity times rate is no total there:
+/// the 2000 of "kul 2000" is told, then it comes as a note, never excused. R2: a number that ties
+/// to quantity times rate by chance, beside no total word, is no total either.
+#[test]
+fn a_total_is_excused_only_with_a_total_word_and_no_weight() {
+    let with_weight = plain_row(
+        "",
+        "q.n4",
+        "phal",
+        "",
+        &[("qty", "q.n1"), ("weight", "q.n2"), ("rate", "q.n3")],
+    );
+    let by_chance =
+        |amount: &str| plain_row("", amount, "phal", "", &[("qty", "q.n1"), ("rate", "q.n2")]);
+    // The text, the row, the number that must not be lost, the part of the message that holds it.
+    let cases = [
+        (
+            "ghar ke liye 5 peti kinu 120 kilo 400 rate, kul 2000",
+            with_weight,
+            "2000",
+            "kul 2000",
+        ),
+        (
+            "ghar ke liye 5 peti saib 400 rate, 2000 mazdoori",
+            by_chance("q.n3"),
+            "2000",
+            "2000 mazdoori",
+        ),
+        (
+            "ghar ke liye 1 peti saib 900 rate, 900 kiraya",
+            by_chance("q.n3"),
+            "900",
+            "900 kiraya",
+        ),
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for (text, row, digits, line) in cases {
+        let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+        let note = left_out_note(&reply);
+        let held = fields_of(&reply)
+            .iter()
+            .filter(|f| {
+                f.text
+                    .split(|c: char| !c.is_ascii_digit())
+                    .any(|run| run == digits)
+            })
+            .count();
+        let said = text
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|run| *run == digits)
+            .count();
+        // Silent is: one call, and fewer boxes than numbers said, with no note.
+        if requests.len() < 2 || (held < said && note.as_deref() != Some(line)) {
+            bad.push(format!(
+                "{text}: {} request(s), {held} of {said} in a box, note {note:?}",
+                requests.len()
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// R3: a number of the code box, or a limit on a saved account, is no opening balance. The rule of
+/// "limit and opening balance in one message" is for a new account with an opening word.
+#[test]
+fn a_code_or_a_saved_account_never_gets_an_opening_balance_from_a_limit() {
+    let mut said = plain_row(
+        "bilal",
+        "q.n1",
+        "account",
+        "",
+        &[("code", "q.n1"), ("credit_limit", "q.n2")],
+    );
+    said["role"] = json!("buyer");
+    let text = "naya gahak bilal banao, code 1200, limit 50000";
+    let (reply, _) = books().ask(text, None, replies_of(&[said], 6));
+    assert_eq!(box_text(&reply, "opening_amount"), "", "{text}: {reply:#?}");
+
+    let mut edit = plain_row(
+        "akram",
+        "q.n2",
+        "account",
+        "edit",
+        &[("credit_limit", "q.n1")],
+    );
+    edit["entry"] = json!("akram");
+    let text = "akram ki limit 50000 kar do, pehle 30000 thi";
+    let (reply, _) = books().ask(text, None, replies_of(&[edit], 6));
+    assert_ne!(
+        box_text(&reply, "opening_amount"),
+        "30000",
+        "{text}: {reply:#?}"
+    );
+}
+
+/// R4 and W1: the model swaps the two places. The limit is the number beside his word "limit", the
+/// opening balance is never that number, and the number left over is told and then noted, never
+/// saved as the limit.
+#[test]
+fn a_swapped_limit_and_opening_never_put_the_limit_in_the_opening_balance() {
+    let mut said = plain_row("bilal", "q.n1", "account", "", &[("credit_limit", "q.n2")]);
+    said["role"] = json!("buyer");
+    let text = "naya gahak bilal banao, limit 50000, pehle ka baqaya 12000";
+    let (reply, requests) = books().ask(text, None, replies_of(&[said], 6));
+    assert_ne!(
+        box_text(&reply, "opening_amount"),
+        "50000",
+        "{text}: {reply:#?}"
+    );
+    assert_eq!(
+        box_text(&reply, "credit_limit"),
+        "50000",
+        "{text}: {reply:#?}"
+    );
+    assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+    assert_eq!(
+        left_out_note(&reply).as_deref(),
+        Some("pehle ka baqaya 12000"),
+        "{text}: {reply:#?}"
+    );
+}
+
+/// W2: the amount of a new account goes to the opening balance only when it stands beside his word
+/// of an opening. A code before the limit is no opening: the two numbers he left out are noted.
+#[test]
+fn a_number_beside_no_opening_word_is_never_an_opening_balance() {
+    let mut said = plain_row("bilal", "q.n1", "account", "", &[("credit_limit", "q.n2")]);
+    said["role"] = json!("buyer");
+    let text = "naya gahak bilal banao, code 1200, limit 50000, pehle ka baqaya 12000";
+    let (reply, _) = books().ask(text, None, replies_of(&[said], 6));
+    assert_ne!(
+        box_text(&reply, "opening_amount"),
+        "1200",
+        "{text}: {reply:#?}"
+    );
+    assert_eq!(
+        box_text(&reply, "credit_limit"),
+        "50000",
+        "{text}: {reply:#?}"
+    );
+}
+
+/// S1: "30 hazar" is 30,000. A box that holds a 30 (a default share), or the 12 of a date, is not
+/// that amount: the 30,000 is told and then noted, never counted as in a box.
+#[test]
+fn a_scaled_amount_is_never_paid_by_a_share_or_a_date() {
+    let garden = plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]);
+    let account = plain_row("nadeem", "", "account", "", &[("code", "q.n1")]);
+    let fruit = plain_row(
+        "",
+        "",
+        "phal",
+        "",
+        &[("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")],
+    );
+    let cases = [
+        (
+            "naya bagh pump wala banao thekka 250000, abhi 30 hazar diye",
+            garden,
+            "30 hazar",
+        ),
+        (
+            "ghar ke liye 5 peti saib 900 rate, 5 hazar mazdoori",
+            fruit,
+            "5 hazar mazdoori",
+        ),
+        (
+            "naya khareedar nadeem, 12 hazar lene hain",
+            account,
+            "12 hazar lene hain",
+        ),
+    ];
+    let mut bad: Vec<String> = Vec::new();
+    for (text, row, line) in cases {
+        let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+        let note = left_out_note(&reply);
+        if requests.len() != 2 || !note.as_deref().is_some_and(|n| n.contains(line)) {
+            bad.push(format!(
+                "{text}: {} request(s), note {note:?}",
+                requests.len()
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// S4: a number the model parks in a free-text box (the note of a garden) is not in a money box.
+#[test]
+fn a_number_in_a_note_box_is_never_counted_as_in_a_box() {
+    let garden = plain_row(
+        "pump wala",
+        "q.n1",
+        "bagh",
+        "new",
+        &[("rent", "q.n1"), ("note", "abhi 5000 diye")],
+    );
+    let text = "naya bagh pump wala banao thekka 250000, abhi 5000 diye";
+    let (reply, requests) = books().ask(text, None, replies_of(&[garden], 6));
+    let in_a_money_box = holds(&reply, "5000") && box_text(&reply, "paid_now") == "5000";
+    assert!(
+        in_a_money_box || left_out_note(&reply).is_some_and(|line| line.contains("abhi 5000 diye")),
+        "{text}: {reply:#?}"
+    );
+    assert!(requests.len() >= 2, "{text}: the model was not told");
+}
+
+/// S2: two numbers of one value are two notes: one box typed clears one of them.
+#[test]
+fn two_lost_numbers_of_one_value_need_two_boxes_to_clear_the_note() {
+    use mandi_assistant::client::RecordedClient;
+    use mandi_assistant::draft::{AssistantDraftAnswerInput, engine};
+    use mandi_assistant::step::AssistantStep;
+
+    let h = books();
+    let garden = plain_row("pump wala", "q.n1", "bagh", "new", &[("rent", "q.n1")]);
+    let text = "naya bagh pump wala banao thekka 250000 abhi 5000 diye 5000 mazdoori";
+    let (reply, requests) = h.ask(text, None, replies_of(&[garden], 6));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    let note = left_out_note(&reply);
+    assert!(note.is_some(), "{text}: {reply:#?}");
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let typed = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: reply.conversation_id.clone(),
+            draft_id: reply
+                .draft
+                .as_ref()
+                .map(|card| card.draft_id.clone())
+                .unwrap_or_default(),
+            key: "paid_now".to_owned(),
+            text: Some("5000".to_owned()),
+            choice: None,
+        },
+    );
+    let typed = typed.unwrap_or_else(|e| panic!("paid_now: {e:?}"));
+    // One of the two 5000 is in a box now; the other is still on the note.
+    assert!(left_out_note(&typed).is_some(), "{typed:#?}");
+}
+
+/// A date he said is in its box with its year, so the year is no lost amount: a clear message costs
+/// no second call. The default date of today is no date he said: "2026" with no date in the message
+/// is an amount that stands in no box, and it is told (money review, S1).
+#[test]
+fn the_year_of_a_date_he_said_is_not_a_lost_amount() {
+    let said = plain_row("akram", "q.n3", "", "", &[]);
+    let text = "10 oct 2026 ko akram se 5000 aaye";
+    let (reply, requests) = books().ask(text, None, replies_of(&[said], 6));
+    assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+    assert_eq!(box_text(&reply, "date"), "2026-10-10", "{text}");
+    assert_eq!(box_text(&reply, "amount"), "5000", "{text}");
+    assert_eq!(left_out_note(&reply), None, "{text}");
+
+    // No date said: the 2026 is an amount of his, the default date does not pay for it.
+    let said = plain_row("akram", "q.n2", "", "", &[]);
+    let text = "akram se 5000 aaye 2026 mazdoori";
+    let (reply, requests) = books().ask(text, None, replies_of(&[said], 6));
+    assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+    assert!(
+        left_out_note(&reply).is_some_and(|line| line.contains("2026")),
+        "{text}: {reply:#?}"
+    );
 }

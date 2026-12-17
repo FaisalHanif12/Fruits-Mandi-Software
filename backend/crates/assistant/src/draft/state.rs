@@ -114,6 +114,11 @@ pub struct CardState {
     /// The numbers of the message when it holds two or more and none is said to be the amount
     /// (S5): the card asks which one is the amount.
     pub amounts: Vec<String>,
+    /// The numbers of his message that are on no box because the model lost them twice: the digits
+    /// of each, the part of his message that holds it, and how many boxes held those digits when
+    /// the note was made (another number of the same value may stand in a box already). The card
+    /// shows the note until more boxes hold the digits (plan 114 point 25).
+    pub left_out: Vec<(String, String, usize)>,
     /// The amount the Owner said is right after the card asked (plan 114 17.6). Another amount is
     /// asked about again.
     pub amount_checked: Option<String>,
@@ -236,6 +241,7 @@ impl CardState {
             party_words: None,
             kind_named: false,
             amounts: Vec::new(),
+            left_out: Vec::new(),
             amount_checked: None,
             types: super::decide::ANY_TYPES,
             partner_action: None,

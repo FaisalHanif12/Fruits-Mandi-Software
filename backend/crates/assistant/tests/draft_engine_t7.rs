@@ -1029,7 +1029,7 @@ fn a_box_of_a_weight_or_a_code_takes_no_date_and_no_amount() {
     let card = prepared(
         "naya khareedar nadeem, 5000 lene hain",
         "account",
-        &[("name_en", "nadeem"), ("code", "5000")],
+        &[("name_en", "nadeem"), ("code", "5000"), ("amount", "q.n1")],
     );
     assert_ne!(boxed(&card, "code").0, "5000", "{card:#?}");
 }
@@ -1231,13 +1231,13 @@ fn the_second_money_check_cases() {
     let card = prepared(
         "naya bechne wala zahid, usko 5000 lena hai",
         "account",
-        &[("name_en", "zahid")],
+        &[("name_en", "zahid"), ("amount", "q.n1")],
     );
     assert_ne!(boxed(&card, "opening_side").0, "dr", "{card:#?}");
     let card = prepared(
         "naya khareedar zahid, us se 5000 lena hai",
         "account",
-        &[("name_en", "zahid")],
+        &[("name_en", "zahid"), ("amount", "q.n1")],
     );
     assert_eq!(boxed(&card, "opening_side").0, "dr", "{card:#?}");
 }

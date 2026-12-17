@@ -1754,7 +1754,8 @@ fn a_unit_right_after_the_freight_number_is_asked() {
 }
 
 /// A freight said with "fi peti" and, with no comma, another amount after it: the other amount is
-/// never lost. The card refuses (the model must give it an entry) or holds it.
+/// never lost. The card refuses (the model must give it an entry), holds it, or names it on the note
+/// of a number the model lost twice (plan 114 point 25).
 #[test]
 fn an_amount_after_an_asked_freight_is_never_lost() {
     let mut failed = Vec::new();
@@ -1780,7 +1781,14 @@ fn an_amount_after_an_asked_freight_is_never_lost() {
             .queued
             .as_ref()
             .is_some_and(|q| q.iter().any(|e| e.fields.iter().any(|f| f.text == "2000")));
-        if !holds(card) && !queued {
+        let noted = card.warnings.iter().flatten().any(|w| {
+            w.code == mandi_services::core::error::ErrorCode::ErrAssistantNumberLeftOut
+                && matches!(
+                    w.values.get("line"),
+                    Some(mandi_services::core::error::ErrorValue::Text(line)) if line.contains("2000")
+                )
+        });
+        if !holds(card) && !queued && !noted {
             failed.push(format!("{message}: the 2000 is nowhere: {}", brief(&reply)));
         }
     }

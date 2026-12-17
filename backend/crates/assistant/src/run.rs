@@ -470,6 +470,9 @@ pub(crate) struct Run<'a> {
     force_next: std::cell::Cell<bool>,
     /// True once a forced call came back as text and was tried again.
     force_retried: std::cell::Cell<bool>,
+    /// The numbers (digits) the model was told are in no box of its entry. The same number lost
+    /// again is no more asked: the card comes with a note (plan 114 point 25).
+    lost_told: std::cell::RefCell<Vec<String>>,
 }
 
 impl<'a> Run<'a> {
@@ -495,7 +498,18 @@ impl<'a> Run<'a> {
             write_signal: std::cell::Cell::new(false),
             force_next: std::cell::Cell::new(false),
             force_retried: std::cell::Cell::new(false),
+            lost_told: std::cell::RefCell::new(Vec::new()),
         })
+    }
+
+    /// True when the model was already told that this number (its digits) is in no box.
+    pub(crate) fn was_told_lost(&self, digits: &str) -> bool {
+        self.lost_told.borrow().iter().any(|told| told == digits)
+    }
+
+    /// Keeps that the model was told this number is in no box.
+    pub(crate) fn tell_lost(&self, digits: &str) {
+        self.lost_told.borrow_mut().push(digits.to_owned());
     }
 
     /// Every account and partner name of the books, for the name check of an answer. Built from

@@ -172,7 +172,8 @@ fn an_asked_freight_excuses_only_its_own_number() {
     assert_eq!(text(card, "l1_labour"), "600", "{}", shown(&reply));
 }
 
-/// The model leaves the 600 out: the card is never made without it.
+/// The model leaves the 600 out: the card is never made without it. The model is told once; when it
+/// loses the 600 again the card comes with the 600 on a note (plan 114 point 25).
 #[test]
 fn a_number_left_out_next_to_an_asked_freight_is_never_lost() {
     let b = Books::new("open_trip_goods");
@@ -190,8 +191,17 @@ fn a_number_left_out_next_to_an_asked_freight_is_never_lost() {
         .draft
         .as_ref()
         .is_some_and(|card| card.fields.iter().any(|f| f.text == "600"));
+    let noted = reply.draft.as_ref().is_some_and(|card| {
+        card.warnings.iter().flatten().any(|w| {
+            w.code == mandi_services::core::error::ErrorCode::ErrAssistantNumberLeftOut
+                && matches!(
+                    w.values.get("line"),
+                    Some(mandi_services::core::error::ErrorValue::Text(line)) if line.contains("600")
+                )
+        })
+    });
     assert!(
-        kept || reply.draft.is_none(),
+        kept || noted || reply.draft.is_none(),
         "a card without the 600: {}",
         shown(&reply)
     );
