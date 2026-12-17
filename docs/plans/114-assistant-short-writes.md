@@ -569,3 +569,10 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - `AskReply.closed_draft: Option<String>`: the draft id that the chat has just closed ("faraz wali hata do" with one open card). The panel takes that card away and shows one short line. Owners: backend-3, then frontend.
     - "faraz wali rehne do" takes a row off an open list, as hata do and nikal do. Owner: backend-4.
     - Any of backend-4's items that are not in at the freeze: over the limit in an open card or list row, no stock, the reason of a bad amount.
+13. **Fill only when sure** (lead decision after two money reviews found wrong cards that all tests had passed). Lists of exception words always miss one, so the rule is turned around:
+    - One number of a message has one use.
+    - Trip freight, the total of a garden or trip sale, and "the whole balance" are filled only from a closed set of sure forms in which the app knows every word (PRD FR-7.81). Any other word, unit, fraction or percent beside the number: the box is asked and nothing is filled. A freight he named is never silently 0. Nothing is multiplied.
+    - The check is the same for the app's own reading and for the model's value, in whatever box it comes.
+    - Paid and not paid in one message: a card only for the part that is clearly done. In doubt no card, and `assistant-one-at-a-time` says why.
+    - Adaigi to a name that is only an expense head is a دکان خرچہ. Peshgi with money going out is always پیشگی (FR-15.7).
+    - Short cards show what is saved before Save can be pressed: a جنرل shows each line with its side and amount.
