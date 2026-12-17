@@ -624,3 +624,12 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - **Contract:** one new `ErrorCode`: `ErrAssistantNumberLeftOut`, sent as a warning in `DraftCard.warnings`, field = none of the boxes (the card itself), value `line` = the part of his message with the number, as he typed it. It stays on the card when the card is read again, and it goes when the number stands in a box. No new field, no new command.
     - **Text:** ur "آپ کے پیغام کا یہ حصہ اس کارڈ میں نہیں آیا: {$line}", en "This part of your message is not on this card: {$line}". Shown as the amber note of every warning; Save asks "ہاں، پھر بھی محفوظ کریں" as for every warning (FR-7.99).
     - **With it:** the optional boxes (opening balance, weight, paid now) no longer excuse a lost number, and "limit 50000, pehle ka baqaya 12000" puts 50,000 in the limit and 12,000 in the opening balance in one call.
+26. **L1, the 5 crore limit: decisions (lead, 17-12-2026, after the money review on paper).**
+    - A typed sum is checked by its result (FR-6.4): "6,00,00,000-2,00,00,000" is accepted.
+    - The check is on what is typed. The paid amount of a cash buyer in a بکری edit is calculated (it can pass 5 crore through commission), so it is not checked. The paid box of a buyer who may pay less is checked.
+    - Edit of an old account or garden header: an amount equal to the stored one is not typed, so it is accepted. Old entries above 5 crore are cancelled, not edited.
+    - "Whole balance" above 5 crore fills nothing: the box is asked and the reason says the most is 5 crore.
+    - A number above 5 crore after cheque, bill, parchi, phone, truck, account (closed list, both scripts) is no amount and stops nothing.
+    - The Owner's stored lower limit stays; a stored higher one reads as 5 crore. A limit that was typed as exactly 1 crore, the old default, was never stored, so it becomes 5 crore.
+    - Later: its own text for a calculated line above the largest total.
+    - Open for Umar: two document lines (money agent Section 3.1, Code Standards 4.2) should say the same as FR-6.4 and the code.
