@@ -564,3 +564,8 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - An amount above the limit typed into an open card keeps the card; the refusal stands under the box (E109). Owner: backend-4.
     - A choice that the save refuses is never offered. Owner: backend-4.
     - Follow-up, minor: "ehsan ki wasooli 20k" offers Abdul Rehman, which is not a close name.
+11. **The kind comes from his words** (found by backend-3). "karim ki peshgi 18000 kar do" with an empty kind from the model opened ادائیگی. That is a money fault: an open advance lowers the partners' totals (PRD FR-17.13). Rule: with one kind word in his message, that kind wins over an empty or another kind from the model; with two kinds for one entry, ask. Owner: backend, before the final pass.
+12. **Next step, with L1** (contract changes, agreed by the lead):
+    - `AskReply.closed_draft: Option<String>`: the draft id that the chat has just closed ("faraz wali hata do" with one open card). The panel takes that card away and shows one short line. Owners: backend-3, then frontend.
+    - "faraz wali rehne do" takes a row off an open list, as hata do and nikal do. Owner: backend-4.
+    - Any of backend-4's items that are not in at the freeze: over the limit in an open card or list row, no stock, the reason of a bad amount.
