@@ -23,7 +23,7 @@ This is the **functional** document: what the software must do, screen by screen
 | 1 | `PRD_Mandi_Software_v1.md` (this file) | Functional requirements | v1.73 |
 | 2 | `NFR_Mandi_Software_v1.md` | Speed, scalability, reliability, backup quality, security, usability, Urdu and English quality, the assistant | v1.32 |
 | 3 | `Tech_Stack_v1.md` | Technologies, Urdu and English stack, repository structure, naming | v1.18 |
-| 4 | `Code_Standards_v1.md` | How the code is written, validated and tested | v1.34 |
+| 4 | `Code_Standards_v1.md` | How the code is written, validated and tested | v1.35 |
 | 5 | `Architecture_v1.md` | Diagrams and the full data dictionary | v1.33 |
 | 6 | `.claude/agents/money-calculations.md` | Claude Code agent for every piece of money code | v1.14 |
 
