@@ -633,3 +633,7 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - The Owner's stored lower limit stays; a stored higher one reads as 5 crore. A limit that was typed as exactly 1 crore, the old default, was never stored, so it becomes 5 crore.
     - Later: its own text for a calculated line above the largest total.
     - Open for Umar: two document lines (money agent Section 3.1, Code Standards 4.2) should say the same as FR-6.4 and the code.
+27. **Contract: the totals of a list count only what "save all" saves (lead, 17-12-2026).** Owner: backend-4 (list.rs and the two inputs), frontend (sends the field).
+    - `AssistantListRefreshInput` and `AssistantDraftAnswerInput` get `confirmed: string[]`, the draft ids of the rows he said "ہاں، پھر بھی" to. Empty when missing.
+    - A row is counted in `totals` (count, money in, money out, cash after) only when it is ready and has no warning, or its id is in `confirmed`. An unknown id is ignored. `confirmed` changes only the totals; the save checks the warnings again by itself.
+    - The screen sends the ids of the rows with his yes after each yes and each answer. It never adds or subtracts money.
