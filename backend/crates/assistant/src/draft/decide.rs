@@ -8,12 +8,12 @@ use mandi_services::core::accounts::AccountType;
 use mandi_services::core::error::{ErrorCode, FieldError};
 use mandi_services::core::search::SearchScope;
 
-use mandi_services::domain::figures;
+use mandi_services::domain::figures::{self, NumberUnit};
 
-use super::engine::{self, Found};
+use super::engine::{self, Found, Read};
 use super::frame::{Direction, Frame, Kind, Role, Step};
 use super::state::CardState;
-use super::{DraftAction, FieldSource, hear, resolve};
+use super::{DraftAction, FieldSource, hear, list, resolve};
 use crate::answer::{AnswerOption, EntryScreen};
 use crate::run::Run;
 
@@ -81,11 +81,58 @@ pub(super) fn decide(
     question: &str,
     frame: &Frame,
 ) -> Result<Decision, ServiceError> {
+    // "naya gahak ali ka khata bana do us mein 50k add kar do" is a new account, whatever kind the
+    // model gave it: never پیشگی, never ادھار رقم (plan 114 Section 21).
+    if frame.step == Step::None
+        && matches!(
+            frame.kind,
+            Kind::Unnamed
+                | Kind::Peshgi
+                | Kind::Udhar
+                | Kind::UdharPerson
+                | Kind::Wasooli
+                | Kind::Adaigi
+        )
+        && makes_an_account(question)
+    {
+        return Ok(Decision::Entry(DraftAction::Account));
+    }
     if let Some(action) = named_record(frame, question) {
+        // "ali naam ka naya banda ... udhar lena hai 5000": a new person of ادھار رقم has no amount
+        // box, so this is the money lent to him. He is not in the books, so the card says so, keeps
+        // the amount and adds him (plan 114 Section 21). Money coming in, or a word of an old
+        // balance or of a return, is never read as money lent.
+        // "naya banda add kro jis ne udhar lena hai": a new man who borrows, whatever side the model
+        // guessed. With a word of a side ("gahak") he is an account.
+        let borrower = action == DraftAction::MoneyLentPerson
+            || (action == DraftAction::Account && new_borrower(question));
+        if borrower
+            && !frame.amount.is_empty()
+            && frame.direction != Direction::Took
+            && !mentions_opening(question)
+            && !says(question, &RETURNED)
+            && !says(question, &FROM)
+            && !says(question, &OLD_OR_BACK)
+        {
+            return Ok(Decision::Entry(DraftAction::MoneyLent));
+        }
         return Ok(Decision::Entry(action));
     }
     if let Some(decision) = venture(frame) {
         return Ok(decision);
+    }
+    // A role is said of a new account only. "ek buyer shahid islamabad wala add kar dena": with no
+    // money, no way and a name that is no record, he asks for the account (plan 114 N29).
+    if frame.kind == Kind::Unnamed
+        && frame.step == Step::None
+        && matches!(frame.role, Some(Role::Buyer | Role::Seller))
+        && frame.amount.is_empty()
+        && frame.direction == Direction::None
+        && !frame.who.trim().is_empty()
+        && (hear::says_create(question) || says(question, &ADD))
+        && !engine::is_record(run, frame.who.trim())?
+    {
+        return Ok(Decision::Entry(DraftAction::Account));
     }
     // "ghar ke liye", "zaati": a partner's own money, whatever the name also matches.
     // "usman ne zaati wale 2000 wapis diye": the model called it a loan, the words say it is his own.
@@ -94,12 +141,21 @@ pub(super) fn decide(
     if personal && !matches!(engine::find_partner(run, frame.who.trim()), Found::Nothing) {
         return Ok(Decision::Entry(own_money(question, frame.direction)));
     }
-    let who = who_is(run, frame.who.trim(), frame.role, prefer_of(frame))?;
+    // "usman wale ki capital add krdo": the capital he said, when the model left the kind out. It is a
+    // partner's (plan 114 Section 21).
+    let capital_said = frame.kind == Kind::Unnamed && says(question, &CAPITAL);
+    let prefer = prefer_of(frame).or(capital_said.then_some(Who::Partner));
+    let who = who_is(run, frame.who.trim(), frame.role, prefer)?;
     if personal && matches!(who, Who::Nobody | Who::Unknown) {
         return Ok(Decision::Entry(own_money(question, frame.direction)));
     }
+    // "saeed ko udhar 2000": the kind he said on the line of this entry, when the model left it out
+    // (plan 114 M13, BK-L05).
+    let lent_said = frame.kind == Kind::Unnamed
+        && frame.direction != Direction::Took
+        && says_lent_on_its_line(question, frame.who.trim());
     // A staff member is no person of ادھار رقم: he is told so, no card (plan 114 17.6).
-    if frame.kind == Kind::Udhar
+    if (frame.kind == Kind::Udhar || lent_said)
         && matches!(who, Who::Unknown)
         && is_staff(run, frame.who.trim())
         && super::close::lent(run, frame.who.trim()).is_empty()
@@ -111,14 +167,18 @@ pub(super) fn decide(
     }
     // A named kind whose record the name is not, but the name is another record: the name wins,
     // never "not found" ("haroon ke khate main 50k add krdo", Haroon being a buyer).
-    let kind = if fits(frame.kind, who) {
+    let kind = if lent_said && who == Who::Lent {
+        Kind::Udhar
+    } else if capital_said && who == Who::Partner {
+        Kind::Sarmaya
+    } else if fits(frame.kind, who) {
         frame.kind
     } else {
         Kind::Unnamed
     };
     // A khata or a partner's money: his words say the way ("nikale" is out, "dala" is in) and win
     // over the model's, which said "took" for "ans ke alag khate se 3000 nikale" (BK-A01).
-    let said = if matches!(frame.kind, Kind::AlagKhata | Kind::Sarmaya) {
+    let said = if matches!(kind, Kind::AlagKhata | Kind::Sarmaya) {
         match way_of(question) {
             Direction::None => frame.direction,
             from_words => from_words,
@@ -424,6 +484,9 @@ fn money(who: Who, kind: Kind, direction: Direction) -> Option<DraftAction> {
         (Kind::Wasooli, _) => DraftAction::Receipt,
         (Kind::Adaigi, Who::Lent) => DraftAction::MoneyLent,
         (Kind::Adaigi, Who::Khata) => DraftAction::KhataOut,
+        // ادائیگی is to a seller only: a name that is only a head of expense is a دکان خرچہ (PRD
+        // FR-7.94).
+        (Kind::Adaigi, Who::Head) => DraftAction::ShopExpense,
         (Kind::Adaigi, _) => DraftAction::Payment,
         // No word for the entry: who he is decides.
         (_, Who::Head) => DraftAction::ShopExpense,
@@ -449,6 +512,103 @@ fn money(who: Who, kind: Kind, direction: Direction) -> Option<DraftAction> {
         }
     })
 }
+
+/// True when the words ask to make a new khata: a word of making with "khata", and no word of an
+/// entry beside it (پیشگی, ادھار, الگ).
+fn makes_an_account(question: &str) -> bool {
+    const BOOK: [&str; 7] = [
+        "khata",
+        "khatta",
+        "account",
+        "کھاتہ",
+        "کھاتا",
+        "اکاؤنٹ",
+        "کھاتہ",
+    ];
+    const MAKING: [&str; 14] = [
+        "bana",
+        "banao",
+        "bnao",
+        "banado",
+        "banayen",
+        "banain",
+        "kholo",
+        "kholen",
+        "naya",
+        "بنا",
+        "بناؤ",
+        "بنائیں",
+        "کھولیں",
+        "نیا",
+    ];
+    const ENTRY: [&str; 12] = [
+        "peshgi",
+        "advance",
+        "udhar",
+        "udhaar",
+        "alag",
+        "wasooli",
+        "adaigi",
+        "پیشگی",
+        "ادھار",
+        "الگ",
+        "وصولی",
+        "ادائیگی",
+    ];
+    one_entry(question)
+        && says(question, &BOOK)
+        && says(question, &MAKING)
+        && !says(question, &ENTRY)
+}
+
+/// True when he asks to add a new man who borrows, with no word of a side.
+pub(super) fn new_borrower(question: &str) -> bool {
+    hear::says_create(question)
+        && hear::says_lent(question)
+        && says(question, &NEW_MAN)
+        && !question
+            .split_whitespace()
+            .any(|word| hear::side_word_of(word).is_some())
+}
+
+/// A partner's capital, said by name.
+const CAPITAL: [&str; 3] = ["capital", "sarmaya", "سرمایہ"];
+
+/// The words for a man, with no side: "naya banda".
+const NEW_MAN: [&str; 6] = ["banda", "aadmi", "shakhs", "بندہ", "آدمی", "شخص"];
+
+/// Words of an old balance, of the past or of a return: an amount beside them is no new loan.
+const OLD_OR_BACK: [&str; 26] = [
+    "baki",
+    "baaki",
+    "baqi",
+    "bakaya",
+    "bakaye",
+    "pichle",
+    "pichla",
+    "taraf",
+    "tha",
+    "thi",
+    "thay",
+    "the",
+    "return",
+    "lauta",
+    "lautaya",
+    "chuka",
+    "chukaya",
+    "باقی",
+    "بقایا",
+    "پچھلے",
+    "طرف",
+    "تھا",
+    "تھی",
+    "تھے",
+    "لوٹا",
+    "چکا",
+];
+
+/// "us se udhar lena hai": money owed to the shop already, never a new loan.
+const FROM: [&str; 2] = ["se", "سے"];
 
 /// The words by which he speaks of an opening balance.
 const OPENING_WORDS: [&str; 16] = [
@@ -496,7 +656,13 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
     }
     // A word he named for the entry already says which of the two he means.
     if frame.kind == Kind::Unnamed {
-        which_one(run, card, frame.who.trim(), frame.direction);
+        which_one(run, card, frame.who.trim(), frame.direction, question);
+    }
+    // His own word for the kind ("peshgi") takes off the people the save would refuse; a loose word
+    // ("jama", "add") takes nobody off: the card asks which one and the choice sets the kind.
+    if frame.kind == Kind::Peshgi {
+        let words = card.party_words.clone().unwrap_or_default();
+        engine::narrow_to_takers(run, card, &words);
     }
     // A partner named with no way the money went: his name and the amount are filled, and the one
     // question is "capital put in, or money taken?" (lead 12-12-2026). Nothing is drafted unasked.
@@ -567,6 +733,51 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
     {
         card.set("head", &key, FieldSource::Question);
     }
+    let name = frame.who.trim();
+    card.creates_person =
+        (card.action == DraftAction::MoneyLent && new_borrower(question) && !name.is_empty())
+            .then(|| name.to_owned());
+    if card.action == DraftAction::Account && sides_disagree(question) {
+        card.sides_disagree = true;
+        card.set("opening_side", "", FieldSource::Card);
+        card.needs.push("opening_side".to_owned());
+    }
+    // The words of the whole message are read for one entry only: in a list they are a neighbour's.
+    let alone = one_entry(question);
+    if alone && card.has("head") && card.text("head").is_empty() {
+        // "kar aya mein likho": the head he names in his message, whatever words the model put in the
+        // box (plan 114 K33).
+        if let Some(key) = engine::head_in_words(run, question) {
+            card.set("head", &key, FieldSource::Question);
+            clear_asks(card);
+        }
+    }
+    // "usman wale ki capital" with no name from the model: the one partner his words name.
+    if alone
+        && frame.who.trim().is_empty()
+        && card.has("partner")
+        && card.text("partner").is_empty()
+        && let Found::One(key) = engine::find_partner(run, question)
+    {
+        card.set("partner", &key, FieldSource::Question);
+        clear_asks(card);
+    }
+    if alone && frame.who.trim().is_empty() && card.has("person") && card.text("person").is_empty()
+    {
+        lent_from_the_words(run, card, question);
+    }
+    if alone && card.action == DraftAction::Account {
+        city_from_the_words(run, card, question);
+    }
+    if alone && card.action == DraftAction::Khata {
+        name_from_the_words(run, card, question, frame);
+    }
+    if alone && card.action == DraftAction::PayableKhataPayment {
+        payable_from_the_words(run, card, question, frame);
+    }
+    if card.action == DraftAction::Fruit {
+        fruit_from_the_words(run, card, question, frame);
+    }
     // An expense head that is not in the books: the close heads are offered, never an empty box.
     let who = frame.who.trim();
     if card.has("head")
@@ -586,6 +797,291 @@ pub(super) fn after_fill(run: &Run<'_>, card: &mut CardState, question: &str, fr
         && !frame.words.iter().any(|(key, _)| key == "partner")
     {
         engine::mark_not_found(run, card, "partner", who);
+    }
+}
+
+/// True when his words give a new account's amount both sides ("us ne dene hain ... hum ne dene
+/// hain", "jama banam"): neither is picked (PRD FR-7.98).
+fn sides_disagree(question: &str) -> bool {
+    let words = engine::name_words(question).join(" ");
+    let said = |phrases: &[&str]| {
+        phrases
+            .iter()
+            .any(|phrase| words.contains(&engine::name_words(phrase).join(" ")))
+    };
+    let hum = said(&["hum ne dene", "ham ne dene", "humne dene", "ہم نے دینے"]);
+    let us = said(&["us ne dene", "uss ne dene", "usne dene", "اس نے دینے"]);
+    (hum && us) || (says(question, &["banam", "بنام"]) && says(question, &["jama", "جمع"]))
+}
+
+/// True when the message holds one entry: one line, one amount of money at most, and no word that
+/// joins two ("bijli 500 aur chai 200").
+fn one_entry(question: &str) -> bool {
+    const JOINS: [&str; 4] = ["aur", "or", "اور", "nez"];
+    let amounts = figures::question_numbers(&hear::money_words(question))
+        .into_iter()
+        .filter(|n| matches!(n.unit, NumberUnit::Plain | NumberUnit::Amount))
+        .count();
+    amounts < 2 && !says(question, &JOINS) && list::lines_of(question).len() < 2
+}
+
+/// The words the card asked about are answered.
+fn clear_asks(card: &mut CardState) {
+    card.not_found = None;
+    card.offered = None;
+    card.narrow = None;
+}
+
+/// True when the line of his message that names this entry says the money was lent, and says no
+/// money back and no cut.
+fn says_lent_on_its_line(question: &str, name: &str) -> bool {
+    let typed = engine::name_words(name);
+    if typed.is_empty() {
+        return false;
+    }
+    let lines = list::lines_of(question);
+    let line = if lines.len() < 2 {
+        Some(question)
+    } else {
+        lines.iter().map(String::as_str).find(|line| {
+            let words = engine::name_words(line);
+            typed.iter().all(|word| words.contains(word))
+        })
+    };
+    line.is_some_and(|line| {
+        hear::says_lent(line) && !says(line, &RETURNED) && !hear::says_cut(line)
+    })
+}
+
+/// True when a word of a side ("beopari", "gahak") stands beside the name in his message, in the
+/// same part of it.
+fn side_word_beside(question: &str, name: &str) -> bool {
+    let typed = engine::name_words(name);
+    hear::parts_of(question).into_iter().any(|part| {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        words.iter().enumerate().any(|(at, word)| {
+            let own = engine::name_words(word);
+            !own.is_empty()
+                && own.iter().all(|w| typed.contains(w))
+                && [at.checked_sub(1), at.checked_add(1)]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|beside| words.get(beside))
+                    .any(|beside| hear::side_word_of(beside).is_some())
+        })
+    })
+}
+
+/// "shahid islamabad wala": a city of the books before "wala" is where he is from. It goes to the
+/// city box and the name keeps the rest (plan 114 N29).
+fn city_from_the_words(run: &Run<'_>, card: &mut CardState, question: &str) {
+    if !card.has("city") || !card.text("city").is_empty() {
+        return;
+    }
+    let words: Vec<&str> = question
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .collect();
+    let found = words.windows(2).find_map(|pair| {
+        let [city, wala] = pair else {
+            return None;
+        };
+        if !WALA.contains(&wala.to_lowercase().as_str()) {
+            return None;
+        }
+        let mut probe = card.clone();
+        matches!(
+            engine::read_into(run, &mut probe, "city", city),
+            Ok(Read::Filled)
+        )
+        .then(|| (probe.text("city").to_owned(), engine::name_words(city)))
+    });
+    let Some((key, city)) = found else {
+        return;
+    };
+    card.set("city", &key, FieldSource::Question);
+    // The city's own word, if the model left it in the name, goes out of it.
+    let name = if card.text("name_en").is_empty() {
+        card.text("name_ur")
+    } else {
+        card.text("name_en")
+    };
+    let rest: Vec<&str> = name
+        .split_whitespace()
+        .filter(|word| {
+            !WALA.contains(&word.to_lowercase().as_str())
+                && !engine::name_words(word).iter().any(|w| city.contains(w))
+        })
+        .collect();
+    if rest.len() == name.split_whitespace().count() || rest.is_empty() {
+        return;
+    }
+    let rest = rest.join(" ");
+    card.set("name_ur", "", FieldSource::Card);
+    card.set("name_en", "", FieldSource::Card);
+    engine::set_name(run, card, &rest);
+}
+
+/// The words that stand between a place and a person: "islamabad wala".
+const WALA: [&str; 6] = ["wala", "wale", "wali", "والا", "والے", "والی"];
+
+/// The words of a command to make a khata: what is left of the message beside them is its name.
+const KHATA_COMMAND: [&str; 36] = [
+    "alag",
+    "khata",
+    "khatta",
+    "khate",
+    "account",
+    "banao",
+    "bana",
+    "banado",
+    "banayen",
+    "banain",
+    "banaiye",
+    "kholo",
+    "khol",
+    "add",
+    "karo",
+    "kar",
+    "karna",
+    "do",
+    "den",
+    "dein",
+    "dena",
+    "naya",
+    "nayi",
+    "ek",
+    "ka",
+    "ke",
+    "ki",
+    "الگ",
+    "کھاتہ",
+    "کھاتے",
+    "بنائیں",
+    "بناؤ",
+    "بنا",
+    "نیا",
+    "ایک",
+    "کا",
+];
+
+/// "خاندانی کھاتہ الگ بنائیں" and the model gave no name: the one or two words left of the command
+/// are the name (plan 114 N10, N11).
+fn name_from_the_words(run: &Run<'_>, card: &mut CardState, question: &str, frame: &Frame) {
+    if !frame.who.is_empty() || !card.text("name_ur").is_empty() || !card.text("name_en").is_empty()
+    {
+        return;
+    }
+    let left: Vec<&str> = question
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty() && !KHATA_COMMAND.contains(&word.to_lowercase().as_str()))
+        .collect();
+    if (1..=2).contains(&left.len()) && !left.iter().any(|w| w.chars().any(|c| c.is_ascii_digit()))
+    {
+        engine::set_name(run, card, &left.join(" "));
+    }
+}
+
+/// "saeed wale ka udhar" with no name from the model: the one person of ادھار رقم a whole word of
+/// his message names. With two, the box stays open.
+fn lent_from_the_words(run: &Run<'_>, card: &mut CardState, question: &str) {
+    let mut named: Vec<String> = Vec::new();
+    for word in engine::name_words(question) {
+        if let Ok(Found::One(key)) = resolve::find_lent_person(run, &word)
+            && !named.contains(&key)
+        {
+            named.push(key);
+        }
+    }
+    if let [only] = named.as_slice() {
+        card.set("person", only, FieldSource::Question);
+        clear_asks(card);
+    }
+}
+
+/// "munshiana 900 ada kar do": the payable khata the model's name or a word of the message is.
+fn payable_from_the_words(run: &Run<'_>, card: &mut CardState, question: &str, frame: &Frame) {
+    if !card.has("khata") || !card.text("khata").is_empty() {
+        return;
+    }
+    for words in std::iter::once(frame.who.trim()).chain(question.split_whitespace()) {
+        if let Ok(Found::One(key)) = resolve::find_payable_khata(run, words) {
+            card.set("khata", &key, FieldSource::Question);
+            clear_asks(card);
+            return;
+        }
+    }
+}
+
+/// The words the model used for the shop fruit came from, when they are not one of the choices.
+const SHOP_KEYS: [&str; 5] = ["source", "shop", "dukan", "shop_name", "agent"];
+
+/// The words for a shop.
+const SHOP_NOUNS: [&str; 5] = ["dukan", "dukaan", "shop", "store", "دکان"];
+
+/// True when a word of a shop stands right after these words in his message.
+fn followed_by_a_shop(question: &str, words: &str) -> bool {
+    let typed = engine::name_words(words);
+    let said = engine::name_words(question);
+    !typed.is_empty()
+        && said.windows(typed.len().saturating_add(1)).any(|run_of| {
+            run_of.starts_with(&typed) && run_of.last().is_some_and(|next| says(next, &SHOP_NOUNS))
+        })
+}
+
+/// Words that name the shop itself and no other one.
+const OWN_SHOP: [&str; 9] = [
+    "hamari",
+    "apni",
+    "apna",
+    "hamara",
+    "shop",
+    "dukan",
+    "دکان",
+    "اپنی",
+    "ہماری",
+];
+
+/// "al rehman dukan se": another shop, whose name is looked up, so that "not found" says so, never an
+/// empty box (plan 114 S08). The first line's item and the partner it is for come with it.
+fn fruit_from_the_words(run: &Run<'_>, card: &mut CardState, question: &str, frame: &Frame) {
+    let said = |key: &str| {
+        frame
+            .words
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, value)| value.as_str())
+    };
+    if card.text("item").is_empty()
+        && let Some(item) = said("l1_item")
+    {
+        let _ = engine::read_into(run, card, "item", item);
+    }
+    if !card.text("partner").is_empty() && card.text("for").is_empty() {
+        card.set("for", "partner", FieldSource::Question);
+    }
+    let Some((key, shop)) = SHOP_KEYS
+        .iter()
+        .find_map(|key| said(key).map(|shop| (*key, shop)))
+    else {
+        return;
+    };
+    // "ghar bhej di" is no shop (RU-S06): a shop is named by the box it came in, or by a word of a
+    // shop in or after it.
+    let other = engine::name_words(shop)
+        .iter()
+        .any(|word| !says(word, &OWN_SHOP))
+        && (key != "source" || says(shop, &SHOP_NOUNS) || followed_by_a_shop(question, shop));
+    if !other || !card.text("agent").is_empty() {
+        return;
+    }
+    card.set("source", "other_shop", FieldSource::Question);
+    if !matches!(
+        engine::read_into(run, card, "agent", shop),
+        Ok(Read::Filled)
+    ) {
+        engine::mark_not_found(run, card, "agent", shop);
     }
 }
 
@@ -630,13 +1126,25 @@ fn two_things(run: &Run<'_>, name: &str) -> Option<Vec<AnswerOption>> {
 }
 
 /// "Which adnan?": the card of the type question asks it with both as buttons (plan 114 18.4).
-pub(super) fn which_one(run: &Run<'_>, card: &mut CardState, name: &str, direction: Direction) {
-    if !card.has("party") {
+pub(super) fn which_one(
+    run: &Run<'_>,
+    card: &mut CardState,
+    name: &str,
+    direction: Direction,
+    question: &str,
+) {
+    // "adnan beopari": the word of his side says which of the two he means (plan 114 M16).
+    if !card.has("party") || side_word_beside(question, name) {
         return;
     }
-    let Some(options) = two_things(run, name) else {
+    let Some(mut options) = two_things(run, name) else {
         return;
     };
+    // A partner's button stays: it makes his own entry. An account stays when a پیشگی takes it, or
+    // when his own words did not name the kind (a loose word never drops a person).
+    if card.action == DraftAction::Advance {
+        options.retain(|o| !o.key.starts_with('a') || engine::takes_card(run, card, &o.key));
+    }
     card.set("party", "", FieldSource::Card);
     card.not_found = None;
     card.offered = Some(("party".to_owned(), options));
@@ -659,10 +1167,18 @@ fn named(question: &str, listed: &[&str]) -> bool {
 /// The accounts of one role that fit the name, and whether one carries exactly that name.
 fn accounts_of(run: &Run<'_>, name: &str, role: &str) -> (Vec<AnswerOption>, bool) {
     let (mut options, _) = engine::search_role(run, name, role);
+    // "jo mani aya tha": the whole name is the one without the words around it (plan 114 W27).
     let typed = engine::name_words(name);
-    let exact = options.iter().any(|o| engine::whole_name(o, &typed));
+    let short = resolve::short_name(name).map(|s| engine::name_words(&s));
+    let named = |option: &AnswerOption| {
+        engine::whole_name(option, &typed)
+            || short
+                .as_ref()
+                .is_some_and(|short| engine::whole_name(option, short))
+    };
+    let exact = options.iter().any(named);
     if exact {
-        options.retain(|o| engine::whole_name(o, &typed));
+        options.retain(named);
     }
     (options, exact)
 }

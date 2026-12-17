@@ -85,6 +85,11 @@ pub struct CardState {
     /// For a new-account card opened because a voucher named someone with no account: the voucher
     /// that comes back once the account is saved.
     pub then: Option<DraftAction>,
+    /// A loan to a new man he asked to add, with the name as he gave it: the card of the new person
+    /// opens first and the loan waits for it, even when the name is in the books already.
+    pub creates_person: Option<String>,
+    /// His words give a new account's amount both sides, so the side is asked, never derived.
+    pub sides_disagree: bool,
     /// The sources the Owner said for partners (`s4`, `pocket`), kept until the garden or trip is
     /// chosen, so its partners' rows take them.
     pub sources: Vec<(String, &'static str)>,
@@ -102,6 +107,10 @@ pub struct CardState {
     /// The Owner's words for the party of a voucher, kept so an entry whose type is asked can say
     /// them again when the type he picks does not take that side.
     pub party_words: Option<String>,
+    /// His own words named the kind of the entry ("peshgi", "wasooli", "adaigi"). Only then is the
+    /// party looked for among the people the kind accepts; a kind from a loose word ("jama", "add")
+    /// never drops anyone: with two matches the card asks which one.
+    pub kind_named: bool,
     /// The numbers of the message when it holds two or more and none is said to be the amount
     /// (S5): the card asks which one is the amount.
     pub amounts: Vec<String>,
@@ -217,12 +226,15 @@ impl CardState {
             needs: Vec::new(),
             offered: None,
             then: None,
+            creates_person: None,
+            sides_disagree: false,
             sources: Vec::new(),
             not_found: None,
             narrow: None,
             which: None,
             wrong_side: None,
             party_words: None,
+            kind_named: false,
             amounts: Vec::new(),
             amount_checked: None,
             types: super::decide::ANY_TYPES,
@@ -269,13 +281,49 @@ impl CardState {
         {
             side.text.clear();
         }
-        match self.fields.iter_mut().find(|f| f.key == key) {
+        let found = match self.fields.iter_mut().find(|f| f.key == key) {
             Some(field) => {
                 field.text = text.to_owned();
                 field.source = source;
                 true
             }
             None => false,
+        };
+        if found && matches!(key, "kind" | "opening_amount" | "opening_side") {
+            self.side_from_role();
+        }
+        found
+    }
+
+    /// The side of a new account's amount follows its role: بنام for a گاہک, جمع for a بیوپاری (PRD
+    /// FR-7.98). It is never asked then, and it moves with the role. A side from his own words or
+    /// taps stays. For any other kind of account the side is asked.
+    fn side_from_role(&mut self) {
+        if self.action != DraftAction::Account || self.mode != DraftMode::New || self.sides_disagree
+        {
+            return;
+        }
+        let amount = !self.text("opening_amount").trim().is_empty();
+        let side = match self.text("kind") {
+            "buyer" if amount => "dr",
+            "seller" if amount => "cr",
+            _ => "",
+        };
+        let asked = self.needs.iter().any(|key| key == "opening_side");
+        if let Some(field) = self.fields.iter_mut().find(|f| f.key == "opening_side")
+            && (field.text.is_empty() || field.source == FieldSource::AppDefault)
+        {
+            let text = if amount {
+                side
+            } else if matches!(field.text.as_str(), "dr" | "cr") {
+                // With the amount taken out again, a side the role gave goes back to "none".
+                if asked { "" } else { "none" }
+            } else {
+                // With no amount, "none" or an empty box stays as it is.
+                return;
+            };
+            field.text = text.to_owned();
+            field.source = FieldSource::AppDefault;
         }
     }
 
@@ -289,6 +337,14 @@ impl CardState {
     /// `keys` for the two forms of a condition).
     #[must_use]
     pub fn required_now(&self, spec: &FieldSpec) -> bool {
+        // With an amount and no role yet, only the role is asked: the side follows it.
+        if spec.key == "opening_side"
+            && self.action == DraftAction::Account
+            && self.text("kind").is_empty()
+            && !self.text("opening_amount").trim().is_empty()
+        {
+            return false;
+        }
         if self.needs.iter().any(|key| key == spec.key) {
             return true;
         }

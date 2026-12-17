@@ -34,12 +34,18 @@ use mandi_reports::reports::{ArgValue, MessageArg, Names, ReportId, catalog as r
 use mandi_services::auth::Actor;
 use mandi_services::core::auth::Language;
 use mandi_services::core::dates::BusinessDate;
-use mandi_services::core::error::ErrorCode;
+use mandi_services::core::error::{ErrorCode, FieldError};
+use mandi_services::core::masters::{MasterKind, MasterRow};
+use mandi_services::core::text;
 use mandi_services::domain::figures::QuestionNumber;
-use mandi_services::{Context, ServiceError, assistant, figures};
+use mandi_services::{
+    Context, ServiceError, accounts, assistant, assistant_drafts, figures, masters, partners,
+};
 use serde_json::{Value, json};
 
-use crate::answer::{Answer, AnswerOption, AnswerSource, ConfirmOption, EntryRoute, EntryScreen};
+use crate::answer::{
+    Answer, AnswerOption, AnswerPart, AnswerSource, ConfirmOption, EntryRoute, EntryScreen,
+};
 use crate::ask::{
     AskOutcome, AskReply, AskedRole, AssistantAskInput, AssistantFailure, AssistantPickInput,
     AssistantRerunInput, FailureKind, FoundAs, PickChoice, StopReason,
@@ -48,8 +54,10 @@ use crate::check::{Check, Failure, NameBook, NameSet, Verdict};
 use crate::client::{CallError, ModelClient, Reply, ToolCall};
 use crate::confirm::{self, ConfirmCase};
 use crate::conversation::{CallTiming, Conversation, Timing, ToolTiming, Turn, Wait, Waiting};
+use crate::draft::DraftOutcome;
 use crate::draft::hear;
 use crate::draft::prepare::{self, Prepared};
+use crate::draft::state::CardState;
 use crate::draft::{DraftCard, EditRefusal};
 use crate::dues_guard;
 use crate::echo;
@@ -1668,9 +1676,10 @@ impl<'a> Run<'a> {
                 };
             }
             if reply.tool_calls.is_empty() {
-                // A write the app read came back as text: one more call, forced (Section 18.5).
-                if self.write_signal.get()
-                    && turn.counters.tool_calls == 0
+                // A write the app read came back as text: one more call, forced (Section 18.5). The
+                // same when the model refused an entry the chat can prepare.
+                if ((self.write_signal.get() && turn.counters.tool_calls == 0)
+                    || (!off && self.refused_an_entry(turn, &reply)))
                     && !self.force_retried.replace(true)
                 {
                     self.force_next.set(true);
@@ -1705,6 +1714,42 @@ impl<'a> Run<'a> {
                 return self.ask_which_one(conv, &find_id);
             }
         }
+    }
+
+    /// True when the model answered "I do not write" to words that ask for an entry the chat can
+    /// prepare: "faisal ko kuch paise diye" read the party card and then refused (RU-P33). The app
+    /// has already refused what it never does (FR-7.96), so this refusal is the model's mistake.
+    /// Never for words that change or cancel, that forbid or ask, or after the model searched for a
+    /// saved entry: a forced card could then write the money a second time.
+    fn refused_an_entry(&self, turn: &Turn, reply: &Reply) -> bool {
+        if !self.d.runtime.local() {
+            return false;
+        }
+        let question = turn.question.as_str();
+        let searched = turn.tool_log.iter().any(|line| {
+            matches!(
+                line.get("tool").and_then(Value::as_str),
+                Some("prepare_entry" | "find_entry")
+            )
+        });
+        let Ok(written) = ModelAnswer::parse(reply.content.as_deref().unwrap_or_default()) else {
+            return false;
+        };
+        // Only the screens that write money or a master: never a khata, a rule or the cash book,
+        // where a forced card could be another record than the one he spoke of.
+        let writes = written.entry.is_some_and(|e| {
+            use EntryScreen as S;
+            let screen = entry_screen(e.screen);
+            prepare::can_prepare(screen)
+                && !matches!(
+                    screen,
+                    S::Account | S::Accounts | S::CommissionRules | S::CashBook
+                )
+        });
+        written.kind == AnswerKind::ChangeRequest
+            && writes
+            && !searched
+            && hear::may_be_a_new_entry(question)
     }
 
     /// Runs this question's tool calls again, in order, keeping their ids.
@@ -2555,9 +2600,27 @@ impl<'a> Run<'a> {
         if !conv.turns.is_empty() || !prefind::plain_lookup(&turn.question, numbers.is_empty()) {
             return;
         }
+        // A tie reads nothing here and the model goes on (the answer to it is `never_empty`'s).
+        let _ = self.read_named_party(conv, turn, false);
+    }
+
+    /// Reads the one party the words of the question name, when there is no doubt who: the find,
+    /// his card and what the question names. Nothing is read when two or none are named.
+    ///
+    /// A role word is only a hint. When the same word also finds a second account of another name
+    /// ("faisal gahak ka bakaya" with a seller Faisal and a buyer Faisal Traders), nothing is read
+    /// (PRD FR-7.77, money review 15 M2). With `ask_which`, the question then ends with "کون سا؟"
+    /// and both offered; the reply is returned. Without it, `None`.
+    fn read_named_party(
+        &self,
+        conv: &mut Conversation,
+        turn: &mut Turn,
+        ask_which: bool,
+    ) -> Option<Finished> {
+        let numbers = figures::question_numbers(&turn.question);
         let words = prefind::name_words(&turn.question);
         if words.is_empty() || words.len() > prefind::MAX_WORDS {
-            return;
+            return None;
         }
         let role = prefind::role_of(&turn.question);
         let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
@@ -2581,15 +2644,31 @@ impl<'a> Run<'a> {
         let mut keys: Vec<&String> = singles.iter().map(|(_, k)| k).collect();
         keys.dedup();
         let [only] = keys.as_slice() else {
-            return;
+            return None;
         };
-        let Some((word, _)) = singles.iter().find(|(_, k)| k == *only) else {
-            return;
-        };
+        let (word, _) = singles.iter().find(|(_, k)| k == *only)?;
+        // The same word in every role: a second account of another name is a tie that the role word
+        // must not settle. One person who is a seller and a buyer under one name (E10) is settled
+        // by it, as before. A find that fails reads nothing.
+        if role != "any_party" {
+            let wide = json!({"text": word, "role": "any_party"}).to_string();
+            let Ok(all) = tools::call(&env, &scratch, "find", &wide) else {
+                return None;
+            };
+            let (found, one_name) = match all.node.get(&["matches"]) {
+                Some(Node::List(items)) => (items.len(), has_one_name(items)),
+                _ => (0, false),
+            };
+            if found != 1 && !(found > 1 && one_name) {
+                return if found > 1 && ask_which {
+                    self.which_one_of(conv, turn, word)
+                } else {
+                    None
+                };
+            }
+        }
         let arguments = json!({"text": word, "role": role}).to_string();
-        let Some(find_id) = self.preread_tool(conv, turn, "find", &arguments) else {
-            return;
-        };
+        let find_id = self.preread_tool(conv, turn, "find", &arguments)?;
         let mut state = State {
             results: std::mem::take(&mut conv.results),
             turn: index,
@@ -2605,6 +2684,7 @@ impl<'a> Run<'a> {
             self.prefetch(turn, &mut state, index, &numbers, &question, &[find_id]);
         }
         conv.results = state.results;
+        None
     }
 
     /// Finds the lot a question that is nothing but a lot's name names (plan 71 L9, PRD FR-12.45,
@@ -2828,16 +2908,118 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// True when every one of these words starts a word of a name on the card: the account, the
+    /// head or the partner of its box, or the name written there. No words is true.
+    fn card_names(&self, card: &CardState, said: &[String]) -> bool {
+        let words = |input: &str| -> Vec<String> {
+            text::search_ur(&text::search_en(input))
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let typed = words(&said.join(" "));
+        if typed.is_empty() {
+            return said.is_empty();
+        }
+        let mut own = Vec::new();
+        for key in ["party", "head", "partner", "khata", "person"] {
+            let value = card.text(key);
+            let id = value.get(1..).and_then(|rest| rest.parse::<i64>().ok());
+            let names = match (value.get(..1), id) {
+                (Some("a"), Some(id)) => accounts::get(&self.snap, id)
+                    .ok()
+                    .map(|a| (a.name_ur, a.name_en)),
+                (Some("h"), Some(id)) => masters::list(&self.snap, MasterKind::ExpenseHead, false)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find_map(|row| match row {
+                        MasterRow::ExpenseHead(head) if head.id == id => {
+                            Some((head.name_ur, head.name_en))
+                        }
+                        _ => None,
+                    }),
+                (Some("s"), Some(id)) => partners::list(&self.snap)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|p| p.id == id)
+                    .map(|p| (p.name_ur, p.name_en)),
+                _ => Some((value.to_owned(), String::new())),
+            };
+            if let Some((ur, en)) = names {
+                own.extend(words(&ur));
+                own.extend(words(&en));
+            }
+        }
+        typed
+            .iter()
+            .all(|t| own.iter().any(|w| w.starts_with(t.as_str())))
+    }
+
+    /// A plain line of the app's own, with no figure: `id` is its Fluent message.
+    fn said(&self, id: &str) -> Finished {
+        let empty = State {
+            results: Vec::new(),
+            turn: 0,
+        };
+        let mut answer = fill::plain_tables(&empty, &self.read_at());
+        answer.parts.push(AnswerPart::Text {
+            text: self.words.text(self.language, id),
+        });
+        let mut finished = Finished::plain(AskOutcome::Answered);
+        finished.answer = Some(answer);
+        finished
+    }
+
+    /// "I could not write a checked answer; the records are below", with nothing below, is no
+    /// answer (plan 114 19.1, BK-L04). The app then shows the party the words name, with the figure
+    /// of his card that was asked, and when there is none says it did not understand. Words that
+    /// say it was not done ("abhi nahi diya", BK-K04) get the line that says so. Every figure is
+    /// one a tool read; the model's own words are never shown.
+    fn never_empty(&self, conv: &mut Conversation, turn: &mut Turn, f: Finished) -> Finished {
+        let shows_nothing = f.outcome == AskOutcome::ChecksFailed
+            && f.answer.as_ref().is_none_or(|a| a.tables.is_empty());
+        if !shows_nothing || !self.d.runtime.local() {
+            return f;
+        }
+        if hear::nothing_was_done(&turn.question) {
+            let mut finished = self.said("assistant-nothing-written");
+            finished.finish_reason = f.finish_reason;
+            return finished;
+        }
+        let index = u32::try_from(conv.turns.len()).unwrap_or(u32::MAX);
+        let read_before = conv
+            .results
+            .iter()
+            .any(|r| r.turn == index && r.tool == "party_card");
+        if !read_before && let Some(which) = self.read_named_party(conv, turn, true) {
+            return which;
+        }
+        let state = State {
+            results: conv.results.clone(),
+            turn: index,
+        };
+        let shown = fill::read_so_far(&state, &self.read_at(), self.card_field(&turn.question));
+        let outcome = match shown {
+            Some(_) => AskOutcome::Answered,
+            None => AskOutcome::NotUnderstood,
+        };
+        let mut finished = Finished::plain(outcome);
+        finished.answer = shown;
+        finished.finish_reason = f.finish_reason;
+        finished
+    }
+
     /// Writes the log row and builds the reply. The conversation is kept for the next question.
     pub(crate) fn conclude(
         &self,
         mut conv: Conversation,
-        turn: Turn,
+        mut turn: Turn,
         f: Finished,
         source: Source,
         parent_id: Option<i64>,
     ) -> Result<AskReply, ServiceError> {
-        let mut f = f;
+        let mut f = self.never_empty(&mut conv, &mut turn, f);
         // A second card waits behind the panel's question; only one may wait (plan 113 Section 6).
         if let Some(card) = &f.draft {
             crate::draft::engine::keep_one_waiting(self, &conv.id, &card.draft_id);
@@ -3627,6 +3809,64 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
         finished.finish_reason = Some("local".to_owned());
         return run.conclude(conv, turn, finished, Source::Model, None);
     }
+    // What the app never does is refused from his own words, so the answer is the same every time
+    // and costs nothing (PRD FR-7.96). With a card on screen his words are about that card.
+    if d.runtime.local()
+        && d.runtime.card_of_conversation(&id).is_none()
+        // "faraz wali hata do" on an open list takes a row off: nothing saved is cancelled.
+        && !crate::draft::list::is_open(&run, &id)
+        && let Some(never) = hear::never_of(text)
+    {
+        let mut finished = Finished::plain(AskOutcome::ChangeRefused);
+        finished.entry_route = Some(EntryRoute {
+            screen: never.screen(text),
+            party: None,
+            start: None,
+        });
+        finished.edit_refusal = never.code().map(|code| EditRefusal {
+            error: FieldError::new(code, "action"),
+            entry: None,
+        });
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
+    // "faraz wali hata do" or "rehne do" with that one card on screen: it ends and nothing is
+    // saved (PRD FR-7.102, RU-M17). No saved entry is touched.
+    if d.runtime.local()
+        && !crate::draft::list::is_open(&run, &id)
+        && let Some(card) = d.runtime.card_of_conversation(&id)
+        && let Some(named) = hear::takes_off(text)
+        && run.card_names(&card, &named)
+    {
+        d.runtime.take_card(&card.draft_id);
+        // A draft that ended already (saved, or closed by the panel) stays as it is.
+        let _ = assistant_drafts::close(d.ctx, &card.draft_id, DraftOutcome::Left.word());
+        let mut finished = run.said("assistant-draft-left");
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
+    // "bijli ka bill abhi nahi diya": he says it was not done, so nothing is written and the line
+    // says why. With a card on screen his words are about that card.
+    if d.runtime.local()
+        && d.runtime.card_of_conversation(&id).is_none()
+        && !crate::draft::list::is_open(&run, &id)
+        && hear::nothing_was_done(text)
+    {
+        let mut finished = run.said("assistant-nothing-written");
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
+    // "akram ne 5000 diye, arshad ne 3000, abhi nahi diye": which part was done is not clear, so
+    // nothing is written and he is asked for one entry at a time. Never "not done": he did pay.
+    if d.runtime.local()
+        && d.runtime.card_of_conversation(&id).is_none()
+        && !crate::draft::list::is_open(&run, &id)
+        && hear::parts_are_unclear(text)
+    {
+        let mut finished = run.said("assistant-one-at-a-time");
+        finished.finish_reason = Some("local".to_owned());
+        return run.conclude(conv, turn, finished, Source::Model, None);
+    }
     // A clear request to write an entry ("akram se 5000 wasooli"), or a message for the card that
     // is open (an answer or a correction), is read by the app itself: it opens or changes an entry
     // card with no model call, so it is not counted (PRD FR-7.94, FR-7.98, FR-7.102, plan 113).
@@ -3638,13 +3878,18 @@ pub fn ask(d: &Deps<'_>, input: &AssistantAskInput) -> Result<AskReply, ServiceE
     }
     // A message the app reads as a write the model must prepare: its first call is forced to
     // `prepare_entry`, so it cannot answer the write in text (plan 114 Section 18.5).
-    if crate::draft::prepare::is_a_write(text) || crate::draft::engine::is_a_bare_entry(&run, text)
+    // "haroon ne aadha baqaya diya" is a write with no figure: the card asks the amount.
+    let part_paid = hear::pays_a_part(text);
+    if part_paid
+        || crate::draft::prepare::is_a_write(text)
+        || crate::draft::engine::is_a_bare_entry(&run, text)
     {
         for_model = true;
         run.write_signal.set(true);
         // Only a clear write forces the first call; an unclear one is tried forced once more if the
         // model answers it in text.
-        if crate::draft::prepare::is_a_clear_write(&run, text)
+        if part_paid
+            || crate::draft::prepare::is_a_clear_write(&run, text)
             || crate::draft::engine::is_a_bare_entry(&run, text)
         {
             run.force_next.set(true);
@@ -4232,6 +4477,23 @@ pub fn test_connection(d: &Deps<'_>) -> Result<AssistantTestResult, ServiceError
         count_today: reply.count_today,
         limit: DAILY_LIMIT,
     })
+}
+
+/// True when every match of a find has the very same name in both scripts, in the form the search
+/// uses (the tag aside): one person who is a seller and a buyer (PRD FR-7.77, E10). "Faisal" and
+/// "Faisal Traders" differ.
+fn has_one_name(matches: &[Node]) -> bool {
+    let key = |m: &Node| match m.get(&["name"]) {
+        Some(Node::Val(crate::results::Val::Name(n))) => {
+            Some((text::search_ur(&n.name_ur), text::search_en(&n.name_en)))
+        }
+        _ => None,
+    };
+    let mut keys = matches.iter().map(key);
+    match keys.next() {
+        Some(Some(first)) => keys.all(|k| k.as_ref() == Some(&first)),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

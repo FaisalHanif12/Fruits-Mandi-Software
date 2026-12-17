@@ -522,6 +522,11 @@ fn on_screen(run: &Run<'_>, conversation_id: &str) -> Option<ListState> {
     run.d.runtime.lists_of(conversation_id).into_iter().next()
 }
 
+/// True when a list is open in the conversation.
+pub(crate) fn is_open(run: &Run<'_>, conversation_id: &str) -> bool {
+    on_screen(run, conversation_id).is_some()
+}
+
 /// A list holds the one on screen and at most one that waits (plan 113 Section 6): a newer list takes
 /// the place of the one that waited. `keep` is the list of the reply being sent.
 fn keep_one_waiting(run: &Run<'_>, conversation_id: &str, keep: &str) {
@@ -546,7 +551,7 @@ fn name_words_of(name: &AnswerName) -> Vec<String> {
 }
 
 /// The lines of a message: its parts, after the header of a list ("aaj ki 3 wasooliyan:").
-fn lines_of(question: &str) -> Vec<String> {
+pub(super) fn lines_of(question: &str) -> Vec<String> {
     match question.split_once(':') {
         Some((_, body)) if parts_of(body).len() > 1 => parts_of(body),
         _ => parts_of(question),
@@ -760,8 +765,10 @@ fn agree_with_parts(run: &Run<'_>, question: &str, built: &mut [Built]) -> Vec<S
             if by_button {
                 hear::button_of(line).is_some()
             } else {
-                // "akram 12 peti 5000": which number is the money is his to say.
-                matches!(amounts_of(line).as_slice(), [one] if Some(*one) == said)
+                // "akram 12 peti 5000": which number is the money is his to say. A line that speaks of
+                // the whole balance in no sure form ("akram pura baqaya minus 500") gives no amount.
+                !(hear::speaks_of_the_whole(line) && hear::button_of(line).is_none())
+                    && matches!(amounts_of(line).as_slice(), [one] if Some(*one) == said)
             }
         });
         if !amount.is_empty() && !fits && !alike {
@@ -1412,7 +1419,7 @@ fn change_row(run: &Run<'_>, card: &mut CardState, said: &str) -> Result<bool, S
 }
 
 /// The verbs that take a row off the list, and the small words around them.
-const REMOVE_VERBS: [&str; 16] = [
+const REMOVE_VERBS: [&str; 22] = [
     "hata",
     "hatao",
     "hataen",
@@ -1429,6 +1436,13 @@ const REMOVE_VERBS: [&str; 16] = [
     "نکال",
     "نکالو",
     "مٹا",
+    // "faraz wali rehne do", "chhor do": leave that one.
+    "rehne",
+    "rahne",
+    "chhor",
+    "chor",
+    "رہنے",
+    "چھوڑ",
 ];
 const REMOVE_FILLERS: [&str; 17] = [
     "do", "dein", "den", "dijiye", "karo", "kar", "ise", "isko", "ko", "line", "row", "please",

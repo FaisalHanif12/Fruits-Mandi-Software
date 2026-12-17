@@ -161,7 +161,7 @@ fn add_to_a_khata_is_an_advance_with_nothing_asked() {
 }
 
 #[test]
-fn a_new_buyer_with_his_amount_asks_only_the_side() {
+fn a_new_buyer_with_his_amount_asks_nothing() {
     let b = books();
     let mut said = frame("boon", "q.n1", "", "account");
     said["role"] = json!("buyer");
@@ -175,7 +175,9 @@ fn a_new_buyer_with_his_amount_asks_only_the_side() {
     assert_eq!(boxed(card, "kind"), "buyer", "{card:#?}");
     assert_eq!(boxed(card, "name_en"), "Boon", "{card:#?}");
     assert_eq!(boxed(card, "opening_amount"), "20000", "{card:#?}");
-    assert_eq!(choices(only_question(card, "opening_side")), ["dr", "cr"]);
+    // The side follows the role (PRD FR-7.98 v1.79).
+    assert_eq!(boxed(card, "opening_side"), "dr", "{card:#?}");
+    assert!(card.missing.is_empty(), "{card:#?}");
 }
 
 #[test]

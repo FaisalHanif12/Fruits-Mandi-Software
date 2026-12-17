@@ -4,6 +4,11 @@
 //   node scripts/ai-eval/gate.mjs --live      run every row of real-user-bank.tsv with the real model
 //   node scripts/ai-eval/gate.mjs --offline   the same path with a model that never answers (no network)
 //   node scripts/ai-eval/gate.mjs --score <results.json>   score a saved run again
+//   node scripts/ai-eval/gate.mjs --replay <results.json>  the model's saved calls of a run through the
+//                                             current code, then scored (plan 114 Section 19 E1;
+//                                             no network). With --baseline <replay results.json>, a
+//                                             row whose requests differ from that replay is
+//                                             "not replayable".
 //
 // Options: --bank break (scripts/ai-eval/break-bank.tsv)  --only RU-U01,RU-W02  --budget 2 (dollars, no new row starts past it)  --threads 3
 //          --model <id>
@@ -32,7 +37,17 @@ const value = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 // --bank break  runs scripts/ai-eval/break-bank.tsv; --bank <path> runs any bank file.
-const bankArg = value('--bank', 'real-user');
+// A replay of a break-bank run takes that bank by itself.
+const replaysBreak = () => {
+  const saved = value('--replay', '');
+  return (
+    saved !== '' &&
+    JSON.parse(readFileSync(resolve(saved), 'utf8')).results.some((r) =>
+      String(r.id).startsWith('BK-'),
+    )
+  );
+};
+const bankArg = value('--bank', replaysBreak() ? 'break' : 'real-user');
 const bankPath = bankArg.endsWith('.tsv')
   ? resolve(bankArg)
   : join(here, `${bankArg === 'break' ? 'break' : bankArg}-bank.tsv`);
@@ -46,6 +61,9 @@ function readBank() {
     const cells = line.split('\t');
     const row = Object.fromEntries(head.map((h, i) => [h, cells[i] ?? '']));
     row.check = JSON.parse(row.check);
+    // A bank with a `seen` column says which rows a builder could read before the run (an unseen
+    // bank, plan 114 Section 21): the report shows the two groups apart.
+    if (head.includes('seen')) row.seen = row.seen || 'unseen';
     return row;
   });
 }
@@ -130,6 +148,8 @@ const SAVE_REFUSES = [
   'ERR_RETURN_EXCEEDS_OPEN',
   'ERR_NOTHING_TO_SELL',
   'ERR_TRIP_NO_STOCK',
+  'ERR_QTY_EXCEEDS_OTHER_SHOP',
+  'ERR_QTY_EXCEEDS_LOT',
 ];
 
 function cardOf(c, names, preview) {
@@ -404,6 +424,7 @@ const STOP_CODES = {
   exceeds_open: ['ERR_RETURN_EXCEEDS_OPEN'],
   no_open_trip: ['ERR_ASSISTANT_NO_OPEN_TRIP'],
   no_stock: ['ERR_TRIP_NO_STOCK', 'ERR_NOTHING_TO_SELL'],
+  exceeds_stock: ['ERR_QTY_EXCEEDS_OTHER_SHOP', 'ERR_QTY_EXCEEDS_LOT', 'ERR_TRIP_NO_STOCK'],
   shares: ['ERR_SHARES_NOT_100'],
   not_partner: ['ERR_PARTNER_NOT_LISTED', 'ERR_NOT_FOUND'],
   no_entry: ['ERR_NOT_FOUND'],
@@ -798,7 +819,29 @@ function percentile(values, p) {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 }
 
-function report(resultsPath) {
+// The requests of a row in an earlier replay of the same run, or null with no baseline.
+function baselineRows(path) {
+  if (!path) return null;
+  const run = JSON.parse(readFileSync(path, 'utf8'));
+  return new Map(run.results.map((r) => [r.id, r.replay]));
+}
+
+/** Why a replayed row cannot be judged from the saved answers, or null. */
+function unreplayable(res, base) {
+  const now = res.replay;
+  if (!now) return null;
+  if (now.problem) return now.problem;
+  // The app answered alone: no saved answer is used, so the row is judged.
+  if (now.made === 0) return null;
+  const then = base?.get(res.id);
+  if (!then) return null;
+  if (then.forced.join() !== now.forced.join()) return 'the calls or their forcing changed';
+  if (then.requests.join() !== now.requests.join()) return 'the request changed';
+  return null;
+}
+
+function report(resultsPath, baselinePath) {
+  const base = baselineRows(baselinePath);
   const run = JSON.parse(readFileSync(resultsPath, 'utf8'));
   if (run.waiting_for_key) {
     console.log('No OpenRouter key is saved in the app. Save it in Settings, then run again.');
@@ -806,17 +849,28 @@ function report(resultsPath) {
   }
   const byId = new Map(run.results.map((r) => [r.id, r]));
   const bank = readBank().filter((r) => byId.has(r.id));
-  const scored = bank.map((row) => {
+  const all = bank.map((row) => {
     const res = byId.get(row.id);
     return { row, res, ...score(row, res, run.names) };
   });
+  // A replayed row whose request changed has no saved answer for it: it is not counted as right,
+  // and not judged. The same for a row of an older run that failed on the saved result after a
+  // text reply whose words were not saved: the app could not read those words now, so the failure
+  // may be gone (never for a Critical).
+  const lostWhy = (s) =>
+    unreplayable(s.res, base) ??
+    (s.res.replay?.text_unsaved && isFail(s) && severityOf(s) !== 'critical'
+      ? 'reply text not saved'
+      : null);
+  const scored = all.filter((s) => !lostWhy(s));
+  const lost = all.filter((s) => lostWhy(s));
   const calls = scored.map((s) => (s.res.calls ?? []).length);
   const seconds = scored.filter((s) => (s.res.calls ?? []).length).map((s) => s.res.millis / 1000);
   for (const s of scored) s.sev = severityOf(s);
   const failures = scored.filter((s) => isFail(s) || s.sev === 'minor');
   const sev = (k) => scored.filter((s) => s.sev === k).length;
   const right = scored.filter((s) => s.sev === null || s.sev === 'minor').length;
-  const percent = (100 * right) / Math.max(1, scored.length);
+  const percent = (100 * right) / Math.max(1, all.length);
   const f1 = scored.filter((s) => s.row.flow === 'F1');
   const f1One = f1.filter((s) => s.v === 'right' && s.presses <= 1).length;
   const wrong = scored.filter((s) => s.v === 'wrong_card').length;
@@ -829,7 +883,22 @@ function report(resultsPath) {
     `# Real-user gate: ${pass ? 'PASS' : 'FAIL'}`,
     '',
     `Model ${run.model}${run.offline ? ' (OFFLINE: no model, the app reading only)' : ''}. Rows ${scored.length} of ${run.asked}. Spent $${Number(run.spent_usd ?? 0).toFixed(3)}.`,
-    `ONE LINE: right ${right}/${scored.length} (${percent.toFixed(1)}%), Critical ${sev('critical')}, High ${sev('high')}, Minor ${sev('minor')}, cost $${Number(run.spent_usd ?? 0).toFixed(3)}.`,
+    `ONE LINE: right ${right}/${all.length} (${percent.toFixed(1)}%), Critical ${sev('critical')}, High ${sev('high')}, Minor ${sev('minor')}, cost $${Number(run.spent_usd ?? 0).toFixed(3)}.`,
+    ...(run.results.some((r) => r.replay)
+      ? [
+          `REPLAY: not replayable ${lost.length}${lost.length ? ' (not counted as right, not judged)' : ''}.`,
+          ...lost.map(
+            (s) => `  ${s.row.id}: ${lostWhy(s)}; the app alone gives ${s.v}: ${describe(s.got)}`,
+          ),
+          // An older run did not save the words of a text reply (a blank one was served). Such a
+          // row is marked, never counted as a High: it takes the saved result, or is not judged.
+          ...(run.results.some((r) => r.replay?.text_unsaved)
+            ? [
+                `REPLAY: reply text not saved in ${run.results.filter((r) => r.replay?.text_unsaved).length} rows of this older run (${scored.filter((s) => s.res.replay?.text_unsaved).length} judged on the saved result, ${lost.filter((s) => s.res.replay?.text_unsaved).length} not replayable).`,
+              ]
+            : []),
+        ]
+      : []),
     `Follow-up rows (scored, not plan 114): ${
       scored
         .filter((s) => s.row.check.followup)
@@ -847,6 +916,7 @@ function report(resultsPath) {
     table('section', scored, 'section'),
     '',
     table('flow', scored, 'flow'),
+    ...(scored.some((s) => s.row.seen) ? ['', table('seen by a builder', scored, 'seen')] : []),
     '',
     `## Failures (${failures.length})`,
     '',
@@ -896,12 +966,14 @@ function failingIds(resultsPath) {
     .map((r) => r.id);
 }
 
-function runTest(offline, only) {
+function runTest(offline, only, replayOf) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  // The process id keeps two replays of one run, started in the same second, apart.
+  const kind = replayOf ? `replay-of-${dirname(replayOf).split('/').pop()}-${process.pid}` : null;
   const folder = join(
     root,
     'backend/target/ai-eval-real-user',
-    `${offline ? 'offline' : 'live'}-${stamp}`,
+    `${kind ?? (offline ? 'offline' : 'live')}-${stamp}`,
   );
   mkdirSync(folder, { recursive: true });
   const out = join(folder, 'results.json');
@@ -917,6 +989,7 @@ function runTest(offline, only) {
     MANDI_GATE_THREADS: value('--threads', '3'),
   };
   if (only) env.MANDI_GATE_ONLY = only;
+  if (replayOf) env.MANDI_GATE_REPLAY = replayOf;
   if (value('--model', '')) env.MANDI_GATE_MODEL = value('--model', '');
   const cargo = spawnSync(
     'cargo',
@@ -930,7 +1003,7 @@ function runTest(offline, only) {
       '--ignored',
       '--exact',
       '--nocapture',
-      offline ? 'offline_gate' : 'live_gate',
+      replayOf ? 'replay_gate' : offline ? 'offline_gate' : 'live_gate',
     ],
     { cwd: join(root, 'backend'), env, stdio: 'inherit' },
   );
@@ -978,11 +1051,21 @@ if (has('--merge')) {
   console.log(`Retrying ${ids.length} failed rows.`);
   if (ids.length === 0) process.exit(report(previous) ? 0 : 1);
   process.exit(report(merged(previous, runTest(false, ids.join(',')))) ? 0 : 1);
+} else if (has('--replay')) {
+  const saved = resolve(value('--replay'));
+  const baseline = value('--baseline', '');
+  // With no --only, only the rows the saved run holds: a short recheck run has no answer for
+  // the rest of the bank.
+  const ids = JSON.parse(readFileSync(saved, 'utf8')).results.map((r) => r.id);
+  const out = runTest(true, value('--only', ids.join(',')), saved);
+  process.exit(report(out, baseline && resolve(baseline)) ? 0 : 1);
 } else if (has('--score')) {
   process.exit(report(resolve(value('--score'))) ? 0 : 1);
 } else if (has('--live') || has('--offline')) {
   process.exit(report(runTest(has('--offline'), value('--only', ''))) ? 0 : 1);
 } else {
-  console.log('Use --live, --offline or --score <results.json>. See the top of this file.');
+  console.log(
+    'Use --live, --offline, --replay or --score <results.json>. See the top of this file.',
+  );
   process.exit(2);
 }

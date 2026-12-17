@@ -111,6 +111,24 @@ fn account(
     dr: &str,
     cr: &str,
 ) -> i64 {
+    account_on(env, owner, "01-09-2026", kind, ur, en, tag, city, dr, cr)
+}
+
+/// As [`account`], with the day of the opening balance: the second books are added after the days
+/// are closed, so theirs is today.
+#[allow(clippy::too_many_arguments)]
+fn account_on(
+    env: &TestEnv,
+    owner: &Actor,
+    opening_date: &str,
+    kind: AccountType,
+    ur: &str,
+    en: &str,
+    tag: &str,
+    city: Option<i64>,
+    dr: &str,
+    cr: &str,
+) -> i64 {
     confirming(en, |words| {
         accounts::save(
             &env.ctx,
@@ -132,7 +150,7 @@ fn account(
                 phone2: String::new(),
                 address: String::new(),
                 linked_account_id: None,
-                opening_date: "01-09-2026".into(),
+                opening_date: opening_date.into(),
                 opening_dr: dr.into(),
                 opening_cr: cr.into(),
                 opening_is_advance: false,
@@ -699,6 +717,85 @@ pub fn build() -> Master {
         snapshot,
         _dir: dir,
         ids,
+        names,
+    }
+}
+
+/// The sellers and buyers only the second books have (plan 114 Section 21 point 6): a seller "علی", a buyer "عثمان"
+/// who is also a partner, names that sound alike, and a longer list. In the order they are added, so their codes are
+/// the next of each series: sellers 0013 to 0019, buyers 0025 to 0029 and 00210 to 00215.
+const MORE_PARTIES: [(AccountType, &str, &str, &str); 18] = [
+    (AccountType::Seller, "علی", "Ali", "90,000"),
+    (AccountType::Seller, "احسن", "Ahsan", "15,000"),
+    (AccountType::Seller, "حامد", "Hamid", "40,000"),
+    (AccountType::Seller, "یاسر", "Yasir", "10,000"),
+    (AccountType::Seller, "غلام رسول", "Ghulam Rasool", "65,000"),
+    (AccountType::Seller, "اکبر علی", "Akbar Ali", "20,000"),
+    (AccountType::Seller, "کاشف", "Kashif", "8,000"),
+    (AccountType::Buyer, "عثمان", "Usman", "45,000"),
+    (AccountType::Buyer, "عمران", "Imran", "12,000"),
+    (AccountType::Buyer, "عمر", "Umar", "8,000"),
+    (AccountType::Buyer, "رشید", "Rasheed", "60,000"),
+    (AccountType::Buyer, "راشد", "Rashid", "5,000"),
+    (AccountType::Buyer, "حمزہ", "Hamza", "14,000"),
+    (AccountType::Buyer, "اسلم", "Aslam", "22,000"),
+    (AccountType::Buyer, "اکرم", "Akram", "18,500"),
+    (AccountType::Buyer, "بلال", "Bilal", "75,000"),
+    (AccountType::Buyer, "شفیق", "Shafiq", "30,000"),
+    (AccountType::Buyer, "منصور", "Mansoor", "9,000"),
+];
+
+/// The second books: the first ones and more records on top, so every id of the first books means the same record
+/// here. The first books do not change.
+#[allow(dead_code)]
+pub fn his_books(base: &Master) -> Master {
+    let (dir, env, owner) = copy(base);
+    for (kind, ur, en, opening) in MORE_PARTIES {
+        let (dr, cr) = match kind {
+            AccountType::Buyer => (opening, ""),
+            _ => ("", opening),
+        };
+        account_on(&env, &owner, TODAY_TEXT, kind, ur, en, "", None, dr, cr);
+    }
+    for (ur, en) in [("چائے", "Chai"), ("ٹیلی فون", "Telephone")] {
+        confirming(en, |words| {
+            masters::save(
+                &env.ctx,
+                &owner,
+                &MasterInput::ExpenseHead(ExpenseHeadInput {
+                    id: None,
+                    version: None,
+                    code: String::new(),
+                    name_ur: ur.into(),
+                    name_en: en.into(),
+                    confirmed_rules_words: words.to_vec(),
+                }),
+            )
+        });
+    }
+    confirming("Nadeem", |words| {
+        lent::person_create(
+            &env.ctx,
+            &owner,
+            &LentPersonCreateInput {
+                name_ur: "ندیم".into(),
+                name_en: "Nadeem".into(),
+                phone: None,
+                staff_id: None,
+                confirmed_rules_words: words.to_vec(),
+            },
+        )
+    });
+    let names = names_of(&dir);
+    raw(&dir)
+        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+        .expect("a checkpoint");
+    let snapshot = dir.path().join("snapshot.db");
+    std::fs::copy(dir.path().join("data").join("mandi.db"), &snapshot).expect("the snapshot");
+    Master {
+        snapshot,
+        _dir: dir,
+        ids: base.ids.clone(),
         names,
     }
 }

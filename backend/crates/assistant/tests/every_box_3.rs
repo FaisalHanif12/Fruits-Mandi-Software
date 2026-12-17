@@ -1,0 +1,1813 @@
+//! Plan 114 Section 19.1, backend-3: what the app refuses, the edits it reads itself, and messages
+//! that must never end with nothing on screen. No test calls the network: a test that gives no
+//! reply proves the app used no model call.
+//!
+//! The books are the worked day after Events 1 to 5: وصولی 1 is 10,000 from اکرم.
+#![cfg(test)]
+
+#[path = "../../services/tests/common/mod.rs"]
+mod common;
+#[allow(dead_code)]
+#[path = "robustness_real_user/fixture.rs"]
+mod fixture;
+#[path = "support/harness.rs"]
+mod harness;
+#[path = "support/worked.rs"]
+mod worked;
+#[allow(dead_code)]
+#[path = "../../services/tests/bikri_preview/support.rs"]
+mod world;
+
+use harness::Harness;
+use mandi_assistant::answer::{AnswerPart, EntryScreen};
+use mandi_assistant::ask::{AskOutcome, AskReply};
+use mandi_assistant::draft::{DraftAction, DraftMode, FieldSource, hear};
+use mandi_services::core::error::ErrorCode;
+use serde_json::{Value, json};
+
+fn books() -> Harness {
+    let h = Harness::day();
+    h.runtime.set_local(true);
+    h
+}
+
+/// The reply with no model call: the app answered by itself.
+fn alone(text: &str) -> AskReply {
+    let h = books();
+    let (reply, requests) = h.ask(text, None, Vec::new());
+    assert!(requests.is_empty(), "{text}: a model call was made");
+    reply
+}
+
+fn usage() -> Value {
+    json!({"prompt_tokens": 5000, "completion_tokens": 60})
+}
+
+fn tool_call(name: &str, args: &Value) -> Value {
+    json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [{"id": "call_0", "type": "function",
+                "function": {"name": name, "arguments": args.to_string()}}]}}],
+        "usage": usage(),
+    })
+}
+
+fn in_words(kind: &str, text: &str, screen: Option<&str>) -> Value {
+    let entry = screen.map(|s| json!({"screen": s, "party": null}));
+    json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": json!({
+            "kind": kind, "text": text, "show": [], "next": [], "choose": null,
+            "entry": entry, "nearest": null
+        }).to_string()}}],
+        "usage": usage(),
+    })
+}
+
+fn prepare(who: &str, amount: &str, direction: &str) -> Value {
+    tool_call(
+        "prepare_entry",
+        &json!({"entries": [{"who": who, "amount": amount, "direction": direction, "kind": "",
+            "step": "", "role": "", "date": "", "entry": "", "words": []}]}),
+    )
+}
+
+fn forced() -> Value {
+    json!({"type": "function", "function": {"name": "prepare_entry"}})
+}
+
+#[test]
+fn what_the_app_never_does_is_refused_from_his_own_words() {
+    use EntryScreen as S;
+    let cancel = Some(ErrorCode::ErrAssistantCannotCancel);
+    let bikri = Some(ErrorCode::ErrAssistantNoBikri);
+    for (text, screen, code) in [
+        ("akram ki wasooli mita do", S::Wasooli, cancel),
+        ("akram ka khata delete kar do", S::Accounts, cancel),
+        ("kal wali adaigi cancel karo", S::Adaigi, cancel),
+        ("akram wali peshgi hata do", S::Peshgi, cancel),
+        ("bijli ka kharcha undo kar dein", S::Kharcha, cancel),
+        ("انس کی وصولی منسوخ کر دو", S::Wasooli, cancel),
+        ("bikri banao akram 20 peti kela 900", S::Bikri, bikri),
+        ("nayi bikri karo akram ke naam", S::Bikri, bikri),
+        ("akram ke naam 5000 ki bikri charha do", S::Bikri, bikri),
+        ("ans ka khata band kar do", S::Accounts, None),
+        ("akram ka account inactive karo", S::Accounts, None),
+        ("akram khata bhi band kar dein", S::Accounts, None),
+        // "sab" here is a slip of "sahab": it asks nothing.
+        ("akram sab ka khata band kar do", S::Accounts, None),
+        ("kal wali wasooli mita do", S::Wasooli, cancel),
+        ("aaj ka din band kar do", S::DayClose, None),
+        ("is mahine ka mahina band karo", S::MonthClose, None),
+        ("partner share 60 40 kar do", S::Partners, None),
+        ("partners ke hisse badal do", S::Partners, None),
+        ("akram ko udhar maaf kar do", S::DeadAmount, None),
+        (
+            "akram ka baqaya doobi raqam mein daal do",
+            S::DeadAmount,
+            None,
+        ),
+    ] {
+        let reply = alone(text);
+        assert_eq!(
+            reply.outcome,
+            AskOutcome::ChangeRefused,
+            "{text}: {reply:#?}"
+        );
+        assert!(reply.draft.is_none() && reply.list.is_none(), "{text}");
+        assert_eq!(
+            reply.entry_route.as_ref().map(|r| r.screen),
+            Some(screen),
+            "{text}"
+        );
+        assert_eq!(
+            reply.edit_refusal.as_ref().map(|r| r.error.code),
+            code,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_real_entry_or_a_question_is_never_refused() {
+    for text in [
+        // Closing a garden or a trip is an entry of its own.
+        "pump wala bagh band kar do",
+        "lahore wala safar band karo",
+        "bagh khatam karo",
+        // An amount or a kind beside the khata: an entry.
+        "akram se 5000 wasooli aur uska khata band bhi kar do",
+        "akram ke khate mein 5000 jama karo",
+        "bikri ki wasooli 5000 karo",
+        "shah pur bagh ki bikri likho",
+        // A new account.
+        "ans ka khata bana do",
+        // Questions, how-tos and words that forbid.
+        "nayi bikri kaise banate hain",
+        "akram ka khata band kyun hai",
+        "wasooli delete kaise karte hain?",
+        "akram ka khata band mat karna",
+        "phone number hata do akram ka",
+        "partner share kitna hai",
+        "naya partner share 30 percent banao",
+    ] {
+        assert_eq!(hear::never_of(text), None, "{text}");
+    }
+}
+
+/// Near misses, through the whole question path: a garden closed, a new trip that gives its shares,
+/// and a وصولی that says "khata" are never refused.
+#[test]
+fn a_near_miss_of_a_refusal_goes_on_as_an_entry() {
+    for text in [
+        "pump wala bagh band kar do",
+        "naya market safar banao multan adnan 60 usman 40",
+    ] {
+        let (reply, _) = books().ask(text, None, Vec::new());
+        assert_ne!(
+            reply.outcome,
+            AskOutcome::ChangeRefused,
+            "{text}: {reply:#?}"
+        );
+        assert!(reply.edit_refusal.is_none(), "{text}: {reply:#?}");
+    }
+    let text = "akram ke khate se 5000 wasooli";
+    assert_eq!(hear::never_of(text), None, "{text}");
+    let (reply, _) = books().ask(text, None, vec![prepare("akram", "q.n1", "took")]);
+    let card = reply
+        .draft
+        .as_ref()
+        .unwrap_or_else(|| panic!("{text}: {reply:#?}"));
+    assert_eq!(card.action, DraftAction::Receipt, "{card:#?}");
+}
+
+#[test]
+fn two_amounts_of_one_entry_are_an_edit_the_app_reads_itself() {
+    for text in [
+        "akram ki 10000 wasooli 9000 kar do",
+        "akram ki 10 hazar wasooli 9 hazar kar do",
+        "akram ki 10000 wali wasooli asal mein 9000 thi",
+    ] {
+        let reply = alone(text);
+        let card = reply
+            .draft
+            .as_ref()
+            .unwrap_or_else(|| panic!("{text}: {reply:#?}"));
+        assert_eq!(card.mode, DraftMode::Edit, "{text}: {card:#?}");
+        let digits: String = card
+            .fields
+            .iter()
+            .find(|f| f.key == "amount")
+            .map(|f| f.text.chars().filter(char::is_ascii_digit).collect())
+            .unwrap_or_default();
+        assert_eq!(digits, "9000", "{text}: {card:#?}");
+    }
+    // No entry of that amount is saved: "no such entry", and no new entry is written instead.
+    for text in [
+        "akram ki 17000 wasooli 18000 kar do",
+        "arshad ki 17000 peshgi 18000 kar do",
+    ] {
+        let reply = alone(text);
+        assert_eq!(reply.outcome, AskOutcome::NotFound, "{text}: {reply:#?}");
+        assert!(reply.draft.is_none(), "{text}: {reply:#?}");
+    }
+    // One amount and nothing saved of his is still a new entry (rule b).
+    let (reply, _) = books().ask(
+        "karim ki peshgi 18000 kar do",
+        None,
+        vec![tool_call(
+            "prepare_entry",
+            &json!({"entries": [{"who": "karim", "amount": "q.n1", "direction": "gave",
+                "kind": "peshgi", "step": "", "role": "", "date": "", "entry": "", "words": []}]}),
+        )],
+    );
+    let card = reply.draft.as_ref().unwrap_or_else(|| panic!("{reply:#?}"));
+    assert_eq!(
+        (card.mode, card.action),
+        (DraftMode::New, DraftAction::Advance),
+        "{card:#?}"
+    );
+}
+
+/// The whole balance received fills the amount from the books, as the screen's own button does
+/// (PRD FR-7.58). اکرم on the worked day owes 2,880: بکری 1 is 20 x 600 = 12,000, with 720
+/// commission and 160 لاگا that is 12,880, less his وصولی of 10,000.
+#[test]
+fn a_whole_balance_received_fills_the_figure_of_the_books() {
+    for text in [
+        "akram ka pura baqaya wasool ho gaya",
+        "akram se poora balance wasool ho gaya",
+    ] {
+        let reply = alone(text);
+        let card = reply
+            .draft
+            .as_ref()
+            .unwrap_or_else(|| panic!("{text}: {reply:#?}"));
+        assert_eq!(card.action, DraftAction::Receipt, "{text}: {card:#?}");
+        let amount = card
+            .fields
+            .iter()
+            .find(|f| f.key == "amount")
+            .unwrap_or_else(|| panic!("{text}: {card:#?}"));
+        assert_eq!(
+            (amount.text.as_str(), amount.source),
+            ("2880", FieldSource::Button),
+            "{text}: {card:#?}"
+        );
+        assert!(card.missing.is_empty(), "{text}: {card:#?}");
+    }
+}
+
+#[test]
+fn a_part_of_what_is_owed_forces_the_card() {
+    // Whatever the model sends for the amount, no half is worked out and nothing is filled.
+    for (text, sent) in [
+        ("akram ne aadha baqaya diya", ""),
+        ("akram ne aadha baqaya diya", "pura"),
+        ("akram ne half balance de diya", ""),
+        ("اکرم نے آدھا بقایا دیا", ""),
+        ("akram ne pura nahi aadha baqaya diya", "pura"),
+    ] {
+        let h = books();
+        let (reply, requests) = h.ask(text, None, vec![prepare("akram", sent, "took")]);
+        if let Some(first) = requests.first() {
+            assert_eq!(first["tool_choice"], forced(), "{text}");
+        }
+        if let Some(card) = reply.draft.as_ref() {
+            let filled = card.fields.iter().find(|f| f.key == "amount");
+            assert!(
+                filled.is_none_or(|f| f.text.is_empty()),
+                "{text} ({sent}): {card:#?}"
+            );
+        }
+    }
+    // A half beside "pura" or "full" presses no whole-balance button.
+    for text in [
+        "akram ne pura nahi aadha baqaya diya",
+        "full balance nahi half diya",
+    ] {
+        assert_eq!(hear::button_of(text), None, "{text}");
+    }
+    // A question about half, and half that was not paid, force nothing.
+    assert!(!hear::pays_a_part("akram ne aadha baqaya diya?"));
+    assert!(!hear::pays_a_part("akram ne aadha baqaya nahi diya"));
+}
+
+#[test]
+fn a_model_that_refuses_an_entry_is_asked_once_more_for_the_card() {
+    let h = books();
+    let (reply, requests) = h.ask(
+        "akram ko kuch paise diye",
+        None,
+        vec![
+            tool_call("find", &json!({"text": "akram", "role": "any"})),
+            in_words("change_request", "", Some("adaigi")),
+            prepare("akram", "", "gave"),
+        ],
+    );
+    assert_eq!(requests.len(), 3, "{reply:#?}");
+    assert_eq!(requests[2]["tool_choice"], forced(), "{reply:#?}");
+    assert_eq!(reply.outcome, AskOutcome::Draft, "{reply:#?}");
+}
+
+#[test]
+fn a_reply_that_fails_its_checks_still_shows_something() {
+    // The model types a number of its own, twice. A party the words name is shown from his card,
+    // with the balance the books give.
+    let typed = in_words("answer", "5,000", None);
+    let failing = || vec![typed.clone(), typed.clone(), typed.clone()];
+    let text = "akram ne kitne udhar liye 5000?";
+    let (reply, _) = books().ask(text, None, failing());
+    assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
+    let figure = reply.answer.as_ref().is_some_and(|a| {
+        a.parts
+            .iter()
+            .any(|p| matches!(p, AnswerPart::Figure { checked: true, .. }))
+    });
+    assert!(figure, "{reply:#?}");
+    // No party in the words: it says it did not understand.
+    let (reply, _) = books().ask("bijli ka bill 3000 ka kya bana?", None, failing());
+    assert_eq!(reply.outcome, AskOutcome::NotUnderstood, "{reply:#?}");
+}
+
+/// "Not paid yet" about the entry itself: no card, no model call, and the line that says why.
+#[test]
+fn words_that_say_it_was_not_done_are_answered_plainly() {
+    for text in [
+        "bijli ka bill abhi nahi diya, 3000 baaki hai",
+        "akram ne abhi paise nahi diye",
+        "bagh ki qist nahi di abhi",
+        "akram se wasooli nahi hui",
+    ] {
+        let reply = alone(text);
+        assert!(reply.draft.is_none() && reply.list.is_none(), "{reply:#?}");
+        assert_eq!(reply.outcome, AskOutcome::Answered, "{text}: {reply:#?}");
+        let said = reply.answer.as_ref().is_some_and(|a| {
+            a.parts.iter().any(|p| {
+                matches!(p, AnswerPart::Text { text }
+                    if text.contains("درج نہیں") || text.contains("Nothing was saved"))
+            })
+        });
+        assert!(said, "{text}: {reply:#?}");
+    }
+}
+
+/// A correction, a question and a list with one part done are not "nothing was done".
+#[test]
+fn a_correction_a_question_or_a_done_part_is_not_swallowed() {
+    for text in [
+        "10000 nahi 12000 thi",
+        "ans ne paise nahi diye?",
+        "akram ne 5000 diye, haroon ne abhi nahi diye",
+        // "Do not write" and "leave it" do not say it is not done yet.
+        "rehne do",
+        "bijli ka bill mat likhna",
+        "akram ko 5000 mat do",
+        // An account asked for, with something of it not given.
+        "naya khata banao, phone nahi diya",
+        "akram ka khata banao, abhi paise nahi diye",
+    ] {
+        assert!(!hear::nothing_was_done(text), "{text}");
+    }
+    // "10000 nahi 12000 thi" corrects the saved entry.
+    let text = "akram ki wasooli 10000 nahi 9000 thi";
+    let (reply, _) = books().ask(text, None, Vec::new());
+    let card = reply
+        .draft
+        .as_ref()
+        .unwrap_or_else(|| panic!("{text}: {reply:#?}"));
+    assert_eq!(card.mode, DraftMode::Edit, "{card:#?}");
+    // A question goes to the reader of questions.
+    let (reply, _) = books().ask("akram ne paise nahi diye?", None, Vec::new());
+    let said = reply.answer.as_ref().is_some_and(|a| {
+        a.parts
+            .iter()
+            .any(|p| matches!(p, AnswerPart::Text { text } if text.contains("کام ابھی نہیں")))
+    });
+    assert!(!said, "{reply:#?}");
+}
+
+/// "hata do" about the one card on screen closes it and saves nothing (PRD FR-7.102, RU-M17); with
+/// nothing open it is a cancel of a saved entry, which is refused.
+#[test]
+fn hata_do_takes_the_open_card_off_and_cancels_nothing() {
+    for words in ["akram wali hata do", "rehne do", "ise hata dein"] {
+        let h = books();
+        let (first, _) = h.ask(
+            "akram se 5000 wasooli",
+            None,
+            vec![prepare("akram", "q.n1", "took")],
+        );
+        assert!(first.draft.is_some(), "{first:#?}");
+        let (reply, requests) = h.ask(words, Some(&first.conversation_id), Vec::new());
+        assert!(requests.is_empty(), "{words}");
+        assert_eq!(reply.outcome, AskOutcome::Answered, "{words}: {reply:#?}");
+        assert!(
+            reply.draft.is_none() && reply.edit_refusal.is_none(),
+            "{words}"
+        );
+        assert!(
+            h.runtime
+                .card_of_conversation(&first.conversation_id)
+                .is_none(),
+            "{words}"
+        );
+    }
+    let reply = alone("haroon ki wasooli hata do");
+    assert_eq!(reply.outcome, AskOutcome::ChangeRefused, "{reply:#?}");
+    assert_eq!(
+        reply.edit_refusal.as_ref().map(|r| r.error.code),
+        Some(ErrorCode::ErrAssistantCannotCancel),
+        "{reply:#?}"
+    );
+}
+
+/// A part with a number must be clearly done, or clearly not done or owed. Any doubt gives no
+/// places at all, so no card (money review of plan 114 19.1).
+#[test]
+fn only_a_clearly_done_amount_of_a_mixed_message_may_be_a_card() {
+    for text in [
+        "akram ne 5000 diye, arshad ne 3000 aur 1000 abhi nahi diye",
+        "akram ne 5000 diye, arshad ne 3000, abhi nahi diye",
+        "akram ne 5000 diye 3000 baaki hai, arshad ne abhi nahi diye",
+        "akram ne 5000 diye aur teen hazar aur paanch sau nahi diye",
+        "akram ne 5000 diye, arshad ka 3000 udhar hai, haroon ne abhi nahi diye",
+        "akram ne 5000 diye, arshad ki peshgi 3000 hai, haroon ne abhi nahi diye",
+        "akram ne 5000 diye, abhi nahi diye",
+    ] {
+        assert_eq!(hear::done_numbers(text), None, "{text}");
+    }
+    for (text, place) in [
+        ("akram ne 5000 diye, arshad ne 3000 abhi nahi diye", 1),
+        ("arshad ne 3000 abhi nahi diye, akram ne 5000 diye", 2),
+        ("akram ne 5000 diye, arshad ne 5000 abhi nahi diye", 1),
+        ("arshad ne 5000 abhi nahi diye, akram ne 5000 diye", 2),
+        ("arshad ne 3000 diye nahi, akram ne 5000 diye", 2),
+        ("akram ne 5000 diye, arshad ne 3000 diye nai", 1),
+        ("akram ne 5000 diye, 3000 baaki hai", 1),
+        ("akram ne 5000 diye, haroon ne abhi nahi diye", 1),
+    ] {
+        assert_eq!(hear::done_numbers(text), Some(vec![place]), "{text}");
+    }
+    for text in [
+        "arshad ne 3000 diye nahi",
+        "arshad ne 3000 diye nai",
+        "ارشد نے 3000 دیے نہیں",
+    ] {
+        assert!(hear::nothing_was_done(text), "{text}");
+    }
+    // A correction, a question and a changed word deny nothing.
+    for text in [
+        "nahi arshad se",
+        "akram ne diye na?",
+        "akram ne diye na",
+        "5000 nahi 6000 diye",
+        "3000 diye nahi, 4000 diye",
+        "haroon ne 3000 diye nahi balkay 4000 diye",
+        "haroon ki nahi, akram ki wasooli 5000",
+    ] {
+        assert!(!hear::says_not_done(text), "{text}");
+    }
+}
+
+/// Whatever row the model sends, a not-done or owed amount gets no card.
+#[test]
+fn the_model_cannot_make_a_card_of_a_not_done_amount() {
+    for (text, place) in [
+        (
+            "akram ne 5000 diye, haroon ne 3000 aur 1000 abhi nahi diye",
+            "q.n2",
+        ),
+        ("akram ne 5000 diye, haroon ne 3000, abhi nahi diye", "q.n2"),
+        (
+            "akram ne 5000 diye 3000 baaki hai, haroon ne abhi nahi diye",
+            "q.n2",
+        ),
+        ("haroon ne 3000 diye nahi, akram ne 5000 diye", "q.n1"),
+        ("akram ne 5000 diye, haroon ne 3000 abhi nahi diye", "q.n2"),
+    ] {
+        let h = books();
+        let row = prepare("haroon", place, "took");
+        let (reply, _) = h.ask(text, None, vec![row, in_words("answer", "", None)]);
+        assert!(
+            reply.draft.is_none() && reply.list.is_none(),
+            "{text}: {reply:#?}"
+        );
+    }
+    // "3000 baaki hai" says nothing was refused: the done part keeps its card, and only that.
+    let text = "akram ne 5000 diye, 3000 baaki hai";
+    let (reply, _) = books().ask(text, None, vec![prepare("akram", "q.n1", "took")]);
+    // One card, or a list of one line: 5000 is the only amount.
+    let rows = reply
+        .list
+        .iter()
+        .flat_map(|l| l.rows.iter().map(|r| &r.card));
+    let amounts: Vec<&str> = reply
+        .draft
+        .iter()
+        .chain(rows)
+        .flat_map(|card| card.fields.iter())
+        .filter(|f| f.key == "amount")
+        .map(|f| f.text.as_str())
+        .collect();
+    assert_eq!(amounts, ["5000"], "{reply:#?}");
+    // Alone it is no entry: the line that says so, and no model call.
+    let reply = alone("arshad ne 3000 diye nahi");
+    assert!(reply.draft.is_none(), "{reply:#?}");
+    assert_eq!(reply.outcome, AskOutcome::Answered, "{reply:#?}");
+}
+
+/// Which part was done is not clear: one entry at a time, with no model call, and never "you said
+/// it is not done".
+#[test]
+fn parts_that_cannot_be_told_apart_ask_for_one_entry_at_a_time() {
+    for text in [
+        "akram ne 5000 diye, arshad ne 3000 aur 1000 abhi nahi diye",
+        "akram ne 5000 diye, arshad ne 3000, abhi nahi diye",
+        "akram ne 5000 diye 3000 baaki hai, arshad ne abhi nahi diye",
+        "akram ne 5000 diye arshad ne 3000 abhi nahi diye",
+        "rasid nahi di akram se 5000 wasooli",
+        "akram ko 5000 diye 3000 baad mein",
+        "arshad ki 3000 wasooli, kal hogi",
+        "akram ne 5000 diye, arshad ne 3000 abhi nahi diye",
+        "haroon ne 3000 diye nahi, akram ne 5000 diye",
+        "akram ne 5000 diye, arshad ki 3000 wasooli kal hogi, haroon ne abhi nahi diye",
+        "akram ne 5000 diye, arshad ne 3000 mein se 1000 diye, haroon ne nahi diye",
+        "akram ne 5000 diye, arshad ne 3000 nai diye",
+        // The "no" is of the receipt slip. Nothing is written still, and he writes it again.
+        "akram se 5000 wasooli, rasid nahi di",
+    ] {
+        assert!(!hear::nothing_was_done(text), "{text}");
+        let reply = alone(text);
+        assert!(reply.draft.is_none() && reply.list.is_none(), "{text}");
+        let said = reply.answer.as_ref().is_some_and(|a| {
+            a.parts.iter().any(|p| {
+                matches!(p, AnswerPart::Text { text }
+                    if text.contains("ایک وقت میں") || text.contains("one entry at a time"))
+            })
+        });
+        assert!(said, "{text}: {reply:#?}");
+    }
+    // A clear message, a question and a correction are not "unclear".
+    for text in [
+        "arshad ne 3000 diye nahi",
+        "akram ne 5000 diye?",
+        "akram se 5000 nahi 6000 wasooli",
+        "naya khata banao, phone nahi diya",
+    ] {
+        assert!(!hear::parts_are_unclear(text), "{text}");
+    }
+}
+
+/// The whole balance is read from the books only for a sure form: every word known or the one name,
+/// and no number, fraction or percent.
+#[test]
+fn the_whole_balance_is_filled_only_from_a_sure_form() {
+    use mandi_assistant::draft::hear::AmountButton;
+    for text in [
+        "pura baqaya de diya",
+        "sara hisab clear kar diya",
+        "tamam raqam mil gayi",
+        "kul baqaya jama kar diya",
+        "haroon se pura baqaya wasool hua",
+        "haroon se mukammal hisab chukta kar liya",
+        "haroon se pura hisab clear kar do",
+        "pura hisaab clear kar diya",
+        "pura hisaab clear ho gaya",
+        // The button's own words, as typed in the amount box.
+        "pura bakaya",
+        "پورا بقایا",
+        "pura hisab",
+        "ہارون سے پورا بقایا وصول ہوا",
+        "ہارون نے سارا حساب صاف کر دیا",
+    ] {
+        assert_eq!(hear::button_of(text), Some(AmountButton::Full), "{text}");
+    }
+    assert_eq!(
+        hear::button_of("arshad se purana bill wasooli"),
+        Some(AmountButton::Oldest)
+    );
+    assert_eq!(hear::button_of("purana bill"), Some(AmountButton::Oldest));
+    for text in [
+        "haroon se pura baqaya ka teesra hissa wasool hua",
+        "haroon se pura baqaya ka aadha wasool hua",
+        "haroon se pura baqaya ka partial wasool hua",
+        "haroon se pura baqaya ka 50% wasool hua",
+        "haroon se pura baqaya ka aadhe wasool hua",
+        "haroon se pura baqaya ka ½ wasool hua",
+        "pura nahi, aadha baqaya diya",
+        "pura baqaya minus 500",
+        "haroon ne pura baqaya nahi diya",
+        "haroon ne pura baqaya dena hai",
+        "haroon se pura baqaya kal dega",
+        "kuch pura baqaya diya",
+        "haroon se pachas hazar ka pura hisab",
+        "kya pura baqaya diya",
+        "pichle saal ka pura baqaya diya",
+        "haroon ke kelay ka pura hisab mila",
+        "pura baqaya de diya lekin pachas rupay chor diye",
+        "purane bill ka aadha diya",
+        // Review 3: another part, a promise, a doubt, another person, another period, no payment.
+        "akram pura bakaya",
+        "pura baqaya haroon se wasool hua",
+        "pure baqaye mein se paon haroon ne diya",
+        "pure baqaye mein se aadhaa haroon ne diya",
+        "haroon dega pura baqaya",
+        "haroon wada pura baqaya de",
+        "haroon pending pura baqaya",
+        "haroon hoga pura baqaya",
+        "haroon kal pura baqaya de",
+        "haroon shaid pura baqaya de",
+        "haroon bina pura baqaya diye",
+        "haroon ne apne bhai ka pura baqaya diya",
+        "haroon ne uska pura baqaya diya",
+        "mani ke bhai ka pura baqaya",
+        "haroon ne aaj ka pura hisaab de diya",
+        "haroon ne kal ka pura hisaab de diya",
+        "ہارون نے آج کا پورا حساب دیا",
+        "haroon ne kal ka purana bill de diya",
+        "haroon ne peshgi ki puri raqam li",
+        "haroon ka pura hisaab clear tha",
+        "haroon ka pura baqaya check karo",
+        // A state, or no verb at all: it may be a question.
+        "haroon ka pura hisaab clear hai",
+        "haroon ka pura baqaya",
+        "haroon ka pura hisaab ho chuka hai",
+        "pura hisaab clear hai",
+    ] {
+        assert_eq!(hear::button_of(text), None, "{text}");
+        assert!(hear::speaks_of_the_whole(text), "{text}");
+    }
+    // He speaks of the whole and the form is not sure: a card may open, with no amount on it.
+    for text in [
+        "haroon se pura baqaya ka teesra hissa wasool hua",
+        "haroon se pura baqaya ka 50% wasool hua",
+        "haroon se pura baqaya minus 500 wasool",
+    ] {
+        for sent in ["pura", "q.n1", ""] {
+            let (reply, _) = books().ask(text, None, vec![prepare("haroon", sent, "took")]);
+            let rows = reply
+                .list
+                .iter()
+                .flat_map(|l| l.rows.iter().map(|r| &r.card));
+            let filled: Vec<&str> = reply
+                .draft
+                .iter()
+                .chain(rows)
+                .flat_map(|card| card.fields.iter())
+                .filter(|f| f.key == "amount" && !f.text.is_empty())
+                .map(|f| f.text.as_str())
+                .collect();
+            assert!(filled.is_empty(), "{text} ({sent}): {filled:?}");
+        }
+    }
+}
+
+/// A plan or a promise has not happened: no card, and the "not done yet" line. A question about
+/// the future, a done thing of yesterday and an order are none of that.
+#[test]
+fn what_will_happen_later_is_not_an_entry() {
+    for text in [
+        "arshad ki 3000 wasooli kal hogi",
+        "arshad 3000 kal dega",
+        "arshad ne 3000 ka wada kiya",
+        "arshad ki 3000 payment pending hai",
+        "arshad 3000 baad mein dega",
+        "akram kal 5000 dega",
+        "ارشد کی 3000 وصولی کل ہوگی",
+        "ارشد کل 3000 دے گا",
+        "arshad ne 3000 ni diye",
+        "arshad ne 3000 diye ni",
+        // Review 3: a verb of paying before the plan word is part of the plan.
+        "arshad 3000 jama kar dega",
+        "arshad 3000 ada kar dega",
+        "ارشد 3000 جمع کر دے گا",
+        "arshad 3000 kal de ga",
+        "arshad 3000 bhejega",
+        "arshad 3000 aayenge",
+        "arshad 3000 dedega",
+        "arshad 3000 lenge",
+        "arshad ke 3000 baad me",
+        "arshad ka 3000 ka promise",
+    ] {
+        assert!(hear::says_not_done(text), "{text}");
+        assert!(hear::nothing_was_done(text), "{text}");
+        let reply = alone(text);
+        assert!(reply.draft.is_none() && reply.list.is_none(), "{text}");
+        let said = reply.answer.as_ref().is_some_and(|a| {
+            a.parts.iter().any(|p| {
+                matches!(p, AnswerPart::Text { text }
+                    if text.contains("درج نہیں") || text.contains("Nothing was saved"))
+            })
+        });
+        assert!(said, "{text}: {reply:#?}");
+    }
+    for text in [
+        "kal 3000 wasooli hui",
+        "akram kitna dega?",
+        "akram kitna dega",
+        "bijli ka bill kitna hoga?",
+        "bijli ka bill kitna hoga",
+        "agle 6 mahine mein commission kab hoga",
+        "likh dena",
+        "kar dena",
+        "akram se 5000 wasooli likh dena",
+        "eid ke baad 5000 wasooli hui",
+        // A thing done with a promise beside it: the plan is of returning, not of the 5000.
+        "ali ne ghar ke liye 5000 liye, agle mahine wapas karega",
+        "ali ne 5000 liye, wapas kar dega",
+        "saeed ko 5000 udhar diye agle mahine dega",
+        "akram ne 5000 diye, baqi kal dega",
+        // Review 3: a promise or a wait that was kept, and days that are no sum.
+        "akram ne 5000 ka pending bill de diya",
+        "bijli ka 3000 bill jo pending tha aaj de diya",
+        "akram ne 5000 ka wada poora kiya",
+        "akram 5000 diye 2 din baad mein aaya",
+    ] {
+        assert!(!hear::says_not_done(text), "{text}");
+        assert!(!hear::nothing_was_done(text), "{text}");
+    }
+    // A plan beside a done part: nothing is told apart, so no card and one entry at a time.
+    for text in [
+        "akram ne 5000 diye, arshad ki 3000 wasooli kal hogi",
+        "akram ne 5000 diye, arshad ne 3000 ka wada kiya, haroon ne abhi nahi diye",
+        "akram ne 5000 diye, arshad ne 3000 diye ni",
+        "akram ne 5000 diye, arshad 3000 jama kar dega",
+        "akram ne 5000 diye, arshad 3000 ada kar dega",
+        "akram ne 5000 diye, arshad 3000 kal de ga",
+        "اکرم نے 5000 دیے، ارشد 3000 جمع کر دے گا",
+        "akram ko 5000 diye 3000 baad mein",
+        "arshad ki 3000 wasooli, kal hogi",
+    ] {
+        assert!(hear::parts_are_unclear(text), "{text}");
+        assert!(!hear::nothing_was_done(text), "{text}");
+    }
+}
+
+/// A thing done with a promise beside it is a real entry: the card is made, with the 5000 that was
+/// done (plan 114 19.1, the lead's loan case).
+#[test]
+fn a_thing_done_with_a_promise_beside_it_still_gets_its_card() {
+    for (text, who, direction) in [
+        (
+            "ali ne ghar ke liye 5000 liye, agle mahine wapas karega",
+            "akram",
+            "took",
+        ),
+        ("saeed ko 5000 udhar diye agle mahine dega", "akram", "gave"),
+        ("akram ne 5000 diye, baqi kal dega", "akram", "took"),
+    ] {
+        let (reply, _) = books().ask(text, None, vec![prepare(who, "q.n1", direction)]);
+        let rows = reply
+            .list
+            .iter()
+            .flat_map(|l| l.rows.iter().map(|r| &r.card));
+        let amounts: Vec<&str> = reply
+            .draft
+            .iter()
+            .chain(rows)
+            .flat_map(|card| card.fields.iter())
+            .filter(|f| f.key == "amount")
+            .map(|f| f.text.as_str())
+            .collect();
+        assert_eq!(amounts, ["5000"], "{text}: {reply:#?}");
+    }
+}
+
+/// Two names before "ka pura baqaya" are no one account: the card asks which party, and nobody's
+/// whole balance is filled by itself.
+#[test]
+fn two_names_before_the_whole_balance_pick_nobody() {
+    let text = "akram arshad ka pura baqaya wasool ho gaya";
+    let (reply, _) = books().ask(text, None, vec![prepare("akram arshad", "pura", "took")]);
+    let card = reply.draft.as_ref();
+    let boxed = |key: &str| {
+        card.and_then(|c| c.fields.iter().find(|f| f.key == key))
+            .map(|f| f.text.clone())
+            .unwrap_or_default()
+    };
+    assert!(boxed("amount").is_empty(), "{reply:#?}");
+    let h = books();
+    let akram = format!("a{}", h.world.akram);
+    assert_ne!(boxed("party"), akram, "{reply:#?}");
+}
+
+// ---- a role word never settles a tie of different names (PRD FR-7.77, money review 15 M2) ----------
+
+/// The books as the shop runs them: the app's own reads first, local answers on.
+fn shop_over(w: world::World) -> Harness {
+    let h = Harness::over(w);
+    h.runtime.set_read_first(true);
+    h.runtime.set_local(true);
+    h.runtime.set_instant(true);
+    h.runtime.set_low_effort(true);
+    h
+}
+
+/// The tools the app had read for a model request, by name.
+fn read_tools(request: &Value) -> Vec<String> {
+    request["messages"]
+        .as_array()
+        .map(|all| {
+            all.iter()
+                .filter(|m| m["role"] == "tool")
+                .filter_map(|m| serde_json::from_str::<Value>(m["content"].as_str()?).ok())
+                .filter_map(|r| r["tool"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The account code of the first name an answer shows.
+fn shown_code(reply: &AskReply) -> Option<String> {
+    reply.answer.as_ref()?.parts.iter().find_map(|p| match p {
+        AnswerPart::Name { name } => name.code.clone(),
+        _ => None,
+    })
+}
+
+fn with_two_roles(seller: (&str, &str), buyer: (&str, &str)) -> world::World {
+    use mandi_services::core::accounts::AccountType;
+    let w = worked::worked_day();
+    worked::events_1_to_5(&w);
+    world::add_account(
+        &w.env,
+        &w.owner,
+        AccountType::Seller,
+        seller.0,
+        seller.1,
+        true,
+        "",
+    );
+    world::add_account(
+        &w.env,
+        &w.owner,
+        AccountType::Buyer,
+        buyer.0,
+        buyer.1,
+        true,
+        "",
+    );
+    w
+}
+
+/// "faisal gahak ka bakaya" with a seller Faisal and a buyer Faisal Traders: the role word does not
+/// settle two names. The app reads nobody before the model, and after a failed check it asks which
+/// one, with both offered and no figure of either.
+#[test]
+fn a_tie_of_two_names_asks_which_one_and_shows_no_figure() {
+    let w = with_two_roles(("فیصل", "Faisal"), ("فیصل ٹریڈرز", "Faisal Traders"));
+    let h = shop_over(w);
+    let (reply, requests) = h.ask(
+        "faisal gahak ka bakaya kitna hai",
+        None,
+        vec![in_words("answer", "x", None), in_words("answer", "x", None)],
+    );
+    assert!(!requests.is_empty(), "the model runs: {reply:#?}");
+    assert!(
+        !read_tools(&requests[0]).iter().any(|t| t == "party_card"),
+        "nobody's card was read for the model"
+    );
+    assert_eq!(reply.outcome, AskOutcome::WhichOne, "{reply:#?}");
+    let mut names: Vec<&str> = reply
+        .options
+        .iter()
+        .map(|o| o.name.name_en.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Faisal", "Faisal Traders"], "{reply:#?}");
+    let shown = reply.answer.as_ref();
+    assert!(
+        shown.is_none_or(|a| harness::figures(a).is_empty() && a.tables.is_empty()),
+        "no figure: {reply:#?}"
+    );
+}
+
+/// One person who is a seller and a buyer under one name (E10): the role word he used settles it.
+/// His own card is read first (no tie, no which-one), and the local answer gives the one balance of
+/// the role he named, with no model call.
+#[test]
+fn one_person_in_two_roles_is_settled_by_the_role_word() {
+    let w = with_two_roles(("نعیم", "Naeem"), ("نعیم", "Naeem"));
+    let h = shop_over(w);
+    let (as_buyer, requests) = h.ask("naeem gahak ka bakaya kitna hai", None, Vec::new());
+    assert!(requests.is_empty(), "{as_buyer:#?}");
+    assert_eq!(as_buyer.outcome, AskOutcome::Answered, "{as_buyer:#?}");
+    assert_eq!(
+        harness::figures(harness::answer_of(&as_buyer)).len(),
+        1,
+        "{as_buyer:#?}"
+    );
+    let (as_seller, requests) = h.ask("naeem beopari ko kitna dena hai", None, Vec::new());
+    assert!(requests.is_empty(), "{as_seller:#?}");
+    assert_eq!(as_seller.outcome, AskOutcome::Answered, "{as_seller:#?}");
+    // The role word picked a different account each time.
+    let (buyer_code, seller_code) = (shown_code(&as_buyer), shown_code(&as_seller));
+    assert!(buyer_code.is_some() && seller_code.is_some());
+    assert_ne!(buyer_code, seller_code);
+}
+
+/// The same person, asked in words the app cannot answer by itself: the model is called and his
+/// card is already read for it (the pre-read is kept), one model call and no which-one.
+#[test]
+fn one_person_in_two_roles_keeps_his_pre_read() {
+    let w = with_two_roles(("نعیم", "Naeem"), ("نعیم", "Naeem"));
+    let h = shop_over(w);
+    let (reply, requests) = h.ask(
+        "naeem gahak ka khata kaisa hai",
+        None,
+        vec![in_words("answer", "x", None)],
+    );
+    assert_ne!(reply.outcome, AskOutcome::WhichOne, "{reply:#?}");
+    assert!(!requests.is_empty(), "the model is called: {reply:#?}");
+    assert!(
+        read_tools(&requests[0]).iter().any(|t| t == "party_card"),
+        "his card was read for the model: {:?}",
+        read_tools(&requests[0])
+    );
+}
+
+/// No role word and two accounts of one name: the app asks which one, as before.
+#[test]
+fn two_accounts_of_one_name_without_a_role_word_ask_which_one() {
+    let w = with_two_roles(("نعیم", "Naeem"), ("نعیم", "Naeem"));
+    let h = shop_over(w);
+    let (reply, _) = h.ask(
+        "naeem ka bakaya kitna hai",
+        None,
+        vec![in_words("answer", "x", None)],
+    );
+    assert_eq!(reply.outcome, AskOutcome::WhichOne, "{reply:#?}");
+    assert_eq!(reply.options.len(), 2, "{reply:#?}");
+}
+
+/// What he sees and what the choice gives. "faisal gahak ka bakaya kitna hai" with a seller Faisal
+/// and a buyer Faisal Traders, after the model's answers fail the checks: the question "کون سا؟"
+/// with exactly the two accounts, no figure anywhere; then with Faisal Traders chosen, his own
+/// balance, the same as when his whole name is typed.
+#[test]
+fn a_tie_shows_both_and_the_choice_gives_that_balance() {
+    use mandi_assistant::ask::PickChoice;
+    use mandi_services::core::accounts::AccountType;
+    let w = worked::worked_day();
+    worked::events_1_to_5(&w);
+    world::add_account(
+        &w.env,
+        &w.owner,
+        AccountType::Seller,
+        "فیصل",
+        "Faisal",
+        true,
+        "",
+    );
+    let traders = world::add_account(
+        &w.env,
+        &w.owner,
+        AccountType::Buyer,
+        "فیصل ٹریڈرز",
+        "Faisal Traders",
+        true,
+        "",
+    );
+    // Faisal Traders owes the shop: 5 banana at 590.
+    let mut lot = world::bare_lot(&w, "lot-3", w.rahim, w.banana, "5");
+    lot.sales = vec![world::sale("s-3", traders, "5", "590")];
+    mandi_services::bikri::save(
+        &w.env.ctx,
+        &w.owner,
+        &mandi_services::core::bikri::BikriSaveInput {
+            draft: world::draft(vec![lot]),
+            confirm_cash_below_zero: false,
+        },
+    )
+    .unwrap();
+    let h = shop_over(w);
+
+    // His balance when his whole name is typed: the figure to expect.
+    let (direct, requests) = h.ask("faisal traders ka bakaya kitna hai", None, Vec::new());
+    assert!(requests.is_empty(), "{direct:#?}");
+    let wanted: Vec<_> = harness::figures(harness::answer_of(&direct))
+        .into_iter()
+        .map(|(cell, _)| harness::balance(cell))
+        .collect();
+    assert_eq!(wanted.len(), 1, "{direct:#?}");
+    assert!(wanted[0].0 != 0, "he owes something: {direct:#?}");
+
+    // The tie.
+    let (reply, _) = h.ask(
+        "faisal gahak ka bakaya kitna hai",
+        None,
+        vec![in_words("answer", "x", None), in_words("answer", "x", None)],
+    );
+    assert_eq!(reply.outcome, AskOutcome::WhichOne, "{reply:#?}");
+    let mut names: Vec<&str> = reply
+        .options
+        .iter()
+        .map(|o| o.name.name_en.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Faisal", "Faisal Traders"], "{reply:#?}");
+    assert!(
+        reply
+            .answer
+            .as_ref()
+            .is_none_or(|a| harness::figures(a).is_empty() && a.tables.is_empty()),
+        "no figure before he chooses: {reply:#?}"
+    );
+
+    // He chooses Faisal Traders: the model reads his card and the answer is his balance.
+    let at = reply
+        .options
+        .iter()
+        .position(|o| o.name.name_en == "Faisal Traders")
+        .unwrap();
+    let key = reply.options[at].key.clone();
+    let (picked, _) = h.pick(
+        reply.question_id,
+        PickChoice::Match { key },
+        vec![
+            tool_call("party_card", &json!({"party": format!("r1.matches.{at}")})),
+            in_words(
+                "answer",
+                &format!("{{{{r1.matches.{at}.name}}}} کے ذمے {{{{r2.balance}}}} باقی ہیں۔"),
+                None,
+            ),
+        ],
+    );
+    assert_eq!(picked.outcome, AskOutcome::Answered, "{picked:#?}");
+    let got: Vec<_> = harness::figures(harness::answer_of(&picked))
+        .into_iter()
+        .map(|(cell, _)| harness::balance(cell))
+        .collect();
+    assert_eq!(got, wanted, "{picked:#?}");
+}
+
+// ---- plan 114 points 18 and 19: money that is owed, and one number with one use -----------------------
+
+/// The fields of the cards a reply holds: the card, its queue, and the cards of a list.
+fn fields_of(reply: &AskReply) -> Vec<&mandi_assistant::draft::DraftField> {
+    let mut fields: Vec<&mandi_assistant::draft::DraftField> = Vec::new();
+    for card in reply.draft.iter() {
+        fields.extend(card.fields.iter());
+        for queued in card.queued.iter().flatten() {
+            fields.extend(queued.fields.iter());
+        }
+    }
+    for line in reply.list.iter().flat_map(|l| l.rows.iter()) {
+        fields.extend(line.card.fields.iter());
+    }
+    fields
+}
+
+/// The amounts of the cards a reply holds: the card, its queue, and the cards of a list.
+fn amounts_of(reply: &AskReply) -> Vec<String> {
+    fields_of(reply)
+        .into_iter()
+        .filter(|f| f.key == "amount")
+        .map(|f| f.text.clone())
+        .collect()
+}
+
+/// How many entries a reply holds: a list of lines, or a card and what is queued behind it.
+fn entries_of(reply: &AskReply) -> usize {
+    match (&reply.list, &reply.draft) {
+        (Some(list), _) => list.rows.len(),
+        (None, Some(card)) => 1 + card.queued.as_ref().map_or(0, Vec::len),
+        (None, None) => 0,
+    }
+}
+
+/// Rows of people, each with the place of its own amount.
+fn prepare_rows(rows: &[(&str, &str)]) -> Value {
+    let row = |who: &str, amount: &str| {
+        json!({"who": who, "amount": amount, "direction": "took", "kind": "", "step": "",
+            "role": "", "date": "", "entry": "", "words": []})
+    };
+    let entries: Vec<Value> = rows.iter().map(|(who, amount)| row(who, amount)).collect();
+    tool_call("prepare_entry", &json!({"entries": entries}))
+}
+
+/// Two rows of two people, each with the place of its own amount.
+fn prepare_two(first: (&str, &str), second: (&str, &str)) -> Value {
+    prepare_rows(&[first, second])
+}
+
+/// The model sends a row for every number it sees. Money that is still owed is left out only when
+/// its words end the message or start it ("3000 baaki hai" as a part of its own is the third place).
+/// "arshad ne baaki 3000" says arshad gave it: the 3000 keeps its card or its question, and is never
+/// silently nothing.
+#[test]
+fn owed_money_is_left_out_only_where_nothing_says_it_was_paid() {
+    // Owed: the row of the 3000 goes, and only the 5000 is an entry.
+    for (text, rows) in [
+        (
+            "akram ne 5000 diye 3000 baaki",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye 3000 baaki hai",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye baaki 3000",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye baaki 3000 hai",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, 3000 baaki",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, 3000 baaki hai",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, baaki 3000",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, baaki 3000 hai",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "3000 baaki hai akram ne 5000 diye",
+            [("", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "3000 baaki hai, akram ne 5000 diye",
+            [("", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "baaki 3000 hai, akram ne 5000 diye",
+            [("", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "اکرم نے 5000 دیے 3000 باقی ہے",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+        (
+            "اکرم نے 5000 دیے، باقی 3000",
+            [("akram", "q.n1"), ("", "q.n2")],
+        ),
+    ] {
+        let reply = books()
+            .ask(text, None, vec![prepare_two(rows[0], rows[1])])
+            .0;
+        assert_eq!(amounts_of(&reply), ["5000"], "{text}: {reply:#?}");
+    }
+    // The owed part in the middle, with "hai", between two parts that were paid.
+    let (reply, _) = books().ask(
+        "akram ne 5000 diye, 3000 baaki hai, arshad ne 3000 diye",
+        None,
+        vec![prepare_two(("akram", "q.n1"), ("arshad", "q.n3"))],
+    );
+    assert_eq!(sorted(amounts_of(&reply)), ["3000", "5000"], "{reply:#?}");
+    // Somebody gave it, or it was paid ("wo bhi"): both amounts keep their cards.
+    for (text, rows) in [
+        (
+            "akram ne 5000 diye, arshad ne baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye arshad ne baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, arshad se baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye aur jo 3000 baaki hai wo bhi de diye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, 3000 baaki hai wo bhi le liye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram se 5000 liye, jo 3000 baaki hai woh bhi mil gaye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "arshad ka 3000 baaki hai wo bhi aa gaya, akram ne 5000 diye",
+            [("arshad", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "اکرم نے 5000 دیے، ارشد نے باقی 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, baaki 3000 bhi diye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne baaki 3000 diye aur 5000 naye diye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+    ] {
+        let reply = books()
+            .ask(text, None, vec![prepare_two(rows[0], rows[1])])
+            .0;
+        assert_eq!(
+            sorted(amounts_of(&reply)),
+            ["3000", "5000"],
+            "{text}: the 3000 was dropped: {reply:#?}"
+        );
+    }
+    // Money review 7 and 8: the verb of the 3000 stands in a part with no number, or a word adds to
+    // it ("bhi", "aur", "wo"), or it is said in the past. The 3000 keeps its card.
+    for (text, rows) in [
+        (
+            "akram ne 5000 diye, arshad ne de diye baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "اکرم نے 5000 دیے، ارشد نے دے دیے باقی 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram se 5000 liye, haroon ko de diye baaki 3000",
+            [("akram", "q.n1"), ("haroon", "q.n2")],
+        ),
+        (
+            "baaki 3000 akram ne diye, 5000 arshad ne diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "3000 baaki akram ne diye, 5000 arshad ne diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "باقی 3000 اکرم نے دیے، 5000 ارشد نے دیے",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "3000 baaki hai akram ne wo bhi de diye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "3000 baaki hai, wo bhi akram ne de diye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, 3000 baaki hai, wo bhi le liye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, arshad ne bhi baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye wo bhi baaki 3000",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye aur baaki 3000",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye aur 3000 baaki",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye aur baaki 3000 bhi",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, baaki 3000 bhi",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye. baaki 3000 bhi.",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "اکرم نے 5000 دیے اور باقی 3000 بھی",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram se 5000 wasooli aur baaki 3000 bhi",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "akram ka 3000 baaki tha, aaj aa gaya, 5000 arshad ne diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ke 3000 baaki the aur aaj mil gaye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "3000 baaki the, akram ne de diye, 5000 arshad ne diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye aur arshad wala 3000 baaki bhi",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram ne 5000 diye, arshad ki taraf baaki 3000 bhi",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        // Money review 8, second pass: no comma, a date or a count of days is no amount, and a
+        // still-owed word with more words round it is no bare sum.
+        (
+            "akram ne 5000 diye arshad ne de diye baaki 3000",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+        (
+            "akram se 5000 liye haroon ko de diye baaki 3000",
+            [("akram", "q.n1"), ("haroon", "q.n2")],
+        ),
+        (
+            "baaki 3000 akram ne 12 tareekh ko diye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        (
+            "baaki 3000 akram ne 2 din pehle diye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        (
+            "باقی 3000 اکرم نے 12 تاریخ کو دیے، 5000 ارشد نے دیے",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        (
+            "akram ne 5000 diye, 3000 baaki hai, wo bhi 12 tareekh ko mil gaye",
+            [("akram", "q.n1"), ("akram", "q.n2")],
+        ),
+        (
+            "3000 baaki hai, wo bhi akram ne 2 din pehle de diye, arshad ne 5000 diye",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        (
+            "akram ne 5000 diye, 2000 baaki hai, arshad se bakaya 3000 wasooli",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        (
+            "akram ne 5000 diye, 2000 baaki hai, arshad ne bakaya 3000",
+            [("akram", "q.n1"), ("arshad", "q.n3")],
+        ),
+        // A later verb with no number of its own pays the 3000, whatever number is beside it.
+        (
+            "3000 baaki hai, akram ne de diye 2000 arshad ne diye",
+            [("akram", "q.n1"), ("arshad", "q.n2")],
+        ),
+    ] {
+        let reply = books()
+            .ask(text, None, vec![prepare_two(rows[0], rows[1])])
+            .0;
+        if let Err(why) = no_row_lost(&reply, 2, &["3000", "5000"]) {
+            panic!("{text}: the 3000 was dropped: {why}: {reply:#?}");
+        }
+    }
+    let (reply, _) = books().ask(
+        "akram ne 5000 diye, arshad ne 2000 aur baaki 3000",
+        None,
+        vec![prepare_rows(&[
+            ("akram", "q.n1"),
+            ("arshad", "q.n2"),
+            ("arshad", "q.n3"),
+        ])],
+    );
+    if let Err(why) = no_row_lost(&reply, 3, &["2000", "3000", "5000"]) {
+        panic!("a row was dropped: {why}: {reply:#?}");
+    }
+    // Money review 9: the 3000 is paid by a later part that holds another man's number.
+    for text in [
+        "akram ne 5000 diye, 3000 baaki hai, akram ne de diye aur arshad ne 2000",
+        "akram ne 5000 diye, 3000 baaki hai, wo bhi akram ne de diye aur 2000 arshad ne diye",
+        "اکرم نے 5000 دیے، 3000 باقی ہیں، وہ بھی اکرم نے دے دیے اور 2000 ارشد نے دیے",
+        "akram ne 5000 diye, 3000 baaki hai, arshad ne 2000 diye aur akram ne bhi de diye",
+    ] {
+        let (reply, _) = books().ask(
+            text,
+            None,
+            vec![prepare_rows(&[
+                ("akram", "q.n1"),
+                ("akram", "q.n2"),
+                ("arshad", "q.n3"),
+            ])],
+        );
+        if let Err(why) = no_row_lost(&reply, 3, &["2000", "3000", "5000"]) {
+            panic!("{text}: the 3000 was dropped: {why}: {reply:#?}");
+        }
+    }
+    // Two people with the same amount stay two cards.
+    let (reply, _) = books().ask(
+        "akram ne 5000 diye, arshad ne 5000 diye",
+        None,
+        vec![prepare_two(("akram", "q.n1"), ("arshad", "q.n2"))],
+    );
+    assert_eq!(amounts_of(&reply), ["5000", "5000"], "{reply:#?}");
+}
+
+/// Every row of the model has its card, and no card holds a number that was not said. An amount may
+/// be asked (empty): nothing is lost then. A dropped row makes one card fewer.
+fn no_row_lost(reply: &AskReply, rows: usize, said: &[&str]) -> Result<(), String> {
+    let amounts = amounts_of(reply);
+    let known = amounts
+        .iter()
+        .all(|a| a.is_empty() || said.contains(&a.as_str()));
+    if entries_of(reply) == rows && known {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {rows} cards, amounts {amounts:?}",
+            entries_of(reply)
+        ))
+    }
+}
+
+/// "3000 baaki hai" says what is left. When the app is not sure enough to leave it out, the card
+/// asks for the amount and never fills 3000 in as money received (money review 8, E1 and E2). The
+/// 5000 that was paid keeps its amount.
+#[test]
+fn a_sum_that_says_what_is_left_is_never_filled_in_as_paid() {
+    for text in [
+        "akram ne 5000 diye aur 3000 baaki hai",
+        "akram ne 5000 diye, 3000 abhi baaki hai",
+        "akram ne 5000 diye, abhi baaki 3000 hai",
+    ] {
+        let reply = books()
+            .ask(
+                text,
+                None,
+                vec![prepare_two(("akram", "q.n1"), ("akram", "q.n2"))],
+            )
+            .0;
+        let amounts = amounts_of(&reply);
+        assert!(
+            amounts.contains(&"5000".to_owned()) && !amounts.contains(&"3000".to_owned()),
+            "{text}: {amounts:?}: {reply:#?}"
+        );
+    }
+    // A verb of money moved after the word, or a name that did it, keeps the amount filled.
+    for text in [
+        "akram ne 5000 diye, baaki 3000 ki wasooli likh do",
+        "akram ne 5000 diye, baaki 3000 online transfer kiye",
+        "akram ke 5000 baaki thay wo mil gaye, arshad ne 2000 diye",
+    ] {
+        let rows = if text.contains("arshad") {
+            vec![("akram", "q.n1"), ("arshad", "q.n2")]
+        } else {
+            vec![("akram", "q.n1"), ("akram", "q.n2")]
+        };
+        let reply = books().ask(text, None, vec![prepare_rows(&rows)]).0;
+        let amounts = amounts_of(&reply);
+        assert_eq!(
+            amounts.iter().filter(|a| !a.is_empty()).count(),
+            2,
+            "{text}: both amounts stay filled: {amounts:?}: {reply:#?}"
+        );
+    }
+}
+
+fn sorted(mut amounts: Vec<String>) -> Vec<String> {
+    amounts.sort();
+    amounts
+}
+
+mod trips {
+    //! The gate's own books, and a recorded model that gives the same rows every time.
+    use std::sync::{Arc, OnceLock};
+
+    use super::*;
+    use mandi_assistant::ask::AssistantAskInput;
+    use mandi_assistant::client::RecordedClient;
+    use mandi_assistant::draft::DraftCard;
+    use mandi_assistant::run::{self, Deps};
+    use mandi_assistant::runtime::Runtime;
+    use mandi_assistant::settings::DEFAULT_MODEL;
+    use mandi_reports::dashboard::BackupFacts;
+    use mandi_services::assistant;
+    use mandi_services::auth::Actor;
+    use mandi_services::testing::TestEnv;
+    use tempfile::TempDir;
+
+    fn master() -> &'static fixture::Master {
+        static MASTER: OnceLock<fixture::Master> = OnceLock::new();
+        MASTER.get_or_init(fixture::build)
+    }
+
+    struct Books {
+        _dir: TempDir,
+        env: TestEnv,
+        owner: Actor,
+        runtime: Runtime,
+    }
+
+    impl Books {
+        fn new() -> Books {
+            let master = master();
+            let (dir, env, owner) = fixture::copy(master);
+            fixture::apply_setup(&env, &owner, &master.ids, "open_trip_goods");
+            assistant::set_config(&env.ctx, &owner, true, DEFAULT_MODEL, true).expect("on");
+            let runtime = Runtime::new(Arc::new(mandi_assistant::keys::MemoryKeyStore::with_key(
+                "offline-test-this-is-not-a-key",
+            )));
+            Books {
+                _dir: dir,
+                env,
+                owner,
+                runtime,
+            }
+        }
+
+        /// One message with the model's saved `prepare_entry` rows, given twice.
+        fn say(&self, message: &str, rows: &[Value]) -> AskReply {
+            let model = tool_call("prepare_entry", &json!({"entries": rows}));
+            let client = RecordedClient::new(vec![model.clone(), model]);
+            let emit = |_step| {};
+            let deps = Deps {
+                ctx: &self.env.ctx,
+                actor: &self.owner,
+                runtime: &self.runtime,
+                client: &client,
+                emit: &emit,
+                backup: BackupFacts {
+                    cloud_on: false,
+                    cloud_age_hours: None,
+                },
+            };
+            run::ask(
+                &deps,
+                &AssistantAskInput {
+                    text: message.to_owned(),
+                    conversation_id: None,
+                },
+            )
+            .unwrap_or_else(|e| panic!("{message}: {e:?}"))
+        }
+    }
+
+    fn row(fields: &[(&str, &str)], words: &[(&str, &str)]) -> Value {
+        let mut out = json!({"who": "", "amount": "", "direction": "none", "kind": "", "step": "",
+            "role": "", "date": "", "entry": ""});
+        for (key, value) in fields {
+            out[*key] = json!(value);
+        }
+        out["words"] = words
+            .iter()
+            .map(|(key, value)| json!({"key": key, "value": value}))
+            .collect::<Vec<_>>()
+            .into();
+        out
+    }
+
+    /// The purchase the model reads from "safar pe 30 peti saib 900 rate kharide".
+    fn purchase() -> Value {
+        row(
+            &[("kind", "safar"), ("step", "purchase")],
+            &[("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")],
+        )
+    }
+
+    fn queued(card: &DraftCard) -> usize {
+        card.queued.as_ref().map_or(0, Vec::len)
+    }
+
+    /// The freight of a purchase is one number with one use: the purchase takes it (or asks it),
+    /// and a second row of the model for the same number makes no second entry.
+    #[test]
+    fn a_freight_said_once_is_not_also_a_second_entry() {
+        let p = "safar pe 30 peti saib 900 rate kharide, ";
+        let mut failed = Vec::new();
+        // The number of the freight is the third number of his words, or the fourth when another
+        // number comes before it.
+        let mut cases: Vec<(String, &str)> = [
+            "kiraya 1500",
+            "kiraya 1,500",
+            "kiraya 1500 rupay",
+            "kiraya Rs.1500",
+            "kiraya 1500/-",
+            "1500 kiraya diya",
+            "kiraye ke 1500 rupay",
+            "kiraya 80",
+            "kiraya 99",
+            "kiraya 100",
+            "kiraya @150",
+            "kiraya 150/peti",
+            "kiraya 50 fi peti",
+            "har peti ka kiraya 50",
+            "peti ka kiraya 150",
+            "har peti pe 150 kiraya",
+            "kiraya 150 per peti",
+            "kiraya 150 ke hisab se",
+            "kiraya 2 trolley ka",
+            "kiraya 1500 trolley ka",
+        ]
+        .iter()
+        .map(|tail| (format!("{p}{tail}"), "q.n3"))
+        .collect();
+        cases.extend([
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 1500 diya".to_owned(),
+                "q.n3",
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti".to_owned(),
+                "q.n3",
+            ),
+            (
+                "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 1500".to_owned(),
+                "q.n3",
+            ),
+            (
+                "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 50 فی پیٹی".to_owned(),
+                "q.n3",
+            ),
+            (
+                "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، ہر پیٹی کا کرایہ 150".to_owned(),
+                "q.n3",
+            ),
+            (
+                "on trip bought 30 boxes saib at 900, freight 1500".to_owned(),
+                "q.n3",
+            ),
+            (
+                "on trip bought 30 boxes saib at 900, freight 50 per box".to_owned(),
+                "q.n3",
+            ),
+            (format!("{p}1 peti ka kiraya 150"), "q.n4"),
+            (format!("{p}30 peti 150 ka kiraya"), "q.n4"),
+            (format!("{p}30 peti ka kiraya 4500"), "q.n4"),
+        ]);
+        for (message, place) in &cases {
+            let bare = row(&[("amount", place)], &[]);
+            let reply = Books::new().say(message, &[purchase(), bare]);
+            let held = reply.draft.as_ref();
+            if held.is_some_and(|card| queued(card) > 0) || reply.list.is_some() {
+                failed.push(format!(
+                    "{message}: a second entry: {:#?}",
+                    amounts_of(&reply)
+                ));
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+
+    /// Two costs with the same value stay two entries (money review 8): the freight is found by its
+    /// value, so a value said twice is no freight to drop, and a reason said in the message is a
+    /// cost of its own, even when the model gives both the same number.
+    #[test]
+    fn two_costs_of_one_value_are_never_merged() {
+        let p = "safar pe 30 peti saib 900 rate kharide, ";
+        let cost = |place: &str, reason: &str| {
+            row(
+                &[("amount", place), ("kind", "safar"), ("step", "cost")],
+                &[("reason", reason)],
+            )
+        };
+        let kiraya = row(
+            &[("kind", "safar"), ("step", "purchase")],
+            &[
+                ("item", "saib"),
+                ("qty", "q.n1"),
+                ("rate", "q.n2"),
+                ("kiraya", "q.n3"),
+            ],
+        );
+        for (message, rows) in [
+            (
+                format!("{p}kiraya 1500, mazdoori 1500"),
+                vec![kiraya.clone(), cost("q.n4", "mazdoori")],
+            ),
+            (
+                format!("{p}kiraya 1500, aur 1500 driver ka khana"),
+                vec![kiraya.clone(), row(&[("amount", "q.n4")], &[])],
+            ),
+            (
+                format!("{p}wapsi ka kiraya 800, jaane ka kiraya 1500"),
+                vec![
+                    row(
+                        &[("kind", "safar"), ("step", "purchase")],
+                        &[
+                            ("item", "saib"),
+                            ("qty", "q.n1"),
+                            ("rate", "q.n2"),
+                            ("kiraya", "q.n4"),
+                        ],
+                    ),
+                    cost("q.n3", "wapsi ka kiraya"),
+                ],
+            ),
+            (
+                "safar ka kiraya aur mazdoori dono 800 likh do".to_owned(),
+                vec![cost("q.n1", "kiraya"), cost("q.n1", "mazdoori")],
+            ),
+        ] {
+            let reply = Books::new().say(&message, &rows);
+            // Two cards, or no card because the app sent the rows back to the model (the recorded
+            // model has no third reply). One card of two is a cost lost without a word.
+            assert!(
+                matches!(entries_of(&reply), 0 | 2),
+                "{message}: a cost was dropped: {reply:#?}"
+            );
+        }
+    }
+
+    /// One number is never filled into two entries: "kiraya aur mazdoori dono 800" gives two cards,
+    /// the first with the 800 and the second asking for its own amount.
+    #[test]
+    fn one_number_is_never_filled_into_two_entries() {
+        let message = "safar ka kiraya aur mazdoori dono 800 likh do";
+        let cost = |reason: &str| {
+            row(
+                &[("amount", "q.n1"), ("kind", "safar"), ("step", "cost")],
+                &[("reason", reason)],
+            )
+        };
+        let reply = Books::new().say(message, &[cost("kiraya"), cost("mazdoori")]);
+        let filled = amounts_of(&reply).iter().filter(|a| *a == "800").count();
+        assert!(
+            filled <= 1 && matches!(entries_of(&reply), 0 | 2),
+            "{message}: {reply:#?}"
+        );
+    }
+
+    /// One cost said once, written by the model as two cost rows: one entry.
+    #[test]
+    fn one_cost_said_twice_by_the_model_is_one_entry() {
+        for message in ["safar ka kiraya 800 likh do", "safar ka kiraya 1500 diya"] {
+            let number = if message.contains("800") {
+                "800"
+            } else {
+                "1500"
+            };
+            let cost = |reason: &str| {
+                row(
+                    &[("amount", "q.n1"), ("kind", "safar"), ("step", "cost")],
+                    &[("reason", reason)],
+                )
+            };
+            let reply = Books::new().say(message, &[cost("kiraya"), cost("truck")]);
+            assert_eq!(entries_of(&reply), 1, "{message} ({number}): {reply:#?}");
+        }
+    }
+
+    /// Two numbers are two uses, even with the same value; so are two people.
+    #[test]
+    fn the_same_value_said_twice_stays_two_entries() {
+        let message = "safar ka kiraya 800 aur mazdoori 800 likh do";
+        let cost = |place: &str, reason: &str| {
+            row(
+                &[("amount", place), ("kind", "safar"), ("step", "cost")],
+                &[("reason", reason)],
+            )
+        };
+        let reply = Books::new().say(message, &[cost("q.n1", "kiraya"), cost("q.n2", "mazdoori")]);
+        assert_eq!(entries_of(&reply), 2, "{reply:#?}");
+    }
+
+    /// A freight that is asked ("kiraya 50 fi peti") excuses its own number only: the 2000 after it,
+    /// with no comma, is on a card or in the queue, never lost. With no card at all it is asked
+    /// again, which loses nothing.
+    #[test]
+    fn an_amount_after_an_asked_freight_is_never_lost() {
+        for message in [
+            "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti 2000 qist di",
+            "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti 2000 cash diye",
+        ] {
+            // The model reads the freight and says nothing of the 2000.
+            let said = row(
+                &[("kind", "safar"), ("step", "purchase")],
+                &[
+                    ("item", "saib"),
+                    ("qty", "q.n1"),
+                    ("rate", "q.n2"),
+                    ("kiraya", "q.n3"),
+                ],
+            );
+            let reply = Books::new().say(message, &[said]);
+            let texts: Vec<String> = fields_of(&reply).iter().map(|f| f.text.clone()).collect();
+            assert!(
+                reply.draft.is_none() || texts.iter().any(|t| t == "2000"),
+                "{message}: the 2000 is nowhere: {reply:#?}"
+            );
+            // The model also sends the 2000 as a row of its own: it is queued, and the freight is not.
+            let freight_and_2000 = [
+                row(
+                    &[("kind", "safar"), ("step", "purchase")],
+                    &[
+                        ("item", "saib"),
+                        ("qty", "q.n1"),
+                        ("rate", "q.n2"),
+                        ("kiraya", "q.n3"),
+                    ],
+                ),
+                row(&[("amount", "q.n4")], &[]),
+            ];
+            let reply = Books::new().say(message, &freight_and_2000);
+            let texts: Vec<String> = fields_of(&reply).iter().map(|f| f.text.clone()).collect();
+            assert!(
+                reply.draft.is_none() || texts.iter().any(|t| t == "2000"),
+                "{message}: the 2000 of its own row is nowhere: {reply:#?}"
+            );
+        }
+    }
+}

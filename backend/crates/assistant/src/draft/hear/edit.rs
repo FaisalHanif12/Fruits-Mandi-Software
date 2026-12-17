@@ -489,6 +489,11 @@ words!(
         "wo",
         "woh",
         "jo",
+        "asal",
+        "asli",
+        "darasal",
+        "اصل",
+        "دراصل",
         "usko",
         "isko",
         "uski",
@@ -1420,8 +1425,8 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
     // "ans ki wasooli 9000 kar do" and "ans ki wasooli mein 2000 aur jor do": the kind of money entry
     // of an owner, and the new amount or what is added. An expense said so stays two-way (E6).
     let adds = super::adds_into_an_entry(typed);
-    // "arshad ki 17000 peshgi 18000 kar do" has two amounts: the model reads which is which.
-    let one_amount = toks.iter().filter(|t| is_amount_token(t)).count() == 1;
+    let amounts = toks.iter().filter(|t| is_amount_token(t)).count();
+    let one_amount = amounts == 1;
     let money_kind = matches!(&target, Target::Entries(kinds) if kinds.iter().all(|kind| {
         matches!(kind, DraftAction::Receipt | DraftAction::Payment | DraftAction::Advance)
     }));
@@ -1434,8 +1439,19 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
                 is_amount_token(o) && is_in(&toks, end_of_number(&toks, j), fact_words())
             })
     });
+    // "arshad ki 17000 peshgi 18000 kar do": the amount before the kind is the one it has now,
+    // the one closed with "kar do" the one it must be. No other shape of two amounts is read so.
+    let replaced_at = match set_shape(&toks) {
+        Some(SetShape::Ka { kind, .. }) if money_kind && amounts == 2 => (1..kind).find(|&from| {
+            toks.get(from).is_some_and(is_amount_token)
+                && end_of_number(&toks, from) == kind
+                && is_in(&toks, from.saturating_sub(1), possessives())
+        }),
+        _ => None,
+    };
     let date_changes = date_change(&toks);
     let known = number_said
+        || replaced_at.is_some()
         || of_entry
         || edit_word
         || replaces
@@ -1452,6 +1468,13 @@ pub fn hear_edit(input: &str) -> Option<EditRequest> {
 
     let mut day = None;
     let mut old_amount = None;
+    if let Some(from) = replaced_at {
+        let to = end_of_number(&toks, from);
+        old_amount = one_number(&joined(&toks, from, to));
+        for slot in used.iter_mut().take(to).skip(from) {
+            *slot = true;
+        }
+    }
     let mut self_corrected = false;
     for (i, t) in toks.iter().enumerate() {
         if today_words().contains(&t.key) {

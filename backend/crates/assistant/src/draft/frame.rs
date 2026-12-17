@@ -142,6 +142,8 @@ pub(super) struct Frame {
     pub entry: String,
     /// What else he said, by the key of its box.
     pub words: Vec<(String, String)>,
+    /// True when the kind is from the words he typed and not from the model.
+    pub typed: bool,
 }
 
 impl Frame {
@@ -227,6 +229,7 @@ impl Frame {
             date: said("date").to_owned(),
             entry: said("entry").to_owned(),
             words,
+            typed: false,
         }
     }
 }
@@ -239,30 +242,7 @@ impl Frame {
     /// a name keeps no title, no pointer word and no book word ("ehsan bhai", "jo mani", "khandan
     /// ka khata"). Then the books decide.
     fn held_to(mut self, question: &str, alone: bool) -> Frame {
-        let said = match self.kind {
-            Kind::AlagKhata => hear::says_separate(question),
-            // "wasooliyan: arshad ko 2000" stays a payment he is asked about: it goes against its
-            // header.
-            Kind::Adaigi => {
-                (hear::says_payment(question) && self.direction != Direction::Took)
-                    || (self.direction == Direction::Gave && hear::says_receipt(question))
-            }
-            Kind::Wasooli => self.direction != Direction::Gave && hear::says_receipt(question),
-            Kind::Peshgi => hear::says_advance(question),
-            // "bijli bill 800": a bill and a head of expense are a خرچہ without the word.
-            Kind::Kharcha => {
-                hear::says_expense(question)
-                    || hear::says_bill(question)
-                    || self.words.iter().any(|(key, _)| key == "head")
-            }
-            Kind::Udhar => hear::says_lent(question),
-            Kind::Sarmaya => hear::says_capital(question),
-            // A garden or a trip with a step is what the step says.
-            Kind::Bagh => self.step != Step::None || hear::says_garden(question),
-            Kind::Safar => self.step != Step::None || hear::says_trip(question),
-            _ => true,
-        };
-        if !said {
+        if !self.says_kind(self.kind, question) {
             self.kind = Kind::Unnamed;
         }
         // A word for the staff wins over another list the model named: "akram ko munshi rakh lo
@@ -280,6 +260,14 @@ impl Frame {
                 | Kind::CommissionRule
                 | Kind::AgentShop
         ) && hear::says_staff(question)
+        {
+            self.kind = Kind::Staff;
+        }
+        // "akram ko munshi rakh lo": the model sent no kind and a word called "staff" (RU-N33).
+        if self.kind == Kind::Unnamed
+            && self.amount.is_empty()
+            && self.words.iter().any(|(key, _)| key == "staff")
+            && hear::says_staff(question)
         {
             self.kind = Kind::Staff;
         }
@@ -305,6 +293,17 @@ impl Frame {
             if let Some(at) = at {
                 self.who = self.words.remove(at).1;
             }
+        }
+        // "naya item anar add krdo": the model put the name of a new list record in a word called
+        // by its kind, or "name", and left `who` empty (RU-N30).
+        // Two such words that give different names are no name: the card asks.
+        if self.who.is_empty()
+            && let Some(keys) = name_keys(self.kind)
+            && let Some(name) = one_value(&self.words, keys)
+        {
+            self.words
+                .retain(|(key, value)| !(keys.contains(&key.as_str()) && same_text(value, &name)));
+            self.who = name;
         }
         // The name goes in its box by its script: the same name in a box of its own is no other.
         let same = self.who.to_lowercase();
@@ -382,6 +381,18 @@ impl Frame {
             // "ans ke alag khate se 5000 diye ghar ke kharche ke liye": the book he named wins over
             // a word of the reason.
             self.kind = Kind::AlagKhata;
+        }
+        // "beopari ko 20k diye": "beopari" says his side and is no name. The card asks the name
+        // (RU-P32).
+        if hear::is_only_side_word(&self.who) {
+            if self.role.is_none() {
+                self.role = match hear::side_word_of(&self.who) {
+                    Some("buyer") => Some(Role::Buyer),
+                    Some("seller") => Some(Role::Seller),
+                    _ => None,
+                };
+            }
+            self.who.clear();
         }
         // "bijli ka bill": a head of expense and no name is a shop expense, whatever else is missing.
         if self.kind == Kind::Unnamed
@@ -492,8 +503,229 @@ impl Frame {
         {
             self.kind = Kind::Phal;
         }
+        // "pump wala bagh band kar do" with no step in the call: his words close the garden (RU-G16).
+        if alone
+            && self.step == Step::None
+            && self.direction == Direction::None
+            && self.amount.is_empty()
+            && hear::says_garden_close(question)
+        {
+            self.step = Step::Close;
+            self.kind = Kind::Bagh;
+        }
+        // A whole sentence sent as the garden's name is no name (RU-G20).
+        if matches!(self.kind, Kind::Bagh | Kind::Safar)
+            && !matches!(self.step, Step::None | Step::New)
+            && let Some(name) = hear::name_in_a_sentence(&self.who)
+        {
+            self.who = name;
+        }
+        if alone {
+            self.hold_to_the_advance(question);
+        }
+        // He typed the kind and the model sent none, or one his words do not say: his word is the
+        // kind. "karim ki peshgi 18000" is an advance, never a payment (PRD FR-17.13). Only for a
+        // message of one new entry.
+        if alone
+            && self.kind == Kind::Unnamed
+            && self.step == Step::None
+            && self.entry.is_empty()
+            && !hear::says_separate(question)
+        {
+            self.take_the_typed_kind(question);
+        }
         self
     }
+
+    /// True when his words say this kind, with the way the money went. A kind that moves no money
+    /// needs no word.
+    fn says_kind(&self, kind: Kind, question: &str) -> bool {
+        match kind {
+            Kind::AlagKhata => hear::says_separate(question),
+            // "wasooliyan: arshad ko 2000" stays a payment he is asked about: it goes against its
+            // header.
+            Kind::Adaigi => {
+                (hear::says_payment(question) && self.direction != Direction::Took)
+                    || (self.direction == Direction::Gave && hear::says_receipt(question))
+            }
+            Kind::Wasooli => self.direction != Direction::Gave && hear::says_receipt(question),
+            Kind::Peshgi => hear::says_advance(question),
+            // "bijli bill 800": a bill and a head of expense are a خرچہ without the word. A head
+            // does not outweigh another kind he typed.
+            Kind::Kharcha => {
+                hear::says_expense(question)
+                    || hear::says_bill(question)
+                    || (self.words.iter().any(|(key, _)| key == "head")
+                        && money_kinds(question)
+                            .iter()
+                            .all(|k| matches!(k, Kind::Kharcha | Kind::Adaigi)))
+            }
+            Kind::Udhar => hear::says_lent(question),
+            Kind::Sarmaya => hear::says_capital(question),
+            // A garden or a trip with a step is what the step says.
+            Kind::Bagh => self.step != Step::None || hear::says_garden(question),
+            Kind::Safar => self.step != Step::None || hear::says_trip(question),
+            _ => true,
+        }
+    }
+
+    /// PRD FR-15.7: an advance is made only with پیشگی, so when he writes it and money goes out, it is
+    /// a پیشگی ("salim ko peshgi wali adaigi 5000"), whatever kind the model gave. "peshgi aur
+    /// adaigi" names two things and is asked. Money coming in stays with the rules of a return.
+    fn hold_to_the_advance(&mut self, question: &str) {
+        if self.step != Step::None
+            || !self.entry.is_empty()
+            || self.direction == Direction::Took
+            || !matches!(self.kind, Kind::Unnamed | Kind::Adaigi | Kind::Peshgi)
+            || !says_an_advance(question)
+            || hear::says_receipt(question)
+            || turns_it_down(question)
+        {
+            return;
+        }
+        if joins_two_entries(question) {
+            self.kind = Kind::Unnamed;
+            self.direction = Direction::None;
+        } else if self.kind == Kind::Adaigi || names_a_payment(question) {
+            self.kind = Kind::Peshgi;
+            self.typed = true;
+        }
+    }
+
+    /// The kind from the words he typed: one kind of money, or a garden or a trip. When his word
+    /// goes against the way of the money, or two kinds clash, the type is asked.
+    fn take_the_typed_kind(&mut self, question: &str) {
+        let named = money_kinds(question);
+        self.typed = true;
+        let place = match (hear::says_garden(question), hear::says_trip(question)) {
+            (true, false) => Some(Kind::Bagh),
+            (false, true) => Some(Kind::Safar),
+            _ => None,
+        };
+        match (named.as_slice(), place) {
+            ([kind], None) if self.says_kind(*kind, question) => self.kind = *kind,
+            // "akram ne 5000 adaigi ki": money that came in is left to who he is.
+            ([Kind::Adaigi], None) if self.direction == Direction::Took => {}
+            ([_], None) => self.direction = Direction::None,
+            // "salim ko peshgi de do safar se pehle": with a name, his word is the kind.
+            ([kind @ (Kind::Peshgi | Kind::Udhar)], Some(_)) if !self.who.is_empty() => {
+                self.kind = *kind;
+            }
+            ([Kind::Kharcha], Some(place)) if !self.who.is_empty() => {
+                self.kind = place;
+                self.step = Step::Cost;
+            }
+            // With a name, the name may be a party: a bare "bagh" does not pick the garden.
+            ([], Some(place)) if self.who.is_empty() => self.kind = place,
+            // Two words that say one thing ("peshgi wali adaigi", "udhar wasool") are left to the
+            // rules of who he is and which way the money went.
+            (
+                []
+                | [Kind::Wasooli, Kind::Peshgi | Kind::Udhar | Kind::Sarmaya]
+                | [
+                    Kind::Adaigi,
+                    Kind::Peshgi | Kind::Kharcha | Kind::Udhar | Kind::Sarmaya,
+                ],
+                _,
+            ) => {}
+            (_, None) => self.direction = Direction::None,
+            _ => {}
+        }
+    }
+}
+
+/// True when he names a payment as a kind ("adaigi", "payment"). "ada kiye", "pay kar do" are only
+/// verbs: "akram ne 5000 ada kiye" is money that came in.
+fn names_a_payment(question: &str) -> bool {
+    let without_verbs: Vec<&str> = question
+        .split_whitespace()
+        .filter(|word| {
+            let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+            !["ada", "pay", "paid", "\u{627}\u{62f}\u{627}"]
+                .iter()
+                .any(|verb| word.eq_ignore_ascii_case(verb))
+        })
+        .collect();
+    hear::says_payment(&without_verbs.join(" "))
+}
+
+/// The words of a message, without the marks around them.
+fn bare_words(question: &str) -> Vec<&str> {
+    question
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .collect()
+}
+
+/// True when he says پیشگی and does not deny it: "peshgi nahi, adaigi" says none.
+fn says_an_advance(question: &str) -> bool {
+    let words = bare_words(question);
+    words.iter().enumerate().any(|(at, word)| {
+        hear::says_advance(word)
+            && !words
+                .get(at.saturating_add(1))
+                .is_some_and(|next| is_a_no(next))
+    })
+}
+
+fn is_a_no(word: &str) -> bool {
+    [
+        "nahi",
+        "nahin",
+        "nhi",
+        "na",
+        "mat",
+        "\u{646}\u{6c1}\u{6cc}\u{6ba}",
+        "\u{646}\u{6c1}",
+        "\u{645}\u{62a}",
+    ]
+    .iter()
+    .any(|no| word.eq_ignore_ascii_case(no))
+}
+
+/// True when his پیشگی is not what this entry is: turned down ("peshgi wali nahi"), put aside
+/// ("peshgi ki jagah") or cut off first ("peshgi kaat kar baqi adaigi"). The model's kind stays.
+fn turns_it_down(question: &str) -> bool {
+    hear::says_cut(question)
+        || bare_words(question).iter().any(|word| {
+            is_a_no(word)
+                || ["jagah", "bajaye", "bajaey"]
+                    .iter()
+                    .any(|instead| word.eq_ignore_ascii_case(instead))
+        })
+}
+
+/// "peshgi aur adaigi likh do": two entries named together, not one kind.
+fn joins_two_entries(question: &str) -> bool {
+    let words = bare_words(question);
+    let advance = words.iter().position(|word| hear::says_advance(word));
+    let payment = words.iter().position(|word| names_a_payment(word));
+    let (Some(advance), Some(payment)) = (advance, payment) else {
+        return false;
+    };
+    words
+        .get(advance.min(payment)..advance.max(payment))
+        .is_some_and(|between| {
+            between
+                .iter()
+                .any(|word| matches!(*word, "aur" | "or" | "\u{627}\u{648}\u{631}"))
+        })
+}
+
+/// The kinds of money his words name, each once, in this order. A word of a return ("wapas") names
+/// no kind.
+fn money_kinds(question: &str) -> Vec<Kind> {
+    [
+        (Kind::Wasooli, hear::says_receipt(question)),
+        (Kind::Adaigi, names_a_payment(question)),
+        (Kind::Peshgi, says_an_advance(question)),
+        (Kind::Kharcha, hear::says_expense(question)),
+        (Kind::Udhar, hear::says_lent(question)),
+        (Kind::Sarmaya, hear::says_capital(question)),
+    ]
+    .into_iter()
+    .filter_map(|(kind, said)| said.then_some(kind))
+    .collect()
 }
 
 /// The frames of a call, or `None` when it holds no entry or more than a message may.
@@ -511,6 +743,7 @@ pub(super) fn frames_of(args: &Value, question: &str) -> Option<Vec<Frame>> {
                 .split_second_amount()
         })
         .collect();
+    drop_borrowed_amounts(&mut frames);
     // A frame with nothing in it beside others holds nothing: what he said is in the others.
     if frames.iter().any(|frame| !frame.is_blank()) {
         frames.retain(|frame| !frame.is_blank());
@@ -530,7 +763,10 @@ pub(super) fn frames_of(args: &Value, question: &str) -> Option<Vec<Frame>> {
             || !f.entry.is_empty()
             || !with_amount.contains(&(f.who.to_lowercase(), f.kind, f.direction))
     });
-    fold_trip_freight(&mut frames);
+    fold_trip_freight(&mut frames, question);
+    drop_second_use_of_a_number(&mut frames, question);
+    drop_repeated_venture_rows(&mut frames);
+    drop_nameless_twins(&mut frames);
     // "3000 nahi 4000": the number he took back is no amount, the next one is (G4).
     let back = hear::taken_back(question);
     for frame in &mut frames {
@@ -575,41 +811,304 @@ pub(super) fn frames_of(args: &Value, question: &str) -> Option<Vec<Frame>> {
     Some(frames)
 }
 
+/// The words under which the model may send the name of a new list record of a kind, `None` for a
+/// kind that is no list record.
+fn name_keys(kind: Kind) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        Kind::Item => &["item", "name"],
+        Kind::Packing => &["packing", "name"],
+        Kind::City => &["city", "name"],
+        Kind::Store => &["store", "name"],
+        Kind::ExpenseHead => &["head", "expense_head", "name"],
+        Kind::Adda => &["adda", "name"],
+        Kind::Marka => &["marka", "name"],
+        Kind::Narration => &["narration", "name"],
+        Kind::Staff => &["staff", "name"],
+        Kind::AgentShop => &["agent_shop", "shop", "name"],
+        _ => return None,
+    })
+}
+
+/// True when two words are the same, whatever the case of the letters.
+fn same_text(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.to_lowercase()
+}
+
+/// The value of the words under these keys, when they all give the same one.
+fn one_value(words: &[(String, String)], keys: &[&str]) -> Option<String> {
+    let mut values = words
+        .iter()
+        .filter(|(key, _)| keys.contains(&key.as_str()))
+        .map(|(_, value)| value);
+    let first = values.next()?;
+    values
+        .all(|value| same_text(value, first))
+        .then(|| first.clone())
+}
+
+/// One number has one use (plan 114 M15): a bare row (no name, no word, no other kind) that holds a
+/// mention another row holds, in its amount or a word, is dropped. The same amount said for two
+/// names is two mentions and stays two cards.
+fn drop_nameless_twins(frames: &mut Vec<Frame>) {
+    let adds_nothing = |bare: &Frame, other: &Frame| {
+        bare.who.is_empty()
+            && (bare.amount == other.amount
+                || other.words.iter().any(|(_, value)| *value == bare.amount))
+            && bare.words.is_empty()
+            && bare.date.is_empty()
+            && bare.entry.is_empty()
+            && (bare.kind == Kind::Unnamed || bare.kind == other.kind)
+            && (bare.direction == Direction::None || bare.direction == other.direction)
+            && (bare.step == Step::None || bare.step == other.step)
+    };
+    let mut at = 0;
+    while at < frames.len() {
+        let twin = frames.get(at).is_some_and(|bare| {
+            bare.amount.starts_with("q.n")
+                && frames
+                    .iter()
+                    .enumerate()
+                    .any(|(there, other)| there != at && adds_nothing(bare, other))
+        });
+        if twin {
+            frames.remove(at);
+        } else {
+            at = at.saturating_add(1);
+        }
+    }
+}
+
+/// A word "amount" that names another entry's amount says nothing of this one (BK-G04).
+fn drop_borrowed_amounts(frames: &mut [Frame]) {
+    let amounts: Vec<String> = frames.iter().map(|f| f.amount.clone()).collect();
+    for (at, frame) in frames.iter_mut().enumerate() {
+        let own = frame.amount.clone();
+        frame.words.retain(|(key, value)| {
+            key != "amount"
+                || own.is_empty()
+                || *value == own
+                || !amounts
+                    .iter()
+                    .enumerate()
+                    .any(|(other, amount)| other != at && amount == value)
+        });
+    }
+}
+
 /// "safar pe 20 peti seb liye 1500 rate kiraya 2000": the model made a second entry for the freight,
 /// a cost of the trip with the reason "kiraya". The purchase has a freight box: the amount goes
 /// there, and no second entry is made (T11).
-fn fold_trip_freight(frames: &mut Vec<Frame>) {
-    let freight = |f: &Frame| {
-        f.kind == Kind::Safar
-            && f.step == Step::Cost
-            && !f.amount.is_empty()
-            && f.words.iter().any(|(_, value)| hear::says_freight(value))
-    };
-    let buys = |f: &Frame| {
-        f.kind == Kind::Safar
-            && f.step == Step::Purchase
-            && !f
-                .words
-                .iter()
-                .any(|(key, _)| key == "kiraya" || key == "freight")
-    };
-    if frames.len() != 2 {
-        return;
-    }
-    let (Some(cost), Some(buy)) = (
-        frames.iter().position(freight),
-        frames.iter().position(buys),
-    ) else {
+fn fold_trip_freight(frames: &mut Vec<Frame>, question: &str) {
+    let is_venture = |f: &Frame| matches!(f.kind, Kind::Safar | Kind::Bagh);
+    let cost = |f: &Frame| is_venture(f) && f.step == Step::Cost && !f.amount.is_empty();
+    let buys = |f: &Frame| is_venture(f) && matches!(f.step, Step::Purchase | Step::Arrival);
+    let Some(buy) = frames.iter().position(buys) else {
         return;
     };
-    let amount = frames
-        .get(cost)
-        .map(|f| f.amount.clone())
-        .unwrap_or_default();
-    if let Some(buying) = frames.get_mut(buy) {
+    let held = frames.get(buy).and_then(|f| {
+        f.words
+            .iter()
+            .find(|(key, _)| key == "kiraya" || key == "freight")
+            .map(|(_, value)| value.clone())
+    });
+    // The mention of the freight his words name, when its number is said only once.
+    let numbers = figures::question_numbers(question);
+    let said = hear::freight_of(question, DraftAction::TripPurchase).and_then(|freight| {
+        let mut places = numbers
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.number.to_string() == freight);
+        let (at, _) = places.next()?;
+        places
+            .next()
+            .is_none()
+            .then(|| format!("q.n{}", at.saturating_add(1)))
+    });
+    // A cost that is the freight's own mention is no second entry, whatever it calls itself. With
+    // no freight yet, a cost of two rows that says it is the freight is it too.
+    let two = frames.len() == 2;
+    let is_the_freight = |f: &Frame| {
+        cost(f)
+            && (held.as_ref() == Some(&f.amount)
+                || said.as_ref() == Some(&f.amount)
+                || hear::is_only_freight(question, &f.amount)
+                || (two && held.is_none() && f.words.iter().any(|(_, v)| hear::says_freight(v))))
+    };
+    let Some(at) = frames.iter().position(is_the_freight) else {
+        return;
+    };
+    let amount = frames.get(at).map(|f| f.amount.clone()).unwrap_or_default();
+    if held.is_none()
+        && let Some(buying) = frames.get_mut(buy)
+    {
         buying.words.push(("kiraya".to_owned(), amount));
     }
-    frames.remove(cost);
+    // One freight is one use: every row that is it goes, not only the first.
+    frames.retain(|f| !is_the_freight(f));
+}
+
+/// One number, one use (plan 114 W9): in a trip or a garden, a row with no name is a second use of
+/// a number when an earlier row of the message already uses its place ("q.n3"), or when it is the
+/// place of the freight that the purchase of the message takes into its own box. "safar pe 30 peti
+/// saib 900 rate kharide, kiraya 1500": the model sent the purchase and a bare row of 1500, and the
+/// 1500 became the freight and also a second, queued entry. The same value said twice has two
+/// places and stays two rows ("kiraya 1500, mazdoori 1500"). It fails closed (money review 8):
+/// - the freight rule works only for a value said once in the message, because the freight is
+///   found by its value;
+/// - a row that gives its own reason, said in the message ("mazdoori" beside "kiraya"), is a second
+///   cost with its own words, not a repeat, even at the same place ("kiraya aur mazdoori dono 800").
+///   It is kept with its amount empty, so it asks: the one number is never filled into two entries;
+/// - a row with a name or an entry word is never dropped.
+fn drop_second_use_of_a_number(frames: &mut Vec<Frame>, question: &str) {
+    let is_venture = |f: &Frame| matches!(f.kind, Kind::Safar | Kind::Bagh);
+    // A row with only an amount in it: no name, no kind, no step, no word of its own.
+    let is_bare = |f: &Frame| {
+        f.kind == Kind::Unnamed
+            && f.step == Step::None
+            && f.who.is_empty()
+            && f.entry.is_empty()
+            && f.direction == Direction::None
+            && f.words.iter().all(|(key, _)| key == "date")
+    };
+    let place_of = |f: &Frame| {
+        f.amount
+            .strip_prefix("q.n")
+            .and_then(|d| d.parse::<usize>().ok())
+    };
+    if !frames.iter().any(is_venture) {
+        return;
+    }
+    let numbers = figures::question_numbers(question);
+    // The places (from 0) of the numbers that his words give to a freight, when the value is said once.
+    // The places that the purchase itself uses as a quantity or a rate: the words of a freight may
+    // reach them ("saib at 900, freight 1500"), but they are no freight.
+    let own: Vec<usize> = frames
+        .iter()
+        .filter(|f| is_venture(f))
+        .flat_map(|f| f.words.iter())
+        .filter(|(key, _)| {
+            matches!(
+                key.as_str(),
+                "qty" | "rate" | "weight" | "other_qty" | "price"
+            )
+        })
+        .filter_map(|(_, value)| value.strip_prefix("q.n")?.parse::<usize>().ok())
+        .map(|place| place.saturating_sub(1))
+        .collect();
+    let claimed: Vec<usize> = hear::freight_places(question)
+        .into_iter()
+        .filter(|place| !own.contains(place))
+        .collect();
+    // The part of his words (cut at commas) that each number is in.
+    let mut part_of: Vec<usize> = Vec::new();
+    for (at_part, tokens) in hear::parts_of(&hear::ascii_digits(question))
+        .into_iter()
+        .map(hear::tokens)
+        .enumerate()
+    {
+        for token in &tokens {
+            if hear::has_digit(&token.raw) {
+                part_of.push(at_part);
+            }
+        }
+    }
+    // One freight phrase ("kiraya 2 trolley 1500") may claim two numbers, but only in one part. Two
+    // parts that each claim a number ("wapsi ka kiraya 800, jaane ka kiraya 1500") are two freights:
+    // which one the freight box takes is not clear, so no row is called a repeat of it.
+    let one_phrase = part_of.len() == numbers.len()
+        && claimed.iter().all(|place| {
+            part_of.get(*place) == claimed.first().and_then(|first| part_of.get(*first))
+        });
+    let freight: Vec<usize> = claimed
+        .iter()
+        .copied()
+        .filter(|place| {
+            numbers
+                .get(*place)
+                .is_some_and(|n| numbers.iter().filter(|m| m.number == n.number).count() == 1)
+        })
+        .filter(|_| one_phrase)
+        .collect();
+    let said = question.to_lowercase();
+    let mut at = 0;
+    while at < frames.len() {
+        let mut shared_with_a_reason = false;
+        let repeats = frames.get(at).is_some_and(|row| {
+            let Some(place) = place_of(row) else {
+                return false;
+            };
+            if !(is_venture(row) || is_bare(row)) || !row.who.is_empty() || !row.entry.is_empty() {
+                return false;
+            }
+            let here = format!("q.n{place}");
+            let sharing: Vec<&Frame> = frames
+                .iter()
+                .take(at)
+                .filter(|before| {
+                    (is_venture(before) || is_bare(before))
+                        && (before.amount == here
+                            || before
+                                .words
+                                .iter()
+                                .any(|(key, value)| key != "date" && *value == here))
+                })
+                .collect();
+            // A reason of its own, said in the message and not given by the rows before it.
+            let own_reason = row.words.iter().any(|(key, value)| {
+                key != "date"
+                    && !value.starts_with("q.n")
+                    && value.chars().count() >= 3
+                    && said.contains(&value.to_lowercase())
+                    && !sharing
+                        .iter()
+                        .any(|before| before.words.iter().any(|(_, v)| v == value))
+            });
+            shared_with_a_reason = !sharing.is_empty() && own_reason;
+            let used_before = !sharing.is_empty() && !own_reason;
+            // The freight box of a purchase takes this number. A cost or a bare row of it is a second
+            // use. Without a purchase there is no such box: the cost is the entry.
+            let is_the_freight = matches!(row.step, Step::None | Step::Cost)
+                && !own_reason
+                && freight.contains(&place.saturating_sub(1))
+                && frames.iter().enumerate().any(|(other, f)| {
+                    other != at && is_venture(f) && matches!(f.step, Step::Purchase | Step::Arrival)
+                });
+            used_before || is_the_freight
+        });
+        if repeats {
+            frames.remove(at);
+        } else {
+            if shared_with_a_reason && let Some(row) = frames.get_mut(at) {
+                row.amount = String::new();
+            }
+            at = at.saturating_add(1);
+        }
+    }
+}
+
+/// One mention, one use: in a trip or a garden, a row that repeats an earlier row in everything (the
+/// same step, the same place of the amount, the same words) is the same thing said twice by the
+/// model, not a second entry. The amount is a place in his words ("q.n3"), so two rows with one
+/// place are one mention; the same number said twice has two places and stays two rows.
+fn drop_repeated_venture_rows(frames: &mut Vec<Frame>) {
+    let mut at = 0;
+    while at < frames.len() {
+        let repeats = frames.get(at).is_some_and(|row| {
+            matches!(row.kind, Kind::Safar | Kind::Bagh)
+                && row.amount.starts_with("q.n")
+                && frames.iter().take(at).any(|before| {
+                    Frame {
+                        typed: row.typed,
+                        ..before.clone()
+                    } == *row
+                })
+        });
+        if repeats {
+            frames.remove(at);
+        } else {
+            at = at.saturating_add(1);
+        }
+    }
 }
 
 /// The amount of a frame as a box takes it: the Owner's own number, never one the model made.
@@ -716,11 +1215,26 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
         put("date", &frame.date);
     }
     for (key, value) in &frame.words {
+        // A sale's "rate" with no rate word in his message is its total (RU-T12, RU-G20).
+        if matches!(key.as_str(), "rate" | "l1_rate")
+            && matches!(
+                action,
+                DraftAction::GardenOtherSale | DraftAction::TripOtherSale
+            )
+            && let Some(total) = hear::sale_total(env.question, action)
+            && find::owners_number(env, value).is_some_and(|n| n.number.to_string() == total)
+        {
+            put("amount", value);
+            continue;
+        }
         // "safar pe 30 peti saib 900 rate kharide, kiraya 1500": the model left the freight in a word
-        // called "amount", which a card of goods has no box for.
-        if key == "amount"
-            && !has("amount")
-            && hear::says_freight(env.question)
+        // called "amount" or "cost", which a card of goods has no box for. Only the freight's own
+        // number goes there ("30000 ke, kiraya baad mein" leaves the freight to be asked).
+        if matches!(key.as_str(), "amount" | "cost")
+            && !has(key)
+            && hear::freight_of(env.question, action).is_some_and(|freight| {
+                find::owners_number(env, value).is_some_and(|n| n.number.to_string() == freight)
+            })
             && let Some(home) = ["l1_freight", "freight"].into_iter().find(|k| has(k))
         {
             put(home, value);
@@ -737,6 +1251,21 @@ pub(super) fn boxes(env: &Env<'_>, frame: &Frame, action: DraftAction) -> Vec<(S
             // box that holds what he said ("qist" is what was paid now, "kiraya" is freight).
             put(home, value);
         }
+    }
+    // His words name the freight, wherever the model left it ("kiraya 2000").
+    if let Some(home) = ["l1_freight", "freight"].into_iter().find(|key| has(key))
+        && !out
+            .iter()
+            .any(|(k, v)| k == home && find::owners_number(env, v).is_some())
+        && let Some(freight) = hear::freight_of(env.question, action)
+        // A place of the number that no box holds yet, so one freight is never counted twice.
+        && let Some(path) = (1..=12).map(|n| format!("q.n{n}")).find(|p| {
+            find::owners_number(env, p).is_some_and(|q| q.number.to_string() == freight)
+                && !out.iter().any(|(_, v)| v == p)
+        })
+    {
+        out.retain(|(k, _)| k != home);
+        out.push((home.to_owned(), path));
     }
     // A pack word right after the quantity ("40 peti kela safar pe kharida 900 wala") is the
     // packing the model left out: the app reads it from the words.
@@ -780,6 +1309,11 @@ fn homes_of(key: &str) -> &'static [&'static str] {
         "city" | "shop_name" | "dukan" | "to_shop" => &["shop", "market"],
         // "ans alag khate main 10000 aaye kiraye ke": a head of a card with no head is its reason.
         "reason_text" | "why" | "wajah" | "head" | "item" => &["reason"],
+        // "ghar ke kharche ke liye": the model calls the reason "for" or "purpose" (RU-A01, RU-K15).
+        // A card with a box of that name keeps it: a fruit card's "for" is a partner or guests.
+        "for" | "purpose" | "ke_liye" | "note" | "detail" | "details" | "description" => {
+            &["reason"]
+        }
         "adda" | "mandi" | "place" | "city_market" => &["market"],
         _ => &[],
     }
@@ -1202,5 +1736,74 @@ mod tests {
         )
         .unwrap();
         assert_eq!(frames.len(), 1, "{frames:?}");
+    }
+
+    /// One number has one use (plan 114): a cost that is the freight's own mention is no second
+    /// entry, with or without a freight word, and a bare row that repeats a mention is dropped.
+    #[test]
+    fn a_number_used_twice_makes_one_entry() {
+        let row = |who: &str, amount: &str, kind: &str, step: &str| {
+            let mut said = frame(who, amount, kind);
+            said["step"] = json!(step);
+            said
+        };
+        let made = |rows: Vec<Value>, text: &str| {
+            frames_of(&json!({"entries": rows}), text).expect("frames")
+        };
+        let text = "safar pe 20 peti seb liye 1500 rate, kiraya 2000";
+        let mut buy = row("", "", "safar", "purchase");
+        buy["words"] = json!([{"key": "kiraya", "value": "q.n3"}]);
+        for held in [buy, row("", "", "safar", "purchase")] {
+            let got = made(vec![held, row("", "q.n3", "safar", "cost")], text);
+            assert_eq!(got.len(), 1, "{got:#?}");
+            let freight = ("kiraya".to_owned(), "q.n3".to_owned());
+            assert!(got[0].words.contains(&freight), "{got:#?}");
+        }
+        // Every row that is the one freight goes, not only the first, and a row that repeats an
+        // earlier one in everything is the same mention said twice.
+        let got = made(
+            vec![
+                row("", "", "safar", "purchase"),
+                row("", "q.n3", "safar", "cost"),
+                row("", "q.n3", "safar", "cost"),
+                row("", "q.n3", "safar", "cost"),
+            ],
+            text,
+        );
+        assert_eq!(got.len(), 1, "{got:#?}");
+        let got = made(
+            vec![
+                row("", "", "safar", "purchase"),
+                row("", "q.n1", "safar", "sale"),
+                row("", "q.n1", "safar", "sale"),
+                row("", "q.n2", "safar", "sale"),
+            ],
+            text,
+        );
+        assert_eq!(got.len(), 3, "{got:#?}");
+        // A cost of another number stays.
+        let other = "safar pe 20 peti seb liye 1500 rate, kiraya 2000, mazdoori 700";
+        let got = made(
+            vec![
+                row("", "", "safar", "purchase"),
+                row("", "q.n4", "safar", "cost"),
+            ],
+            other,
+        );
+        assert_eq!(got.len(), 2, "{got:#?}");
+
+        let got = made(
+            vec![row("akram", "q.n1", "wasooli", ""), row("", "q.n1", "", "")],
+            "akram se 5000 wasooli",
+        );
+        assert_eq!(got.len(), 1, "{got:#?}");
+        let got = made(
+            vec![
+                row("akram", "q.n1", "wasooli", ""),
+                row("ans", "q.n2", "wasooli", ""),
+            ],
+            "akram se 5000, ans se 5000 wasooli",
+        );
+        assert_eq!(got.len(), 2, "{got:#?}");
     }
 }

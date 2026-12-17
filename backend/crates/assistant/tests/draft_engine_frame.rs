@@ -142,7 +142,6 @@ fn a_write_the_reader_does_not_understand_goes_to_the_model() {
     for text in [
         "akram sahab se 6000 ugrahi",
         "akram sarmaya jama",
-        "arshad ki 17000 peshgi 18000 kar do",
         "عثمان نے گھر کے خرچ کے لیے 15 ہزار لیے",
         "safar ka 10 peti malta 18000 mein lahore wali dukan pe becha",
         "bagh wala maal mandi mein bech diya 5 peti 6000",
@@ -576,6 +575,16 @@ fn a_word_of_pay_changes_the_default_way_of_a_return_to_salary() {
 }
 
 /// A model reply that calls `prepare_entry` with these frames.
+/// A reply of the model in words only.
+fn text_reply() -> Value {
+    json!({
+        "model": "openai/gpt-6-luna",
+        "choices": [{"finish_reason": "stop", "message": {"role": "assistant",
+            "content": "-"}}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+    })
+}
+
 fn heard(frames: &[Value]) -> Value {
     json!({
         "model": "openai/gpt-6-luna",
@@ -636,7 +645,7 @@ fn a_number_he_took_back_is_no_amount_and_the_next_one_is() {
 fn an_amount_in_no_entry_sends_the_model_back() {
     let h = model_books();
     // An amount in no box and no line given back is refused: the model is told once.
-    let text = "akram ko 5000 diye 3000 baad mein";
+    let text = "akram ko 5000 diye 3000 bhi";
     let (reply, requests) = h.ask(
         text,
         None,
@@ -650,6 +659,25 @@ fn an_amount_in_no_entry_sends_the_model_back() {
     );
     assert_eq!(requests.len(), 2, "the model was told once: {reply:#?}");
     assert!(requests[1].to_string().contains("3000"), "{}", requests[1]);
+    // Money he says is for later is no entry: "3000 baad mein" is a part not done, so the message
+    // is a mixed one and gets no card, not even for the 5,000 (lead, plan B). The model answers in
+    // words.
+    let (reply, _) = h.ask(
+        "akram ko 5000 diye 3000 baad mein",
+        None,
+        vec![
+            heard(&[frame("akram", "q.n1", "gave", "")]),
+            heard(&[
+                frame("akram", "q.n1", "gave", ""),
+                frame("akram", "q.n2", "gave", ""),
+            ]),
+            text_reply(),
+        ],
+    );
+    assert!(
+        reply.draft.is_none() && reply.list.is_none(),
+        "no card for a part that is for later: {reply:#?}"
+    );
     // A line of the message the model left out is given back to the owner, not lost: the list
     // holds the row and the line, and the model is not called again.
     let text = "akram ko 5000 diye aur arshad ko 3000 diye";

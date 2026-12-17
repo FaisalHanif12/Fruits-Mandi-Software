@@ -120,9 +120,9 @@ fn umars_two_messages() {
             ("opening_amount", "q.n1"),
         ],
     );
-    // Only the side is asked, with the amount.
-    assert_new_buyer(&card, "20000", "", UMAR);
-    assert_eq!(card.missing, vec!["opening_side"], "{card:#?}");
+    // Nothing is asked: a new buyer's amount is what he owes (PRD FR-7.98 v1.79).
+    assert_new_buyer(&card, "20000", "dr", UMAR);
+    assert!(card.missing.is_empty(), "{card:#?}");
 
     let h = ready();
     let second = read_alone(&h, "khata add krdo");
@@ -227,17 +227,20 @@ fn every_way_of_saying_an_amount_is_read_from_the_message() {
                 ("opening_amount", "q.n1"),
             ],
         );
-        assert_new_buyer(&card, amount, "", &text);
+        // PRD v1.79: a new buyer's amount is what he owes.
+        assert_new_buyer(&card, amount, "dr", &text);
     }
 }
 
-/// W7: the side is the app's reading of the words, never the model's guess.
+/// W7: the side is the app's reading of the words, never the model's guess. With no word of a side
+/// it follows the role (PRD FR-7.98 v1.79).
 #[test]
 fn the_side_comes_only_from_the_words() {
     let cases = [
-        ("boon gahak ka khata banao 5000", ""),
-        ("boon gahak ka khata banao opening 5000", ""),
-        ("boon gahak ka khata banao 5000 purana", ""),
+        // With no word of a side the role gives it: "dr" for a buyer (PRD v1.79).
+        ("boon gahak ka khata banao 5000", "dr"),
+        ("boon gahak ka khata banao opening 5000", "dr"),
+        ("boon gahak ka khata banao 5000 purana", "dr"),
         ("boon gahak ka khata banao us ne 5000 dene hain", "dr"),
         ("boon gahak ka khata banao usne 5000 dene hain", "dr"),
         ("boon gahak ka khata banao 5000 lene hain", "dr"),
@@ -254,8 +257,8 @@ fn the_side_comes_only_from_the_words() {
         ("boon gahak ka khata banao 5000 us ke hain", "cr"),
         ("boon gahak ka khata banao us ko 5000 dene hain", "cr"),
         ("boon gahak ka khata banao 5000 jama", "cr"),
-        ("boon gahak ka khata banao lene dene ke 5000", ""),
-        ("boon gahak ka khata banao dene wale 5000", ""),
+        ("boon gahak ka khata banao lene dene ke 5000", "dr"),
+        ("boon gahak ka khata banao dene wale 5000", "dr"),
     ];
     let h = ready();
     for (text, side) in cases {
@@ -272,6 +275,32 @@ fn the_side_comes_only_from_the_words() {
         );
         assert_new_buyer(&card, "5000", side, text);
     }
+    // The model's guess is ignored for both roles (PRD v1.79). A new buyer, guessed "cr":
+    let text = "boon gahak ka khata banao 5000";
+    let card = read_by_model(
+        &h,
+        text,
+        &[
+            ("kind", "buyer"),
+            ("name_en", "boon"),
+            ("opening_amount", "q.n1"),
+            ("opening_side", "cr"),
+        ],
+    );
+    assert_new_buyer(&card, "5000", "dr", text);
+    // A seller's amount is what we owe, whatever side the model guesses.
+    let text = "boon beopari ka khata banao 5000";
+    let card = read_by_model(
+        &h,
+        text,
+        &[
+            ("kind", "seller"),
+            ("name_en", "boon"),
+            ("opening_amount", "q.n1"),
+            ("opening_side", "dr"),
+        ],
+    );
+    assert_eq!(field(&card, "opening_side"), "cr", "{card:#?}");
 }
 
 /// Long sentences, as Umar types them: each goes to the model once and opens the right card.
@@ -306,7 +335,8 @@ fn long_account_sentences_are_read_by_the_model_and_checked() {
             text,
             &[("kind", "buyer"), name, ("opening_amount", "q.n1")],
         );
-        assert_new_buyer(&card, "20000", "", text);
+        // PRD v1.79: a new buyer's amount is what he owes.
+        assert_new_buyer(&card, "20000", "dr", text);
     }
 }
 

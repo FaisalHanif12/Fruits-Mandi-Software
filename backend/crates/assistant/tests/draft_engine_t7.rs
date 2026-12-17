@@ -391,67 +391,46 @@ fn a_new_account_asks_each_thing_once_and_by_name() {
     assert!(ready.missing.is_empty(), "{ready:#?}");
 }
 
-/// Plan 114 W7: an opening amount that was given is filled, and the one question left is its side,
-/// with no "no opening balance" button. The side is never guessed.
+/// Plan 114 W7 and PRD FR-7.98 (v1.79, Umar 17-12-2026): an opening amount given with a new account
+/// is filled, and its side follows the role: بنام for a گاہک, جمع for a بیوپاری. The side is not
+/// asked, so the card is ready at once.
 #[test]
-fn a_new_account_with_an_amount_asks_only_its_side() {
-    let h = ready();
-    let (reply, _) = h.ask(
-        "Boon naam ka naya gahak khata banao 20000",
-        None,
-        vec![prepare(
-            "account",
-            &[
-                ("kind", "buyer"),
-                ("name_en", "Boon"),
-                ("opening_amount", "q.n1"),
-            ],
-        )],
-    );
-    let card = reply.draft.as_ref().expect("a new account card");
-    assert_eq!(boxed(card, "kind").0, "buyer", "{card:#?}");
-    assert_eq!(boxed(card, "name_en").0, "Boon", "{card:#?}");
-    assert_eq!(boxed(card, "opening_amount").0, "20000", "{card:#?}");
-    assert_eq!(boxed(card, "opening_side").0, "", "{card:#?}");
-    let questions: Vec<(&str, &str)> = card
-        .questions
-        .iter()
-        .map(|q| (q.key.as_str(), q.ask.as_str()))
-        .collect();
-    assert_eq!(questions, [("opening_side", "assistant-ask-opening-side")]);
-    let values: Vec<&str> = card.questions[0]
-        .choices
-        .iter()
-        .map(|c| c.value.as_str())
-        .collect();
-    assert_eq!(values, ["dr", "cr"]);
-    // "koi nahi" would throw the 20,000 away: it is no answer, and nothing changes.
-    let client = RecordedClient::new(Vec::new());
-    let emit = |_: AssistantStep| {};
-    let refused = engine::answer(
-        &h.deps(&client, &emit),
-        &AssistantDraftAnswerInput {
-            conversation_id: reply.conversation_id.clone(),
-            draft_id: card.draft_id.clone(),
-            key: "opening_side".to_owned(),
-            text: Some("koi nahi".to_owned()),
-            choice: None,
-        },
-    );
-    assert!(
-        matches!(refused, Err(ServiceError::Rejected(_))),
-        "{refused:?}"
-    );
-    let card_after = answer_box(
-        &h,
-        &reply.conversation_id,
-        &card.draft_id,
-        "opening_side",
-        None,
-        Some("dr"),
-    );
-    assert_eq!(boxed(&card_after, "opening_amount").0, "20000");
-    assert!(card_after.missing.is_empty(), "{:?}", card_after.missing);
+fn a_new_account_with_an_amount_gets_its_side_from_the_role() {
+    for (message, kind, name, side) in [
+        (
+            "Boon naam ka naya gahak khata banao 20000",
+            "buyer",
+            "Boon",
+            "dr",
+        ),
+        (
+            "Bela naam ka naya beopari khata banao 20000",
+            "seller",
+            "Bela",
+            "cr",
+        ),
+    ] {
+        let h = ready();
+        let (reply, _) = h.ask(
+            message,
+            None,
+            vec![prepare(
+                "account",
+                &[
+                    ("kind", kind),
+                    ("name_en", name),
+                    ("opening_amount", "q.n1"),
+                ],
+            )],
+        );
+        let card = reply.draft.as_ref().expect("a new account card");
+        assert_eq!(boxed(card, "kind").0, kind, "{card:#?}");
+        assert_eq!(boxed(card, "name_en").0, name, "{card:#?}");
+        assert_eq!(boxed(card, "opening_amount").0, "20000", "{card:#?}");
+        assert_eq!(boxed(card, "opening_side").0, side, "{card:#?}");
+        assert!(card.questions.is_empty(), "{card:#?}");
+        assert!(card.missing.is_empty(), "{:?}", card.missing);
+    }
 }
 
 #[test]

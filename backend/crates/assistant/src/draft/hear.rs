@@ -148,8 +148,9 @@ mod more;
 mod ventures;
 
 pub use guards::{
-    asks_how_much, forbids_the_cut, role_after_take_back, says_fruit_taken, says_not_done,
-    taken_back, without_take_back,
+    Never, asks_how_much, done_numbers, forbids_the_cut, may_be_a_new_entry, never_of,
+    nothing_was_done, parts_are_unclear, pays_a_part, role_after_take_back, says_fruit_taken,
+    says_not_done, speaks_of_the_whole, taken_back, takes_off, without_take_back,
 };
 
 pub use edit::{
@@ -159,9 +160,11 @@ pub use edit::{
 };
 
 pub(in crate::draft) use ventures::{
-    LineWords, PartnerWords, VentureWords, is_only_venture_words, is_reason_noun, is_venture_noun,
-    names_a_venture, parse as parse_ventures, says_freight, says_goods_in, says_money_came,
-    says_paid_by, share_of, shares_choice, source_choice, takes_sources,
+    LineWords, PartnerWords, VentureWords, freight_of, freight_places, hold_to_words,
+    is_only_freight, is_only_venture_words, is_reason_noun, is_venture_noun, name_in_a_sentence,
+    names_a_venture, parse as parse_ventures, sale_total, says_freight, says_garden_close,
+    says_goods_in, says_money_came, says_paid_by, share_of, shares_choice, source_choice,
+    takes_sources,
 };
 
 pub(in crate::draft) use more::{general_sides, percent_text, says_a_sale, says_staff};
@@ -390,6 +393,14 @@ words!(
     happened_words,
     [
         "hui", "hue", "hua", "hoi", "hoe", "gaya", "gayi", "ہوئی", "ہوئے", "ہوا", "گیا", "گئی"
+    ]
+);
+// "wasool ho gaya", "diya ja chuka": the words after "ho" that make it "it happened".
+words!(
+    done_words,
+    [
+        "gaya", "gayi", "gaye", "gya", "gyi", "chuka", "chuki", "chuke", "گیا", "گئی", "گئے",
+        "چکا", "چکی", "چکے"
     ]
 );
 words!(
@@ -1776,6 +1787,14 @@ fn read_request(input: &str, as_new: bool) -> Option<Request> {
             continue;
         }
         let k = &t.key;
+        // "ans ka baqaya wasool ho gaya": this "ho" says it happened, it is no part of a name.
+        if (k == &key("ho") || k == &key("ہو"))
+            && toks
+                .get(at.saturating_add(1))
+                .is_some_and(|next| done_words().contains(&next.key))
+        {
+            continue;
+        }
         if matches!(intent, Intent::Account(_)) {
             if debit_words().contains(k) {
                 if debit_at(&toks, at) {
@@ -2110,20 +2129,14 @@ pub(super) fn opening_side_of(input: &str) -> Option<&'static str> {
 }
 
 /// The helper button the words ask for, or `None`. The amount itself is never read from these
-/// words: the screen's own read gives it, and the card marks it as a button (rule W7).
+/// words: the screen's own read gives it, and the card marks it as a button (rule W7). Only a sure
+/// form counts (`guards::whole_button`).
 ///
 /// Example: `button_of("pura bakaya")` is `Some(Full)`; `button_of("purana bill")` is
-/// `Some(Oldest)`.
+/// `Some(Oldest)`. "pura nahi aadha baqaya diya" is `None`: the app never works a half out.
 #[must_use]
 pub fn button_of(input: &str) -> Option<AmountButton> {
-    let toks = tokens(input);
-    if any(oldest_words(), &toks) && any(bill_words(), &toks) {
-        Some(AmountButton::Oldest)
-    } else if any(full_words(), &toks) && any(balance_words(), &toks) {
-        Some(AmountButton::Full)
-    } else {
-        None
-    }
+    guards::whole_button(input)
 }
 
 /// A correction of the open card, or `None` (rule W17). Questions and requests are not corrections.
@@ -2271,6 +2284,13 @@ mod tests {
 
     /// FR-7.94, WS28, WT07: "hui" and "gayi" say that a thing happened. That is a statement to write
     /// down, and a question still has its own word or its mark.
+    /// Plan 114 W28: "ho gaya" says the thing happened. The name is the only word left.
+    #[test]
+    fn ho_before_gaya_is_no_part_of_a_name() {
+        assert_eq!(heard("ans ka pura baqaya wasool ho gaya").words, ["ans"]);
+        assert_eq!(heard("انس سے 5000 وصولی ہو گئی").words, ["انس"]);
+    }
+
     #[test]
     fn a_thing_that_happened_is_a_statement_and_no_question() {
         let receipt = heard("akram se 2000 wasooli hui");
@@ -2462,6 +2482,10 @@ mod tests {
         assert_eq!(button_of("pura bakaya"), Some(AmountButton::Full));
         assert_eq!(button_of("purana bill"), Some(AmountButton::Oldest));
         assert_eq!(button_of("akram ka bakaya"), None);
+        // A half is never the whole balance, and no half is worked out (plan 114 W28).
+        assert_eq!(button_of("haroon ne pura nahi aadha baqaya diya"), None);
+        assert_eq!(button_of("full balance nahi half diya"), None);
+        assert_eq!(button_of("purana bill aadha diya"), None);
         let r = hear("akram se pura bakaya wasooli").unwrap();
         assert_eq!(r.intent, Intent::Receipt);
         assert_eq!(r.words, ["akram"]);

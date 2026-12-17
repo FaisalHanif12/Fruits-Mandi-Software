@@ -336,6 +336,28 @@ fn goods_named<'a>(all: &'a [Goods], words: &[String]) -> Vec<&'a Goods> {
         .collect()
 }
 
+/// True when the card has a line of goods it can sell or write off.
+pub(super) fn has_goods(run: &Run<'_>, card: &CardState) -> Result<bool, ServiceError> {
+    Ok(!goods(run, card)?.is_empty())
+}
+
+/// The open gardens that have goods left for another shop, as buttons.
+pub(super) fn gardens_with_goods(
+    run: &Run<'_>,
+    card: &CardState,
+) -> Result<Vec<AnswerOption>, ServiceError> {
+    let mut found = Vec::new();
+    for venture in open_ventures(run, true)? {
+        let option = venture_option(true, &venture);
+        let mut probe = card.clone();
+        probe.set("garden", &option.key, FieldSource::Card);
+        if has_goods(run, &probe)? && found.len() < 5 {
+            found.push(option);
+        }
+    }
+    Ok(found)
+}
+
 /// A garden with goods that came: its sale in another shop names the line (PRD FR-12.41).
 fn has_arrivals(run: &Run<'_>, garden: i64) -> Result<bool, ServiceError> {
     let list = gardens::arrivals::list(
@@ -565,7 +587,10 @@ fn on_venture(run: &Run<'_>, card: &mut CardState) -> Result<(), ServiceError> {
 /// What follows from the boxes: the boxes the books make compulsory, the only line of goods and its
 /// shop, and the packing of an item.
 fn refresh(run: &Run<'_>, card: &mut CardState) -> Result<(), ServiceError> {
-    card.needs.clear();
+    // A freight he said but the app could not read stays asked: the mark ends only when a figure
+    // (0 for no freight) is in the box (`hold_to_words`).
+    card.needs
+        .retain(|key| key == "freight" || key.ends_with("_freight"));
     match card.action {
         DraftAction::GardenArrival | DraftAction::TripPurchase => {
             let items = masters::list(&run.snap, MasterKind::Item, false)?;
@@ -1216,6 +1241,8 @@ pub(super) fn fill(
         }
         take_default_shares(run, card)?;
     }
+    // Freight and the total of a sale stay only when he said them in a sure form.
+    hear::hold_to_words(card, typed_of(request));
     Ok(())
 }
 

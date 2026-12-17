@@ -721,11 +721,13 @@ fn a_number_of_another_part_and_a_button_of_another_row_are_never_taken() {
     assert_eq!(states(list), [ListRowState::Asks, ListRowState::Asks]);
     assert!(list.rows.iter().all(|r| r.amount.is_none()));
 
-    // "pura bakaya" was said for akram only: arshad's row does not get his whole balance.
+    // "pura bakaya" is filled from the books only when the whole message is a sure form (plan 114
+    // Section 21, point 13). Here another line holds a number, so akram's amount is asked and
+    // nobody's whole balance is filled. arshad's own line gives his 2,000: that row is ready.
     let h = ready();
     let buttons = [
         entry("receipt", &[("party", "akram"), ("amount", "pura")]),
-        entry("receipt", &[("party", "arshad"), ("amount", "pura")]),
+        entry("receipt", &[("party", "arshad"), ("amount", "q.n1")]),
     ];
     let (reply, _) = h.ask(
         "akram pura bakaya, arshad 2000 ki wasooli",
@@ -733,9 +735,23 @@ fn a_number_of_another_part_and_a_button_of_another_row_are_never_taken() {
         vec![call("prepare_entry", &json!({ "entries": buttons }))],
     );
     let list = list_of(&reply);
-    assert_eq!(list.rows[0].amount, Some(paisa(2_880)));
-    assert_eq!(list.rows[1].amount, None);
-    assert_eq!(list.rows[1].card.missing, ["amount"]);
+    assert_eq!(list.rows[0].amount, None);
+    assert_eq!(list.rows[0].card.missing, ["amount"]);
+    assert_eq!(list.rows[1].amount, Some(paisa(2_000)));
+    assert!(list.rows[1].card.missing.is_empty(), "{:#?}", list.rows[1]);
+    // The model sends the button for both rows: neither gets a whole balance.
+    let h = ready();
+    let both = [
+        entry("receipt", &[("party", "akram"), ("amount", "pura")]),
+        entry("receipt", &[("party", "arshad"), ("amount", "pura")]),
+    ];
+    let (reply, _) = h.ask(
+        "akram pura bakaya, arshad 2000 ki wasooli",
+        None,
+        vec![call("prepare_entry", &json!({ "entries": both }))],
+    );
+    let list = list_of(&reply);
+    assert!(list.rows.iter().all(|r| r.amount.is_none()), "{list:#?}");
 }
 
 #[test]

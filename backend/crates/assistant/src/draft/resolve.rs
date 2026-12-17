@@ -244,7 +244,10 @@ pub(super) fn find_in_scope(
 
 /// Words that only decorate a name: "bijli bill", "freight wale", "adnan beopari", "ehsan bhai".
 /// They are dropped only when the whole words find nothing.
-const DECOR: [&str; 24] = [
+const DECOR: [&str; 27] = [
+    "name",
+    "naam",
+    "نام",
     "bill",
     "bil",
     "بل",
@@ -280,6 +283,39 @@ pub(super) fn without_decor(words: &str) -> Option<String> {
         .filter(|w| !DECOR.contains(&w.to_lowercase().as_str()))
         .collect();
     (!kept.is_empty() && kept.len() < all.len()).then(|| kept.join(" "))
+}
+
+/// The words that mark a phrase which only points at a person: "jo mani aya tha".
+const POINTERS: [&str; 10] = [
+    "jo", "wo", "woh", "tha", "thi", "thay", "جو", "وہ", "تھا", "تھی",
+];
+
+/// The verbs of such a phrase. "Kar Aya" is a name, so they go only beside a pointer.
+const PHRASE_VERBS: [&str; 10] = [
+    "aya", "aaya", "aye", "aaye", "ayi", "hai", "آیا", "آئے", "ye", "یہ",
+];
+
+/// "usman name ki": the words that join a name to what follows.
+const POSSESSIVE: [&str; 6] = ["ka", "ki", "ke", "کا", "کی", "کے"];
+
+/// The name of a person without the words around it: the phrase that points at him, then the
+/// decoration. For an account or a partner only, never for a head or a payable khata. `None` when
+/// nothing goes (plan 114 W27).
+pub(super) fn short_name(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let listed = |list: &[&str], word: &str| list.contains(&word.to_lowercase().as_str());
+    let pointed = all.iter().any(|word| listed(&POINTERS, word));
+    let kept: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|word| !listed(&POSSESSIVE, word))
+        .filter(|word| !pointed || (!listed(&POINTERS, word) && !listed(&PHRASE_VERBS, word)))
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    let joined = kept.join(" ");
+    without_decor(&joined).or_else(|| (kept.len() < all.len()).then_some(joined))
 }
 
 fn find_in_scope_once(

@@ -12,6 +12,8 @@ use std::collections::HashSet;
 
 use mandi_services::domain::figures::{self, NumberUnit};
 
+use super::super::state::CardState;
+use super::super::{DraftMode, FieldSource};
 use super::{
     DraftAction, Intent, Request, Token, account_nouns, advance_words, any, capital_words,
     command_words, expense_words, filler_words, has_digit, is_date_like, is_ordinal, is_phone,
@@ -207,6 +209,46 @@ venture_words!(
 venture_words!(
     weight_words,
     ["kg", "kilo", "kilogram", "wazan", "weight", "وزن", "کلو"]
+);
+// Words that stand between a freight word and its number, or after it, and say only how it is
+// counted ("kiraya fi peti 150", "freight of 150 for each box", "kiraya aadha 1500 ka").
+venture_words!(
+    link_words,
+    ["of", "for", "a", "an", "the", "per", "each", "box", "boxes"]
+);
+// An expense said beside a sale ("5 peti kharcha 1200", "5 peti 1200 laga"): its number is no total.
+venture_words!(
+    spent_words,
+    [
+        "kharcha", "kharche", "kharch", "laga", "lagay", "lagaya", "lagi", "lagya", "خرچ", "خرچہ",
+        "لگا", "لگے", "لگی"
+    ]
+);
+// "5 peti 1200 hua": a number right beside it is not a sale total ("6000 mein farokht hua" is).
+venture_words!(
+    happened_words,
+    ["hua", "hoa", "hue", "hui", "ہوا", "ہوئی", "ہوئے"]
+);
+// A vehicle the freight is counted in ("kiraya 2 trolley 1500"). Not "truck": that is a cost reason.
+venture_words!(
+    vehicle_words,
+    [
+        "trolley",
+        "trolly",
+        "trali",
+        "tempo",
+        "gari",
+        "gaari",
+        "gadi",
+        "gaadi",
+        "rehra",
+        "loader",
+        "ٹرالی",
+        "ٹیمپو",
+        "گاڑی",
+        "ریڑھا",
+        "لوڈر"
+    ]
 );
 venture_words!(
     pack_words,
@@ -590,6 +632,1343 @@ pub(in crate::draft) fn says_freight(text: &str) -> bool {
     words_of(text)
         .iter()
         .any(|w| freight_words().contains(&w.key))
+}
+
+venture_words!(
+    price_words,
+    [
+        "per", "fi", "fee", "each", "har", "bhav", "bhaav", "bhaao", "bhau", "rait", "فی", "ہر",
+        "نرخ", "بھاو"
+    ]
+);
+venture_words!(hisab_words, ["hisab", "hisaab", "حساب"]);
+venture_words!(se_words, ["se", "سے"]);
+venture_words!(of_one_words, ["ki", "کی"]);
+venture_words!(one_words, ["ek", "aik", "ایک"]);
+venture_words!(
+    unit_of_price_words,
+    ["kilo", "kg", "darjan", "dozen", "کلو", "درجن"]
+);
+
+/// True when his words call the number at `at` the price of one: "rate 1800", "1800 rate pe",
+/// "1800 fi peti", "1800 wala", "peti 1800 ki", "1800 ki ek peti", "120 rupay kilo".
+fn is_priced(words: &[Word], at: usize, end: usize) -> bool {
+    let next = next_word(words, end);
+    // A rate word after the number is its own, unless a number follows it ("18000 rate 1800").
+    let labelled_after = next.is_some_and(|i| {
+        (is_label(rate_words(), words, Some(i)) || is_label(wala_words(), words, Some(i)))
+            && next_word(words, i.saturating_add(1)).is_none_or(|n| number_at(words, n).is_none())
+    });
+    let pack_at = |i: Option<usize>| is_label(pack_words(), words, i);
+    let of_one = next.is_some_and(|i| {
+        is_label(of_one_words(), words, Some(i))
+            && (pack_at(at.checked_sub(1))
+                || next_word(words, i.saturating_add(1)).is_some_and(|one| {
+                    is_label(one_words(), words, Some(one))
+                        && pack_at(next_word(words, one.saturating_add(1)))
+                }))
+    });
+    let by_unit = next.is_some_and(|i| {
+        is_label(currency_words(), words, Some(i))
+            && is_label(
+                unit_of_price_words(),
+                words,
+                next_word(words, i.saturating_add(1)),
+            )
+    });
+    rate_claims(words, at) || per_pack(words, at, end) || labelled_after || of_one || by_unit
+}
+
+/// True when his words call a number the price of one (see [`is_priced`]), or hold a rate word at
+/// all: "rate", "bhao", "@", "per", "fi", "har", "ke hisab se".
+fn says_a_price(words: &[Word]) -> bool {
+    words.iter().enumerate().any(|(at, w)| {
+        rate_words().contains(&w.key)
+            || price_words().contains(&w.key)
+            || price_words().contains(&w.raw)
+            || w.raw.starts_with('@')
+            || (hisab_words().contains(&w.key) && is_label(se_words(), words, at.checked_add(1)))
+            || number_at(words, at).is_some_and(|(_, _, _, end)| is_priced(words, at, end))
+    })
+}
+
+// "کل" is left out: it is also "yesterday" and "tomorrow".
+venture_words!(total_words, ["total", "totel", "kul", "ٹوٹل"]);
+venture_words!(raqam_words, ["raqam", "rakam", "رقم"]);
+
+/// True when a total word stands right beside the number ("total 18000", "18000 total", "total
+/// raqam 18000").
+fn is_called_total(words: &[Word], at: usize, end: usize) -> bool {
+    let total = |i: Option<usize>| is_label(total_words(), words, i);
+    let before_at = before(words, at);
+    total(before_at)
+        || total(next_word(words, end))
+        || (is_label(raqam_words(), words, before_at)
+            && total(before_at.and_then(|i| before(words, i))))
+}
+
+// Freight and the total of a sale are filled only from a closed set of sure forms (PRD FR-7.81,
+// plan 114 Section 19.1): every word beside the number is one the app knows there. Any other word
+// ("fi", "per", "har", "peti ka", "trolley", "hisab") and the box is asked. A list of bad words
+// would always miss one.
+
+// Words that may stand beside a freight or a total and change nothing.
+venture_words!(
+    said_words,
+    [
+        "diay", "dya", "laga", "lagay", "lagaya", "lagi", "lagya", "hua", "hoa", "hue", "tha",
+        "thi", "hai", "hain", "bhi", "hi", "aaj", "kal", "paid", "of", "is", "kharcha", "kharche",
+        "kharch", "لگا", "لگے", "ہوا", "ہے", "تھا", "بھی", "آج", "کل", "خرچ", "خرچہ"
+    ]
+);
+venture_words!(
+    bought_words,
+    [
+        "kharide",
+        "kharede",
+        "liye",
+        "liya",
+        "li",
+        "lia",
+        "خریدے",
+        "لیے",
+        "لیا"
+    ]
+);
+venture_words!(got_words, ["mile", "milee", "ملے"]);
+venture_words!(
+    on_words,
+    [
+        "pe", "par", "ko", "mein", "me", "main", "mai", "پہ", "پر", "کو", "میں"
+    ]
+);
+venture_words!(for_words, ["mein", "me", "main", "mai", "ko", "میں", "کو"]);
+
+// The last word of the rule (PRD FR-7.81, plan 114 Section 19.1): the app reads a freight or a total
+// from his words alone only when it knows EVERY word of the message. A name, a price word, "150/peti",
+// "@150", "yaar": the freight or the total is asked, and the model's value for it is not used. A
+// list of bad words would always miss one; this list of good words can only cost one question.
+venture_words!(
+    sure_extra_words,
+    [
+        "mandi",
+        "market",
+        "do",
+        "dena",
+        "dein",
+        "kar",
+        "karo",
+        "kiya",
+        "diya",
+        "diye",
+        "di",
+        "gaya",
+        "gayi",
+        "ho",
+        "hui",
+        "hue",
+        "dijiye",
+        "kijiye",
+        "ka",
+        "ki",
+        "ke",
+        "منڈی",
+        "مارکیٹ",
+        "دو",
+        "دیا",
+        "دی",
+        "دیے",
+        "کیا",
+        "گیا",
+        "کر",
+        "کرو",
+        "بیچ"
+    ]
+);
+// "2 hazar", "15 sau": the word that finishes the number before it.
+venture_words!(
+    number_tail_words,
+    ["sau", "hazar", "hazaar", "lakh", "lac", "سو", "ہزار", "لاکھ"]
+);
+
+/// True when the word is one a message read alone may hold.
+fn sure_word(word: &str) -> bool {
+    [
+        freight_words(),
+        currency_words(),
+        sale_words(),
+        purchase_words(),
+        bought_words(),
+        arrival_words(),
+        garden_nouns(),
+        trip_nouns(),
+        goods_words(),
+        wala_words(),
+        genitive_words(),
+        on_words(),
+        said_words(),
+        total_words(),
+        new_words(),
+        sure_extra_words(),
+        // "dosri dukan mein": the place word of the other sale. A name of a shop is not known.
+        other_words(),
+        dukan_words(),
+    ]
+    .iter()
+    .any(|set| set.contains(word))
+}
+
+/// The words of a message as he typed them, lower case. A comma, a dot or a bracket between words
+/// is a break; one inside a number ("1,500") is not.
+fn raw_tokens(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let digit = |at: Option<usize>| {
+        at.and_then(|i| chars.get(i))
+            .is_some_and(char::is_ascii_digit)
+    };
+    let mut spaced = String::new();
+    for (at, c) in chars.iter().enumerate() {
+        let inside =
+            matches!(c, ',' | '.') && digit(at.checked_sub(1)) && digit(Some(at.saturating_add(1)));
+        let breaks = matches!(
+            c,
+            ',' | '.' | ';' | ':' | '!' | '?' | '(' | ')' | '"' | '\'' | '،' | '؛' | '۔'
+        );
+        spaced.push(if c.is_whitespace() || (breaks && !inside) {
+            ' '
+        } else {
+            *c
+        });
+    }
+    spaced.split_whitespace().map(str::to_lowercase).collect()
+}
+
+/// A plain number: digits, with commas between groups and "/-" after it ("1500", "1,500", "1500/-").
+fn is_plain_number(token: &str) -> bool {
+    let body = token
+        .strip_suffix("/-")
+        .or_else(|| token.strip_suffix("-/"))
+        .unwrap_or(token);
+    body.chars().all(|c| c.is_ascii_digit() || c == ',')
+        && body.starts_with(|c: char| c.is_ascii_digit())
+        && body.ends_with(|c: char| c.is_ascii_digit())
+        && !body.contains(",,")
+}
+
+/// True when the words are every one of a message the app reads alone. A pack word stands right
+/// after its count ("30 peti"). "rate" stands right after its number, and that number comes right
+/// after the item or the verb ("30 peti saib 900 rate", "seb liye 1500 rate"). The item is the one
+/// name allowed: the word right after a count and a pack, with its rate after it. Any other name,
+/// word or sign in the message and the app does not read it alone.
+fn whole_known(text: &str, goods_named: bool) -> bool {
+    let tokens = raw_tokens(text);
+    let named = name_places(&tokens, goods_named);
+    let token = |at: Option<usize>| at.and_then(|i| tokens.get(i)).map(String::as_str);
+    let number = |at: Option<usize>| token(at).is_some_and(is_plain_number);
+    let is_pack = |at: Option<usize>| token(at).is_some_and(|t| pack_words().contains(t));
+    let mut item: Option<usize> = None;
+    for (at, word) in tokens.iter().enumerate() {
+        // A name the three templates of `name_places` allow.
+        if named.contains(&at) {
+            continue;
+        }
+        let (word, back, next) = (word.as_str(), at.checked_sub(1), at.checked_add(1));
+        // "ka", "ki", "ke" join two known things: "safar ka maal", "1500 ka kiraya", "kiraye ke 1500".
+        // At the end ("kiraya 150 ka") or before any other word they say something else.
+        if genitive_words().contains(word) {
+            let joins = token(next).is_some_and(|t| {
+                is_plain_number(t)
+                    || [
+                        freight_words(),
+                        sale_words(),
+                        total_words(),
+                        goods_words(),
+                        currency_words(),
+                        trip_nouns(),
+                        garden_nouns(),
+                        dukan_words(),
+                        said_words(),
+                    ]
+                    .iter()
+                    .any(|set| set.contains(t))
+            });
+            if joins {
+                continue;
+            }
+            return false;
+        }
+        if is_plain_number(word) || sure_word(word) {
+            continue;
+        }
+        if number_tail_words().contains(word) && number(back) {
+            continue;
+        }
+        if pack_words().contains(word) {
+            if number(back) {
+                continue;
+            }
+            return false;
+        }
+        if matches!(word, "rate" | "ret" | "ریٹ") {
+            let owner = back.and_then(|i| i.checked_sub(1));
+            if number(back)
+                && (token(owner)
+                    .is_some_and(|t| bought_words().contains(t) || pack_words().contains(t))
+                    || item == owner)
+                && owner.is_some()
+            {
+                continue;
+            }
+            return false;
+        }
+        // The item: the one word after a count and a pack, with its rate after it.
+        let mut rate = next;
+        while token(rate).is_some_and(|t| bought_words().contains(t)) {
+            rate = rate.and_then(|i| i.checked_add(1));
+        }
+        let rated = number(rate)
+            && matches!(
+                token(rate.and_then(|i| i.checked_add(1))),
+                Some("rate" | "ret" | "ریٹ")
+            );
+        if item.is_none() && is_pack(back) && rated {
+            item = Some(at);
+            continue;
+        }
+        return false;
+    }
+    true
+}
+
+// The names a message may hold and still be read alone (the lead's rule, 17-12-2026). Each is one
+// switch: if the review finds one wrong card through a template, that template goes out.
+// OFF (the lead, 17-12-2026, after the review of the copy mr7): a name from "any letters-only word"
+// let "dono safar ka kiraya 1500" and "harek dukan ka kiraya 1500" through. The next step takes the
+// names from his books.
+const NAME_BEFORE_SHOP: bool = false;
+const NAME_BEFORE_VENTURE: bool = false;
+// OFF for this round (the lead, 17-12-2026): a free word beside the number relies on a list of bad
+// words. The next step puts the item names from his books here instead.
+const NAME_OF_GOODS: bool = false;
+
+// The words of a number ("do", "teen", "sau") and of "one" or a price that a name is never made of.
+venture_words!(
+    never_names,
+    [
+        "price",
+        "daam",
+        "dam",
+        "qeemat",
+        "keemat",
+        "kimat",
+        "single",
+        "apiece",
+        "unit",
+        "sava",
+        "sawa",
+        "adha",
+        "aadha",
+        "dedh",
+        "dhai",
+        "paune",
+        "only",
+        "sirf",
+        "do",
+        "teen",
+        "char",
+        "chaar",
+        "panch",
+        "paanch",
+        "chhe",
+        "che",
+        "saat",
+        "aath",
+        "nau",
+        "das",
+        "bees",
+        "tees",
+        "chalis",
+        "pachas",
+        "sau",
+        "hazar",
+        "hazaar",
+        "lakh",
+        "lac",
+        "crore",
+        "karor",
+        "jora",
+        "pair",
+        "peti",
+        "kilo",
+        "kg",
+        "قیمت",
+        "دام",
+        "کمیت",
+        "آدھا",
+        "ڈیڑھ",
+        "ڈھائی",
+        "پونے",
+        "سوا",
+        "دو",
+        "تین",
+        "چار",
+        "پانچ",
+        "چھ",
+        "سات",
+        "آٹھ",
+        "نو",
+        "دس",
+        "بیس",
+        "تیس",
+        "چالیس",
+        "پچاس",
+        "سو",
+        "ہزار",
+        "لاکھ",
+        "کروڑ"
+    ]
+);
+
+/// A word that can be a name: letters only (Roman or Urdu), no digit, no sign, and none of the words
+/// of a number, a price, a unit, "one", a link or a word of the money.
+fn is_name_word(word: &str) -> bool {
+    let letter = |c: char| {
+        c.is_ascii_alphabetic()
+            || c == '\''
+            || (('\u{0600}'..='\u{06FF}').contains(&c)
+                && !('\u{0660}'..='\u{066D}').contains(&c)
+                && !('\u{06F0}'..='\u{06F9}').contains(&c)
+                && !"\u{060C}\u{061B}\u{061F}\u{06D4}".contains(c))
+    };
+    word.chars().count() >= 2
+        && word.chars().all(letter)
+        && !sure_word(word)
+        && ![
+            price_words(),
+            hisab_words(),
+            se_words(),
+            of_one_words(),
+            one_words(),
+            unit_of_price_words(),
+            weight_words(),
+            pack_words(),
+            rate_words(),
+            labour_words(),
+            never_names(),
+        ]
+        .iter()
+        .any(|set| set.contains(word))
+}
+
+/// The places of the words that are names the templates allow:
+/// 1. one or two words before a shop ("lahore wali dukan", "lahore ki dukan pe", "lahore dukan");
+/// 2. one or two words before a garden or a trip ("pump bagh", "pump wala bagh", "multan wale safar");
+/// 3. (a sale only) one word of goods right after a count and a pack, with a number or a known word
+///    after it ("10 peti malta 18000 mein becha").
+///
+/// A name never holds a digit, a number word or a price word, so no number hides in it.
+fn name_places(tokens: &[String], goods_named: bool) -> HashSet<usize> {
+    let mut places = HashSet::new();
+    let token = |at: Option<usize>| at.and_then(|i| tokens.get(i)).map(String::as_str);
+    for (at, word) in tokens.iter().enumerate() {
+        let anchor = (NAME_BEFORE_SHOP && dukan_words().contains(word.as_str()))
+            || (NAME_BEFORE_VENTURE
+                && (garden_nouns().contains(word.as_str())
+                    || trip_nouns().contains(word.as_str())));
+        if anchor {
+            let mut from = at;
+            if token(from.checked_sub(1))
+                .is_some_and(|t| wala_words().contains(t) || genitive_words().contains(t))
+            {
+                from = from.saturating_sub(1);
+            }
+            for back in 1..=2_usize {
+                let Some(place) = from.checked_sub(back) else {
+                    break;
+                };
+                if token(Some(place)).is_some_and(is_name_word) {
+                    places.insert(place);
+                } else {
+                    break;
+                }
+            }
+        }
+        if goods_named
+            && NAME_OF_GOODS
+            && is_name_word(word)
+            && at >= 2
+            && token(at.checked_sub(1)).is_some_and(|t| pack_words().contains(t))
+            && token(at.checked_sub(2)).is_some_and(is_plain_number)
+            && token(at.checked_add(1)).is_some_and(|t| is_plain_number(t) || sure_word(t))
+        {
+            places.insert(at);
+        }
+    }
+    places
+}
+
+/// A number of his words: where its words start and end, and what it is.
+struct Span {
+    at: usize,
+    end: usize,
+    value: String,
+    unit: NumberUnit,
+}
+
+fn spans_of(words: &[Word]) -> Vec<Span> {
+    let mut out = Vec::new();
+    let mut at = 0_usize;
+    while at < words.len() {
+        match number_at(words, at) {
+            Some((value, unit, _, end)) => {
+                out.push(Span {
+                    at,
+                    end,
+                    value,
+                    unit,
+                });
+                at = end.max(at.saturating_add(1));
+            }
+            None => at = at.saturating_add(1),
+        }
+    }
+    out
+}
+
+/// The word before `at` in the same part of the message, fillers and all.
+fn left_of(words: &[Word], at: usize) -> Option<usize> {
+    at.checked_sub(1)
+        .filter(|i| words.get(*i).is_some_and(|w| !w.ends))
+}
+
+fn one_of(sets: &[&HashSet<String>], words: &[Word], at: Option<usize>) -> bool {
+    sets.iter().any(|set| is_label(set, words, at))
+}
+
+/// A garden, a trip, the goods or a shop.
+fn is_place(words: &[Word], at: Option<usize>) -> bool {
+    one_of(
+        &[garden_nouns(), trip_nouns(), goods_words(), dukan_words()],
+        words,
+        at,
+    )
+}
+
+/// Bought, sold or came.
+fn is_deed(words: &[Word], at: Option<usize>) -> bool {
+    one_of(
+        &[
+            sale_words(),
+            arrival_words(),
+            purchase_words(),
+            bought_words(),
+        ],
+        words,
+        at,
+    )
+}
+
+/// A word that is part of the talk of the money and changes nothing about it.
+fn is_talk(words: &[Word], at: usize) -> bool {
+    one_of(
+        &[
+            said_words(),
+            given_words(),
+            command_words(),
+            currency_words(),
+            genitive_words(),
+            total_words(),
+            freight_words(),
+        ],
+        words,
+        Some(at),
+    )
+}
+
+/// "30 peti": the word at `at` is a pack word with its own count before it. One pack ("1 peti") is
+/// a count only when no other count is said.
+fn is_counted(words: &[Word], spans: &[Span], at: usize) -> bool {
+    let counts = spans
+        .iter()
+        .filter(|s| is_label(pack_words(), words, next_word(words, s.end)))
+        .count();
+    is_label(pack_words(), words, Some(at))
+        && left_of(words, at).is_some()
+        && spans
+            .iter()
+            .any(|s| s.end == at && s.value.parse::<i64>().is_ok_and(|n| n >= 2 || counts == 1))
+}
+
+/// A name of goods ("malta"): no word of a price, a pack, a unit or a link.
+fn is_item(words: &[Word], at: usize) -> bool {
+    words.get(at).is_some_and(|w| !is_digit_word(w))
+        && !one_of(
+            &[
+                pack_words(),
+                weight_words(),
+                unit_of_price_words(),
+                price_words(),
+                rate_words(),
+                wala_words(),
+                hisab_words(),
+                one_words(),
+                genitive_words(),
+                currency_words(),
+                se_words(),
+                on_words(),
+            ],
+            words,
+            Some(at),
+        )
+}
+
+/// True when "rate" at `at` closes the number before it ("900 rate", "900 ke rate").
+fn closes_a_rate(words: &[Word], spans: &[Span], at: usize) -> bool {
+    let mut from = at;
+    while let Some(before) = left_of(words, from)
+        && is_label(genitive_words(), words, Some(before))
+    {
+        from = before;
+    }
+    is_label(rate_words(), words, Some(at))
+        && left_of(words, from).is_some()
+        && spans.iter().any(|s| s.end == from)
+}
+
+/// True when a part beside the one holding `at` has no number and speaks of a pack or of the price
+/// of one ("kiraya 150, har peti").
+fn a_part_beside_prices(words: &[Word], spans: &[Span], at: usize) -> bool {
+    let start = |at: usize| {
+        (0..at)
+            .rev()
+            .find(|i| words.get(*i).is_some_and(|w| w.ends))
+            .map_or(0, |i| i.saturating_add(1))
+    };
+    let end = |at: usize| {
+        (at..words.len())
+            .find(|i| words.get(*i).is_some_and(|w| w.ends))
+            .map_or(words.len(), |i| i.saturating_add(1))
+    };
+    let (from, to) = (start(at), end(at));
+    let before = (start(from.saturating_sub(1)), from);
+    let after = (to, end(to));
+    [before, after].into_iter().any(|(from, to)| {
+        !spans.iter().any(|s| s.at >= from && s.at < to)
+            && (from..to).any(|i| {
+                one_of(
+                    &[pack_words(), price_words(), hisab_words(), one_words()],
+                    words,
+                    Some(i),
+                )
+            })
+    })
+}
+
+/// The one number his words name as the freight, in a sure form: a freight word and one number,
+/// and beside them only words the app knows there ("kiraya 1500", "1500 kiraya diya", "kiraye ke
+/// 1500 rupay"). `None` when it is said any other way, or is under 100.
+fn sure_freight(words: &[Word]) -> Option<String> {
+    let spans = spans_of(words);
+    let mut found: Option<usize> = None;
+    for (f, word) in words.iter().enumerate() {
+        if !freight_words().contains(&word.key) {
+            continue;
+        }
+        let mut number: Option<usize> = None;
+        // To the right: the talk of it and one number.
+        let mut right = f.saturating_add(1);
+        while right < words.len() && left_of(words, right).is_some() {
+            if let Some(n) = spans.iter().position(|s| s.at == right) {
+                if number.replace(n).is_some() {
+                    return None;
+                }
+                right = spans.get(n)?.end;
+            } else if is_talk(words, right) {
+                right = right.saturating_add(1);
+            } else {
+                break;
+            }
+        }
+        // To the left.
+        let mut left = f;
+        let mut after_a_rate = false;
+        let mut number_on_the_left = false;
+        while let Some(before) = left_of(words, left) {
+            if let Some(n) = spans.iter().position(|s| s.end == left) {
+                let span = spans.get(n)?;
+                // "rate 900 kiraya": the rate's own number ends the walk.
+                if rate_claims(words, span.at) {
+                    after_a_rate = true;
+                    break;
+                }
+                if number.replace(n).is_some() {
+                    return None;
+                }
+                number_on_the_left = true;
+                left = span.at;
+            } else if is_talk(words, before) {
+                left = before;
+            } else {
+                break;
+            }
+        }
+        let right_known = left_of(words, right).is_none()
+            || right >= words.len()
+            || is_place(words, Some(right))
+            || is_deed(words, Some(right));
+        let left_known = after_a_rate
+            || left_of(words, left).is_none_or(|at| {
+                let before = left_of(words, at);
+                is_place(words, Some(at))
+                    || is_deed(words, Some(at))
+                    || (is_label(on_words(), words, Some(at))
+                        && (is_place(words, before) || is_deed(words, before)))
+                    || closes_a_rate(words, &spans, at)
+                    // "30 peti kiraya 1500", not "30 peti 150 ka kiraya": a number between a pack and
+                    // the freight is a price of the pack or of the whole, never known.
+                    || (!number_on_the_left
+                        && (is_counted(words, &spans, at)
+                            || (is_item(words, at)
+                                && before
+                                    .is_some_and(|pack| is_counted(words, &spans, pack)))))
+            });
+        let number = number?;
+        // "kiraya 150 peti", "kiraya 150 nag dukan tak", "kiraya 150 kilo": a unit right after the
+        // number says it is for that unit, never the whole.
+        let unit_after = spans.get(number).and_then(|s| next_word(words, s.end));
+        if one_of(
+            &[pack_words(), weight_words(), unit_of_price_words()],
+            words,
+            unit_after,
+        ) {
+            return None;
+        }
+        // "peti ka kiraya 150", "1 peti ka kiraya 150": the freight of a pack may be for one pack.
+        let of_a_pack = is_label(genitive_words(), words, Some(left))
+            && is_label(pack_words(), words, left_of(words, left));
+        if !right_known
+            || !left_known
+            || of_a_pack
+            || a_part_beside_prices(words, &spans, f)
+            || found.replace(number).is_some_and(|other| other != number)
+        {
+            return None;
+        }
+    }
+    let span = spans.get(found?)?;
+    (matches!(span.unit, NumberUnit::Plain | NumberUnit::Amount)
+        && span.value.parse::<i64>().is_ok_and(|rupees| rupees >= 100))
+    .then(|| span.value.clone())
+}
+
+/// The numbers he said beside one of these cost words: each has that one use.
+fn cost_spans(words: &[Word], spans: &[Span], set: &HashSet<String>) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (f, word) in words.iter().enumerate() {
+        if !set.contains(&word.key) {
+            continue;
+        }
+        let joined =
+            |from: usize, to: usize| (from..to).all(|i| words.get(i).is_some_and(|w| !w.ends));
+        let right = spans
+            .iter()
+            .position(|s| s.at > f && s.at <= f.saturating_add(4) && joined(f, s.at));
+        let left = spans.iter().rposition(|s| {
+            s.end <= f && s.end.saturating_add(2) >= f && joined(s.end.saturating_sub(1), f)
+        });
+        for n in [left, right].into_iter().flatten() {
+            let Some(span) = spans.get(n) else {
+                continue;
+            };
+            let next = next_word(words, span.end);
+            let rate = rate_claims(words, span.at)
+                || (is_label(rate_words(), words, next)
+                    && next
+                        .and_then(|i| next_word(words, i.saturating_add(1)))
+                        .is_none_or(|i| number_at(words, i).is_none()));
+            let other = is_label(pack_words(), words, next)
+                || (is_label(labour_words(), words, next) && set != labour_words());
+            if !rate && !other && !out.contains(&n) {
+                out.push(n);
+            }
+        }
+    }
+    out
+}
+
+/// True when `said` (`q.n3`, or the number typed out) is the one number his words name as the
+/// freight, sure or not: a second entry that holds it is that same freight.
+#[must_use]
+pub(in crate::draft) fn is_only_freight(text: &str, said: &str) -> bool {
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    let [freight] = cost_spans(&words, &spans, freight_words())[..] else {
+        return false;
+    };
+    let (value, nth) = match said.strip_prefix("q.n") {
+        Some(place) => {
+            let numbers = figures::question_numbers(text);
+            let Some(at) = place.parse::<usize>().ok().and_then(|k| k.checked_sub(1)) else {
+                return false;
+            };
+            let Some(number) = numbers.get(at) else {
+                return false;
+            };
+            let value = number.number.to_string();
+            let same = numbers
+                .iter()
+                .take(at)
+                .filter(|n| n.number == number.number)
+                .count();
+            (value, same)
+        }
+        None => (said.replace(',', ""), 0),
+    };
+    spans
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.value == value)
+        .nth(nth)
+        .is_some_and(|(n, _)| n == freight)
+}
+
+/// True when the words after a total are ones the app knows there.
+fn known_after_a_total(words: &[Word], spans: &[Span], end: usize) -> bool {
+    let mut at = end;
+    while at < words.len()
+        && left_of(words, at).is_some()
+        && one_of(&[currency_words(), total_words()], words, Some(at))
+    {
+        at = at.saturating_add(1);
+    }
+    if at >= words.len() || left_of(words, at).is_none() {
+        return true;
+    }
+    let next = next_word(words, at.saturating_add(1));
+    if is_label(for_words(), words, Some(at)) {
+        // "6000 mein lahore wale ko", "6000 mein 5 peti"; never "1200 mein ek peti".
+        return next.is_none_or(|i| match spans.iter().find(|s| s.at == i) {
+            Some(count) => {
+                is_label(pack_words(), words, next_word(words, count.end))
+                    && count.value.parse::<i64>().is_ok_and(|n| n >= 2)
+            }
+            None => !one_of(
+                &[
+                    one_words(),
+                    pack_words(),
+                    weight_words(),
+                    unit_of_price_words(),
+                    price_words(),
+                    rate_words(),
+                    hisab_words(),
+                ],
+                words,
+                Some(i),
+            ),
+        });
+    }
+    if is_label(genitive_words(), words, Some(at)) {
+        return is_label(sale_words(), words, next);
+    }
+    is_place(words, Some(at))
+        || is_deed(words, Some(at))
+        || one_of(
+            &[
+                said_words(),
+                given_words(),
+                got_words(),
+                came_words(),
+                command_words(),
+                freight_words(),
+                labour_words(),
+            ],
+            words,
+            Some(at),
+        )
+}
+
+/// True when the words before a total are ones the app knows there.
+fn known_before_a_total(words: &[Word], spans: &[Span], start: usize) -> bool {
+    let mut at = start;
+    while let Some(before) = left_of(words, at)
+        && one_of(
+            &[currency_words(), total_words(), raqam_words()],
+            words,
+            Some(before),
+        )
+    {
+        at = before;
+    }
+    let Some(word) = left_of(words, at) else {
+        return true;
+    };
+    let before = left_of(words, word);
+    if is_deed(words, Some(word))
+        || is_place(words, Some(word))
+        || one_of(&[said_words(), given_words()], words, Some(word))
+    {
+        return true;
+    }
+    if is_label(on_words(), words, Some(word)) {
+        // "dukan pe 6000", "wale ko 6000"; never "peti pe 1200".
+        return !one_of(
+            &[
+                pack_words(),
+                weight_words(),
+                unit_of_price_words(),
+                one_words(),
+                price_words(),
+            ],
+            words,
+            before,
+        );
+    }
+    if is_label(genitive_words(), words, Some(word)) {
+        return is_place(words, before);
+    }
+    if closes_a_rate(words, spans, word) || is_counted(words, spans, word) {
+        return true;
+    }
+    // "5 peti malta 6000", "5 peti sindhri aam 6000".
+    is_item(words, word)
+        && before.is_some_and(|one| {
+            is_counted(words, spans, one)
+                || (is_item(words, one)
+                    && left_of(words, one).is_some_and(|two| is_counted(words, spans, two)))
+        })
+}
+
+/// The total of a sale, in a sure form: "5 peti 6000", "18000 mein becha", "total 6000", "kul
+/// 6000". Any price word, unit or unknown word beside the number asks the total, and nothing is
+/// ever multiplied.
+#[must_use]
+pub(in crate::draft) fn sale_total(text: &str, _action: DraftAction) -> Option<String> {
+    if !whole_known(text, true) {
+        return None;
+    }
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    // "5 peti 1200 mein 2 peti": a total for a part of the boxes. One count only.
+    let counts = spans
+        .iter()
+        .filter(|s| is_label(pack_words(), &words, next_word(&words, s.end)))
+        .count();
+    if counts > 1 {
+        return None;
+    }
+    let mut costs = cost_spans(&words, &spans, freight_words());
+    costs.extend(cost_spans(&words, &spans, labour_words()));
+    // "5 peti kharcha 1200", "5 peti 1200 laga", "5 peti 1200 hua": an expense, never the total.
+    costs.extend(cost_spans(&words, &spans, spent_words()));
+    for (n, span) in spans.iter().enumerate() {
+        let before = span.at.checked_sub(1);
+        if is_label(happened_words(), &words, next_word(&words, span.end))
+            || before.is_some_and(|at| {
+                is_label(happened_words(), &words, Some(at))
+                    && words.get(at).is_some_and(|w| !w.ends)
+            })
+        {
+            costs.push(n);
+        }
+    }
+    let money: Vec<usize> = (0..spans.len())
+        .filter(|n| {
+            !costs.contains(n)
+                && spans.get(*n).is_some_and(|s| {
+                    matches!(s.unit, NumberUnit::Plain | NumberUnit::Amount)
+                        && !is_label(pack_words(), &words, next_word(&words, s.end))
+                        && !is_not_money(&words, s.at, s.end)
+                })
+        })
+        .collect();
+    let called: Vec<usize> = money
+        .iter()
+        .copied()
+        .filter(|n| {
+            spans.get(*n).is_some_and(|s| {
+                is_called_total(&words, s.at, s.end) && !is_priced(&words, s.at, s.end)
+            })
+        })
+        .collect();
+    let chosen = match (called.as_slice(), money.as_slice()) {
+        ([one], _) => *one,
+        ([], [one]) if !says_a_price(&words) => *one,
+        _ => return None,
+    };
+    let span = spans.get(chosen)?;
+    (known_after_a_total(&words, &spans, span.end)
+        && known_before_a_total(&words, &spans, span.at)
+        && !a_part_beside_prices(&words, &spans, span.at))
+    .then(|| span.value.clone())
+}
+
+/// The numbers of his words that no other word gives a use: not the count of a pack, a rate, a
+/// labour, a weight, a date or a phone. In a message with a freight word or a sale they are the
+/// freight's or the total's.
+fn loose_numbers(words: &[Word], spans: &[Span]) -> Vec<usize> {
+    let labour = cost_spans(words, spans, labour_words());
+    (0..spans.len())
+        .filter(|n| {
+            spans.get(*n).is_some_and(|s| {
+                let next = next_word(words, s.end);
+                // "150 rupay peti" is a price of one pack: the pack word is no count of it.
+                let priced = is_label(currency_words(), words, s.end.checked_sub(1));
+                matches!(s.unit, NumberUnit::Plain | NumberUnit::Amount)
+                    && (priced
+                        || !(is_label(pack_words(), words, next)
+                            || is_label(weight_words(), words, next)
+                            || is_label(rate_words(), words, next)))
+                    && !rate_claims(words, s.at)
+                    && !labour.contains(n)
+                    && !is_not_money(words, s.at, s.end)
+            })
+        })
+        .collect()
+}
+
+/// True for a word that says only how a freight is counted ("fi", "peti", "aadha", "ka", "of").
+fn is_link(words: &[Word], at: usize) -> bool {
+    one_of(
+        &[
+            link_words(),
+            genitive_words(),
+            currency_words(),
+            price_words(),
+            per_words(),
+            pack_words(),
+            half_words(),
+            one_words(),
+            of_one_words(),
+        ],
+        words,
+        Some(at),
+    )
+}
+
+/// True when nothing but freight talk ("diya", "rupay", "hai") or a counting word ("ka", "for each
+/// box") follows up to the end of the part.
+fn ends_quietly(words: &[Word], end: usize) -> bool {
+    let mut at = end;
+    while at < words.len() {
+        if words.get(at.saturating_sub(1)).is_some_and(|w| w.ends) {
+            return true;
+        }
+        if !is_talk(words, at) && !is_link(words, at) {
+            return false;
+        }
+        at = at.saturating_add(1);
+    }
+    true
+}
+
+/// The first number after the freight word at `word`, when only counting words stand between them
+/// and no comma ends the part ("kiraya fi peti 150", "freight of 150"). A number with another number
+/// before it ("kiraya 50 fi peti 2000") is never the one.
+fn first_after_link(words: &[Word], spans: &[Span], word: usize) -> Option<usize> {
+    let mut at = word.saturating_add(1);
+    while at < words.len() && words.get(at.saturating_sub(1)).is_some_and(|w| !w.ends) {
+        if let Some(n) = spans.iter().position(|s| s.at == at) {
+            return Some(n);
+        }
+        if !is_link(words, at) {
+            return None;
+        }
+        at = at.saturating_add(1);
+    }
+    None
+}
+
+/// True when the number is said as a rate ("900 rate", "rate 900", "@900").
+fn is_rate_role(words: &[Word], s: &Span) -> bool {
+    rate_claims(words, s.at) || is_label(rate_words(), words, next_word(words, s.end))
+}
+
+/// The values of the numbers that the freight word of his words claims, and what the model reads for
+/// them ("15 sau" is 1500): the loose ones of its part (up to a comma or a stop), and a number said
+/// as a rate right beside the word ("kiraya @150").
+fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) -> Vec<i64> {
+    let part_of = |at: usize| {
+        let start = (0..at)
+            .rev()
+            .find(|i| words.get(*i).is_some_and(|w| w.ends))
+            .map_or(0, |i| i.saturating_add(1));
+        let end = (at..words.len())
+            .find(|i| words.get(*i).is_some_and(|w| w.ends))
+            .map_or(words.len(), |i| i.saturating_add(1));
+        (start, end)
+    };
+    let loose = loose_numbers(words, spans);
+    let freight: Vec<usize> = (0..words.len())
+        .filter(|i| {
+            words
+                .get(*i)
+                .is_some_and(|w| freight_words().contains(&w.key))
+        })
+        .collect();
+    let mut out: Vec<i64> = Vec::new();
+    for (n, span) in spans.iter().enumerate() {
+        let claimed = freight.iter().any(|&i| {
+            let (from, to) = part_of(i);
+            let in_part = span.at >= from && span.at < to;
+            // A comma or a stop after the word ends its part: a number after it is another entry's.
+            let open = !words.get(i).is_some_and(|w| w.ends);
+            // One word of freight talk may stand between the word and its number: "kiraya ke 1500",
+            // "kiraya rupay 1500", "kiraya do 150", "kiraya total 4500".
+            let linked = is_talk(words, i.saturating_add(1));
+            let rate_linked = one_of(
+                &[genitive_words(), currency_words(), rate_words()],
+                words,
+                Some(i.saturating_add(1)),
+            );
+            // "kiraya 2 trolley 1500", "kiraya 30 peti ka 1500", "kiraya 2 trolley ka 1500": the number
+            // after "N <vehicle>" (or "N <pack> ka") that ends the part, or goes on only with freight
+            // talk, is the freight's own, and the N is only a count. Another kind of word after it
+            // ("kiraya 150 qist 2000", "... 1500 qist di") makes it an entry of its own, and so does
+            // "kiraya 50 fi peti 2000".
+            let money_after = |first: &Span, later: &Span| {
+                next_word(words, first.end).is_some_and(|unit| {
+                    let counted = is_label(vehicle_words(), words, Some(unit));
+                    let counted_of = counted
+                        || is_label(pack_words(), words, Some(unit))
+                        || is_label(weight_words(), words, Some(unit));
+                    let next = next_word(words, unit.saturating_add(1));
+                    (counted && next == Some(later.at))
+                        || (counted_of
+                            && next.is_some_and(|g| {
+                                is_label(genitive_words(), words, Some(g))
+                                    && next_word(words, g.saturating_add(1)) == Some(later.at)
+                            }))
+                }) && ends_quietly(words, later.end)
+            };
+            let first_after_word = |first: &Span| {
+                first.at == i.saturating_add(1) || (first.at == i.saturating_add(2) && linked)
+            };
+            let after_unit = open
+                && spans
+                    .iter()
+                    .any(|first| first_after_word(first) && money_after(first, span));
+            // The number right after the word, or after one word of freight talk: whatever stands after
+            // it ("kiraya 150 peti", "kiraya 150 nag"), it is said as the freight. Not when it is only
+            // the count of a unit whose money follows ("kiraya 2 trolley 1500").
+            let after = open
+                && first_after_word(span)
+                && !spans.iter().any(|later| money_after(span, later));
+            // The number said as a rate right after it ("kiraya @150"); "1500 rate kiraya 2000" is the
+            // rate of the goods, said before the freight.
+            let as_rate = open
+                && is_rate_role(words, span)
+                && (span.at == i.saturating_add(1)
+                    || (span.at == i.saturating_add(2) && rate_linked));
+            // "kiraya fi peti 150", "freight of 150 for each box", "kiraya aadha 1500 ka": the first
+            // number after the word, with only counting words before it and only counting or
+            // freight talk after it, is the freight's own.
+            let after_link = open
+                && first_after_link(words, spans, i) == Some(n)
+                && ends_quietly(words, span.end);
+            // The number right before it ("1500 kiraya", "1500 ka kiraya").
+            // A comma between them ends the part: "at 900, freight of 150" is two things.
+            let joined =
+                |from: usize, to: usize| (from..to).all(|k| words.get(k).is_some_and(|w| !w.ends));
+            let before = (span.end == i && joined(span.at, i))
+                || (span.end.saturating_add(1) == i
+                    && joined(span.at, i)
+                    && one_of(&[genitive_words(), currency_words()], words, Some(span.end)));
+            if own_only {
+                // Only the freight's own number: a number of another entry in the same part
+                // ("kiraya 50 fi peti 2000 qist di") is never taken as it.
+                return after || before || as_rate || after_unit || after_link;
+            }
+            (loose.contains(&n) && in_part) || after || as_rate || after_unit || after_link
+        });
+        if !claimed {
+            continue;
+        }
+        if let Ok(value) = span.value.parse::<i64>() {
+            out.push(value);
+        }
+        // "15 sau": the model's number is 1500, the words' number is 15.
+        for q in figures::question_numbers(text) {
+            if q.text.split_whitespace().next() == Some(span.value.as_str()) {
+                out.push(q.number);
+            }
+        }
+    }
+    out
+}
+
+/// Freight and the total of a sale stay on a card just filled from a message only when the message
+/// says them in a sure form and every word of it is known (`whole_known`). Anything else is cleared
+/// and asked, whoever filled it: the model or the app's own reader. A freight he said is never
+/// saved as nothing, and the number said as freight has no other use: it is cleared from a quantity,
+/// a rate, a labour, another cost and a weight.
+pub(in crate::draft) fn hold_to_words(card: &mut CardState, text: &str) {
+    let venture = matches!(
+        card.action,
+        DraftAction::GardenArrival
+            | DraftAction::GardenOtherSale
+            | DraftAction::GardenCost
+            | DraftAction::TripPurchase
+            | DraftAction::TripOtherSale
+            | DraftAction::TripCost
+    );
+    if card.mode != DraftMode::New || !venture {
+        return;
+    }
+    let rupees = |held: &str| held.replace(',', "").trim().parse::<i64>().ok();
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    let sale = matches!(
+        card.action,
+        DraftAction::GardenOtherSale | DraftAction::TripOtherSale
+    );
+    if sale {
+        let sure = sale_total(text, card.action).and_then(|total| rupees(&total));
+        if !card.text("amount").trim().is_empty() && rupees(card.text("amount")) != sure {
+            card.set("amount", "", FieldSource::Card);
+        }
+    }
+    // The quantity of a sale is a count: a number that stands before a pack word ("5 peti"). The
+    // price, the total or any other number of the message is not, and it is cleared and asked.
+    if sale
+        && let Some(qty) = card.fields.iter().find(|f| f.key == "qty")
+        && qty.source == FieldSource::Question
+        && let Some(held) = rupees(&qty.text)
+    {
+        let counts: Vec<i64> = spans
+            .iter()
+            .filter(|s| is_label(pack_words(), &words, next_word(&words, s.end)))
+            .filter_map(|s| rupees(&s.value))
+            .collect();
+        // With two counts the first is the quantity ("5 peti 1200 peti": 1200 is a price), unless he
+        // says "20 peti mein se 5 peti", where the part sold is the later one.
+        let tokens = raw_tokens(text);
+        let part_of_a_whole = tokens.windows(2).any(|w| {
+            matches!(w, [a, b] if se_words().contains(b.as_str()) && for_words().contains(a.as_str()))
+        });
+        let counted = match counts.as_slice() {
+            [] => false,
+            [only] => *only == held,
+            [first, rest @ ..] => *first == held || (part_of_a_whole && rest.contains(&held)),
+        };
+        if !counted {
+            card.set("qty", "", FieldSource::Card);
+        }
+    }
+    let sure = if whole_known(text, false) {
+        sure_freight(&words).and_then(|freight| rupees(&freight))
+    } else {
+        None
+    };
+    let ask = |card: &mut CardState, key: &str| {
+        if !card.needs.iter().any(|k| k == key) {
+            card.needs.push(key.to_owned());
+        }
+    };
+    let boxes: Vec<String> = card
+        .fields
+        .iter()
+        .map(|f| f.key.clone())
+        .filter(|key| key == "freight" || key.ends_with("_freight"))
+        .collect();
+    let mut placed = false;
+    for key in &boxes {
+        if card.text(key).trim().is_empty() {
+            continue;
+        }
+        if !placed && sure.is_some() && rupees(card.text(key)) == sure {
+            placed = true;
+        } else {
+            card.set(key, "", FieldSource::Card);
+            ask(card, key);
+        }
+    }
+    if !placed
+        && says_freight(text)
+        && let Some(first) = boxes.first()
+    {
+        ask(card, first);
+    }
+    // One number, one use: what is said as freight (or, in a sale, as the total) is in no other box.
+    let claimed: Vec<i64> = if sale {
+        loose_numbers(&words, &spans)
+            .into_iter()
+            .filter_map(|n| spans.get(n))
+            .filter_map(|span| rupees(&span.value))
+            .collect()
+    } else {
+        freight_claims(text, &words, &spans, false)
+    };
+    let cost = matches!(card.action, DraftAction::TripCost | DraftAction::GardenCost);
+    let other: Vec<String> = card
+        .fields
+        .iter()
+        .map(|f| f.key.clone())
+        .filter(|key| {
+            ["qty", "rate", "labour", "other_cost", "weight", "other_qty"]
+                .iter()
+                .any(|end| key == end || key.ends_with(&format!("_{end}")))
+                || (cost && key == "amount")
+        })
+        .collect();
+    for key in other {
+        let held = rupees(card.text(&key));
+        let taken = held.is_some_and(|n| claimed.contains(&n));
+        // A trip's or a garden's own cost of freight is that freight: it stays when it is sure.
+        if taken && !(key == "amount" && held == sure) {
+            card.set(&key, "", FieldSource::Card);
+        }
+    }
+}
+
+/// The places (from 0) in his numbers of those said as freight, for a card that asks the freight: they
+/// are no amount lost, whatever box the model put them in.
+#[must_use]
+pub(in crate::draft) fn freight_places(text: &str) -> Vec<usize> {
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    let claimed = freight_claims(text, &words, &spans, true);
+    figures::question_numbers(text)
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| claimed.contains(&q.number))
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// The name of a garden or a trip inside a whole sentence the model sent as `who` ("bagh wala maal
+/// mandi mein bech diya"): the words the app's own reader takes as a name, `""` when there is none.
+/// `None` when the text says no sale, arrival or purchase: it is a name and stays as it is.
+#[must_use]
+pub(in crate::draft) fn name_in_a_sentence(who: &str) -> Option<String> {
+    words_of(who)
+        .iter()
+        .any(|w| {
+            sale_words().contains(&w.key)
+                || arrival_words().contains(&w.key)
+                || purchase_words().contains(&w.key)
+        })
+        .then(|| {
+            parse(who, DraftAction::GardenOtherSale, &|_| None)
+                .names
+                .join(" ")
+        })
+}
+
+/// True when his words ask to close a garden ("pump wala bagh band kar do").
+#[must_use]
+pub(in crate::draft) fn says_garden_close(text: &str) -> bool {
+    hear_ventures(text, &tokens(text))
+        .is_some_and(|r| r.intent == Intent::Direct(DraftAction::GardenClose))
+}
+
+/// The one freight his words name in a sure form (see [`sure_freight`]), whatever box the model put
+/// it in. With several lines of goods it is `None`: no line is known to take it, so it is asked.
+#[must_use]
+pub(in crate::draft) fn freight_of(text: &str, action: DraftAction) -> Option<String> {
+    if !whole_known(text, false) || parse(text, action, &|_| None).lines.len() > 1 {
+        return None;
+    }
+    sure_freight(&words_of(text))
 }
 
 /// True when the words say the goods were bought or came in ("kharide", "khareedari", "liye",
@@ -1676,6 +3055,543 @@ mod tests {
 
     fn no_partner(_: &str) -> Option<String> {
         None
+    }
+
+    /// Plan 114 19.1, RU-T12 and RU-G20, and the lead's ruling on "rate": a number is the whole
+    /// sale only when his words call it the price of nothing.
+    #[test]
+    fn a_number_with_no_rate_word_is_the_whole_sale() {
+        for (text, wanted) in [
+            ("10 peti 18000 mein becha", Some("18000")),
+            // The name of the goods stands right after the count: still the whole sale.
+            // The name of the goods is a word the app does not know in this round (the next step
+            // takes the item names from his books): the total is asked, not read.
+            ("10 peti malta 18000 mein becha", None),
+            (
+                "safar ka 20 peti malta 30000 mein lahore wale ko becha",
+                None,
+            ),
+            (
+                "safar ka 20 peti malta 30000 mein lahore wali dukan pe becha",
+                None,
+            ),
+            (
+                "bagh wala maal mandi mein bech diya 5 peti 6000",
+                Some("6000"),
+            ),
+            ("10 peti malta 1800 rate pe becha", None),
+            ("10 peti malta 1800 ke hisab se becha", None),
+            ("10 peti malta 1800 fi peti becha", None),
+            ("10 peti malta 1800 per peti becha", None),
+            ("10 peti malta 1800 wala becha", None),
+            ("دس پیٹی مالٹا 1800 کے ریٹ پر بیچا", None),
+        ] {
+            assert_eq!(
+                sale_total(text, DraftAction::TripOtherSale).as_deref(),
+                wanted,
+                "{text}"
+            );
+        }
+    }
+
+    /// True when the number is not taken as the total of the sale: the card asks it.
+    fn not_the_total(text: &str, number: &str) -> bool {
+        sale_total(text, DraftAction::TripOtherSale).as_deref() != Some(number)
+    }
+
+    /// The money reviews of 17-12-2026: only a sure form fills the total; every other way of
+    /// saying the number asks it.
+    #[test]
+    fn the_total_of_a_sale_is_its_own_number_not_an_expense() {
+        // With a second number said as an expense, the total is the other one ...
+        for (text, wanted) in [
+            ("5 peti 6000 mein becha, kharcha 1200", "6000"),
+            ("5 peti 6000 mein becha, 1200 kharcha laga", "6000"),
+            ("5 peti 6000 mein becha, خرچہ 1200", "6000"),
+            ("kharcha 1200, 5 peti 6000 mein becha", "6000"),
+        ] {
+            assert_eq!(
+                sale_total(text, DraftAction::TripOtherSale).as_deref(),
+                Some(wanted),
+                "{text}"
+            );
+        }
+        // ... and when it cannot be told which is which, it is asked.
+        for text in [
+            "5 peti 6000 kharcha 1200",
+            "5 peti 6000 laga 1200",
+            "5 peti kharcha 1200 6000",
+            "5 peti 1200 hua",
+        ] {
+            assert_eq!(sale_total(text, DraftAction::TripOtherSale), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_total_is_filled_only_from_a_sure_form() {
+        for text in [
+            "5 peti 6000",
+            "bagh wala maal mandi mein bech diya 5 peti 6000",
+            "6000 mein becha",
+            "safar ka maal 6000 mein becha",
+            "5 peti bech diye total 6000",
+            "5 peti kul 6000",
+            "6000 total",
+            "5 peti 6000 rupay",
+            "rs 6000 mein becha",
+            "maal 6000 ka becha",
+            "1 peti 6000 mein becha",
+            "5 peti 6,000 mein becha",
+            "safar ka maal dosri dukan mein 5 peti 6000 mein becha",
+            "سفر کا 4 پیٹی دوسری دکان میں 6000 میں بیچا",
+            "5 peti 6000/- mein becha",
+        ] {
+            assert_eq!(
+                sale_total(text, DraftAction::TripOtherSale).as_deref(),
+                Some("6000"),
+                "{text}"
+            );
+        }
+        // A name before a shop, a garden or a trip is a word the app does not know: asked. (The
+        // names templates are off after the review of 17-12-2026; the next step takes the names
+        // from his books.)
+        for text in [
+            "lahore wali dukan pe 5 peti 6000 mein becha",
+            "5 peti 6000 mein lahore wali dukan pe becha",
+            "5 peti 6000 mein lahore ki dukan par becha",
+            "5 peti 6000 mein lahore dukan pe becha",
+            "pump bagh ka maal mandi mein bech diya 5 peti 6000",
+            "pump wala bagh ka maal mandi mein bech diya 5 peti 6000",
+            "multan wale safar ka maal 5 peti 6000 mein becha",
+            "پمپ باغ کا مال منڈی میں بیچا 5 پیٹی 6000",
+            // A word that is no name ("each", "half", "both"): never read as one.
+            "5 peti 1200 mein harek dukan pe becha",
+            "5 peti 6000 mein dono dukan pe becha",
+            // An expense beside the sale: its number is never the total.
+            "safar ka maal dusri dukan pe becha 5 peti kharcha 1200",
+            "5 peti kharcha 1200 mein",
+            "5 peti 1200 kharcha",
+            "5 peti, 1200 kharcha laga",
+            "5 peti, 1200 laga",
+            "5 peti kharcha 1200 laga",
+            "5 peti, kharch 1200 hua",
+            "5 peti, خرچہ 1200",
+            "5 peti 1200 hua",
+            "5 peti 1200 hui",
+            "5 peti, 1200 لگا",
+            "5 peti 6000 kharcha 1200",
+            // One total for two counts: asked.
+            "5 peti 1200 mein 2 peti",
+            "5 peti total 1200 mein 2 peti",
+            "5 peti 6000 mein 3 peti",
+            "bagh ka maal mandi mein bech diya 5 peti 1200 mein 2 peti",
+        ] {
+            assert_eq!(sale_total(text, DraftAction::TripOtherSale), None, "{text}");
+        }
+        // A name that is not at one of those places, and the words of a price or "one": asked. The
+        // name of the goods after the count is asked in this round (NAME_OF_GOODS is off).
+        for text in [
+            "5 peti malta 6000",
+            "5 peti malta 6000 mein becha",
+            "5 peti sindhri aam 6000",
+            "lahore wale ko 6000 mein becha",
+            "پانچ کا نہیں، 5 پیٹی مالٹا 6000 میں بیچا",
+            "5 peti malta price 6000",
+            "5 peti malta daam 6000",
+            "5 peti malta qeemat 6000",
+            "5 peti malta unit 6000",
+            "5 peti malta single 6000",
+            "5 peti malta apiece 6000",
+            "5 peti malta sava 6000",
+            "5 peti malta har 6000",
+            "5 peti malta ek 6000",
+            "5 peti malta 6000 yaar",
+            "5 peti malta 6000/peti",
+            "5 peti 1200 wala rate",
+            "5 peti 6000 yaar",
+            "5 peti 6000/peti",
+            "5 peti @6000",
+            "5 peti 6000 price",
+            "5 peti qeemat 6000",
+        ] {
+            assert_eq!(sale_total(text, DraftAction::TripOtherSale), None, "{text}");
+        }
+        for text in [
+            "5 peti, peti ka 1200",
+            "5 peti, ek peti 1200",
+            "5 peti 1200 rupay kilo",
+            "5 peti 1200 ke hisaab",
+            "5 peti 1200 ke hisab se",
+            "5 peti 1200 me ek peti",
+            "5 peti 1200 mein ek",
+            "5 peti 1200 rs peti",
+            "5 peti 1200 rupe peti",
+            "5 پیٹی 1200 روپے پیٹی",
+            "5 peti 1200 bhaw",
+            "5 peti 1200 ka hisab",
+            "5 peti 1200 ka ek",
+            "5 peti 1200 ki ek",
+            "5 peti 1200 ki ek ek peti",
+            "5 peti 1200 ke daam",
+            "5 peti 1200 rupay man",
+            "5 peti 1200 rupay mann",
+            "5 peti 1200 rupay darjan",
+            "5 peti 1200 ka kilo",
+            "5 peti kilo 1200",
+            "5 پیٹی 1200 روپے کلو",
+            "5 peti, 12 so ki peti",
+            "5 peti 1200, har peti",
+            "5 peti 1200, peti ka",
+            "5 peti 1200 wala",
+            "peti 1200 mein becha",
+            "peti pe 1200",
+            "5 peti 1200 1 peti",
+            "safar ka maal 5 peti bech diya kiraya 1500",
+            "5 peti 1200 jora",
+            "5 peti 1200 wazan pe",
+        ] {
+            let got = sale_total(text, DraftAction::TripOtherSale);
+            assert_eq!(got, None, "{text}");
+        }
+    }
+
+    /// The simple, everyday messages the lead asked for (17-12-2026): they must fill, so the closed
+    /// rule costs no question where the Owner said everything plainly.
+    #[test]
+    fn everyday_messages_are_read_alone() {
+        for (text, total) in [
+            ("5 peti 6000", "6000"),
+            ("6000 mein becha", "6000"),
+            ("safar ka maal 6000 mein becha", "6000"),
+            ("bagh ka maal mandi mein bech diya 5 peti 6000", "6000"),
+            (
+                "bagh ka maal mandi mein bech diya 5 peti 6000 rupay",
+                "6000",
+            ),
+            (
+                "safar ka maal 10 peti 15000 mein dusri dukan pe bech diya",
+                "15000",
+            ),
+            ("5 peti bech diye total 6000", "6000"),
+            ("kul 6000 mein 5 peti becha", "6000"),
+            ("aaj 5 peti 6000 mein becha", "6000"),
+            ("kal bagh ka maal 5 peti 6000 mein farokht kiya", "6000"),
+            ("safar ka maal 8 peti 9000 mein becha", "9000"),
+            ("5 peti 6000 mein dusri dukan par becha", "6000"),
+        ] {
+            assert_eq!(
+                sale_total(text, DraftAction::TripOtherSale).as_deref(),
+                Some(total),
+                "{text}"
+            );
+        }
+        for (text, freight) in [
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+                "1500",
+            ),
+            ("safar pe 20 peti seb liye 1500 rate kiraya 2000", "2000"),
+            ("kiraya 1500", "1500"),
+            ("1500 kiraya diya", "1500"),
+            ("kiraye ke 1500 rupay", "1500"),
+            ("safar ka kiraya 800", "800"),
+            ("bagh ka kiraya 1200", "1200"),
+            ("aaj kiraya 700 diya", "700"),
+            ("kiraya 2 hazar", "2000"),
+            ("bagh ka kiraya 1200 diya", "1200"),
+            ("safar ka kiraya 2500", "2500"),
+        ] {
+            assert_eq!(
+                freight_of(text, DraftAction::TripPurchase).as_deref(),
+                Some(freight),
+                "{text}"
+            );
+        }
+        // The names stay out of the freight where they would hide a number: asked.
+        for text in [
+            "safar pe 30 peti saib 900 kiraya",
+            "lahore ka kiraya 150/peti",
+            "pump bagh ka kiraya 150 per peti",
+            "30 peti malta 1500 kiraya",
+        ] {
+            assert_eq!(freight_of(text, DraftAction::TripPurchase), None, "{text}");
+        }
+        // A name before a shop, a garden or a trip is never a price or a number.
+        for text in [
+            "5 peti 6000 mein daam dukan pe becha",
+            "5 peti 6000 mein har dukan pe becha",
+            "5 peti 6000 mein ek dukan pe becha",
+            "5 peti 6000 mein 2 dukan pe becha",
+            "5 peti 6000 mein price dukan pe becha",
+            "har bagh ka maal 5 peti 6000 mein becha",
+            "fi bagh ka maal 5 peti 6000 mein becha",
+            "5 peti 6000 mein lahore@ dukan pe becha",
+        ] {
+            assert_eq!(sale_total(text, DraftAction::TripOtherSale), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_the_freights_own_number_is_excused_as_a_place() {
+        // The numbers of "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti 2000 qist di" are
+        // 30, 900, 50 and 2000: the places 0 to 3. Only 50 is the freight's own.
+        for (text, own) in [
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti 2000 qist di",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 50 fi peti 2000 cash diye",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 150 per peti",
+                vec![2],
+            ),
+            ("kiraya 150 per peti", vec![0]),
+            ("safar pe 20 peti seb liye 1500 rate kiraya 2000", vec![2]),
+            ("1500 kiraya, aur 800 qist", vec![0]),
+            // "N <vehicle> number": the number after the vehicle is the freight's own too.
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 2 trolley 1500",
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 2 trolley 1500 diya",
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 2 trolley 1500 rupay",
+                vec![3],
+            ),
+            ("kiraya 2 tempo 1500", vec![1]),
+            ("کرایہ 2 ٹرالی 1500", vec![1]),
+            // Any other kind of word after it: an entry of its own, never taken.
+            ("kiraya 2 trolley 1500 qist di", vec![0]),
+            ("kiraya 150 qist 2000", vec![0]),
+            ("kiraya 2 truck 1500", vec![0]),
+            ("kiraya 2 trolley, 1500 qist di", vec![0]),
+            ("kiraya 2 trolley 1500 aur 800 diye", vec![1]),
+            // The sixth review (W9): a counting word between the freight word and its number, or
+            // after it, never hides the number ...
+            (
+                "on trip bought 30 boxes saib at 900, freight of 150 for each box",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya fi peti 150",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya aadha 1500 ka",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 30 peti ka 1500",
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 2 trolley ka 1500",
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya do 150",
+                vec![2],
+            ),
+            // ... and a second amount after it is never taken for the freight: one number, one use.
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 50 fi peti 2000 cash diye",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 50 fi peti 2000 diye",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya fi peti 150, 2000 qist di",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya aadha 1500 ka, mazdoori 300",
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya aadha 1500 ka mazdoori 300",
+                vec![],
+            ),
+        ] {
+            assert_eq!(freight_places(text), own, "{text}");
+        }
+    }
+
+    #[test]
+    fn freight_is_filled_only_from_a_sure_form() {
+        for (text, wanted) in [
+            ("kiraya 1500", "1500"),
+            ("1500 kiraya diya", "1500"),
+            ("kiraye ke 1500 rupay", "1500"),
+            ("1500 ka kiraya laga", "1500"),
+            ("kiraya bhi 1500 laga", "1500"),
+            ("kul kiraya 1500", "1500"),
+            ("freight 3000", "3000"),
+            ("kiraya 2 hazar", "2000"),
+            ("kiraya Rs.1500", "1500"),
+            ("kiraya 1,500", "1500"),
+            ("kiraya 1500/-", "1500"),
+            ("safar ka kiraya 800 diya", "800"),
+            ("safar pe kiraya 1500", "1500"),
+            ("کرایہ 1500", "1500"),
+            ("1500 روپے کرایہ دیا", "1500"),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+                "1500",
+            ),
+            ("safar pe 30 peti saib 900 rate kharide kiraya 1500", "1500"),
+            ("safar pe 20 peti seb liye 1500 rate kiraya 2000", "2000"),
+        ] {
+            let got = freight_of(text, DraftAction::TripPurchase);
+            assert_eq!(got.as_deref(), Some(wanted), "{text}");
+        }
+        for text in [
+            "kiraya 50 fi peti",
+            "kiraya 150 per peti",
+            "har peti ka kiraya 50",
+            "har peti pe 150 kiraya",
+            "peti ka kiraya 150",
+            "1 peti ka kiraya 150",
+            "kiraya 150 ek peti ka",
+            "kiraya 150 ke hisab se",
+            "safar pe 30 peti saib kiraya 1500",
+            "rate 900 kiraya 1500",
+            "kiraya 150/peti",
+            "kiraya @150",
+            "kiraya 1500/trolley",
+            "freight 150/box",
+            "kiraya 150 wala rate",
+            "kiraya 150 rate",
+            "safar pe 30 peti saib 900 rate kharide, kiraya 150, yaar, har peti ka",
+            "safar pe 30 peti single kiraya 150",
+            "safar pe 30 peti saib 900 kiraya",
+            "kiraya 15.5",
+            "کرایہ 150/پیٹی",
+            // A unit right after the number: the freight of that unit, never the whole.
+            "safar ka kiraya 150 peti",
+            "safar ka kiraya 150 peti pe",
+            "safar ka kiraya 150 nag dukan tak",
+            "safar ka kiraya 150 nag wale safar ka",
+            "kiraya ke 150 peti",
+            "kiraya 150 kilo",
+            "safar pe 30 peti saib 900 rate kharide, kiraya 150 peti ka",
+            "kiraya 150, har peti",
+            "kiraya 150, fi nag",
+            "fi peti kiraya 150",
+            "kiraya 2 trolley ka",
+            "kiraya 500 trolley",
+            "kiraya 2",
+            "kiraya ka bhao 150",
+            "kiraya rate 150",
+            "har gari ka kiraya 5000",
+            "gari wale ko kiraya 5000",
+            "kiraya baad mein dunga",
+            "kiraya samet",
+            "kiraya alag 1500",
+            "1200 kiraya 300",
+            "1200 kiraya 300 mazdoori",
+            "kiraya 1500 mazdoori 300",
+            "kiraya 1500, kiraya baad mein",
+            "kiraya 1500 aur wapsi ka kiraya 500",
+            "rate 1200 kiraya",
+            "150 kiraya man",
+        ] {
+            let got = freight_of(text, DraftAction::TripPurchase);
+            assert_eq!(got, None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_second_entry_of_the_only_freight_is_that_freight() {
+        let text = "safar pe 30 peti saib 900 rate kharide, kiraya 50 fi peti";
+        assert!(is_only_freight(text, "q.n3"));
+        assert!(!is_only_freight(text, "q.n2"));
+        assert!(!is_only_freight(text, "q.n1"));
+        // Equal values are told apart by their place.
+        let twice = "safar pe 30 peti saib 900 rate, kiraya 900";
+        assert!(is_only_freight(twice, "q.n3"));
+        assert!(!is_only_freight(twice, "q.n2"));
+        // Two freights: neither is "the" freight, so neither entry is dropped.
+        assert!(!is_only_freight("kiraya 1500 aur kiraya 500", "q.n2"));
+    }
+
+    #[test]
+    fn a_price_of_one_is_no_total_unless_it_is_called_the_total() {
+        for (text, number, wanted) in [
+            ("10 peti malta 1800 rate pe becha", "1800", true),
+            ("10 peti 1800 rate pe total 18000 becha", "1800", true),
+            ("10 peti 1800 rate pe total 18000 becha", "18000", false),
+            ("10 peti 1800 rate pe kul 18000 mein becha", "18000", false),
+            ("10 peti 18000 mein becha", "18000", false),
+            ("10 peti malta 18000 mein becha", "18000", true),
+        ] {
+            assert_eq!(not_the_total(text, number), wanted, "{text} {number}");
+        }
+    }
+
+    /// The money review of 17-12-2026: more ways to say a price of one, a total word beside a
+    /// rate, and a freight that is not one freight of one line.
+    #[test]
+    fn a_price_said_another_way_is_no_total_and_an_unsure_freight_is_asked() {
+        for text in [
+            "10 peti malta becha, har peti 1800",
+            "10 peti malta 1800 bhav pe becha",
+            "10 peti malta 1800 fee peti becha",
+            "10 peti malta becha, peti 1800 ki",
+            "10 peti malta 1800 ki ek peti bechi",
+            "100 kilo aam 120 rupay kilo becha",
+            "دس پیٹی مالٹا ہر پیٹی 1800 میں بیچا",
+        ] {
+            let got = sale_total(text, DraftAction::TripOtherSale);
+            assert_eq!(got, None, "{text}");
+        }
+        for (text, number) in [
+            ("10 پیٹی مالٹا کل 1800 کے ریٹ پر بیچا", "1800"),
+            ("malta 10 peti kul, 1800 rate pe becha", "1800"),
+            ("10 peti malta har peti 1800 becha", "1800"),
+        ] {
+            assert!(not_the_total(text, number), "{text}");
+        }
+        assert!(!not_the_total(
+            "10 peti 1800 rate total 18000 becha",
+            "18000"
+        ));
+        assert!(not_the_total("10 peti total 1800 rate pe becha", "1800"));
+        for text in [
+            "safar pe 20 peti seb 1500 rate, 10 peti malta 1200 rate, kiraya 2000",
+            "safar pe 20 peti seb liye 1500 rate, har peti ka kiraya 100",
+            "safar pe 20 peti seb liye 1500 rate, kiraya 2 trolley ka",
+            "safar pe 20 peti seb liye 30000 ke, kiraya baad mein dunga",
+        ] {
+            let got = freight_of(text, DraftAction::TripPurchase);
+            assert_eq!(got, None, "{text}");
+        }
+    }
+
+    #[test]
+    fn freight_the_name_and_the_close_are_read_from_his_words() {
+        for (text, wanted) in [
+            ("safar pe 20 peti seb liye 1500 rate kiraya 2000", "2000"),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+                "1500",
+            ),
+        ] {
+            let got = freight_of(text, DraftAction::TripPurchase);
+            assert_eq!(got.as_deref(), Some(wanted), "{text}");
+        }
+        let sentence = "bagh wala maal mandi mein bech diya";
+        assert_eq!(name_in_a_sentence(sentence).as_deref(), Some(""));
+        assert_eq!(name_in_a_sentence("pump wala bagh"), None);
+        assert!(says_garden_close("pump wala bagh band kar do"));
+        assert!(!says_garden_close("pump wala bagh ki qist 5000"));
     }
 
     #[test]

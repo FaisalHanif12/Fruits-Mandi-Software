@@ -22,7 +22,7 @@
 use mandi_services::core::error::{ErrorCode, FieldError};
 use mandi_services::core::money::parse_weight;
 use mandi_services::domain::figures::{NumberUnit, QuestionNumber};
-use mandi_services::{ServiceError, figures};
+use mandi_services::{ServiceError, accounts, figures};
 use serde_json::{Value, json};
 
 use super::decide::{self, Decision};
@@ -31,7 +31,8 @@ use super::frame::{self, Direction, Frame, Kind, Step};
 use super::keys::{self, FieldKind, FieldSpec};
 use super::state::CardState;
 use super::{
-    DraftAction, DraftEntryRef, EditRefusal, FieldSource, edit, find, hear, list, phase_b, resolve,
+    DraftAction, DraftCard, DraftEntryRef, EditRefusal, FieldSource, edit, find, hear, list,
+    phase_b, resolve,
 };
 use crate::answer::{EntryRoute, EntryScreen};
 use crate::conversation::Conversation;
@@ -203,7 +204,11 @@ fn word_for_same_record(
     value: &str,
     messages: &[&str],
 ) -> Result<Option<String>, ServiceError> {
-    if key != "item" || value.is_empty() {
+    let line_item = key
+        .strip_prefix('l')
+        .and_then(|rest| rest.strip_suffix("_item"))
+        .is_some_and(|line| line.parse::<u8>().is_ok());
+    if !(key == "item" || line_item) || value.is_empty() {
         return Ok(None);
     }
     let mut probe = card.clone();
@@ -281,6 +286,81 @@ fn said_choice(key: &str, question: &str) -> Option<&'static str> {
         return Some(role);
     }
     hear::choice_of(key, question)
+}
+
+/// A name the model returned in the other script ("usman" came back as "عثمان", plan 114 S02,
+/// PRD FR-7.94): his own word for the same record. Both sides must be exact. The model's name is a
+/// whole name of one record, and his word is a whole word of that record's name in the other script.
+/// A near name is never taken: the card asks.
+fn in_his_script(
+    run: &Run<'_>,
+    card: &CardState,
+    key: &str,
+    value: &str,
+    messages: &[&str],
+) -> Result<Option<String>, ServiceError> {
+    let mut probe = card.clone();
+    if !matches!(
+        engine::read_into(run, &mut probe, key, value)?,
+        Read::Filled
+    ) {
+        return Ok(None);
+    }
+    let wanted = probe.text(key).to_owned();
+    let names = names_of(run, &wanted);
+    let whole = |text: &str| {
+        let typed = engine::name_words(text);
+        !typed.is_empty()
+            && names
+                .iter()
+                .any(|own| typed.iter().all(|word| own.contains(word)))
+    };
+    if !whole(value) {
+        return Ok(None);
+    }
+    for message in messages {
+        let words: Vec<&str> = message
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+            .collect();
+        for len in (1..=3_usize).rev() {
+            for part in words.windows(len) {
+                let said = part.join(" ");
+                if said.is_ascii() == value.is_ascii()
+                    || part.iter().any(|w| w.chars().count() < 2)
+                    || said.chars().any(|c| c.is_ascii_digit())
+                    || !whole(&said)
+                {
+                    continue;
+                }
+                let mut other = card.clone();
+                if matches!(
+                    engine::read_into(run, &mut other, key, &said)?,
+                    Read::Filled
+                ) && other.text(key) == wanted
+                {
+                    return Ok(Some(said));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The words of the two names of an account (`a20`) or of a partner (`s2`), none for another key.
+fn names_of(run: &Run<'_>, key: &str) -> Vec<Vec<String>> {
+    let pair = if let Some(id) = key.strip_prefix('a').and_then(|id| id.parse::<i64>().ok()) {
+        accounts::get(&run.snap, id)
+            .ok()
+            .map(|row| (row.name_ur, row.name_en))
+    } else {
+        engine::partner_options(run)
+            .into_iter()
+            .find(|option| option.key == key)
+            .map(|option| (option.name.name_ur, option.name.name_en))
+    };
+    pair.map(|(ur, en)| vec![engine::name_words(&ur), engine::name_words(&en)])
+        .unwrap_or_default()
 }
 
 /// The words of a text box. A box of a weight, a code or a phone takes only that: never a date,
@@ -553,9 +633,17 @@ fn fill(
                 }
             }
             _ => {
-                let said = match quoted(messages, value) {
+                // "freight wala" for his "freight wale": without the words around a name, the rest
+                // is still his own (RU-K08).
+                let typed = quoted(messages, value).or_else(|| {
+                    resolve::without_decor(value).and_then(|short| quoted(messages, &short))
+                });
+                let said = match typed {
                     Some(words) => Some(words),
-                    None => match word_for_same_record(run, card, key, value, messages)? {
+                    None => match match word_for_same_record(run, card, key, value, messages)? {
+                        Some(words) => Some(words),
+                        None => in_his_script(run, card, key, value, messages)?,
+                    } {
                         Some(words) => Some(words),
                         // The model wrote the Owner's word in Urdu letters ("ایشن" for "eshan"): his
                         // own spelling is read, and asked with the close names when it is no record.
@@ -928,6 +1016,7 @@ fn new_entry_with(
             super::phase_c::take_default_shares(run, card)?;
         }
         decide::after_fill(run, card, env.question, frame);
+        hear::hold_to_words(card, env.question);
         head_not_found(run, card, frame);
         if then.is_some() {
             card.then = then;
@@ -941,6 +1030,7 @@ fn new_entry_with(
                 let (built, _) = engine::build_card(run, &conv.id, other, |made| {
                     let unknown = fill(run, env, &messages, made, &given, before)?;
                     decide::after_fill(run, made, env.question, frame);
+                    hear::hold_to_words(made, env.question);
                     Ok(unknown)
                 })?;
                 card.alternates.push((value, built));
@@ -961,6 +1051,21 @@ fn new_entry_with(
         // that is missing from the books.
         Ok(unknown.filter(|_| !card.text("party").starts_with('s')))
     })?;
+    // A card with an entry waiting behind it ("naya banda ... udhar lena hai 5000": the person now,
+    // the loan next) holds that entry's numbers in the waiting boxes (plan 114 Section 21).
+    let waiting: Vec<String> = finished
+        .draft
+        .as_ref()
+        .filter(|draft| draft.then.is_some())
+        .and_then(|_| run.d.runtime.pending_of(&conv.id))
+        .map(|pending| {
+            pending
+                .fields
+                .into_iter()
+                .map(|(_, text, _)| text)
+                .collect()
+        })
+        .unwrap_or_default();
     // Every amount he said is in a box, or the card is not made (G1).
     if then.is_none()
         && let Some(draft) = &finished.draft
@@ -972,8 +1077,15 @@ fn new_entry_with(
         )
         && let Some(lost) = unaccounted(
             env.numbers,
-            &hear::taken_back(env.question),
-            draft.fields.iter().map(|f| f.text.as_str()),
+            &owes_no_box(env.question, env.numbers.len())
+                .into_iter()
+                .chain(asked_freight_places(env, draft))
+                .collect::<Vec<_>>(),
+            draft
+                .fields
+                .iter()
+                .map(|f| f.text.as_str())
+                .chain(waiting.iter().map(String::as_str)),
         )
     {
         run.d.runtime.take_card(&draft.draft_id);
@@ -1018,6 +1130,363 @@ fn asks_a_number<'a>(mut boxes: impl Iterator<Item = (&'a str, &'a str)>) -> boo
                     "rate" | "qty" | "weight" | "value" | "freight" | "paid_now"
                 ))
     })
+}
+
+/// True when he speaks of a whole balance in a form that is no sure "all of it".
+fn part_of_the_whole(question: &str) -> bool {
+    hear::speaks_of_the_whole(question) && hear::button_of(question).is_none()
+}
+
+/// The places (from 0) of the numbers that stand in a part of the message that speaks of a whole
+/// balance in no sure form: "akram pura bakaya minus 500, arshad 2000 ki wasooli" holds the 500
+/// (place 0) and not the 2000. Such a number is never an amount.
+fn places_in_a_part_of_the_whole(question: &str) -> Vec<usize> {
+    let mut places = Vec::new();
+    let mut seen = 0usize;
+    for part in hear::parts_of(question) {
+        let count = figures::question_numbers(part).len();
+        if part_of_the_whole(part) {
+            places.extend(seen..seen.saturating_add(count));
+        }
+        seen = seen.saturating_add(count);
+    }
+    places
+}
+
+// The word of money that is still owed, and the small words that may end its part.
+const LEFT_WORDS: [&str; 4] = ["baqi", "baki", "baaki", "باقی"];
+const STATES: [&str; 6] = ["hai", "hain", "he", "hay", "ہے", "ہیں"];
+// What follows a name ("akram ne ...").
+const NAME_MARKS: [&str; 6] = ["ne", "se", "ko", "نے", "سے", "کو"];
+// Words that point back at money just spoken of, or add to it: "aur", "bhi", "wo", "jo".
+const WEAK_WORDS: [&str; 14] = [
+    "aur", "or", "bhi", "phir", "wo", "woh", "jo", "ye", "yeh", "اور", "بھی", "پھر", "وہ", "جو",
+];
+// The verbs that say the other money moved.
+const MOVED: [&str; 12] = [
+    "diye", "diya", "dia", "liye", "liya", "lia", "mile", "mila", "mili", "دیے", "دیا", "لیے",
+];
+
+/// The numbers (1 is `q.n1`) that a "baaki" word speaks about as money still owed, when the same
+/// message says other money moved: "akram ne 5000 diye 3000 baaki hai", "3000 baaki hai, akram ne
+/// 5000 diye", "akram ne 5000 diye baaki 3000". The owed number is no entry and needs no box.
+///
+/// It fails closed (plan 114 point 18, money reviews 7 and 8). Nothing is left out when there is any
+/// doubt, and the number then keeps its card or its question. Only money numbers count (a plain or
+/// lakh-style amount of 100 or more): "12 tareekh" and "2 din" are no number of an entry. The phrase
+/// is the number and the word beside it, with "hai" or "hain" after it. It is owed only when all of
+/// this holds:
+/// - Before it, in its part, there is nothing, or a clause that starts after the last name mark,
+///   holds a money number of its own and ends in the verb of that number ("akram ne 5000 diye"),
+///   with no "aur", "bhi", "wo" or "jo" in the part before the phrase. A name before it ("arshad
+///   ne baaki 3000"), a verb of a clause with no number ("arshad ne de diye baaki 3000") or "bhi
+///   baaki 3000" says the 3000 moved.
+/// - After it, in its part, there is nothing, or (when the phrase starts the message) a clause with
+///   a name and a money number of its own ("3000 baaki hai akram ne 5000 diye").
+/// - Every part after its part holds a money number of its own. A part with none is the end of the
+///   sentence ("..., 3000 baaki hai, wo bhi le liye"): the 3000 was paid.
+/// - When it starts its part, the part before it holds a money number too.
+fn owed_numbers(question: &str) -> Vec<usize> {
+    let text = hear::ascii_digits(question);
+    let numbers = figures::question_numbers(&text);
+    let places = numbers.len();
+    let money: Vec<bool> = numbers
+        .iter()
+        .map(|q| matches!(q.unit, NumberUnit::Plain | NumberUnit::Amount) && q.number >= 100)
+        .collect();
+    let parts: Vec<Vec<hear::Token>> = hear::parts_of(&text)
+        .into_iter()
+        .map(hear::tokens)
+        .filter(|tokens| !tokens.is_empty())
+        .collect();
+    // For every token of every part: the place (from 0) of the number it is, if it is one.
+    let mut next = 0_usize;
+    let mut ids: Vec<Vec<Option<usize>>> = Vec::new();
+    for tokens in &parts {
+        let mut row = Vec::new();
+        for token in tokens {
+            if hear::has_digit(&token.raw) {
+                row.push(Some(next));
+                next = next.saturating_add(1);
+            } else {
+                row.push(None);
+            }
+        }
+        ids.push(row);
+    }
+    let money_count = money.iter().filter(|m| **m).count();
+    // Every number of the message is a number written in digits: the places are then the digits.
+    if places < 2 || next != places || money_count < 2 {
+        return Vec::new();
+    }
+    let is_money = |part: usize, at: usize| {
+        ids.get(part)
+            .and_then(|row| row.get(at))
+            .copied()
+            .flatten()
+            .is_some_and(|place| money.get(place).copied().unwrap_or(false))
+    };
+    let holds_money = |part: usize, from: usize, to: usize| (from..to).any(|at| is_money(part, at));
+    let says = |token: Option<&hear::Token>, words: &[&str]| {
+        token.is_some_and(|t| words.contains(&t.key.as_str()))
+    };
+    let mut owed = Vec::new();
+    for (at_part, tokens) in parts.iter().enumerate() {
+        for (at, token) in tokens.iter().enumerate() {
+            if !LEFT_WORDS.contains(&token.key.as_str()) {
+                continue;
+            }
+            let beside_before = at.checked_sub(1).is_some_and(|i| is_money(at_part, i));
+            let beside_after = is_money(at_part, at.saturating_add(1));
+            // The number the word stands beside, and where the phrase starts and ends.
+            let (number, start, end) = match (beside_before, beside_after) {
+                (true, false) => (
+                    at.saturating_sub(1),
+                    at.saturating_sub(1),
+                    at.saturating_add(1),
+                ),
+                (false, true) => (at.saturating_add(1), at, at.saturating_add(2)),
+                _ => continue,
+            };
+            let end = if says(tokens.get(end), &STATES) {
+                end.saturating_add(1)
+            } else {
+                end
+            };
+            let head = tokens.get(..start).unwrap_or_default();
+            let head_ok = if head.is_empty() {
+                // The phrase starts its part: the part before it, if any, holds a money number.
+                at_part == 0
+                    || at_part
+                        .checked_sub(1)
+                        .and_then(|i| parts.get(i).map(|before| (i, before.len())))
+                        .is_some_and(|(i, len)| holds_money(i, 0, len))
+            } else {
+                // "akram ne 5000 diye 3000 baaki": his own number, then its verb, then the phrase.
+                let clause = head
+                    .iter()
+                    .rposition(|t| NAME_MARKS.contains(&t.key.as_str()))
+                    .map_or(0, |mark| mark.saturating_add(1));
+                holds_money(at_part, clause, start)
+                    && says(head.last(), &MOVED)
+                    && !head.iter().any(|t| WEAK_WORDS.contains(&t.key.as_str()))
+            };
+            let tail_ok = end >= tokens.len() || {
+                // "3000 baaki hai akram ne 5000 diye": the phrase starts the message, and a clause of
+                // another name with its own money number follows, with no verb before that number.
+                let first = (end..tokens.len()).find(|i| is_money(at_part, *i));
+                head.is_empty()
+                    && at_part == 0
+                    && first.is_some_and(|first| {
+                        let before = tokens.get(end..first).unwrap_or_default();
+                        before.iter().any(|t| NAME_MARKS.contains(&t.key.as_str()))
+                            && !before.iter().any(|t| {
+                                WEAK_WORDS.contains(&t.key.as_str())
+                                    || MOVED.contains(&t.key.as_str())
+                            })
+                    })
+            };
+            // Every part after it is a payment of its own: it holds a money number, every verb of money
+            // moved in it has a number of its own before it, and nothing in it points back ("wo bhi",
+            // "bhi de diye"). "3000 baaki hai, akram ne de diye aur arshad ne 2000" says the 3000 was
+            // paid by akram: the 2000 is not his.
+            let later_ok = parts
+                .iter()
+                .enumerate()
+                .skip(at_part.saturating_add(1))
+                .all(|(i, part)| {
+                    let mut has_number = false;
+                    let mut every_verb_has_one = true;
+                    for (at, token) in part.iter().enumerate() {
+                        has_number = has_number || is_money(i, at);
+                        if MOVED.contains(&token.key.as_str()) {
+                            every_verb_has_one = every_verb_has_one && has_number;
+                            has_number = false;
+                        }
+                    }
+                    holds_money(i, 0, part.len())
+                        && every_verb_has_one
+                        && !part.iter().any(|t| WEAK_WORDS.contains(&t.key.as_str()))
+                });
+            if !(head_ok && tail_ok && later_ok) {
+                continue;
+            }
+            if let Some(Some(place)) = ids.get(at_part).and_then(|row| row.get(number)) {
+                owed.push(place.saturating_add(1));
+            }
+        }
+    }
+    // Other money moved, said in words that are no part of the owed phrase.
+    let moved = parts
+        .iter()
+        .flatten()
+        .any(|t| MOVED.contains(&t.key.as_str()));
+    if moved && owed.len() < places {
+        owed
+    } else {
+        Vec::new()
+    }
+}
+
+// Verbs that say money moved, said after a "baaki" word: "baaki 3000 bhi de diye", "5000 baaki thay
+// wo mil gaye".
+const PAID_AFTER: &[&str] = &[
+    "diye",
+    "diya",
+    "dia",
+    "de",
+    "liye",
+    "liya",
+    "lia",
+    "le",
+    "mil",
+    "mile",
+    "mila",
+    "mili",
+    "gaye",
+    "gaya",
+    "gayi",
+    "aaya",
+    "aaye",
+    "aya",
+    "aye",
+    "aa",
+    "wasool",
+    "wasooli",
+    "wasuli",
+    "ada",
+    "jama",
+    "hua",
+    "hui",
+    "hue",
+    "kiya",
+    "kia",
+    "kiye",
+    "bheje",
+    "bheja",
+    "likh",
+    "دیے",
+    "دیا",
+    "لیے",
+    "لیا",
+    "ملے",
+    "ملا",
+    "گئے",
+    "گیا",
+    "وصول",
+    "وصولی",
+];
+
+/// The numbers (1 is `q.n1`) that stand beside a "baaki" word with no verb of money moved after it
+/// in their part: "akram ne 5000 diye aur 3000 baaki hai", "3000 abhi baaki hai". They say what is
+/// left, not what was paid. When `owed_numbers` is not sure enough to leave such a number out, no
+/// card may fill it in as money received: the amount box asks (money review 8, E1 and E2).
+fn stated_numbers(question: &str) -> Vec<usize> {
+    let text = hear::ascii_digits(question);
+    let numbers = figures::question_numbers(&text);
+    let money: Vec<bool> = numbers
+        .iter()
+        .map(|q| matches!(q.unit, NumberUnit::Plain | NumberUnit::Amount) && q.number >= 100)
+        .collect();
+    let mut next = 0_usize;
+    let mut stated = Vec::new();
+    for tokens in hear::parts_of(&text).into_iter().map(hear::tokens) {
+        // The place of every digit token of this part.
+        let mut ids: Vec<Option<usize>> = Vec::new();
+        for token in &tokens {
+            if hear::has_digit(&token.raw) {
+                ids.push(Some(next));
+                next = next.saturating_add(1);
+            } else {
+                ids.push(None);
+            }
+        }
+        let place = |at: usize| {
+            ids.get(at)
+                .copied()
+                .flatten()
+                .filter(|p| money.get(*p).copied().unwrap_or(false))
+        };
+        for (at, token) in tokens.iter().enumerate() {
+            if !LEFT_WORDS.contains(&token.key.as_str()) {
+                continue;
+            }
+            // A name that did it, in the clause of the phrase ("arshad ne baaki 3000"), says it was
+            // paid. The clause starts after the last verb of money moved before the word.
+            let clause = tokens
+                .iter()
+                .take(at)
+                .rposition(|t| PAID_AFTER.contains(&t.key.as_str()))
+                .map_or(0, |verb| verb.saturating_add(1));
+            if tokens
+                .iter()
+                .take(at)
+                .skip(clause)
+                .any(|t| NAME_MARKS.contains(&t.key.as_str()))
+            {
+                continue;
+            }
+            // A verb of money moved after the word: "baaki 3000 bhi diye" is a payment.
+            if tokens
+                .iter()
+                .skip(at)
+                .any(|t| PAID_AFTER.contains(&t.key.as_str()))
+            {
+                continue;
+            }
+            let before = at.checked_sub(1).and_then(place).or_else(|| {
+                let filler = at
+                    .checked_sub(1)
+                    .and_then(|i| tokens.get(i))
+                    .is_some_and(|t| matches!(t.key.as_str(), "abhi" | "ab" | "bhi" | "اب"));
+                at.checked_sub(2).filter(|_| filler).and_then(place)
+            });
+            let after = place(at.saturating_add(1));
+            if let Some(found) = before.xor(after) {
+                stated.push(found.saturating_add(1));
+            }
+        }
+    }
+    stated
+}
+
+/// A freight that `hold_to_words` cleared and now asks is no amount lost, but only the freight's own
+/// number is excused (plan 114 X2): "kiraya 50 fi peti, mazdoori 600" excuses the 50, never the 600.
+/// The places (from 0) are those of the numbers his words give to the freight (`hear::freight_places`).
+fn asked_freight_places(env: &Env<'_>, draft: &DraftCard) -> Vec<usize> {
+    let asked = draft
+        .missing
+        .iter()
+        .any(|key| key == "freight" || key.ends_with("_freight"));
+    if asked {
+        hear::freight_places(env.question)
+    } else {
+        Vec::new()
+    }
+}
+
+/// True when an amount box ("q.n2") points at one of these places (1 is `q.n1`).
+fn is_one_of(amount: &str, places: &[usize]) -> bool {
+    amount
+        .strip_prefix("q.n")
+        .and_then(|k| k.parse::<usize>().ok())
+        .is_some_and(|k| places.contains(&k))
+}
+
+/// The places (from 0) of the numbers that owe no box: those taken back, those of a part still
+/// owed, and every number of a message that says something was not done, which makes no new card
+/// (plan 114 C3).
+fn owes_no_box(question: &str, numbers: usize) -> Vec<usize> {
+    if hear::says_not_done(question) {
+        return (0..numbers).collect();
+    }
+    let mut places = hear::taken_back(question);
+    places.extend(places_in_a_part_of_the_whole(question));
+    places.extend(owed_numbers(question).iter().map(|k| k.saturating_sub(1)));
+    if let Some(done) = hear::done_numbers(question) {
+        places.extend((0..numbers).filter(|at| !done.contains(&at.saturating_add(1))));
+    }
+    places
 }
 
 fn unaccounted<'a>(
@@ -1119,6 +1588,9 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         return Err(wrong("entries", "1 to 50 entries", Vec::new()));
     };
     let mut rows = Vec::with_capacity(frames.len());
+    // A name is read from the whole message only for a message of one entry. In a list the name
+    // found there may be a neighbour's, so a row with no name asks (plan 114 M15).
+    let one = frames.len() == 1;
     for mut frame in frames {
         // A name and nothing else, with no word of a kind and no amount ("ans ka khata band kar do"):
         // it asks for nothing the chat can write, so it is no card that waits for a type.
@@ -1139,7 +1611,8 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         }
         // The model left out the name ("ans alag khate se paise diye zameen ke"): a record of his
         // words is the name of a money entry.
-        if frame.who.is_empty()
+        if one
+            && frame.who.is_empty()
             && frame.entry.is_empty()
             && frame.step == Step::None
             && matches!(
@@ -1153,8 +1626,13 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         // The model gave no name and no kind for "bijli ka bill" or "ans ki wasooli": the app reads the
         // two from his words. His name must be a record of the books, and the kind his own word
         // (RU-K27).
-        if frame.entry.is_empty()
-            && frame.who.is_empty()
+        // The model may also send the whole phrase as the name ("بجلی کا بل"): a phrase that is no
+        // record of the books is read the same way.
+        if one
+            && frame.entry.is_empty()
+            && (frame.who.is_empty()
+                || (frame.who.split_whitespace().count() > 1
+                    && !engine::is_record(run, &frame.who)?))
             && frame.kind == Kind::Unnamed
             && frame.step == Step::None
             && frame.direction == Direction::None
@@ -1170,7 +1648,8 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
         // or the call is refused. It is never a card that waits for a type, a party and an amount.
         if frame.is_blank() {
             let amounts = single_amount(env);
-            match (engine::record_in(run, env.question), amounts) {
+            let name = engine::record_in(run, env.question).filter(|_| one);
+            match (name, amounts) {
                 (Some(name), Some(number)) => {
                     frame.who = name;
                     frame.amount = number;
@@ -1196,9 +1675,46 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
             frame.kind = Kind::Phal;
             frame.step = frame::Step::None;
         }
+        if one
+            && let Some(number) =
+                the_amount_left_out(env, &frame).or_else(|| the_amount_in_a_word(env, &frame))
+        {
+            frame.amount = number;
+        }
+        // "pura baqaya ka teesra hissa", "pura baqaya minus 500": the app works out no part and no
+        // sum of a balance, so the card asks the amount, whoever named one.
+        let in_a_whole = frame
+            .amount
+            .strip_prefix("q.n")
+            .and_then(|k| k.parse::<usize>().ok())
+            .and_then(|k| k.checked_sub(1))
+            .is_some_and(|place| places_in_a_part_of_the_whole(env.question).contains(&place));
+        if frame.entry.is_empty() && ((one && part_of_the_whole(env.question)) || in_a_whole) {
+            frame.amount.clear();
+            frame.words.retain(|(key, _)| key != "amount");
+        }
         let new = if frame.entry.is_empty() {
-            if frame.who.is_empty() {
+            // A garden or a trip entry names no کھاتہ: "kiraya" there is the freight (BK-T01).
+            if frame.who.is_empty()
+                && frame.step == Step::None
+                && !matches!(frame.kind, Kind::Bagh | Kind::Safar)
+            {
                 name_from_words(run, &mut frame)?;
+            }
+            // A kind from his words does not make a head of expense or a partner a party ("usman se
+            // wasooli", "bijli ki adaigi"): who he is decides.
+            if frame.typed
+                && matches!(frame.kind, Kind::Wasooli | Kind::Adaigi)
+                && (matches!(engine::find_head(run, &frame.who), Ok(Found::One(_)))
+                    || !matches!(engine::find_partner(run, &frame.who), Found::Nothing))
+            {
+                frame.kind = Kind::Unnamed;
+            }
+            // Nor is "peshgi" for a person of ادھار رقم or an الگ کھاتہ an advance: that is for a
+            // buyer or a seller only.
+            if frame.typed && frame.kind == Kind::Peshgi && is_lent_or_khata_only(run, &frame.who)?
+            {
+                frame.kind = Kind::Unnamed;
             }
             // The kind he named picks the record of that kind inside `decide` (`prefer_of`).
             // "bikri banao haroon 20 peti kela 900": a sale is made on its screen, never in the chat.
@@ -1236,6 +1752,20 @@ fn rows_of(run: &Run<'_>, env: &Env<'_>, args: &Value) -> Result<Vec<Row>, Prepa
     Ok(rows)
 }
 
+/// True when the name is a person of ادھار رقم or an الگ کھاتہ and no buyer or seller.
+fn is_lent_or_khata_only(run: &Run<'_>, name: &str) -> Result<bool, ServiceError> {
+    if name.is_empty() {
+        return Ok(false);
+    }
+    let found = |role: &str| -> Result<bool, ServiceError> {
+        Ok(!matches!(
+            resolve::find_account_by_role(run, name, role)?,
+            Found::Nothing
+        ))
+    };
+    Ok((found("money_lent")? || found("separate_khata")?) && !found("buyer")? && !found("seller")?)
+}
+
 /// The card of the kind he named when he gave no name: the card then asks the name. A side word and
 /// the way the money went name the kind too ("beopari ko 20k diye" is paid to a seller).
 fn kind_card(frame: &Frame, question: &str) -> Option<DraftAction> {
@@ -1265,6 +1795,78 @@ fn single_amount(env: &Env<'_>) -> Option<String> {
         .next()
         .is_none()
         .then(|| format!("q.n{}", at.saturating_add(1)))
+}
+
+/// The amount the model left out of a money entry, when his message is a write with exactly one
+/// number ("munshiana 900 ada kar do", plan 114 RU-K11). With a second number, a quantity, a
+/// whole-balance word or a number taken back it is `None`: the card asks.
+fn the_amount_left_out(env: &Env<'_>, frame: &Frame) -> Option<String> {
+    let money = matches!(
+        frame.kind,
+        Kind::Wasooli | Kind::Adaigi | Kind::Peshgi | Kind::Kharcha
+    ) || (frame.kind == Kind::Unnamed
+        && frame
+            .words
+            .iter()
+            .any(|(key, _)| key == "head" || key == "khata"));
+    let left_out = frame.amount.is_empty()
+        && frame.entry.is_empty()
+        && frame.step == Step::None
+        && money
+        && !frame
+            .words
+            .iter()
+            .any(|(_, value)| value.starts_with("q.n"))
+        && env.numbers.len() == 1
+        && hear::button_of(env.question).is_none()
+        && hear::taken_back(env.question).is_empty()
+        && writes_the_number(env.question);
+    left_out.then(|| single_amount(env)).flatten()
+}
+
+/// True when the message, or the part of it that holds the number, is a write. "ans ka baqaya batao
+/// aur 5000 wasooli likh do" asks and writes: the part with the 5000 writes (plan 114 BK-M06). Words
+/// that say it has not happened are never a write.
+fn writes_the_number(question: &str) -> bool {
+    let writes = |part: &str| !figures::question_numbers(part).is_empty() && is_a_write(part);
+    !hear::says_not_done(question)
+        && (is_a_write(question)
+            || hear::parts_of(question).into_iter().any(|part| {
+                let words: Vec<&str> = part.split_whitespace().collect();
+                words
+                    .split(|word| matches!(*word, "aur" | "or" | "phir" | "اور" | "پھر"))
+                    .any(|clause| writes(&clause.join(" ")))
+            }))
+}
+
+/// The opening balance of a new account that the model put in a word of goods ("sajid ka khata
+/// banao 20k" sent as an item, plan 114 RU-N13). Only the one number of his message, and only when
+/// the model itself picked it up.
+fn the_amount_in_a_word(env: &Env<'_>, frame: &Frame) -> Option<String> {
+    const KEYS: [&str; 7] = [
+        "l1_item",
+        "item",
+        "amount",
+        "balance",
+        "baqaya",
+        "value",
+        "l1_amount",
+    ];
+    let new_account = matches!(
+        frame.kind,
+        Kind::Account | Kind::UdharPerson | Kind::AlagKhata
+    );
+    let number = single_amount(env)?;
+    let picked = frame
+        .words
+        .iter()
+        .any(|(key, value)| KEYS.contains(&key.as_str()) && *value == number);
+    (frame.amount.is_empty()
+        && frame.entry.is_empty()
+        && new_account
+        && env.numbers.len() == 1
+        && picked)
+        .then_some(number)
 }
 
 /// The kind of entry and the way the money went, from the word that ends a bare entry ("ans ki
@@ -1333,6 +1935,7 @@ fn several(
         built.push(engine::build_card(run, &conv.id, *action, |card| {
             let unknown = fill(run, env, &messages, card, &given, before)?;
             decide::after_fill(run, card, env.question, frame);
+            hear::hold_to_words(card, env.question);
             head_not_found(run, card, frame);
             Ok(unknown)
         })?);
@@ -1350,7 +1953,7 @@ fn several(
     if !asks
         && let Some(lost) = unaccounted(
             env.numbers,
-            &hear::taken_back(env.question),
+            &owes_no_box(env.question, env.numbers.len()),
             // A line given back to the owner is not lost: the owner sees it.
             built
                 .iter()
@@ -1389,6 +1992,7 @@ fn one_after_another(
         let (card, _) = engine::build_card(run, &conv.id, *action, |card| {
             let unknown = fill(run, env, &messages, card, &given, before)?;
             decide::after_fill(run, card, env.question, frame);
+            hear::hold_to_words(card, env.question);
             head_not_found(run, card, frame);
             Ok(unknown)
         })?;
@@ -1427,7 +2031,7 @@ fn one_after_another(
     if !asks
         && let Some(lost) = unaccounted(
             env.numbers,
-            &hear::taken_back(env.question),
+            &owes_no_box(env.question, env.numbers.len()),
             draft
                 .fields
                 .iter()
@@ -1466,10 +2070,42 @@ pub(crate) fn call(
     conv: &Conversation,
     args: &Value,
 ) -> Result<Prepared, ServiceError> {
-    let rows = match rows_of(run, env, args) {
+    let mut rows = match rows_of(run, env, args) {
         Ok(rows) => rows,
         Err(prepared) => return Ok(prepared),
     };
+    // "3000 baaki hai": a part still owed is no entry. Its row is dropped, the done parts keep
+    // theirs, and with none left there is no card.
+    let owed = owed_numbers(env.question);
+    if !owed.is_empty() {
+        rows.retain(|row| row.new.is_none() || !is_one_of(&row.frame.amount, &owed));
+        if rows.is_empty() {
+            return Ok(wrong(
+                ENTRY,
+                "only the entries that were done; leave out the rest",
+                Vec::new(),
+            ));
+        }
+    }
+    if let Some(done) = hear::done_numbers(env.question) {
+        rows.retain(|row| row.new.is_none() || is_one_of(&row.frame.amount, &done));
+        if rows.is_empty() {
+            return Ok(wrong(
+                ENTRY,
+                "only the entries that were done; leave out the rest",
+                Vec::new(),
+            ));
+        }
+    }
+    // A number that says what is left is never filled in as money that moved: the box asks.
+    let stated = stated_numbers(env.question);
+    if !stated.is_empty() {
+        for row in &mut rows {
+            if row.new.is_some() && is_one_of(&row.frame.amount, &stated) {
+                row.frame.amount = String::new();
+            }
+        }
+    }
     let Some(first) = rows.first() else {
         return Ok(wrong("entries", "1 to 50 entries", Vec::new()));
     };

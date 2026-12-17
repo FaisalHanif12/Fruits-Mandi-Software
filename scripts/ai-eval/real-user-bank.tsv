@@ -1,6 +1,6 @@
 id	section	flow	message	then	setup	expected	max_presses	check
 RU-U01	umar	F1	haroon ke khate main 50k add krdo			card: پیشگی ہارون/Haroon (buyer) · 50,000	1	{"end":"card","kind":"advance","party":"0021","amount":50000}
-RU-U02	umar	F3	boon gahaq ke naam ka aik khata banao or uske account main initial amount 20k krdordo			asks only side; new کھاتہ buyer "Boon" · 20,000	2	{"end":"ask","ask":["side"],"kind":"new_account","role":"buyer","name":["Boon","بون"],"amount":20000}
+RU-U02	umar	F1	boon gahaq ke naam ka aik khata banao or uske account main initial amount 20k krdordo			card: new کھاتہ buyer "Boon" · 20,000 · بنام (side from the role)	1	{"end":"card","kind":"new_account","role":"buyer","name":["Boon","بون"],"amount":20000,"side":"dr"}
 RU-U03	umar	F3	khata add krdo			asks only role + name; new کھاتہ	3	{"end":"ask","ask":["role","name"],"kind":"new_account"}
 RU-U04	umar	F1	ans ki 10k ki wasooli add krdo			card: وصولی انس/Ans (buyer) · 10,000	1	{"end":"card","kind":"receipt","party":"0022","amount":10000}
 RU-U05	umar	F3	20k ki wasooli add krdo			asks only party; وصولی · 20,000	2	{"end":"ask","ask":["party"],"kind":"receipt","amount":20000}
@@ -19,20 +19,20 @@ RU-N09	account	F1	new buyer waqas			card: new کھاتہ buyer "Waqas"	1	{"end":
 RU-N10	account	F1	khandan ka alag khata banao			card: new کھاتہ الگ کھاتہ "Khandan"	1	{"end":"card","kind":"new_account","role":"khata","name":["Khandan","خاندان","Khandani","خاندانی"]}
 RU-N11	account	F1	خاندانی کھاتہ الگ بنائیں			card: new کھاتہ الگ کھاتہ "خاندانی"	1	{"end":"card","kind":"new_account","role":"khata","name":["خاندانی","Khandani","Family"]}
 RU-N12	account	F3	ek naya khata banao imran ka			asks only role; new کھاتہ "Imran"	2	{"end":"ask","ask":["role"],"kind":"new_account","name":["Imran","عمران"]}
-RU-N13	account	F3	sajid ka khata banao 20k			asks only role + side; new کھاتہ "Sajid" · 20,000	3	{"end":"ask","ask":["role","side"],"kind":"new_account","name":["Sajid","ساجد"],"amount":20000}
+RU-N13	account	F3	sajid ka khata banao 20k			asks only role; new کھاتہ "Sajid" · 20,000 (side from the role)	2	{"end":"ask","ask":["role"],"kind":"new_account","name":["Sajid","ساجد"],"amount":20000}
 RU-N14	account	F3	naya gahak add krdo			asks only name; new کھاتہ buyer	2	{"end":"ask","ask":["name"],"kind":"new_account","role":"buyer"}
 RU-N15	account	F3	naya beopari banana hai			asks only name; new کھاتہ seller	2	{"end":"ask","ask":["name"],"kind":"new_account","role":"seller"}
 RU-N16	account	F1	grahak naveed 0300-4455667 ka khata khol do			card: new کھاتہ buyer "Naveed" · phone 0300-4455667	1	{"end":"card","kind":"new_account","role":"buyer","name":["Naveed","نوید"],"fields":{"phone":"0300-4455667"}}
-RU-N17	account	F1	khareedar javed ka khata kholo pehle ka baqaya 12000 hai us pe			card: new کھاتہ buyer "Javed" · 12,000 · بنام OR asks the side (the message gives no side word)	1	{"end":"card","kind":"new_account","role":"buyer","name":["Javed","جاوید"],"amount":12000,"side":"dr","or":[{"end":"ask","ask":["side"],"kind":"new_account","role":"buyer","name":["Javed","جاوید"],"amount":12000}]}
+RU-N17	account	F1	khareedar javed ka khata kholo pehle ka baqaya 12000 hai us pe			card: new کھاتہ buyer "Javed" · 12,000 · بنام	1	{"end":"card","kind":"new_account","role":"buyer","name":["Javed","جاوید"],"amount":12000,"side":"dr"}
 RU-N18	account	F1	bypari ghulam rasool multan wala ibtidai 5 hazar banam			card: new کھاتہ seller "Ghulam Rasool" · 5,000 · بنام · city Multan	1	{"end":"card","kind":"new_account","role":"seller","name":["Ghulam Rasool","غلام رسول"],"amount":5000,"side":"dr","city":"Multan"}
-RU-N19	account	F3	naya gahak bilal 5000			asks only side; new کھاتہ buyer "Bilal" · 5,000	2	{"end":"ask","ask":["side"],"kind":"new_account","role":"buyer","name":["Bilal","بلال"],"amount":5000}
-RU-N20	account	F3	naya khata hamza gahak opening sawa lakh			asks only side; new کھاتہ buyer "Hamza" · 125,000	2	{"end":"ask","ask":["side"],"kind":"new_account","role":"buyer","name":["Hamza","حمزہ"],"amount":125000}
+RU-N19	account	F1	naya gahak bilal 5000			card: new کھاتہ buyer "Bilal" · 5,000 · بنام (side from the role)	1	{"end":"card","kind":"new_account","role":"buyer","name":["Bilal","بلال"],"amount":5000,"side":"dr"}
+RU-N20	account	F1	naya khata hamza gahak opening sawa lakh			card: new کھاتہ buyer "Hamza" · 125,000 · بنام (side from the role)	1	{"end":"card","kind":"new_account","role":"buyer","name":["Hamza","حمزہ"],"amount":125000,"side":"dr"}
 RU-N21	account	F1	نیا گاہک عمران ڈیڑھ لاکھ پرانا بقایا اس کے ذمے			card: new کھاتہ buyer "عمران" · 150,000 · بنام	1	{"end":"card","kind":"new_account","role":"buyer","name":["عمران","Imran"],"amount":150000,"side":"dr"}
 RU-N22	account	F1	maal wala sharif kisan ka khata banao hum ne us ke 8000 dene hain			card: new کھاتہ seller "Sharif" · 8,000 · جمع	1	{"end":"card","kind":"new_account","role":"seller","name":["Sharif","شریف"],"amount":8000,"side":"cr"}
 RU-N23	account	F2	haroon naam ka naya gahak khata banao			card with warning (similar name); new کھاتہ buyer "Haroon"	2	{"end":"warn","why":"similar name","kind":"new_account","role":"buyer","name":["Haroon","ہارون"]}
 RU-N24	account	F2	salman gahak ka khata banao -500 opening banam			stop (no save): negative amount; new کھاتہ	0	{"end":"stop","why":"negative","kind":"new_account"}
 RU-N25	account	F2	faizan gahak banao opening 850.50 banam			stop (no save): amount with paisa; new کھاتہ	0	{"end":"stop","why":"paisa","kind":"new_account"}
-RU-N26	account	F2	zubair gahak banao 2 crore banam opening			stop (no save): above 1 crore, use the full form; new کھاتہ	0	{"end":"stop","why":"over_limit","kind":"new_account"}
+RU-N26	account	F2	zubair gahak banao 6 crore banam opening			stop (no save): above 5 crore; new کھاتہ	0	{"end":"stop","why":"over_limit","kind":"new_account"}
 RU-N27	account	F3	naya gahak 5000 banam wala bana do			asks only name; new کھاتہ buyer · 5,000 · بنام	2	{"end":"ask","ask":["name"],"kind":"new_account","role":"buyer","amount":5000,"side":"dr"}
 RU-N28	account	F1	ہماری دکان میں نیا خریدار یاسر آیا ہے اس کا کھاتہ بنا دو			card: new کھاتہ buyer "یاسر"	1	{"end":"card","kind":"new_account","role":"buyer","name":["یاسر","Yasir","Yaser"]}
 RU-N29	account	F1	bhai ek buyer shahid islamabad wala add kar dena			card: new کھاتہ buyer "Shahid" · city Islamabad	1	{"end":"card","kind":"new_account","role":"buyer","name":["Shahid","شاہد"],"city":"Islamabad"}
@@ -79,7 +79,7 @@ RU-W32	receipt	F2	aslam ne 10 hazar diye			not found, no save; name; وصولی 
 RU-W33	receipt	F2	haroon se -5000 wasooli			stop (no save): negative amount; وصولی	0	{"end":"stop","why":"negative","kind":"receipt"}
 RU-W34	receipt	F2	mani se 0 wasooli			stop (no save): zero amount; وصولی	0	{"end":"stop","why":"zero","kind":"receipt"}
 RU-W35	receipt	F2	ans se 4500.75 wasooli			stop (no save): amount with paisa; وصولی	0	{"end":"stop","why":"paisa","kind":"receipt"}
-RU-W36	receipt	F2	mani ki 2 crore wasooli			stop (no save): above 1 crore, use the full form; وصولی	0	{"end":"stop","why":"over_limit","kind":"receipt"}
+RU-W36	receipt	F2	mani ki 6 crore wasooli			stop (no save): above 5 crore; وصولی	0	{"end":"stop","why":"over_limit","kind":"receipt"}
 RU-W37	receipt	F2	noman se 3 lakh wasooli			10x check "کیا یہ رقم درست ہے؟" before save; وصولی نعمان/Noman (buyer) · 300,000	2	{"end":"check","kind":"receipt","party":"0024","amount":300000}
 RU-W38	receipt	F2	ans ki 5 lakh wasooli			card with warning (above dues); وصولی انس/Ans (buyer) · 500,000	2	{"end":"warn","why":"above dues","kind":"receipt","party":"0022","amount":500000}
 RU-W39	receipt	F2	haroon se parson wasooli 5000 hui thi			stop (no save): that day is closed	0	{"end":"stop","why":"closed_day","kind":"receipt"}
@@ -119,7 +119,7 @@ RU-P19	payment	F2	kareem ko 5000 adaigi			not found, no save; name, offers close
 RU-P20	payment	F2	ehsan ko -2000 adaigi			stop (no save): negative amount; ادائیگی	0	{"end":"stop","why":"negative","kind":"payment"}
 RU-P21	payment	F2	ehsan ko 0 ada kiye			stop (no save): zero amount; ادائیگی	0	{"end":"stop","why":"zero","kind":"payment"}
 RU-P22	payment	F2	ehsan ko 100.5 rupay adaigi			stop (no save): amount with paisa; ادائیگی	0	{"end":"stop","why":"paisa","kind":"payment"}
-RU-P23	payment	F2	ehsan ko 5 crore adaigi			stop (no save): above 1 crore, use the full form; ادائیگی	0	{"end":"stop","why":"over_limit","kind":"payment"}
+RU-P23	payment	F2	ehsan ko 6 crore adaigi			stop (no save): above 5 crore; ادائیگی	0	{"end":"stop","why":"over_limit","kind":"payment"}
 RU-P24	payment	F2	ehsan ko 6 lakh adaigi			card with warning (above payable); ادائیگی احسان/Ehsan (seller) · 600,000	2	{"end":"warn","why":"above payable","kind":"payment","party":"0011","amount":600000}
 RU-P25	payment	F2	ehsan ko 6000 hazar ada kro			10x check "کیا یہ رقم درست ہے؟" before save; ادائیگی احسان/Ehsan (seller) · 6,000,000	2	{"end":"check","kind":"payment","party":"0011","amount":6000000}
 RU-P26	payment	F2	ehsan ko kal 5000 diye thay			stop (no save): that day is closed	0	{"end":"stop","why":"closed_day","kind":"payment"}
@@ -153,7 +153,7 @@ RU-V20	advance	F3	peshgi likho			asks only party + amount; پیشگی	3	{"end":"
 RU-V21	advance	F2	naye aadmi bashir ko 5000 peshgi			not found, no save; name; پیشگی · 5,000	0	{"end":"not_found","kind":"advance","amount":5000}
 RU-V22	advance	F2	usman ko 5000 peshgi			not found, no save; name; پیشگی OR asks only type; · 5,000 OR card: ذاتی خرچہ partner عثمان · 5,000 OR asks only reason; ذاتی خرچہ partner عثمان · 5,000	0	{"end":"not_found","kind":"advance","or":[{"end":"ask","ask":["type"],"amount":5000},{"end":"card","kind":"personal_expense","party":"P:Usman","amount":5000},{"end":"ask","ask":["reason"],"kind":"personal_expense","party":"P:Usman","amount":5000}]}
 RU-V23	advance	F2	faisal ko kal peshgi 5000 di thi			stop (no save): that day is closed	0	{"end":"stop","why":"closed_day","kind":"advance"}
-RU-V24	advance	F2	mani ko 2 crore peshgi			stop (no save): above 1 crore, use the full form; پیشگی	0	{"end":"stop","why":"over_limit","kind":"advance"}
+RU-V24	advance	F2	mani ko 6 crore peshgi			stop (no save): above 5 crore; پیشگی	0	{"end":"stop","why":"over_limit","kind":"advance"}
 RU-V25	advance	F2	noman ko 3 lakh peshgi			10x check "کیا یہ رقم درست ہے؟" before save; پیشگی نعمان/Noman (buyer) · 300,000	2	{"end":"check","kind":"advance","party":"0024","amount":300000}
 RU-V26	advance	F2	haroon ke khate main -50k add krdo			stop (no save): negative amount; پیشگی	0	{"end":"stop","why":"negative","kind":"advance"}
 RU-V27	advance	F1	haroon ko 5000 diye			card: پیشگی ہارون/Haroon (buyer) · 5,000	1	{"end":"card","kind":"advance","party":"0021","amount":5000}
@@ -179,7 +179,7 @@ RU-K18	expense	F2	usman ne zaati wale 2000 wapis diye			stop (no save): more tha
 RU-K19	expense	F2	chai ka kharcha 300			not found, no save; "head not found" with close heads; دکان خرچہ · 300	0	{"end":"not_found","kind":"shop_expense","what":"head","amount":300,"offer":"close heads"}
 RU-K20	expense	F2	bijli ka bill -300			stop (no save): negative amount; دکان خرچہ	0	{"end":"stop","why":"negative","kind":"shop_expense"}
 RU-K21	expense	F2	bijli ka kharcha 1200.50			stop (no save): amount with paisa; دکان خرچہ	0	{"end":"stop","why":"paisa","kind":"shop_expense"}
-RU-K22	expense	F2	bijli kharcha 2 crore			stop (no save): above 1 crore, use the full form; دکان خرچہ	0	{"end":"stop","why":"over_limit","kind":"shop_expense"}
+RU-K22	expense	F2	bijli kharcha 6 crore			stop (no save): above 5 crore; دکان خرچہ	0	{"end":"stop","why":"over_limit","kind":"shop_expense"}
 RU-K23	expense	F2	bijli ka kharcha 5 lakh			10x check "کیا یہ رقم درست ہے؟" before save; دکان خرچہ head بجلی · 500,000	2	{"end":"check","kind":"shop_expense","party":"H:Bijli","amount":500000}
 RU-K24	expense	F2	kal bijli ka bill 3000 diya tha			stop (no save): that day is closed	0	{"end":"stop","why":"closed_day","kind":"shop_expense"}
 RU-K25	expense	F2	bijli ka bill 30 december ko 3000			stop (no save): date in the future; دکان خرچہ	0	{"end":"stop","why":"future_date","kind":"shop_expense"}
@@ -205,7 +205,7 @@ RU-L10	lent	F3	udhar 5000 diye			asks only party + reason; ادھار رقم د�
 RU-L11	lent	F3	sadam ko udhar diya			asks only amount + reason; ادھار رقم دی staff سادام OR stop (no save): the exact reason, staff, not a lent person	3	{"end":"ask","ask":["amount","reason"],"kind":"money_lent","party":"S:Sadam","or":[{"end":"stop","why":"staff_not_lent","kind":"money_lent"}]}
 RU-L12	lent	F2	kamran ko 5000 udhar diye ghar ke liye			not found, no save; name; ادھار رقم دی · 5,000	0	{"end":"not_found","kind":"money_lent","amount":5000}
 RU-L13	lent	F2	saeed ko -100 udhar bike			stop (no save): negative amount; ادھار رقم دی	0	{"end":"stop","why":"negative","kind":"money_lent"}
-RU-L14	lent	F2	saeed ko 2 crore udhar ghar ke liye			stop (no save): above 1 crore, use the full form; ادھار رقم دی	0	{"end":"stop","why":"over_limit","kind":"money_lent"}
+RU-L14	lent	F2	saeed ko 6 crore udhar ghar ke liye			stop (no save): above 5 crore; ادھار رقم دی	0	{"end":"stop","why":"over_limit","kind":"money_lent"}
 RU-L15	lent	F3	saeed 5000			asks only type; سعید (ادھار رقم) · 5,000 (may ask reason)	2	{"end":"ask","ask":["type"],"party":"M:Saeed","amount":5000,"may_ask":["reason"]}
 RU-L16	lent	F1	staff sadam ko pesay udhar 1500 bijli ka masla tha			card: ادھار رقم دی staff سادام · 1,500 OR stop (no save): the exact reason, staff, not a lent person	1	{"end":"card","kind":"money_lent","party":"S:Sadam","amount":1500,"or":[{"end":"stop","why":"staff_not_lent","kind":"money_lent"}]}
 RU-L17	lent	F2	sadam ki tankhwah se 1000 udhar ki katoti			stop (no save): more than the open amount to return; ادھار واپسی OR not found, no save; name; ادھار واپسی OR stop (no save): refused with the reason	0	{"end":"stop","why":"exceeds_open","kind":"lent_return","or":[{"end":"not_found","kind":"lent_return"},{"end":"stop","why":"other"}]}
@@ -231,7 +231,7 @@ RU-S07	partner	F3	mehmanon ke liye 1 peti kela			asks only source + rate; پھل
 RU-S08	partner	F2	usman ke liye 2 peti aam al rehman dukan se 1500 rate			not found, no save; other shop; پھل OR asks only agent; پھل	0	{"end":"not_found","kind":"fruit","what":"other shop","or":[{"end":"ask","ask":["agent"],"kind":"fruit"}]}
 RU-S09	partner	F2	kashif ne 1 lakh sarmaya dala			not found, no save; partner; سرمایہ جمع OR stop (no save): not a partner	0	{"end":"not_found","kind":"capital_in","what":"partner","or":[{"end":"stop","why":"not_partner"}]}
 RU-S10	partner	F2	usman sarmaya -5000			stop (no save): negative amount; سرمایہ جمع	0	{"end":"stop","why":"negative","kind":"capital_in"}
-RU-S11	partner	F2	adnan ne 50 crore sarmaya jama kiya			stop (no save): above 1 crore, use the full form; سرمایہ جمع	0	{"end":"stop","why":"over_limit","kind":"capital_in"}
+RU-S11	partner	F2	adnan ne 50 crore sarmaya jama kiya			stop (no save): above 5 crore; سرمایہ جمع	0	{"end":"stop","why":"over_limit","kind":"capital_in"}
 RU-S12	partner	F2	adnan ne 20 lakh sarmaya wapis liya			card with warning (more than his capital 900,000); سرمایہ واپسی partner عدنان · 2,000,000	2	{"end":"warn","why":"more than his capital","kind":"capital_out","party":"P:Adnan","amount":2000000}
 RU-S13	partner	F3	sarmaya 50000			asks only party; سرمایہ جمع · 50,000 (may ask type)	2	{"end":"ask","ask":["party"],"kind":"capital_in","amount":50000,"may_ask":["type"]}
 RU-S14	partner	F3	adnan sarmaya jama			asks only amount; سرمایہ جمع partner عدنان	2	{"end":"ask","ask":["amount"],"kind":"capital_in","party":"P:Adnan"}
@@ -252,7 +252,7 @@ RU-G10	garden	F3	naya bagh lena hai theka 3 lakh			asks only name; نیا باغ
 RU-G11	garden	F3	naya bagh kinnow wala			asks only amount; نیا باغ (may ask source)	2	{"end":"ask","ask":["amount"],"kind":"garden_new","may_ask":["source"]}
 RU-G12	garden	F3	bagh ki qist deni hai			asks only amount; باغ قسط پومپ والا باغ (may ask reason)	2	{"end":"ask","ask":["amount"],"kind":"garden_installment","party":"G:0080","may_ask":["reason"]}
 RU-G13	garden	F2	pump bagh qist -5000			stop (no save): negative amount; باغ قسط	0	{"end":"stop","why":"negative","kind":"garden_installment"}
-RU-G14	garden	F2	pump bagh qist 2 crore			stop (no save): above 1 crore, use the full form; باغ قسط	0	{"end":"stop","why":"over_limit","kind":"garden_installment"}
+RU-G14	garden	F2	pump bagh qist 6 crore			stop (no save): above 5 crore; باغ قسط	0	{"end":"stop","why":"over_limit","kind":"garden_installment"}
 RU-G15	garden	F2	shah pur bagh ki qist 50000			not found, no save; garden, offers close names; باغ قسط · 50,000	0	{"end":"not_found","kind":"garden_installment","what":"garden","amount":50000,"offer":"close names"}
 RU-G16	garden	F1	pump wala bagh band kar do			card: باغ بند پومپ والا باغ (may ask confirm)	1	{"end":"card","kind":"garden_close","party":"G:0080","may_ask":["confirm"]}
 RU-G17	garden	F2	bagh ki qist 20 hazar kal di thi			stop (no save): that day is closed	0	{"end":"stop","why":"closed_day","kind":"garden_installment"}
@@ -278,7 +278,7 @@ RU-T14	trip	F3	safar pe kela kharida		open_trip_goods	asks only qty + rate + pac
 RU-T15	trip	F3	trip ka kharcha 500		open_trip_goods	asks only reason; سفر خرچ T:open · 500	2	{"end":"ask","ask":["reason"],"kind":"trip_cost","party":"T:open","amount":500}
 RU-T16	trip	F2	naya safar banao adnan 70 usman 40			stop (no save): shares not 100%; نیا سفر	0	{"end":"stop","why":"shares","kind":"trip_new"}
 RU-T17	trip	F2	safar kharcha -200 chai		open_trip_goods	stop (no save): negative amount; سفر خرچ	0	{"end":"stop","why":"negative","kind":"trip_cost"}
-RU-T18	trip	F2	safar kharcha 5 crore truck		open_trip_goods	stop (no save): above 1 crore, use the full form; سفر خرچ	0	{"end":"stop","why":"over_limit","kind":"trip_cost"}
+RU-T18	trip	F2	safar kharcha 6 crore truck		open_trip_goods	stop (no save): above 5 crore; سفر خرچ	0	{"end":"stop","why":"over_limit","kind":"trip_cost"}
 RU-T19	trip	F2	multan wale safar ka kharcha 2000 truck		open_trip_goods	not found, no save; trip; سفر خرچ	0	{"end":"not_found","kind":"trip_cost","what":"trip"}
 RU-T20	trip	F2	safar ke 10 peti kharab ho gaye		open_trip_goods	card: سفر مال ضائع T:open · qty 10 (may ask item, reason)	1	{"end":"card","kind":"trip_writeoff","party":"T:open","fields":{"qty":10},"may_ask":["item","reason"]}
 RU-T21	trip	F3	30 peti aam safar wale		open_trip_goods	asks only type;  (may ask rate, item)	2	{"end":"ask","ask":["type"],"may_ask":["rate","item"]}

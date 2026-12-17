@@ -13,7 +13,7 @@ use mandi_services::core::search::SearchScope;
 use mandi_services::core::text;
 use mandi_services::search;
 
-use super::engine::{answer_name, name_words, plain_option};
+use super::engine::{answer_name, is_app_account, name_words, plain_option};
 use crate::answer::{AnswerOption, OptionRole};
 use crate::run::Run;
 use crate::tools::names_only::distance;
@@ -54,7 +54,10 @@ pub(super) fn names(run: &Run<'_>, typed: &str) -> Vec<AnswerOption> {
                     } else {
                         OptionRole::Buyer
                     });
-                    found.push((score, hit.code.clone(), option));
+                    // No voucher takes the app's own accounts, so they are never offered.
+                    if !is_app_account(run, &option) {
+                        found.push((score, hit.code.clone(), option));
+                    }
                 }
             }
             if count < usize::try_from(PAGE).unwrap_or(usize::MAX) {

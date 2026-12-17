@@ -238,43 +238,58 @@ fn a_day_after_today_or_closed_is_no_card() {
     );
 }
 
+/// PRD E109 (v1.78): an amount typed into a box over the limit is refused under that box, on a
+/// card and on the row of a list alike. His text is not kept, the row stays in its place with the
+/// box still asked, and the other rows are not touched.
 #[test]
-fn a_line_of_a_list_above_the_limit_stays_with_its_reason() {
+fn a_line_of_a_list_above_the_limit_is_refused_under_its_box() {
     let h = ready();
     let reply = say(&h, "akram se wasooli, arshad se 2000 wasooli");
     let list = reply.list.as_ref().expect("a list");
     assert_eq!(list.rows.len(), 2);
     let first = &list.rows[0].card;
+    let amount_of = |card: &mandi_assistant::draft::DraftCard| {
+        card.fields
+            .iter()
+            .find(|f| f.key == "amount")
+            .map(|f| f.text.clone())
+            .unwrap_or_default()
+    };
+    assert!(first.missing.contains(&"amount".to_owned()));
+    let second_amount = amount_of(&list.rows[1].card);
+    assert!(list.rows[1].card.missing.is_empty());
     let client = RecordedClient::new(Vec::new());
     let emit = |_| {};
-    let answered = engine::answer(
-        &h.deps(&client, &emit),
-        &AssistantDraftAnswerInput {
-            conversation_id: reply.conversation_id.clone(),
-            draft_id: first.draft_id.clone(),
-            key: "amount".to_owned(),
-            text: Some("2 crore".to_owned()),
-            choice: None,
-        },
-    )
-    .unwrap();
+    let answer = |text: &str| {
+        engine::answer(
+            &h.deps(&client, &emit),
+            &AssistantDraftAnswerInput {
+                conversation_id: reply.conversation_id.clone(),
+                draft_id: first.draft_id.clone(),
+                key: "amount".to_owned(),
+                text: Some(text.to_owned()),
+                choice: None,
+            },
+        )
+    };
+    // Over the limit now and after the limit moves to 5 crore.
+    let refused = answer("6 crore").expect_err("refused under the box");
+    let ServiceError::Rejected(rejections) = &refused else {
+        panic!("not a refusal of the box: {refused:?}");
+    };
+    assert_eq!(rejections.len(), 1, "{rejections:?}");
+    assert_eq!(rejections[0].code, ErrorCode::ErrAssistantAmountAboveLimit);
+    assert_eq!(rejections[0].field.as_deref(), Some("text"));
+    // The row stayed where it was: a good amount for the same box is taken, the list holds both
+    // rows, and the second row is as it was.
+    let answered = answer("3000").expect("answered");
     let list = answered.list.as_ref().expect("the list");
     assert_eq!(list.rows.len(), 2);
-    let first = &list.rows[0].card;
-    assert!(
-        first.missing.contains(&"amount".to_owned()),
-        "{:?}",
-        first.missing
-    );
-    assert!(
-        first
-            .warnings
-            .iter()
-            .flatten()
-            .any(|w| w.code == ErrorCode::ErrAssistantAmountAboveLimit),
-        "{:?}",
-        first.warnings
-    );
+    assert_eq!(list.rows[0].card.draft_id, first.draft_id);
+    assert_eq!(amount_of(&list.rows[0].card), "3000");
+    assert_eq!(amount_of(&list.rows[1].card), second_amount);
+    assert!(!list.rows[0].card.missing.contains(&"amount".to_owned()));
+    assert!(list.rows[1].card.missing.is_empty());
 }
 
 /// PRD FR-7.99 v1.76: one electricity bill (3,000, Event 5) is enough to know what is far above.

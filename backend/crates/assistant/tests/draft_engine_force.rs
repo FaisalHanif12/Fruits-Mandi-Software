@@ -132,19 +132,14 @@ fn a_write_answered_in_text_is_tried_once_more_forced() {
 }
 
 /// Plan 114 root round: only a clear write forces the first call. A message with no record and no
-/// word of a kind, or a command with no amount ("ans ka khata band kar do"), is the model's to
-/// answer in words.
+/// word of a kind is the model's to answer in words. A command the app never does is refused with
+/// no call at all (Section 19.1, `every_box_3.rs`).
 #[test]
 fn an_unclear_message_is_not_forced() {
-    for text in [
-        "asdkj qwe 123",
-        "partner share 60 40 kar do",
-        "ans ka khata band kar do",
-    ] {
-        let h = books();
-        let (_, requests) = h.ask(text, None, vec![text_reply()]);
-        assert_eq!(requests[0]["tool_choice"], "auto", "{text}");
-    }
+    let text = "asdkj qwe 123";
+    let h = books();
+    let (_, requests) = h.ask(text, None, vec![text_reply()]);
+    assert_eq!(requests[0]["tool_choice"], "auto", "{text}");
 }
 
 /// A frame with nothing in it is never a card that waits for a type, a party and an amount: it is
