@@ -66,4 +66,5 @@ Nobody edits another owner's files. A fault in a shared part goes to `frontend` 
 
 ## 8. Questions and ideas for Umar
 
-(filled during the work)
+- **Decided (lead, 18-12-2026):** the purchase lines of a trip at 1024 px are wider than the page. Narrower columns and 12 px side padding at that width; if it still does not fit, the grid scrolls sideways with a visible bar. No column may be out of reach.
+- **Idea for Umar:** at 1024 x 600 the forms "new garden" and "new trip" open scrolled down to the first box, so the title is out of sight.
