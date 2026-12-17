@@ -1,0 +1,69 @@
+# Plan 115: small UI faults on every screen
+
+| | |
+|---|---|
+| Status | Umar's request, 18-12-2026 (five pictures). Building. |
+| Branch | `feature/assistant-writes` (Mac phase: commit and push, no pull request) |
+
+## 1. Goal
+
+Umar sees small faults that make the app look unfinished: letters cut by the box around them, a badge cut by the top bar. Find every such fault on every screen, in Urdu and in English, and fix it. Fix the cause once in the shared part, not screen by screen.
+
+## 2. Requirements
+
+NFR-USE-16 (nothing overlaps or is cut off, down to 1024 x 600), NFR-USE-20 (text sizes), NFR-URD-10 and NFR-URD-11 (Nastaliq is drawn whole, line height at least 1.8), NFR-USE-12 (colour is never alone). Rules 7, 8 and 9 of CLAUDE.md.
+
+## 3. Umar's five pictures
+
+| # | Where | Fault | Cause (read from the code) |
+|---|---|---|---|
+| U1 | باغات, the state chip «کھلا» | The top stroke of «کھ» is cut | `StatusChip`: `truncate` (hides what leaves the box) with `type-chip-small` (line height 1) |
+| U2 | بکری, line details, «فی نگ» | The top stroke of «گ» is cut | `SegmentedControl`: fixed height with `overflow-hidden` |
+| U3 | بکری, line details, «کمیشن بیوپاری» | The first stroke of «ک» is cut at the start edge. The same label in the second column is whole. | Something around the first column clips at its edge. To be found. |
+| U4 | Top bar, the bell | The top of the red «11» is cut | `AttentionBell`: the badge stands 8 px above its button. What clips it is to be found. |
+| U5 | باغات, the search box | The placeholder «لکھیں» touches or crosses the top border | Text box height against the Nastaliq ink |
+
+Also seen in the same pictures, to be judged by the owner of the part: `%` beside the box but «٪» on the button; the page row stands closer to the table than the other gaps; «1 اندراجات» (one entry, plural word); narrow word gaps («نیاباغ», «چلتابقایا»); the assistant button stands on the window edge.
+
+## 4. What counts as a fault
+
+1. **Cut**: ink of a letter, badge, ring, shadow or icon is cut by its box or by the window.
+2. **Overlap**: text or controls touch or cover each other, or a floating button hides content that cannot be scrolled free.
+3. **Out of line**: labels, boxes, icons and numbers of one row or one column that do not line up; text not in the middle of its button or chip.
+4. **Unequal**: the same thing looks different on two screens (gap, height, corner, border, title, filter card, table, page row, button order).
+5. **Wrong direction**: an arrow, a minus, a date or a number run on the wrong side after a language switch.
+6. **Text**: a raw message ID, an English word on an Urdu screen, a plural word with 1, two signs for one thing, a word cut by "..." with no way to read it whole.
+7. **State**: the empty, loading, error and full states of a screen that break the layout. Long names, crore amounts.
+
+**Not allowed in this plan:** a change of behaviour, keys, money format, glossary words, or a new design. Such ideas go into Section 8 for Umar.
+
+## 5. Who does what
+
+| Name | Audits and fixes | May edit |
+|---|---|---|
+| `frontend` | U1, U2, U4, U5 and all shared parts. Builds the ink check. Takes the shared findings of the others. | `shared/**`, `app/**`, `styles/**`, `i18n/**`, their tests |
+| `ui-1` | U3. بکری, sales lists, روکڑ, roznamcha, day, month | `features/`: bikri, cashbook, roznamcha, day, month, fruit; their tests |
+| `ui-2` | باغات, مارکیٹ سفر, شراکت دار, purchases, vouchers (وصولی, ادائیگی, پیشگی, خرچہ) | `features/`: gardens, trips, partners, purchases, vouchers; their tests |
+| `ui-3` | ڈیش بورڈ, انڈکس, تجزیات, رپورٹ, بیک اپ, ترتیبات, login, restore, audit, party ledgers, the assistant panel, print preview | `features/`: dashboard, masters, rules, analytics, reports, backup, settings, auth, restore, audit, party_ledgers, assistant; their tests |
+
+Nobody edits another owner's files. A fault in a shared part goes to `frontend` as one short line (file, what, picture), never fixed around inside a feature.
+
+## 6. How
+
+1. **Work in a copy** of the repository (scratchpad, with `frontend/src/i18n`). Umar's app is open and shows every change in `frontend/` at once, so a half-done edit would break his screen and lose what he typed. Changes go into the tree as finished, tested patches, when the lead says so.
+2. **The ink check** (`frontend`, first): a script that opens a page, measures the drawn ink of each text (canvas `actualBoundingBox`, with the element's font) against every box around it that clips, and lists the cuts. It also lists elements that leave the window and text that overlaps text. The others run the same script on their pages.
+3. Each page: Urdu and English, 1440 x 900 and 1024 x 600, with real-looking data (long names, crore amounts, 0 and 1 rows, many rows), and with its dialogs and open lists. Look at every picture by eye as well; the script cannot see "ugly".
+4. **The engine matters.** Umar's app on the Mac runs on WebKit, and WebKit cuts Nastaliq where Chrome does not. Use a WebKit browser if one is installed, else say which faults were only checked in Chrome. Windows (WebView2) stays LOCAL-ONLY.
+5. Each fix of a shared part gets one test that would fail before it.
+
+## 7. Acceptance
+
+- U1 to U5 are whole, shown in before and after pictures, in both languages.
+- The ink check lists 0 cuts on every page of Section 5, in both languages and both sizes. What is left is named with its reason.
+- Each owner hands over a table: page, fault, severity, fixed or not, picture.
+- tsc, lint, `pnpm i18n:check` and the frontend tests are green. No golden or money test is changed.
+- No change in what a key does.
+
+## 8. Questions and ideas for Umar
+
+(filled during the work)
