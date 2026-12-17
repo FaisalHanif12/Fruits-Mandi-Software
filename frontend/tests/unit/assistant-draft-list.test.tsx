@@ -417,6 +417,73 @@ describe('the list card', () => {
     ).toBeInTheDocument();
   });
 
+  // PRD FR-7.99: "save all" passes over a row that waits for his own yes. The list says so in words, before and after
+  // the press, and the row is saved by the next press once he has said yes.
+  it('says in words that a row still waits for his yes after "save all", and saves it after the yes', async () => {
+    const again = receipt(2, `a${String(AKRAM.id)}`, '1000');
+    const waiting = {
+      ...again,
+      card: {
+        ...again.card,
+        warnings: [{ code: 'ERR_SAME_ENTRY_IN_LIST', field: 'amount', values: { row: 1 } }],
+      },
+    };
+    const mine = {
+      ...LIST,
+      rows: [receipt(1, `a${String(AKRAM.id)}`, '1000'), waiting],
+    } as unknown as DraftList;
+    vi.mocked(listApi.assistantListRefresh).mockResolvedValue({ list: mine } as never);
+    useListStore.getState().show(1, mine, Date.now());
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderIn(
+      'en',
+      <QueryClientProvider client={client}>
+        <ListCardView />
+      </QueryClientProvider>,
+    );
+    const words = visible(message('en', 'assistant-draft-list-waits-yes', { count: 1 }));
+    const saidSo = () =>
+      screen.queryByText(
+        (_content, element) => element?.tagName === 'P' && visible(element.textContent) === words,
+      );
+    const saveAll = screen.getByRole('button', { name: named('assistant-draft-list-save-all') });
+    await waitFor(() => {
+      expect(saveAll).toBeEnabled();
+    });
+    expect(saidSo(), 'the line stands before the press').not.toBeNull();
+
+    const user = userEvent.setup();
+    await user.click(saveAll);
+    await waitFor(() => {
+      expect(vouchersApi.vouchersSave).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(vouchersApi.vouchersSave).mock.calls[0]?.[1]).toEqual({
+      kind: 'assistant',
+      draft_id: 'd1',
+    });
+    await waitFor(() => {
+      expect(useListStore.getState().open?.rows.map((view) => view.saved !== null)).toEqual([
+        true,
+        false,
+      ]);
+    });
+    // Only the first row was saved, and the line says the other one waits for his yes.
+    expect(saidSo(), 'the line stands after the press').not.toBeNull();
+
+    await user.click(await screen.findByRole('button', { name: named('assistant-line-yes') }));
+    await waitFor(() => {
+      expect(saidSo()).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: named('assistant-draft-list-save-all') }));
+    await waitFor(() => {
+      expect(vouchersApi.vouchersSave).toHaveBeenCalledTimes(2);
+    });
+    expect(vi.mocked(vouchersApi.vouchersSave).mock.calls[1]?.[1]).toEqual({
+      kind: 'assistant',
+      draft_id: 'd2',
+    });
+  });
+
   // Plan 114 17.6 F2: a line above the limit or dated ahead keeps what it holds, says why, asks again, and has no
   // "yes, still": saying yes does not make it savable. An amount above 5 crore comes as ERR_AMOUNT_TOO_LARGE with the
   // largest amount allowed (plan 114 Section 21 point 25 note): it is a stop too.

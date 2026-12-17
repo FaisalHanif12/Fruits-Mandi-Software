@@ -949,8 +949,6 @@ assistant-draft-unsupported = یہ اندراج ابھی یہاں تیار نہ�
 # review: pending
 assistant-draft-save = محفوظ کریں
 # review: pending
-assistant-draft-save-anyway = ہاں، پھر بھی محفوظ کریں
-# review: pending
 assistant-draft-back = واپس جائیں
 # review: pending
 assistant-draft-leave = رہنے دیں

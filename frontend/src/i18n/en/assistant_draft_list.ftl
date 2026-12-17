@@ -38,6 +38,13 @@ assistant-draft-list-saved = Saved, number { $number }
 # review: pending
 assistant-draft-list-stopped = Saving stopped at row { $number }. The rows after it are not saved.
 
+# By the buttons: rows with a warning wait for his own yes, and "Save all" passes over them. $count: how many.
+# review: pending
+assistant-draft-list-waits-yes = { $count ->
+    [one] One row waits for your “Yes, still”. “Save all” does not save it.
+   *[other] <num>{ $count }</num> rows wait for your “Yes, still”. “Save all” does not save them.
+}
+
 # The totals under the rows. All four come from the backend.
 # review: pending
 assistant-draft-list-total-ready = Ready rows

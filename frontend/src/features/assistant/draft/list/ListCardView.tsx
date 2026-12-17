@@ -16,7 +16,7 @@ import { flushTyped, keepFocus, whenRead } from '../save-press';
 import { holdsTyped, useTypedStore } from '../typed';
 import { useListExpiry, useListRunner, useListSync } from './hooks';
 import { ListRow } from './ListRow';
-import { standingOf, useListStore, type OpenList } from './list-store';
+import { standingOf, useListStore, waitsForYes, type OpenList } from './list-store';
 
 function Totals({ list }: { list: OpenList }) {
   const { count, money_in: moneyIn, money_out: moneyOut, cash_after: cashAfter } = list.totals;
@@ -154,7 +154,14 @@ function ListBody({ list }: { list: OpenList }) {
     if (standings.includes('waiting')) return 'assistant-draft-locked-rows-question';
     return standings.includes('check') ? 'assistant-draft-locked-rows-check' : null;
   };
-  const lockedId = locked();
+  // A row with a warning waits for his own yes, and "save all" passes over it: the line says so, before and after the
+  // press, so he never thinks every row was saved (plan 114 Section 21 point 25 note).
+  const waitingYes = list.rows.filter(waitsForYes).length;
+  const stopped = locked();
+  const lockedId =
+    live && waitingYes > 0 && stopped !== 'assistant-draft-locked-rows-question'
+      ? 'assistant-draft-list-waits-yes'
+      : stopped;
   const lockedLineId = useId();
 
   const askOrLeave = () => {
@@ -316,7 +323,7 @@ function ListBody({ list }: { list: OpenList }) {
           <Localized id={live ? 'assistant-draft-leave' : 'assistant-draft-close'} />
         </Button>
         {lockedId === null ? null : (
-          <Localized id={lockedId}>
+          <Localized id={lockedId} vars={{ count: waitingYes }} elems={{ num: <Num /> }}>
             <p
               id={lockedLineId}
               data-slot="assistant-draft-locked"

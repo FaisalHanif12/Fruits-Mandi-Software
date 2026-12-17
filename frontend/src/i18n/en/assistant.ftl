@@ -990,8 +990,6 @@ assistant-draft-unsupported = This entry cannot be prepared here yet. Open its s
 # review: pending
 assistant-draft-save = Save
 # review: pending
-assistant-draft-save-anyway = Yes, save anyway
-# review: pending
 assistant-draft-back = Go back
 # review: pending
 assistant-draft-leave = Never mind

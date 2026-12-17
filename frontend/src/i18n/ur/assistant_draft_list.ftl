@@ -39,6 +39,13 @@ assistant-draft-list-saved = محفوظ، نمبر { $number }
 # review: pending
 assistant-draft-list-stopped = محفوظ کرنا سطر { $number } پر رک گیا۔ اس کے بعد کی سطریں محفوظ نہیں ہوئیں۔
 
+# بٹنوں کے پاس: انتباہ والی سطر آپ کے اپنے ”ہاں، پھر بھی“ کا انتظار کرتی ہے، اور ”سب محفوظ کریں“ اسے چھوڑ دیتا ہے۔ $count: کتنی سطریں۔
+# review: pending
+assistant-draft-list-waits-yes = { $count ->
+    [one] ایک سطر آپ کے ”ہاں، پھر بھی“ کا انتظار کر رہی ہے۔ ”سب محفوظ کریں“ اسے محفوظ نہیں کرتا۔
+   *[other] <num>{ $count }</num> سطریں آپ کے ”ہاں، پھر بھی“ کا انتظار کر رہی ہیں۔ ”سب محفوظ کریں“ انہیں محفوظ نہیں کرتا۔
+}
+
 # The totals under the rows. All four come from the backend.
 # review: pending
 assistant-draft-list-total-ready = تیار سطریں

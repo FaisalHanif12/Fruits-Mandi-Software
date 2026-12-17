@@ -207,13 +207,20 @@ export const useListStore = create<ListStore>((set, get) => {
 /** How a row stands. `waiting`: the Owner must answer. `check`: he must look before it saves. */
 export type RowStanding = 'saved' | 'waiting' | 'check' | 'ready' | 'reading';
 
+/**
+ * A complete row with a warning, to which he has not yet said "ہاں، پھر بھی" (PRD FR-7.99): "save all" passes over it
+ * until he does.
+ */
+export function waitsForYes(view: ListRowView): boolean {
+  if (view.saved !== null || view.row.state !== 'ready' || view.form === null) return false;
+  const warned =
+    view.form.needsConfirm || (view.row.card.warnings ?? []).some((w) => !isStop(w.code));
+  return warned && !isConfirmed(view.yes, view.row.card);
+}
+
 export function standingOf(view: ListRowView): RowStanding {
   if (view.saved !== null || view.row.state === 'saved') return 'saved';
   if (view.row.state !== 'ready') return 'waiting';
   if (view.form === null) return 'reading';
-  const warned =
-    view.form.needsConfirm || (view.row.card.warnings ?? []).some((w) => !isStop(w.code));
-  // A warned row is saved only after his own "ہاں، پھر بھی" (PRD FR-7.99): until then "save all" passes over it.
-  const asked = warned && !isConfirmed(view.yes, view.row.card);
-  return !view.form.ready || asked ? 'check' : 'ready';
+  return !view.form.ready || waitsForYes(view) ? 'check' : 'ready';
 }
