@@ -50,7 +50,7 @@ Nobody edits another owner's files. A fault in a shared part goes to `frontend` 
 
 ## 6. How
 
-1. **Work in a copy** of the repository (scratchpad, with `frontend/src/i18n`). Umar's app is open and shows every change in `frontend/` at once, so a half-done edit would break his screen and lose what he typed. Changes go into the tree as finished, tested patches, when the lead says so.
+1. **Work in a copy** of the repository (scratchpad, with `frontend/src/i18n`). Umar's app is open and shows every change in `frontend/` at once, so a half-done edit would break his screen and lose what he typed. Changes go into the tree as finished, tested patches, when the lead says so. The copy has its own `frontend/node_modules` folder (a clone, or one link per package, without `.vite`). A link to the whole folder makes vite write its cache into the tree his app runs from.
 2. **The ink check** (`frontend`, first): a script that opens a page, measures the drawn ink of each text (canvas `actualBoundingBox`, with the element's font) against every box around it that clips, and lists the cuts. It also lists elements that leave the window and text that overlaps text. The others run the same script on their pages.
 3. Each page: Urdu and English, 1440 x 900 and 1024 x 600, with real-looking data (long names, crore amounts, 0 and 1 rows, many rows), and with its dialogs and open lists. Look at every picture by eye as well; the script cannot see "ugly".
 4. **The engine matters.** Umar's app on the Mac runs on WebKit, and WebKit cuts Nastaliq where Chrome does not. Use a WebKit browser if one is installed, else say which faults were only checked in Chrome. Windows (WebView2) stays LOCAL-ONLY.
