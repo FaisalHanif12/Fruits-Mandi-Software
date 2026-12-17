@@ -68,3 +68,6 @@ Nobody edits another owner's files. A fault in a shared part goes to `frontend` 
 
 - **Decided (lead, 18-12-2026):** the purchase lines of a trip at 1024 px are wider than the page. Narrower columns and 12 px side padding at that width; if it still does not fit, the grid scrolls sideways with a visible bar. No column may be out of reach.
 - **Idea for Umar:** at 1024 x 600 the forms "new garden" and "new trip" open scrolled down to the first box, so the title is out of sight.
+- **Ideas for Umar (ui-2, ui-3):** Latin words typed in the Urdu screen («Lahore Mandi») use the Urdu font's Latin letters; the Inter font would read better. The account form's help text stands in one narrow column. The dashboard guide card covers two tiles while open. The change-password dialog is very wide for three boxes. On the backup key card two buttons are stacked with different widths.
+- **Found, high (ui-2):** in the split dialog a plain number next to an Urdu word loses digits («کل 100 نگ» shows «00نگ»). `frontend` fixes it first and searches every message for the same pattern.
+- **Found (ui-3):** the round assistant button still covers controls on some pages ("next month" on sales, commission, kharch and dues). ui-3 finds the cause per page.
