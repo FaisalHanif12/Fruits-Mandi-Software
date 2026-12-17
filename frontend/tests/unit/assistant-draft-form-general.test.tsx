@@ -141,6 +141,59 @@ describe.each(LANGUAGES)('the جنرل card form (%s)', (language) => {
     });
   });
 
+  // The short card never hides a line: the account, the side and the amount of each are read-only on it, so a side the
+  // model swapped can be seen before the one press (plan 114 Section 20, the lead's point 1).
+  it('shows every line on the short card with its account, side and amount', async () => {
+    const probe = newProbe();
+    renderIn(language, <CardShell Form={ShortGeneral} probe={probe} card={balanced()} />);
+    const list = await screen.findByRole('list', {
+      name: message(language, 'cashbook-general-lines-title'),
+    });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    // The accounts are read by their ids, so the names come a moment after the lines.
+    const akram = language === 'ur' ? 'اکرم' : 'Akram';
+    await waitFor(() => {
+      expect(visible(rows[0]?.textContent)).toContain(akram);
+    });
+    const [first, second] = rows.map((row) => visible(row.textContent));
+    const debit = visible(message(language, 'assistant-draft-choice-line-side-dr'));
+    const credit = visible(message(language, 'assistant-draft-choice-line-side-cr'));
+    expect(first).toContain(debit);
+    expect(first).not.toContain(credit);
+    expect(first).toContain('5,000');
+    expect(second).toContain(credit);
+    expect(second).not.toContain(debit);
+    expect(second).toContain('5,000');
+    // Each line names its own account: Akram on the debit line, the cash account on the credit line.
+    expect(first).toContain(akram);
+    expect(second).toContain(language === 'ur' ? 'روکڑ' : 'Cash');
+  });
+
+  it('shows a swapped side as it is, so the Owner can see it', async () => {
+    const probe = newProbe();
+    const card = balanced();
+    const swapped = {
+      ...card,
+      fields: card.fields.map((field) =>
+        field.key === 'l1_side'
+          ? { ...field, text: 'cr' }
+          : field.key === 'l2_side'
+            ? { ...field, text: 'dr' }
+            : field,
+      ),
+    };
+    renderIn(language, <CardShell Form={ShortGeneral} probe={probe} card={swapped} />);
+    const list = await screen.findByRole('list', {
+      name: message(language, 'cashbook-general-lines-title'),
+    });
+    const [first, second] = within(list)
+      .getAllByRole('listitem')
+      .map((row) => visible(row.textContent));
+    expect(first).toContain(visible(message(language, 'assistant-draft-choice-line-side-cr')));
+    expect(second).toContain(visible(message(language, 'assistant-draft-choice-line-side-dr')));
+  });
+
   it('says the two sides are not equal when they differ, and is not ready', async () => {
     const probe = newProbe();
     const user = userEvent.setup();

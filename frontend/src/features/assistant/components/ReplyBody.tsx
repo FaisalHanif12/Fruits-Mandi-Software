@@ -13,7 +13,7 @@ import type { EntryRoute } from '../../../bindings/EntryRoute';
 import type { FailureKind } from '../../../bindings/FailureKind';
 import type { PickChoice } from '../../../bindings/PickChoice';
 import type { StopReason } from '../../../bindings/StopReason';
-import { uiErrorOf } from '../../../shared/api';
+import { fullFormRefusesToo, uiErrorOf } from '../../../shared/api';
 import { displayName, useLanguage } from '../../../shared/i18n';
 import { Button, ErrorNotice, Notice, PartnerLockedBox, RUNNING_NUMBER } from '../../../shared/ui';
 import { usePartnerCodeStatus } from '../../partners';
@@ -420,7 +420,7 @@ export function ReplyBody({ entry, onAsk, onPick, onWrite, busy }: ReplyBodyProp
         </div>
       );
     }
-    return form === null || navigation === null ? (
+    return form === null || navigation === null || fullFormRefusesToo(refusal.error) ? (
       <EditRefusalView refusal={refusal} />
     ) : (
       <div className="flex flex-col items-start gap-2">

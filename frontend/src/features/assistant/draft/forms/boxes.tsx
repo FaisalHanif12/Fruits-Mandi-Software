@@ -33,7 +33,7 @@ import {
 import { dateShown, recordIdOf, recordKey } from './fields';
 
 /** How many lots of our shop with goods left the card reads to name the lot it holds. */
-const LOT_LIST_LIMIT = 100;
+export const LOT_LIST_LIMIT = 100;
 
 /** What every box takes: the key of the field, its label, its text, and what the backend refused at it. */
 interface BoxProps {

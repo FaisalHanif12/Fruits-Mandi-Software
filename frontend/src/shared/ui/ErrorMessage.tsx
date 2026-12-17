@@ -5,8 +5,8 @@
 import { Localized, useLocalization } from '@fluent/react';
 import { useCallback, type ReactElement } from 'react';
 import type { WireCode } from '../../bindings/WireCode';
-import { FALLBACK_ERROR_MESSAGE_ID, errorMessageId, messageVars } from '../api';
-import { useGrouping } from '../format';
+import { FALLBACK_ERROR_MESSAGE_ID, errorMessageId, fullFormRefusesToo, messageVars } from '../api';
+import { useGrouping, type Grouping } from '../format';
 
 /**
  * What is needed to say an error in words: its code and its values. A `UiErrorItem` fits, and so
@@ -15,6 +15,17 @@ import { useGrouping } from '../format';
 export interface ErrorLike {
   code: WireCode;
   values: Record<string, string | number>;
+  field?: string | null;
+}
+
+/** The variables of an error's words. `where` and `form` choose between the words of a message that has several. */
+function varsOf(item: ErrorLike, grouping: Grouping) {
+  return {
+    // With no place named: the words of the screens (a lot of a بکری).
+    where: '',
+    ...messageVars(item.values, grouping),
+    form: fullFormRefusesToo(item) ? 'no' : 'yes',
+  };
 }
 
 interface ErrorMessageProps {
@@ -31,7 +42,7 @@ export function ErrorMessage({ item, children }: ErrorMessageProps) {
     return <Localized id={FALLBACK_ERROR_MESSAGE_ID}>{children}</Localized>;
   }
   return (
-    <Localized id={id} vars={messageVars(item.values, grouping)}>
+    <Localized id={id} vars={varsOf(item, grouping)}>
       {children}
     </Localized>
   );
@@ -51,7 +62,7 @@ export function useErrorText(): (item: ErrorLike) => string {
       const id = errorMessageId(item.code);
       return l10n.getBundle(id) === null
         ? l10n.getString(FALLBACK_ERROR_MESSAGE_ID)
-        : l10n.getString(id, messageVars(item.values, grouping));
+        : l10n.getString(id, varsOf(item, grouping));
     },
     [l10n, grouping],
   );

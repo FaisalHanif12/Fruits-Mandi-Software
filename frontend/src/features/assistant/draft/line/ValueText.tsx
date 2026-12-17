@@ -2,14 +2,19 @@
 // choice by its words, a date as the boxes show it, a text as typed. A raw key (`a21`, `h3`) is never shown: while a
 // record is being read, or when it is not found, nothing shows. Nothing is worked out here (CLAUDE.md rule 1).
 
-import { Localized } from '@fluent/react';
+import { Localized, useLocalization } from '@fluent/react';
 import { useQuery } from '@tanstack/react-query';
 import { accountsGet } from '../../../../shared/accounts';
+import { groupDigits, useGrouping } from '../../../../shared/format';
 import { displayName, useLanguage } from '../../../../shared/i18n';
 import { findMaster, type SearchScope } from '../../../../shared/search';
 import { Code } from '../../../../shared/ui';
+import { fruitLots, lotHitOf } from '../../../fruit';
+import { arrivalNumberText, gardensArrivalGet } from '../../../gardens';
 import { usePartnerList } from '../../../partners';
+import { purchaseNumberText, purchasesGet } from '../../../purchases';
 import { choiceId } from '../choice-words';
+import { LOT_LIST_LIMIT } from '../forms/boxes';
 import { dateShown, recordIdOf } from '../forms/fields';
 import { useOpenGardens, useOpenTrips } from '../forms/venture-parts';
 
@@ -28,7 +33,22 @@ const MASTERS: Readonly<Record<string, SearchScope>> = {
 };
 
 const ACCOUNTS = new Set(['party', 'khata', 'person', 'linked_account', 'owner']);
-const DATES = new Set(['date', 'sell_date', 'from_date', 'to_date', 'opening_date']);
+const DATES = new Set([
+  'date',
+  'sell_date',
+  'from_date',
+  'to_date',
+  'opening_date',
+  'season_end',
+  'return_by',
+]);
+/** The boxes that hold a yes or a no (`true`, `false`). */
+const FLAGS = new Set(['credit_allowed', 'opening_is_advance', 'take_off_balance']);
+/** The boxes that hold money, as text: shown with the app's group marks. Display only, nothing is worked out. */
+const MONEY =
+  /^(rent|paid_now|rate|deduction|credit_limit|l\d+_(amount|rate|freight|labour|other_cost))$/;
+/** The fruit a garden is rented for: `item1` to `item5` are items like any other. */
+const GARDEN_ITEM = /^item[1-5]$/;
 
 /** The kind of record a key of a card names, or null for a value that is not a record. */
 export type RecordKind = 'account' | 'partner' | 'garden' | 'trip' | SearchScope;
@@ -40,6 +60,18 @@ export function recordKindOf(key: string): RecordKind | null {
   if (box === 'partner') return 'partner';
   if (box === 'garden' || box === 'trip') return box;
   return MASTERS[box] ?? null;
+}
+
+/**
+ * The kind of record the short line reads a key as. It also reads the boxes the full form passes by their id alone: the
+ * goods (a lot, a purchase, an arrival), another shop's account, the partner a person is linked to and the fruit of a
+ * garden (S16: every value that one press saves is told).
+ */
+function shownKindOf(key: string): RecordKind | 'lot' | 'purchase' | 'arrival' | null {
+  if (key === 'lot' || key === 'purchase' || key === 'arrival') return key;
+  if (key === 'agent') return 'account';
+  if (key === 'link_partner') return 'partner';
+  return recordKindOf(GARDEN_ITEM.test(key) ? 'item' : key);
 }
 
 function Account({ id }: { id: number }) {
@@ -86,9 +118,69 @@ function Trip({ id }: { id: number }) {
   return row === undefined ? null : <span>{displayName(row, language)}</span>;
 }
 
+/** The goods a lot holds: its item, counter and packing, and the seller. A lot not in the first page shows nothing. */
+function Lot({ id }: { id: number }) {
+  const language = useLanguage();
+  const lots = useQuery({
+    queryKey: ['assistant-draft', 'fruit-lots'],
+    queryFn: () => fruitLots({ search: null, offset: 0, limit: LOT_LIST_LIMIT }),
+  });
+  const row = lots.data?.rows.find((lot) => lot.lot_id === id);
+  if (row === undefined) return null;
+  const hit = lotHitOf(row);
+  return (
+    <span className="inline-flex items-baseline gap-2">
+      <span>{language === 'ur' ? hit.name_ur : hit.name_en}</span>
+      <Code>{hit.code}</Code>
+    </span>
+  );
+}
+
+/** The goods of a trip's purchase: its number, item and packing, and the trip it belongs to. */
+function Purchase({ id }: { id: number }) {
+  const { l10n } = useLocalization();
+  const language = useLanguage();
+  const found = useQuery({
+    queryKey: ['assistant-draft', 'purchase', id],
+    queryFn: () => purchasesGet(id),
+  });
+  const row = found.data;
+  if (row === undefined) return null;
+  const number = purchaseNumberText(row.number, (key, vars) => l10n.getString(key, vars));
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-2">
+      <span>{number}</span>
+      <span>{displayName(row.item, language)}</span>
+      <span>{displayName(row.packing, language)}</span>
+      <span>{displayName(row.trip, language)}</span>
+    </span>
+  );
+}
+
+/** The goods a garden's arrival brought: its number, item and packing. */
+function Arrival({ id }: { id: number }) {
+  const { l10n } = useLocalization();
+  const language = useLanguage();
+  const found = useQuery({
+    queryKey: ['assistant-draft', 'arrival', id],
+    queryFn: () => gardensArrivalGet(id),
+  });
+  const row = found.data;
+  if (row === undefined) return null;
+  const number = arrivalNumberText(row.number, (key, vars) => l10n.getString(key, vars));
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-2">
+      <span>{number}</span>
+      <span>{displayName(row.item, language)}</span>
+      <span>{displayName(row.packing, language)}</span>
+    </span>
+  );
+}
+
 /** The value of one box as words. `fieldKey` is the box's key and `text` what the card holds for it. */
 export function ValueText({ fieldKey, text }: { fieldKey: string; text: string }) {
-  const kind = recordKindOf(fieldKey);
+  const grouping = useGrouping();
+  const kind = shownKindOf(fieldKey);
   const id = recordIdOf(text);
   if (text.trim() === '') return null;
   if (kind !== null) {
@@ -103,11 +195,26 @@ export function ValueText({ fieldKey, text }: { fieldKey: string; text: string }
         return <Garden id={id} />;
       case 'trip':
         return <Trip id={id} />;
+      case 'lot':
+        return <Lot id={id} />;
+      case 'purchase':
+        return <Purchase id={id} />;
+      case 'arrival':
+        return <Arrival id={id} />;
       default:
         return <Master scope={kind} id={id} />;
     }
   }
   if (DATES.has(fieldKey)) return <span className="type-number">{dateShown(text)}</span>;
+  if (FLAGS.has(fieldKey)) return <Localized id={text === 'true' ? 'common-yes' : 'common-no'} />;
+  if (MONEY.test(fieldKey)) {
+    const plain = text.trim();
+    return (
+      <bdi dir="ltr" className="type-number">
+        {/^\d+$/.test(plain) ? groupDigits(plain, grouping) : plain}
+      </bdi>
+    );
+  }
   const words = choiceId(fieldKey, text);
   if (words !== null) return <Localized id={words} />;
   return <span>{text}</span>;

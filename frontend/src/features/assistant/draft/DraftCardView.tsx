@@ -23,6 +23,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import type { AskReply } from '../../../bindings/AskReply';
 import type { UiError } from '../../../bindings/UiError';
 import { matchesShortcut, SHORTCUTS, useEscape } from '../../../shared/keyboard';
+import { fullFormRefusesToo } from '../../../shared/api';
 import { useSmoothHeight } from '../../../shared/hooks';
 import { Button, LinkButton, Notice } from '../../../shared/ui';
 import { useAssistantRunner } from '../hooks';
@@ -298,6 +299,10 @@ function CardBody({ open }: { open: OpenCard }) {
     return open.form.ready ? null : 'assistant-draft-locked-fix';
   };
   const lockedId = locked();
+  // Nothing sends him to a form that refuses the same amount (plan 114 Section 21 point 2).
+  const noForm = [...(open.card.warnings ?? []), ...(other.error?.errors ?? [])].some(
+    fullFormRefusesToo,
+  );
   const lockedLineId = useId();
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // F10 saves this card. The screen under the panel has its own F10, which must not also fire.
@@ -527,12 +532,14 @@ function CardBody({ open }: { open: OpenCard }) {
                 />
               </Localized>
             )}
-            <FullFormButton
-              open={open}
-              send={async () => {
-                if (held) await sendHeld();
-              }}
-            />
+            {noForm ? null : (
+              <FullFormButton
+                open={open}
+                send={async () => {
+                  if (held) await sendHeld();
+                }}
+              />
+            )}
           </>
         )}
       </footer>

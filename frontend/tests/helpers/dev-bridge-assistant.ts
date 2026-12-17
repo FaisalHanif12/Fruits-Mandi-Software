@@ -466,7 +466,18 @@ function instantTwoLines(): AskReply {
  * choices, or else about a typed box, so a card with a question open can be measured.
  */
 function anyCard(action: DraftAction): AskReply {
-  const reply = cardReply(action, DEV_CARDS[action]);
+  // `&lines=10`: a جنرل with that many lines (up to ten), so the card with its lines can be measured.
+  const many = Number(devValue('lines') ?? '0');
+  const lines: Record<string, [string, boolean]> = {};
+  for (let n = 3; action === 'general' && n <= Math.min(many, 10); n += 1) {
+    lines[`l${String(n)}_account`] = [
+      n % 2 === 1 ? `a${String(IDS.akram)}` : `a${String(IDS.rahim)}`,
+      true,
+    ];
+    lines[`l${String(n)}_side`] = [n % 2 === 1 ? 'dr' : 'cr', true];
+    lines[`l${String(n)}_amount`] = [String(n * 100), true];
+  }
+  const reply = cardReply(action, { ...DEV_CARDS[action], ...lines });
   if (reply.draft === undefined) return reply;
   // `&warn`: the books' warning of plan 114 Section 5.4 ("much more than usual"), so its line can be measured.
   const warned =

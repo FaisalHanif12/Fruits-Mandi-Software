@@ -1068,6 +1068,8 @@ assistant-draft-left = The entry was left. Nothing was saved.
 # review: pending
 assistant-nothing-written = Nothing was saved, because you said it is not done yet. Write it again when it is done.
 # review: pending
+assistant-one-at-a-time = It is not clear which amount was paid and which is still owed, so nothing was saved. Write one entry at a time.
+# review: pending
 assistant-draft-ask-party = Which party?
 # review: pending
 assistant-draft-ask-amount = How much?

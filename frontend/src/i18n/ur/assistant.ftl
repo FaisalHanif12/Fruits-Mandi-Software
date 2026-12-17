@@ -1028,6 +1028,8 @@ assistant-draft-left = اندراج چھوڑ دیا گیا۔ کچھ محفوظ �
 # review: pending
 assistant-nothing-written = آپ کے مطابق یہ کام ابھی نہیں ہوا، اس لیے کچھ درج نہیں کیا گیا۔ جب ہو جائے تو دوبارہ لکھیں۔
 # review: pending
+assistant-one-at-a-time = یہ صاف نہیں کہ کون سی رقم دی گئی اور کون سی باقی ہے، اس لیے کچھ درج نہیں کیا گیا۔ ایک وقت میں ایک اندراج لکھیں۔
+# review: pending
 assistant-draft-ask-party = کس پارٹی کا؟
 # review: pending
 assistant-draft-ask-amount = کتنی رقم؟

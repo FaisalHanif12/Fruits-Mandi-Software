@@ -28,8 +28,12 @@ err-negative-not-allowed = منفی نمبر نہیں لکھ سکتے۔ نمبر
 # review: pending
 err-amount-too-large = رقم بہت زیادہ ہے۔ زیادہ سے زیادہ { $max } روپے لکھ سکتے ہیں۔
 # review: pending
+# $form: "no" when the full form refuses the amount too (above 5 crore).
 err-assistant-amount-above-limit = { $reason ->
-    [named] { $amount }: رقم حد ({ $limit }) سے زیادہ ہے، مکمل فارم سے کریں۔
+    [named] { $form ->
+        [no] { $amount }: رقم بہت زیادہ ہے۔ زیادہ سے زیادہ { $limit } روپے لکھ سکتے ہیں۔
+       *[yes] { $amount }: رقم حد ({ $limit }) سے زیادہ ہے، مکمل فارم سے کریں۔
+    }
    *[other] رقم بہت زیادہ ہے، مکمل فارم سے کریں۔
 }
 # No card: nothing to write it on yet (plan 114 18). A button beside it makes the new one.
@@ -362,7 +366,13 @@ err-bikri-cancelled = یہ { -bikri } منسوخ ہو چکی ہے اور بدل�
 err-lot-not-found = یہ { -lot } نہیں ملا۔ { -baqi-maal } کی فہرست کھول کر دوبارہ چنیں۔
 
 # review: pending
-err-nothing-to-sell = اس { -lot } میں بیچنے کے لیے کچھ باقی نہیں۔
+# $where: "shop" or "garden" on an assistant card; none on the screens of a lot.
+# review: pending
+err-nothing-to-sell = { $where ->
+    [shop] دکان میں یہ مال باقی نہیں۔
+    [garden] اس { -bagh } میں { -dusri-dukan } کے لیے کوئی مال نہیں۔
+   *[other] اس { -lot } میں بیچنے کے لیے کچھ باقی نہیں۔
+}
 
 # $available: { -lot } میں کتنے { -nag } باقی ہیں۔
 # review: pending

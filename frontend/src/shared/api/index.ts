@@ -12,6 +12,7 @@ export {
   FALLBACK_ERROR_MESSAGE_ID,
   cashAfterOfRefusal,
   errorMessageId,
+  fullFormRefusesToo,
   errorsForField,
   errorsOutsideFields,
   messageVars,

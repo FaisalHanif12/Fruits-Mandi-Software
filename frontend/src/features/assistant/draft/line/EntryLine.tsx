@@ -52,7 +52,56 @@ const EXTRAS: Readonly<Record<string, string | null>> = {
   weight: 'fruit-field-weight',
   shop: 'gardens-sale-shop',
   mark_text: null,
+  // The goods of an entry: a lot, another shop's goods, the trip's or the garden's goods it is about (S16).
+  lot: 'fruit-field-lot',
+  agent: 'fruit-field-agent',
+  item: 'glossary-qism-maal',
+  packing: 'glossary-packing',
+  deduction: 'fruit-field-deduction',
+  purchase: 'trips-sale-purchase',
+  arrival: 'gardens-sale-arrival',
+  item1: 'glossary-qism-maal',
+  item2: 'glossary-qism-maal',
+  item3: 'glossary-qism-maal',
+  item4: 'glossary-qism-maal',
+  item5: 'glossary-qism-maal',
+  market: 'trips-field-market',
+  season_end: 'gardens-field-season-end',
+  sell_date: 'glossary-sell-date',
+  // Who is paid or who takes it, and when it comes back.
+  paid_to: 'cashbook-field-paid-to',
+  taken_by: 'cashbook-field-taken-by',
+  return_by: 'cashbook-field-return-by',
+  // A rule: from when to when, and for which group of goods.
+  from_date: 'rules-field-from',
+  to_date: 'rules-field-to',
+  group: 'rules-field-group',
+  // The optional boxes of a new account, a person, a khata and the lists.
+  city: 'accounts-field-city',
+  adda: 'accounts-field-adda',
+  phone: 'masters-staff-phone',
+  phone1: 'accounts-field-phone1',
+  phone2: 'accounts-field-phone2',
+  address: 'accounts-field-address',
+  tag: 'accounts-field-tag',
+  linked_account: 'accounts-field-linked',
+  default_marka: 'accounts-field-marka',
+  opening_date: 'accounts-field-opening-date',
+  opening_is_advance: 'accounts-field-opening-advance',
+  credit_allowed: 'accounts-field-credit-allowed',
+  credit_limit: 'accounts-field-credit-limit',
+  link_partner: 'cashbook-link-partner',
+  link: 'cashbook-link-label',
+  staff: 'cashbook-add-staff',
+  sold_by: 'masters-item-sold-by',
+  default_packing: 'masters-item-packing',
+  approx_kg: 'masters-packing-weight',
+  owner: 'masters-marka-owner',
+  note: 'accounts-field-note',
 };
+
+/** A day that is only told when it is not the day of the entry or today: the app fills it, so it is no news. */
+const DAYS_OF_THE_APP = new Set(['opening_date', 'from_date', 'sell_date']);
 
 /**
  * What follows the amount: the date when it is not today, then every other value the app read. Each part is a node of
@@ -70,7 +119,9 @@ function tailOf(card: DraftCard, today: string | undefined): ReactNode[] {
       </bdi>,
     );
   }
-  for (const key of Object.keys(EXTRAS).filter((extra) => !isEmpty(v[extra]))) {
+  const quiet = (key: string) =>
+    DAYS_OF_THE_APP.has(key) && ((v[key] ?? '') === today || (v[key] ?? '') === date);
+  for (const key of Object.keys(EXTRAS).filter((extra) => !isEmpty(v[extra]) && !quiet(extra))) {
     const label = EXTRAS[key];
     parts.push(
       <span key={key} className="inline-flex items-baseline gap-1">

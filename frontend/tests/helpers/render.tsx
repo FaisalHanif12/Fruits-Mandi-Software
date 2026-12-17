@@ -50,16 +50,19 @@ export function message(
   // The <num> and <name> markup of a message is drawn as a number or a name in the page, so its
   // text is what is compared.
   // A message that selects on a variable the caller did not give reads its default variant, the way the
-  // app does; any other error is a real one. Three such selectors exist: the closed-day message selects
+  // app does; any other error is a real one. Five such selectors exist: the closed-day message selects
   // on `today_state`, the out-of-range message on `reason` (the cloud address; the app sends an
-  // empty `reason` when the backend sends none, so the plain range reads), and the analytics measure words
-  // on `measure` (a chart title asked for with no measure reads as total commission, plan 84).
+  // empty `reason` when the backend sends none, so the plain range reads), the analytics measure words
+  // on `measure` (a chart title asked for with no measure reads as total commission, plan 84), the
+  // over-limit refusal on `form` and "nothing left to sell" on `where` (plan 114 Section 21).
   const errors: Error[] = [];
   const text = bundle.formatPattern(pattern, args, errors);
   const SELECTORS = [
     'Unknown variable: $today_state',
     'Unknown variable: $reason',
     'Unknown variable: $measure',
+    'Unknown variable: $form',
+    'Unknown variable: $where',
   ];
   const real = errors.filter((error) => !SELECTORS.some((known) => error.message.includes(known)));
   if (real[0] !== undefined) throw real[0];

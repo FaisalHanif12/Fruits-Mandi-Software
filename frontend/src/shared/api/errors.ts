@@ -30,6 +30,29 @@ export function errorMessageId(code: WireCode): string {
  */
 export const FALLBACK_ERROR_MESSAGE_ID = errorMessageId('ERR_INTERNAL');
 
+// The most one typed amount may be, in paisa: 5 crore rupees (PRD v1.78, FR-6.4, A105).
+const MOST_TYPED_PAISA = 5_000_000_000;
+
+/**
+ * True when the full form refuses the same amount, so neither the words nor a button send the Owner there
+ * (plan 114 Section 21 point 2). A lower limit the Owner set himself still offers the form, and so do the
+ * lines of a جنرل entry that are above the limit only together: the form takes each of them.
+ */
+export function fullFormRefusesToo(item: {
+  code: WireCode;
+  values: UiErrorItem['values'];
+  field?: string | null;
+}): boolean {
+  if (item.code === 'ERR_AMOUNT_TOO_LARGE') return true;
+  if (item.code !== 'ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT') return false;
+  const limit = item.values['limit_paisa'];
+  return (
+    typeof limit === 'number' &&
+    limit >= MOST_TYPED_PAISA &&
+    !/^l\d+_amount$/.test(item.field ?? '')
+  );
+}
+
 /** The UiError inside anything a query or mutation failed with. */
 export function uiErrorOf(error: unknown): UiError {
   return error instanceof CommandError ? error.uiError : toUiError(error);

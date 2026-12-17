@@ -23,6 +23,7 @@ import {
   Notice,
   Num,
 } from '../../../../shared/ui';
+import { CardLines } from '../line/Lines';
 import { isStop } from '../model';
 import { amountWords } from './api';
 import { isRequired } from './fields';
@@ -248,10 +249,11 @@ export function Boxes({
   const more = useMoreBoxes(optional, optionalGrid);
   const short = useShort() !== null;
   if (short) {
-    // The short mode: what the entry does and says, then only the boxes of the proof.
+    // The short mode: the lines of the entry (read-only), what it does and says, then only the boxes of the proof.
     const proof = shown.filter((box) => box.proof === true);
     return (
       <>
+        <CardLines card={card} />
         {between}
         {proof.length === 0 ? null : (
           <div className="card-boxes" data-slot="assistant-draft-proof">

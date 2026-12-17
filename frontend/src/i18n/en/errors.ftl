@@ -30,8 +30,12 @@ err-negative-not-allowed = A negative number is not allowed. Write it without a 
 # review: pending
 err-amount-too-large = The amount is too large. The most you can enter is Rs { $max }.
 # review: pending
+# $form: "no" when the full form refuses the amount too (above 5 crore).
 err-assistant-amount-above-limit = { $reason ->
-    [named] { $amount } is above the limit of { $limit }. Use the full form.
+    [named] { $form ->
+        [no] { $amount } is too large. The most you can enter is Rs { $limit }.
+       *[yes] { $amount } is above the limit of { $limit }. Use the full form.
+    }
    *[other] The amount is too large. Use the full form.
 }
 # No card: nothing to write it on yet (plan 114 18). A button beside it makes the new one.
@@ -367,7 +371,13 @@ err-bikri-cancelled = This { -bikri } is cancelled and cannot be changed.
 err-lot-not-found = This lot was not found. Open the list of { -baqi-maal } and choose again.
 
 # review: pending
-err-nothing-to-sell = Nothing is left in this lot to sell.
+# $where: "shop" or "garden" on an assistant card; none on the screens of a lot.
+# review: pending
+err-nothing-to-sell = { $where ->
+    [shop] There is none of this fruit left in the shop.
+    [garden] This { -bagh } has no fruit marked for { -dusri-dukan }.
+   *[other] Nothing is left in this lot to sell.
+}
 
 # $available: how many { -nag } are left in the lot.
 # review: pending

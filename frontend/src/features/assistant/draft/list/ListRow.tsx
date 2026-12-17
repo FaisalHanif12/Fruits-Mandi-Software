@@ -5,6 +5,7 @@
 import { Localized, useLocalization } from '@fluent/react';
 import { Check, CircleCheck, CircleHelp, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { fullFormRefusesToo } from '../../../../shared/api';
 import { displayName, useLanguage } from '../../../../shared/i18n';
 import {
   Button,
@@ -21,9 +22,11 @@ import { ActionForm } from '../ActionForm';
 import { checkCovers, isConfirmed } from '../card-fields';
 import { shareRowOf } from '../choice-words';
 import { DraftQuestion } from '../DraftQuestion';
+import { isEmpty, valuesOf } from '../forms/fields';
 import { ShortProvider } from '../forms/short';
-import { useTail } from '../line/EntryLine';
+import { WHO, useTail } from '../line/EntryLine';
 import { Joined } from '../line/Sep';
+import { ValueText } from '../line/ValueText';
 import { Yes } from '../line/Yes';
 import { AMOUNT_CHECK, figureOf, isStop, nameStemOf, textOf, titleIdOf } from '../model';
 import { NameQuestion } from '../NameQuestion';
@@ -107,10 +110,15 @@ export function ListRow({
   const noted = saved ? [] : (card.warnings ?? []);
   // The stops of this line: said under it, with no "yes" (plan 114 17.6).
   const stops = noted.filter((warning) => isStop(warning.code));
+  // Nothing sends him to a form that refuses the same amount (plan 114 Section 21 point 2).
+  const noForm = [...noted, ...(other.error?.errors ?? [])].some(fullFormRefusesToo);
   const warned = needsConfirm || noted.length > stops.length;
   const covered = checkCovers(card, view.form);
   const confirmed = isConfirmed(view.yes, card);
   const name = row.name === null ? row.unknown_name : displayName(row.name, language);
+  // The row always names who or what it is about: with no name from the backend, the card's own record is read (S16).
+  const values = valuesOf(card);
+  const who = WHO.find((key) => !isEmpty(values[key]));
   // The box last answered: "which one?" under the row answers that one again.
   const answered = useRef<string | null>(null);
   // "No, the amount is not right": the cursor goes to the amount to type again.
@@ -167,7 +175,13 @@ export function ListRow({
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 type-body text-ink">
           <Joined
             parts={[
-              name === null || name === '' ? null : (
+              name === null || name === '' ? (
+                who === undefined ? null : (
+                  <span key="who" className="inline-flex items-baseline gap-2">
+                    <ValueText fieldKey={who} text={values[who] ?? ''} />
+                  </span>
+                )
+              ) : (
                 <span key="who" className="inline-flex items-baseline gap-2">
                   {row.name?.code == null ? null : <Code>{row.name.code}</Code>}
                   <span className="min-w-0">{name}</span>
@@ -180,7 +194,7 @@ export function ListRow({
         </span>
         {saved ? null : (
           <span className="flex items-center gap-2">
-            {navigation === null ? null : (
+            {navigation === null || noForm ? null : (
               <LinkButton
                 accessibleName={l10n.getString('assistant-line-full-form-row', { number })}
                 onClick={() => {
