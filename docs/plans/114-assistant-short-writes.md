@@ -582,3 +582,10 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - "akram se 5000 wasooli, rasid nahi di" gets no card today, because the app cannot tell safely what the "nahi" belongs to. Look at it again when the message holds one number only.
 16. **Accepted on 17-12-2026.** A freight, labour or other cost he types as 0 in its box is "none" and is taken; every other amount still needs more than 0. A plan word stops a card only when it speaks about the number ("3000 wasooli kal hogi"), never when the money has moved ("5000 liye, agle mahine wapas karega"). Every party the app offers is one the save accepts, tested over all seed accounts. Next step: a پیشگی to a name that is only an الگ کھاتہ says who he is ("انس الگ کھاتہ ہے") with a fix, not only "not found" (backend-4, text by frontend).
 17. **Next step, small.** The purchase preview gives the total cost per line only. Backend adds one whole-entry total cost beside "paid now" (money-calculations agent first, the sum of the lines' total costs, nothing else), and the short خریداری card shows it. The frontend never adds the lines itself.
+18. **First items of the next step: money that has not moved, part 2.** Plan and worked messages before code, then the money review. Open today:
+    - "akram ko 3000 dene hain", "ali se 5000 lene hain": owed, not paid. No payment card. But with a new khata the same words are the opening balance ("naya gahak ali, 5000 lene hain").
+    - "3000 mein se 1000 diye": the payment is 1,000, never 3,000.
+    - "5000 ka cheque bounce ho gaya": no receipt; say what he can do.
+    - "agar ... to likho": no card for a condition.
+    - With a card or a list open, a mixed message is refused in words, but the done amount must be named in that line, so it is not lost.
+    The whole balance fills by itself only when the name stands first ("haroon ne pura baqaya de diya"). Other orders ask the amount; the "پورا بقایا" button of point 15 makes that one press.
