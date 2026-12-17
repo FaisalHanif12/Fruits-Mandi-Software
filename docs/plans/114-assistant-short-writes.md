@@ -560,3 +560,7 @@ Q1 and Q2 are tests for this bug class, not the review gate.
 9. **Follow-ups from backend-3's money review** (older behaviour, not part of this round):
    - A receipt filled by the "whole balance" button is not compared with the live balance again at save. If another receipt of that buyer is saved in between, the extra stays as his credit.
    - A buyer and an الگ کھاتہ with the same name: the app takes the buyer and does not ask.
+10. **Finish test (robustness, Q1 and Q2, 17-12-2026).** Screens: 92 of 92 card cases saved by mouse in ur and en (the code before F1 failed 90 of 92); 184 of 188 pass, the 4 others wait for L1. Backend: 133 asking cards, 121 saved, no double save, books balance. Not saved: 4 edits that need the sign, 6 with no right answer in the test books, 2 real bugs (V21, W31: Cash Buyer offered as a close name, then refused). Lead decisions:
+    - An amount above the limit typed into an open card keeps the card; the refusal stands under the box (E109). Owner: backend-4.
+    - A choice that the save refuses is never offered. Owner: backend-4.
+    - Follow-up, minor: "ehsan ki wasooli 20k" offers Abdul Rehman, which is not a close name.
