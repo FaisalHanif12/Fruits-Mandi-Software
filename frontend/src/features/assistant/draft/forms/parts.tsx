@@ -139,8 +139,9 @@ export function WarningNotes({ warnings }: { warnings: readonly FieldError[] }) 
           tone="warn"
           {...(index === 0 && yes !== null ? { action: yes } : {})}
         >
+          {/* A part of his own message can be long and has no spaces to break at: it wraps (plan 114 Section 21 point 25). */}
           <ErrorMessage item={warning}>
-            <span />
+            <span className="break-words" />
           </ErrorMessage>
         </Notice>
       ))}

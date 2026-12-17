@@ -10,9 +10,11 @@ import type { DraftAction } from '../../src/bindings/DraftAction';
 import type { DraftCard } from '../../src/bindings/DraftCard';
 import type { DraftList } from '../../src/bindings/DraftList';
 import type { DraftListRow } from '../../src/bindings/DraftListRow';
+import type { FieldError } from '../../src/bindings/FieldError';
 import type { ListRowState } from '../../src/bindings/ListRowState';
 import draftReady from '../fixtures/assistant_reply_draft_ready.json';
 import { IDS } from './bikri-data';
+import { devValue } from './dev-bridge';
 
 type Boxes = Record<string, [string, boolean]>;
 
@@ -200,6 +202,20 @@ function unknown(number: number, amount = '500', word = 'فراز', close: Near[
   };
 }
 
+/** The warning "this part of your message is not on this card" with the part he typed (long: one that must wrap). */
+export function leftOutWarning(kind: string): FieldError {
+  const line =
+    kind === 'long'
+      ? 'pehle ka baqaya 12000 aur uske upar wala purana hisaab jo pichle saal ke aakhir tak ka baqi hai 3500000 aur mazeed 7500000'
+      : 'pehle ka baqaya 12000';
+  // The code is not in the generated types until `pnpm gen:types` lists it, so it is read as a warning through `unknown`.
+  return {
+    code: 'ERR_ASSISTANT_NUMBER_LEFT_OUT',
+    field: '',
+    values: { line },
+  } as unknown as FieldError;
+}
+
 /** A line the app stops (plan 114 17.6): above the limit, or a day ahead. The box keeps what was said. */
 function stoppedRow(
   number: number,
@@ -292,6 +308,17 @@ const LISTS: Readonly<Record<string, () => DraftList>> = {
         date: ['2026-10-12', true],
       }),
     ]),
+  // Plan 114 Section 21 point 25: the second line has a number of his message that is on no box (`&leftout=long`: a long one).
+  leftout: () => {
+    const warned = rowOf(2, 'receipt', money(rahim, '3000'));
+    return listOf([
+      rowOf(1, 'receipt', money(akram, '5000')),
+      {
+        ...warned,
+        card: { ...warned.card, warnings: [leftOutWarning(devValue('leftout') ?? '')] },
+      },
+    ]);
+  },
   // The longest list: 50 rows, mixed (plan 114, PRD FR-7.101).
   list30: () =>
     listOf(

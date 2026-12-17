@@ -50,6 +50,10 @@ err-assistant-form-only = یہ اندراج چیٹ سے نہیں ہوتا۔ مک
 # No card: "cut from the balance" is only for a seller's advance; money given to a buyer is money lent (plan 114 18).
 # review: pending
 err-assistant-cut-seller-only = کٹوتی صرف { -beopari } کی { -peshgi } میں ہوتی ہے۔ { -gahak } کو دی گئی رقم { -adhar-raqam } کے طور پر لکھی جائے گی۔
+# ایسا کارڈ جو تیار ہے، مگر آپ کے پیغام کا ایک نمبر اس کے کسی خانے میں نہیں آیا (plan 114 Section 21 point 25)۔
+# $line: پیغام کا وہ حصہ، جیسے آپ نے لکھا (مثلاً "pehle ka baqaya 12000")۔ یہ تنبیہ ہے، غلطی نہیں۔
+# review: pending
+err-assistant-number-left-out = آپ کے پیغام کا یہ حصہ اس کارڈ میں نہیں آیا: { $line }
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending

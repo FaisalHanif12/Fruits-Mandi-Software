@@ -35,7 +35,16 @@ import {
 } from '../../../../shared/ui';
 import { DateBox, MasterBox, MoneyBox, TextBox, TickBox } from './boxes';
 import { dateShown, isEmpty, recordIdOf, valuesOf } from './fields';
-import { AmountWords, Boxes, CardPart, SaveRefusal, useStartAt, type BoxSpec } from './parts';
+import {
+  AmountWords,
+  Boxes,
+  CardPart,
+  SaveRefusal,
+  WarningNotes,
+  noteWarnings,
+  useStartAt,
+  type BoxSpec,
+} from './parts';
 import { DraftNotSaved, type DraftFormProps } from './types';
 import { useCardForm } from './useCardForm';
 import type { Paisa } from '../../../../shared/format/money';
@@ -60,6 +69,9 @@ export const ACCOUNT_PATHS = [
 
 /** The code the form gives the warning "an account like this one exists" (PRD FR-7.63, X12). */
 const SIMILAR = 'similar_account';
+
+/** The backend's own "a name like this one exists": this form looks for the same names itself and draws them (X12). */
+const SIMILAR_FROM_BACKEND = 'ERR_SIMILAR_NAME';
 
 type OpeningSide = 'none' | 'debit' | 'credit';
 const SIDES: readonly OpeningSide[] = ['none', 'debit', 'credit'];
@@ -401,6 +413,9 @@ export function AccountCardForm({
     card.fields.filter((field) => field.required).every((field) => !isEmpty(field.text)) &&
     side !== null &&
     (!hasOpening || !isEmpty(v['opening_amount']));
+  // What the backend says about the card besides the look-alikes: a number of his message that is on no box (plan 114
+  // Section 21 point 25). They ask and never block, so the card needs his yes.
+  const noted = noteWarnings(undefined, card, [SIMILAR_FROM_BACKEND]);
   const { error, tried } = useCardForm({
     onState,
     registerSave,
@@ -410,7 +425,10 @@ export function AccountCardForm({
     // The look for a name like it, and the next code, are not waited for by the save button, but a press that
     // sends a typed name waits for them, so their warning is seen first.
     reading: similar.pending || nextCode.isFetching,
-    warnings: (similar.data?.length ?? 0) > 0 ? [SIMILAR] : [],
+    warnings: [
+      ...((similar.data?.length ?? 0) > 0 ? [SIMILAR] : []),
+      ...noted.map((warning) => warning.code),
+    ],
     cashNeedsConfirm: cashRefused !== null,
     save: async (confirmed) => {
       try {
@@ -474,6 +492,7 @@ export function AccountCardForm({
               ) : null}
             </div>
             <SimilarAccounts matches={similar.data ?? []} />
+            <WarningNotes warnings={noted} />
             {cashRefused === null ? null : (
               <Notice tone="warn">
                 <Localized id="assistant-draft-form-opening-cash" />

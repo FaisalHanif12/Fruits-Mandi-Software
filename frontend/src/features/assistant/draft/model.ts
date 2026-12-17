@@ -115,6 +115,8 @@ export const AMOUNT_WARNINGS: ReadonlySet<string> = new Set([
 
 const STOPS: ReadonlySet<string> = new Set([
   'ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT',
+  // One amount above 5 crore (PRD FR-6.4): the backend says it with the largest amount allowed, and no yes helps.
+  'ERR_AMOUNT_TOO_LARGE',
   'ERR_DATE_IN_FUTURE',
   'ERR_DATE_CLOSED',
 ]);

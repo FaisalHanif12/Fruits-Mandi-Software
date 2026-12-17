@@ -14,6 +14,7 @@ import { useCardStore } from '../../src/features/assistant/draft/card-store';
 import { WaitingNotice } from '../../src/features/assistant/draft/WaitingNotice';
 import type { DraftList } from '../../src/bindings/DraftList';
 import * as vouchersApi from '../../src/features/vouchers/api';
+import { DEFAULT_GROUPING, groupDigits } from '../../src/shared/format';
 import { useLanguageStore } from '../../src/shared/i18n';
 import * as urduApi from '../../src/shared/urdu/api';
 import { fakeAccountSearch, fakeAccounts } from '../helpers/accounts';
@@ -417,18 +418,27 @@ describe('the list card', () => {
   });
 
   // Plan 114 17.6 F2: a line above the limit or dated ahead keeps what it holds, says why, asks again, and has no
-  // "yes, still": saying yes does not make it savable.
+  // "yes, still": saying yes does not make it savable. An amount above 5 crore comes as ERR_AMOUNT_TOO_LARGE with the
+  // largest amount allowed (plan 114 Section 21 point 25 note): it is a stop too.
   it.each([
     [
       'amount',
       'ERR_ASSISTANT_AMOUNT_ABOVE_LIMIT',
       'assistant-ask-amount',
       'err-assistant-amount-above-limit',
+      {},
     ],
-    ['date', 'ERR_DATE_IN_FUTURE', 'assistant-ask-date', 'err-date-in-future'],
+    ['date', 'ERR_DATE_IN_FUTURE', 'assistant-ask-date', 'err-date-in-future', {}],
+    [
+      'amount',
+      'ERR_AMOUNT_TOO_LARGE',
+      'assistant-ask-amount',
+      'err-amount-too-large',
+      { max: 50_000_000 },
+    ],
   ])(
-    'a stopped %s says why and asks again, with no yes (plan 114 17.6)',
-    async (box, code, ask, words) => {
+    'a stopped %s (%s) says why and asks again, with no yes (plan 114 17.6)',
+    async (box, code, ask, words, extra) => {
       const base = receipt(1, `a${String(AKRAM.id)}`, '1000');
       const row = {
         ...base,
@@ -436,7 +446,7 @@ describe('the list card', () => {
         card: {
           ...base.card,
           missing: [box],
-          warnings: [{ code, field: box, values: { today: '10-10-2026' } }],
+          warnings: [{ code, field: box, values: { today: '10-10-2026', ...extra } }],
           questions: [{ key: box, choices: [], ask }],
         },
       };
@@ -450,7 +460,9 @@ describe('the list card', () => {
       );
       const [line] = await screen.findAllByRole('listitem');
       if (line === undefined) throw new Error('The list has a row.');
-      const reason = visible(message('en', words, { today: '10-10-2026', reason: '' }));
+      // The largest amount comes grouped like every number of the app.
+      const most = 'max' in extra ? { max: groupDigits(String(extra.max), DEFAULT_GROUPING) } : {};
+      const reason = visible(message('en', words, { today: '10-10-2026', reason: '', ...most }));
       await waitFor(() => {
         expect(
           within(line).getByText((content) => visible(content) === reason),

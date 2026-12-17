@@ -52,6 +52,10 @@ err-assistant-form-only = The chat cannot make this entry. Use the full form.
 # No card: "cut from the balance" is only for a seller's advance; money given to a buyer is money lent (plan 114 18).
 # review: pending
 err-assistant-cut-seller-only = A balance cut is only for a { -beopari }'s { -peshgi }. Money given to a { -gahak } is saved as { -adhar-raqam }.
+# A card that is ready, but a number of his message is on none of its boxes (plan 114 Section 21 point 25).
+# $line: that part of his message, as he typed it (for example "pehle ka baqaya 12000"). A warning, not an error.
+# review: pending
+err-assistant-number-left-out = This part of your message is not on this card: { $line }
 # A journal entry: one line, or the total of the entry, is over the largest amount allowed.
 # $max: the largest amount in rupees.
 # review: pending

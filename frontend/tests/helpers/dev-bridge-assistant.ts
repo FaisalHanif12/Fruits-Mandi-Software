@@ -20,7 +20,7 @@ import { DEV_CARDS } from './dev-assistant-cards';
 import { dashboardHandlers, inputOf, refusal, type Input } from './dev-bridge-dashboard';
 import { bikriDevHandlers, devValue } from './dev-bridge';
 import { IDS } from './bikri-data';
-import { listHandlers, listReplyFor } from './dev-assistant-list';
+import { leftOutWarning, listHandlers, listReplyFor } from './dev-assistant-list';
 import { TRIP_REF } from './trips-data';
 import { gardensHandlers } from './dev-bridge-gardens';
 import { rokarHandlers } from './dev-bridge-rokar';
@@ -480,14 +480,15 @@ function anyCard(action: DraftAction): AskReply {
   const reply = cardReply(action, { ...DEV_CARDS[action], ...lines });
   if (reply.draft === undefined) return reply;
   // `&warn`: the books' warning of plan 114 Section 5.4 ("much more than usual"), so its line can be measured.
-  const warned =
-    devValue('warn') === null
-      ? {}
-      : {
-          warnings: [
-            { code: 'ERR_AMOUNT_FAR_ABOVE_USUAL', field: 'amount', values: { usual: '3,000' } },
-          ],
-        };
+  // `&leftout` (or `&leftout=long`): a number of his message that is on no box (plan 114 Section 21 point 25).
+  const leftout = devValue('leftout');
+  const warnings = [
+    ...(devValue('warn') === null
+      ? []
+      : [{ code: 'ERR_AMOUNT_FAR_ABOVE_USUAL', field: 'amount', values: { usual: '3,000' } }]),
+    ...(leftout === null ? [] : [leftOutWarning(leftout)]),
+  ];
+  const warned = warnings.length === 0 ? {} : { warnings };
   // `&queued`: two more garden entries of the same message wait behind this card (plan 114 batch 3, BK-G04).
   const waiting: DraftAction[] = ['garden_installment', 'garden_arrival'];
   const queued =

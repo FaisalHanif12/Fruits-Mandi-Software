@@ -27,7 +27,15 @@ import { khataCreate, lentPersonCreate } from '../../../cashbook';
 import { mastersNextCode, mastersSave, type MasterDraft, type MasterKind } from '../../../masters';
 import { ChoiceBox, MasterBox, PartnerBox, PartyBox, TextBox } from './boxes';
 import { isEmpty, recordIdOf, textOrNull, valuesOf } from './fields';
-import { Boxes, CardPart, SaveRefusal, useStartAt, type BoxSpec } from './parts';
+import {
+  Boxes,
+  CardPart,
+  SaveRefusal,
+  WarningNotes,
+  noteWarnings,
+  useStartAt,
+  type BoxSpec,
+} from './parts';
 import { DraftNotSaved, type DraftFormProps, type DraftSaved } from './types';
 import { useCardForm } from './useCardForm';
 
@@ -582,6 +590,8 @@ export function MasterCardForm({
     return made(saved.id, saved);
   };
 
+  // What the backend says about the card: a number of his message that is on no box (plan 114 Section 21 point 25).
+  const noted = noteWarnings(undefined, card);
   const { error, tried } = useCardForm({
     onState,
     registerSave,
@@ -590,7 +600,7 @@ export function MasterCardForm({
     blocked: false,
     // The next free code goes into the save.
     reading: nextCode.isFetching,
-    warnings: [],
+    warnings: noted.map((warning) => warning.code),
     cashNeedsConfirm: false,
     save: async () => {
       const saved = await spelling.guard({ ...names }, setNames, (confirmedWords) =>
@@ -624,6 +634,7 @@ export function MasterCardForm({
                 <p className="type-body text-ink-muted" />
               </Localized>
             )}
+            <WarningNotes warnings={noted} />
             <SaveRefusal error={error} fieldsShown={MASTER_PATHS} />
           </CardPart>
         }
