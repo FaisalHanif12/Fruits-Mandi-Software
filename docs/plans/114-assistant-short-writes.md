@@ -589,3 +589,4 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - "agar ... to likho": no card for a condition.
     - With a card or a list open, a mixed message is refused in words, but the done amount must be named in that line, so it is not lost.
     The whole balance fills by itself only when the name stands first ("haroon ne pura baqaya de diya"). Other orders ask the amount; the "پورا بقایا" button of point 15 makes that one press.
+19. **More cases for point 18** (fourth money check, 250 inputs). Still give a card today: "arshad 3000 jama karwa dega", "3000 hafte mein dega", "3000 de ke jayega", "3000 ka wada diya", "ke 3000 udhar hain", "ke 3000 agle hafte". Wrong reason today, safe: "5000 ka wada nibhaya", "5000 pending tha, aaj aa gaya", "akram se 5000 wasooli, rasid kal dunga". A word list for plans can never be complete, so the next step looks for a positive rule instead: a payment card needs a done verb or an order that belongs to the amount.
