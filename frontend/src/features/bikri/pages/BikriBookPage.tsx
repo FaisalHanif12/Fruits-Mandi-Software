@@ -682,7 +682,7 @@ function Editor({ onOpenSaved, mode }: EditorProps) {
           it must be their containing block, or the screen under the shell scrolls instead (plan 92). */}
         <div
           ref={scrollRef}
-          className={`no-scrollbar relative flex min-h-0 flex-1 flex-col gap-3 overflow-auto pt-1 short:gap-2 ${
+          className={`no-scrollbar relative -mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-2 pt-1 short:gap-2 ${
             stripShown ? 'pb-4' : 'pb-corner'
           }`}
         >

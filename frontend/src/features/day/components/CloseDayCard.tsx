@@ -86,7 +86,8 @@ export function CloseDayCard({ todayOpen }: CloseDayCardProps) {
       {/* The date and the button that closes up to it are side by side, so the button is always in
           view with the date (plan 38). The help of the card is behind the ⓘ of the date. */}
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-        <div className="w-date shrink-0">
+        {/* The box keeps the date width; the label and its ⓘ are free of it, so they stay on one line. */}
+        <div className="min-w-0 shrink-0">
           <Field
             label={<Localized id="day-close-up-to" />}
             info={
@@ -96,7 +97,11 @@ export function CloseDayCard({ todayOpen }: CloseDayCardProps) {
             }
             error={fieldError(error, 'up_to')}
           >
-            {(props) => <DateInput {...props} value={upTo} onChange={setTypedUpTo} />}
+            {(props) => (
+              <div className="w-date">
+                <DateInput {...props} value={upTo} onChange={setTypedUpTo} />
+              </div>
+            )}
           </Field>
         </div>
         <Button

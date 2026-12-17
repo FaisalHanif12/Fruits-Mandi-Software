@@ -138,17 +138,20 @@ export function FruitForm({ draft, onChange, error, preview, editing, marks }: F
           </Localized>
         </InfoHint>
       </div>
-      <SegmentedControl<FruitSource>
-        groupLabel={l10n.getString('fruit-field-source')}
-        value={draft.source}
-        onChange={(source) => {
-          onChange((current) => changeSource(current, source));
-        }}
-        options={[
-          { value: 'shop', label: <Localized id="fruit-source-own" /> },
-          { value: 'other_shop', label: <Localized id="fruit-source-other" /> },
-        ]}
-      />
+      {/* A row box, so the two-way switch keeps the width of its words and does not stretch across the form. */}
+      <div className="flex">
+        <SegmentedControl<FruitSource>
+          groupLabel={l10n.getString('fruit-field-source')}
+          value={draft.source}
+          onChange={(source) => {
+            onChange((current) => changeSource(current, source));
+          }}
+          options={[
+            { value: 'shop', label: <Localized id="fruit-source-own" /> },
+            { value: 'other_shop', label: <Localized id="fruit-source-other" /> },
+          ]}
+        />
+      </div>
     </div>
   );
 
