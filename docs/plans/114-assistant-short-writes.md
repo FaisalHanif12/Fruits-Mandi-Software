@@ -641,3 +641,15 @@ Q1 and Q2 are tests for this bug class, not the review gate.
     - The screen sends the ids of the rows with his yes after each yes and each answer. It never adds or subtracts money.
    - **Addition (lead, 18-12-2026): `held: string[]`** on the same two inputs, `#[serde(default)]`. Some stops are known only to the form on the screen: cash below zero, a payment above what is payable, capital above the balance, a preview error. The screen sends the draft IDs of the rows it holds back for such a reason and that have no yes of his. The backend counts no row in `held`; `held` wins over `confirmed`; unknown IDs are ignored. A preview that is still reading is not held: it would make the totals jump. Example: cash 58,484 and a payment of 70,000 with no yes: count 0, money out 0, cash after 58,484. After his yes the row leaves `held` and stands in `confirmed`: money out 70,000, cash after -11,516. The screen asks for the list again when either set changes.
    - The five old list tests keep their numbers by sending the yes for the warned rows, and also assert the numbers before the yes (backend-4, 18-12-2026). These are not golden tests.
+
+### 21.x Step 1 of 18-12 (committed fc441274): results and open items
+
+- probe_money3 over the 199 bank, 5,249 runs: RIGHT 549, ASKED 4,074, NOTE 516, REFUSED 110, WRONG 0, ERROR 0, silent loss 0. Against mr9 (579 / 4,290 / 380): 270 refused runs now give a card with a note, and 246 asked or right runs now also carry a note.
+- Open, never a loss or a wrong card (step 1b, after step 2):
+  1. A number whose own box is asked is also on the note (178 of 512 note cards: qty or rate asked and "30" or "900" noted). One place only: the note skips a number whose own box asks.
+  2. "30 peti ka kiraya 4500": the repeated 30 gets a note on a right card (111 cards).
+  3. Button-filled boxes count in the amount check (a hit needs two equal values by chance).
+  4. Urdu plurals of the count words (آدمیوں, مزدوروں).
+  5. A cost on card B held by a different value on card A is not seen.
+  6. Lines cut at names are not given back (false notes only); waiting-entry texts are not fully filtered.
+- By design: a vehicle count ("kiraya 2 trolley 1500") owes no box and no note.
