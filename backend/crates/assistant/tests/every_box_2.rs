@@ -169,11 +169,35 @@ fn brief(reply: &AskReply) -> String {
         .filter(|f| !f.text.is_empty() && f.key != "date" && f.key != "sell_date")
         .map(|f| format!("{}={}", f.key, f.text))
         .collect();
+    let note: Vec<String> = card
+        .warnings
+        .iter()
+        .flatten()
+        .filter_map(|w| match w.values.get("line") {
+            Some(mandi_services::core::error::ErrorValue::Text(line)) => Some(line.clone()),
+            _ => None,
+        })
+        .collect();
+    let waits: Vec<String> = card
+        .queued
+        .iter()
+        .flatten()
+        .map(|e| {
+            e.fields
+                .iter()
+                .filter(|f| !f.text.is_empty() && f.key != "date")
+                .map(|f| format!("{}={}", f.key, f.text))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
     format!(
-        "{:?} [{}] missing {:?}",
+        "{:?} [{}] missing {:?} note {:?} waits {:?}",
         card.action,
         filled.join(", "),
-        card.missing
+        card.missing,
+        note,
+        waits
     )
 }
 
@@ -2018,5 +2042,1038 @@ fn a_counting_word_never_hides_the_freight_and_a_second_amount_is_never_lost() {
             }
         }
     }
+    check(&failed);
+}
+
+// ---- one number, one place (the seventh review: D2 and the rate beside the freight) -------------
+
+/// What a card and its waiting cards do with two numbers of one value: the boxes that hold or ask
+/// for them, and the waiting entries.
+struct Uses {
+    freight: bool,
+    second: bool,
+    waiting_with_amount: usize,
+}
+
+fn uses_of(
+    card: &DraftCard,
+    freight_box: &str,
+    second_box: &str,
+    second_word: &str,
+    value: &str,
+) -> Uses {
+    let holds_or_asks =
+        |key: &str| text(card, key) == value || card.missing.iter().any(|k| k == key);
+    let waiting = card.queued.as_deref().unwrap_or_default();
+    Uses {
+        freight: holds_or_asks(freight_box),
+        second: holds_or_asks(second_box)
+            || waiting.iter().any(|e| {
+                e.fields
+                    .iter()
+                    .any(|f| f.text == second_word || f.text == value)
+            }),
+        waiting_with_amount: waiting
+            .iter()
+            .filter(|e| {
+                e.fields
+                    .iter()
+                    .any(|f| f.key == "amount" && f.text == value)
+            })
+            .count(),
+    }
+}
+
+/// D2: "kiraya 1500, mazdoori 1500" beside a purchase. The two numbers have one value and two places.
+/// Each is held or asked by a box, or waits as an entry of its own. Neither is lost without a word,
+/// and neither is used twice.
+#[test]
+fn a_labour_with_the_value_of_the_freight_is_never_lost() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |amount: &str, words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "purchase")],
+            &w,
+        )
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    let cost = |amount: &str, reason: &str| {
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "cost")],
+            &[("reason", reason)],
+        )
+    };
+    for (message, freight_first) in [
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500, mazdoori 1500",
+            true,
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500 aur mazdoori 1500",
+            true,
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide kiraya 1500 mazdoori 1500",
+            true,
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, mazdoori 1500, kiraya 1500",
+            false,
+        ),
+        (
+            "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 1500، مزدوری 1500",
+            true,
+        ),
+        (
+            "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، مزدوری 1500، کرایہ 1500",
+            false,
+        ),
+    ] {
+        let (f, l) = if freight_first {
+            ("q.n3", "q.n4")
+        } else {
+            ("q.n4", "q.n3")
+        };
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            (
+                "freight+labour",
+                vec![buy("", &[("freight", f), ("labour", l)])],
+            ),
+            (
+                "l1_freight+l1_labour",
+                vec![buy("", &[("l1_freight", f), ("l1_labour", l)])],
+            ),
+            ("freight only", vec![buy("", &[("freight", f)])]),
+            ("labour only", vec![buy("", &[("labour", l)])]),
+            (
+                "freight + bare labour",
+                vec![buy("", &[("freight", f)]), bare(l)],
+            ),
+            (
+                "labour + bare freight",
+                vec![buy("", &[("labour", l)]), bare(f)],
+            ),
+            (
+                "nothing + bare + bare",
+                vec![buy("", &[]), bare(f), bare(l)],
+            ),
+            ("nothing + bare freight", vec![buy("", &[]), bare(f)]),
+            ("frame freight + labour", vec![buy(f, &[("labour", l)])]),
+            (
+                "same ref twice",
+                vec![buy("", &[("freight", f), ("labour", f)])],
+            ),
+            (
+                "typed 1500 twice",
+                vec![buy("", &[("freight", "1500"), ("labour", "1500")])],
+            ),
+            (
+                "two cost rows",
+                if message.is_ascii() {
+                    vec![buy("", &[]), cost(f, "kiraya"), cost(l, "mazdoori")]
+                } else {
+                    vec![buy("", &[]), cost(f, "کرایہ"), cost(l, "مزدوری")]
+                },
+            ),
+            (
+                "freight+labour + bare freight",
+                vec![buy("", &[("freight", f), ("labour", l)]), bare(f)],
+            ),
+            (
+                "freight+labour + bare labour",
+                vec![buy("", &[("freight", f), ("labour", l)]), bare(l)],
+            ),
+            (
+                "freight+labour + cost kiraya",
+                vec![buy("", &[("freight", f), ("labour", l)]), cost(f, "kiraya")],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                // No card: the app asks, nothing is saved.
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            let word = if message.is_ascii() {
+                "mazdoori"
+            } else {
+                "مزدوری"
+            };
+            let u = uses_of(card, "l1_freight", "l1_labour", word, "1500");
+            if !u.freight {
+                failed.push(format!("{context}: the freight is lost: {}", brief(&reply)));
+            }
+            if !u.second {
+                failed.push(format!(
+                    "{context}: the labour 1500 is lost: {}",
+                    brief(&reply)
+                ));
+            }
+            // Two numbers, two uses: a third entry of 1500 is a number used twice.
+            let boxes = ["l1_freight", "l1_labour"]
+                .iter()
+                .filter(|k| text(card, k) == "1500")
+                .count();
+            if boxes + u.waiting_with_amount > 2 {
+                failed.push(format!(
+                    "{context}: 1500 is used three times: {}",
+                    brief(&reply)
+                ));
+            }
+            // A waiting entry with the amount of a box that holds it is a number used twice.
+            if boxes == 2 && u.waiting_with_amount > 0 {
+                failed.push(format!(
+                    "{context}: 1500 is also waiting as an entry: {}",
+                    brief(&reply)
+                ));
+            }
+        }
+    }
+    // Most shapes make a card: the test is not green only because no card is made.
+    assert!(
+        cards * 3 >= total * 2,
+        "only {cards} cards of {total} shapes"
+    );
+    check(&failed);
+}
+
+/// A labour with a value of its own ("mazdoori 600 kiraya 1500"): the model may leave the labour box
+/// out. The 600 is then asked, never dropped, and the freight and the labour never swap values.
+#[test]
+fn a_labour_the_model_left_out_is_asked_and_never_dropped() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |amount: &str, words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "purchase")],
+            &w,
+        )
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    let cost = |amount: &str, reason: &str| {
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "cost")],
+            &[("reason", reason)],
+        )
+    };
+    for (message, freight_first) in [
+        (
+            "safar pe 30 peti saib 900 rate kharide, mazdoori 600 kiraya 1500",
+            false,
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500 aur mazdoori 600",
+            true,
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500, mazdoori 600",
+            true,
+        ),
+        (
+            "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، مزدوری 600 کرایہ 1500",
+            false,
+        ),
+        (
+            "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 1500 اور مزدوری 600",
+            true,
+        ),
+    ] {
+        let (f, l) = if freight_first {
+            ("q.n3", "q.n4")
+        } else {
+            ("q.n4", "q.n3")
+        };
+        let (reason_f, reason_l) = if message.is_ascii() {
+            ("kiraya", "mazdoori")
+        } else {
+            ("کرایہ", "مزدوری")
+        };
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            ("nothing", vec![buy("", &[])]),
+            ("freight", vec![buy("", &[("freight", f)])]),
+            ("l1_freight", vec![buy("", &[("l1_freight", f)])]),
+            ("kiraya", vec![buy("", &[("kiraya", f)])]),
+            ("charge", vec![buy("", &[("charge", f)])]),
+            (
+                "freight+labour",
+                vec![buy("", &[("freight", f), ("labour", l)])],
+            ),
+            ("labour only", vec![buy("", &[("labour", l)])]),
+            ("nothing + bare freight", vec![buy("", &[]), bare(f)]),
+            (
+                "nothing + bare + bare",
+                vec![buy("", &[]), bare(f), bare(l)],
+            ),
+            (
+                "freight + bare labour",
+                vec![buy("", &[("freight", f)]), bare(l)],
+            ),
+            (
+                "typed values",
+                vec![buy("", &[("freight", "1500"), ("labour", "600")])],
+            ),
+            (
+                "two cost rows",
+                vec![buy("", &[]), cost(f, reason_f), cost(l, reason_l)],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            let waiting = card.queued.as_deref().unwrap_or_default();
+            let waits = |value: &str| {
+                waiting
+                    .iter()
+                    .any(|e| e.fields.iter().any(|f| f.text == value))
+            };
+            let freight_ok = text(card, "l1_freight") == "1500"
+                || card.missing.iter().any(|k| k == "l1_freight")
+                || waits("1500");
+            let labour_ok = text(card, "l1_labour") == "600"
+                || card.missing.iter().any(|k| k == "l1_labour")
+                || waits("600");
+            if !freight_ok {
+                failed.push(format!("{context}: the freight is lost: {}", brief(&reply)));
+            }
+            if !labour_ok {
+                failed.push(format!(
+                    "{context}: the labour 600 is lost: {}",
+                    brief(&reply)
+                ));
+            }
+            // The two never swap: each box holds its own value or is empty.
+            let (held_f, held_l) = (text(card, "l1_freight"), text(card, "l1_labour"));
+            if !(held_f.is_empty() || held_f == "1500") || !(held_l.is_empty() || held_l == "600") {
+                failed.push(format!(
+                    "{context}: a box holds the other's value: {}",
+                    brief(&reply)
+                ));
+            }
+        }
+    }
+    assert!(
+        cards * 5 >= total * 2,
+        "only {cards} cards of {total} shapes"
+    );
+    check(&failed);
+}
+
+/// "1500 rate ... kiraya 1500": the rate and the freight have one value and two places.
+#[test]
+fn a_rate_with_the_value_of_the_freight_stays_the_rate() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    for message in [
+        "safar pe 30 peti saib 1500 rate kharide, kiraya 1500",
+        "safar pe 30 peti saib 1500 rate kharide kiraya 1500",
+        "safar pe 30 peti saib 1500 rate kharide, 1500 kiraya diya",
+        "سفر پہ 30 پیٹی سیب 1500 ریٹ خریدے، کرایہ 1500",
+    ] {
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            ("rate + freight", vec![buy(&[("freight", "q.n3")])]),
+            ("rate + l1_freight", vec![buy(&[("l1_freight", "q.n3")])]),
+            ("rate only", vec![buy(&[])]),
+            ("rate + bare freight", vec![buy(&[]), bare("q.n3")]),
+            (
+                "rate + freight + bare freight",
+                vec![buy(&[("freight", "q.n3")]), bare("q.n3")],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            // The rate is the rate: it is held, never cleared because the freight has its value.
+            if text(card, "l1_rate") != "1500" {
+                failed.push(format!(
+                    "{context}: the rate is not 1500: {}",
+                    brief(&reply)
+                ));
+            }
+            let freight_ok = text(card, "l1_freight") == "1500"
+                || card.missing.iter().any(|k| k == "l1_freight");
+            if !freight_ok {
+                failed.push(format!("{context}: the freight is lost: {}", brief(&reply)));
+            }
+            let waiting = card
+                .queued
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| {
+                    e.fields
+                        .iter()
+                        .any(|f| f.key == "amount" && f.text == "1500")
+                })
+                .count();
+            if waiting > 0 {
+                failed.push(format!(
+                    "{context}: 1500 also waits as an entry: {}",
+                    brief(&reply)
+                ));
+            }
+        }
+    }
+    // A test that checks nothing because no shape makes a card is no test.
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// Where a number of his words stands on a purchase card: in a box, asked by a box, or waiting as
+/// an entry of its own. It is never in two of them (one number, one use), and in one of them at
+/// least (never lost). A number is also never told in the note: the note is for a number that has
+/// none of these places, so a card whose numbers all have one has no note (`expect_one` fails on
+/// a note, which would make a second place of one of them).
+struct Place {
+    held: bool,
+    asked: bool,
+    waits: bool,
+    /// The card has the note of a number left out.
+    noted: bool,
+}
+
+impl Place {
+    fn count(&self) -> usize {
+        [self.held, self.asked, self.waits]
+            .iter()
+            .filter(|p| **p)
+            .count()
+    }
+
+    /// Pushes a failure when the number is in no place (lost) or in more than one (used twice).
+    fn expect_one(
+        &self,
+        failed: &mut Vec<String>,
+        context: &str,
+        what: &str,
+        value: &str,
+        reply: &AskReply,
+    ) {
+        let used = self.count();
+        if self.noted {
+            failed.push(format!(
+                "{context}: the card has a note of a number left out, but the {what} {value} has a place (held {}, asked {}, waits {}): {}",
+                self.held,
+                self.asked,
+                self.waits,
+                brief(reply)
+            ));
+        }
+        if used == 0 {
+            failed.push(format!(
+                "{context}: the {what} {value} is lost: {}",
+                brief(reply)
+            ));
+        }
+        if used > 1 {
+            failed.push(format!(
+                "{context}: the {what} {value} is used twice (held {}, asked {}, waits {}): {}",
+                self.held,
+                self.asked,
+                self.waits,
+                brief(reply)
+            ));
+        }
+    }
+}
+
+/// `value` of the box `key` on the card: held when the box has it, asked when the box is compulsory
+/// and empty, waiting when an entry behind the card holds it as its amount, noted when the card
+/// has a note of a number left out.
+fn place_of(card: &DraftCard, key: &str, value: &str) -> Place {
+    let waiting = card.queued.as_deref().unwrap_or_default();
+    let in_note = |c: &DraftCard| {
+        c.warnings
+            .iter()
+            .flatten()
+            .any(|w| w.code == mandi_services::core::error::ErrorCode::ErrAssistantNumberLeftOut)
+    };
+    Place {
+        noted: in_note(card),
+        held: text(card, key) == value,
+        asked: text(card, key).is_empty() && card.missing.iter().any(|k| k == key),
+        waits: waiting.iter().any(|e| {
+            e.fields
+                .iter()
+                .any(|f| f.key == "amount" && f.text == value)
+        }),
+    }
+}
+
+/// Money review of step 1 (R6): "kiraya 1500, mazdoori 600" with the labour as a cost row that
+/// waits. The 600 is that entry's own: the purchase must not ask the labour box as well, or the 600
+/// is paid twice (once in the purchase, once as the trip cost).
+#[test]
+fn a_labour_that_waits_as_a_cost_is_not_asked_on_the_purchase_too() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    let cost = |amount: &str, reason: &str| {
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "cost")],
+            &[("reason", reason)],
+        )
+    };
+    for message in [
+        "safar pe 30 peti saib 900 rate kharide, kiraya 1500, mazdoori 600",
+        "safar pe 30 peti saib 900 rate kharide, kiraya 1500 aur mazdoori 600",
+        "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 1500، مزدوری 600",
+    ] {
+        let (reason_f, reason_l) = if message.is_ascii() {
+            ("kiraya", "mazdoori")
+        } else {
+            ("کرایہ", "مزدوری")
+        };
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            (
+                "two cost rows",
+                vec![buy(&[]), cost("q.n3", reason_f), cost("q.n4", reason_l)],
+            ),
+            (
+                "freight + cost labour",
+                vec![buy(&[("freight", "q.n3")]), cost("q.n4", reason_l)],
+            ),
+            (
+                "freight + cost kiraya + cost labour",
+                vec![
+                    buy(&[("freight", "q.n3")]),
+                    cost("q.n3", reason_f),
+                    cost("q.n4", reason_l),
+                ],
+            ),
+            (
+                "nothing + bare + bare",
+                vec![buy(&[]), bare("q.n3"), bare("q.n4")],
+            ),
+            (
+                "freight + bare labour",
+                vec![buy(&[("freight", "q.n3")]), bare("q.n4")],
+            ),
+            (
+                "nothing + cost labour",
+                vec![buy(&[]), cost("q.n4", reason_l)],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            place_of(card, "l1_labour", "600").expect_one(
+                &mut failed,
+                &context,
+                "labour",
+                "600",
+                &reply,
+            );
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// Money review of step 1 (R2, R5, R7): a number said BEFORE its word ("1500 kiraya 600 mazdoori")
+/// belongs to that word, and a word that already has its number before it does not take the next
+/// one. The freight and the labour each keep their own number; nothing is asked twice or lost.
+#[test]
+fn a_number_said_before_its_word_belongs_to_that_word() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    // (message, freight place, labour place)
+    for (message, f, l) in [
+        // R2: the numbers stand before their words.
+        (
+            "safar pe 30 peti saib 900 rate 1500 kiraya 600 mazdoori",
+            "q.n3",
+            "q.n4",
+        ),
+        (
+            "سفر پہ 30 پیٹی سیب 900 ریٹ 1500 کرایہ 600 مزدوری",
+            "q.n3",
+            "q.n4",
+        ),
+        // R5: the labour first, both before their words.
+        (
+            "safar pe 30 peti saib 900 rate, 600 mazdoori 1500 kiraya",
+            "q.n4",
+            "q.n3",
+        ),
+        // The words first, as before.
+        (
+            "safar pe 30 peti saib 900 rate kharide, mazdoori 600 kiraya 1500",
+            "q.n4",
+            "q.n3",
+        ),
+    ] {
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            (
+                "freight + labour",
+                vec![buy(&[("freight", f), ("labour", l)])],
+            ),
+            ("freight only", vec![buy(&[("freight", f)])]),
+            ("labour only", vec![buy(&[("labour", l)])]),
+            ("nothing", vec![buy(&[])]),
+            (
+                "typed values",
+                vec![buy(&[("freight", "1500"), ("labour", "600")])],
+            ),
+            ("nothing + bare freight", vec![buy(&[]), bare(f)]),
+            (
+                "freight + bare labour",
+                vec![buy(&[("freight", f)]), bare(l)],
+            ),
+            ("nothing + bare + bare", vec![buy(&[]), bare(f), bare(l)]),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            for (key, value, what) in [
+                ("l1_freight", "1500", "freight"),
+                ("l1_labour", "600", "labour"),
+            ] {
+                place_of(card, key, value).expect_one(&mut failed, &context, what, value, &reply);
+            }
+            // Each box holds its own number or is empty.
+            let (held_f, held_l) = (text(card, "l1_freight"), text(card, "l1_labour"));
+            if !(held_f.is_empty() || held_f == "1500") || !(held_l.is_empty() || held_l == "600") {
+                failed.push(format!(
+                    "{context}: a box holds the other's value: {}",
+                    brief(&reply)
+                ));
+            }
+            // No question for a second line he did not give.
+            if card
+                .missing
+                .iter()
+                .any(|k| k.starts_with('l') && !k.starts_with("l1_") && k.ends_with("_labour"))
+            {
+                failed.push(format!(
+                    "{context}: a labour of a line 2 is asked: {}",
+                    brief(&reply)
+                ));
+            }
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// R7: "900 rate 1500 kiraya": the 1500 is the freight, said before its word. It is held or asked
+/// by the freight box and is not also offered as an entry that waits.
+#[test]
+fn a_freight_said_before_its_word_after_a_rate_is_the_freight() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    let bare = |amount: &str| row(&[("amount", amount)], &[]);
+    let cost = |amount: &str, reason: &str| {
+        row(
+            &[("amount", amount), ("kind", "safar"), ("step", "cost")],
+            &[("reason", reason)],
+        )
+    };
+    for message in [
+        "safar pe 30 peti saib 900 rate 1500 kiraya",
+        "safar pe 30 peti saib 900 rate 1500 kiraya diya",
+        "سفر پہ 30 پیٹی سیب 900 ریٹ 1500 کرایہ",
+    ] {
+        let reason = if message.is_ascii() {
+            "kiraya"
+        } else {
+            "کرایہ"
+        };
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            ("freight", vec![buy(&[("freight", "q.n3")])]),
+            ("nothing", vec![buy(&[])]),
+            ("nothing + bare", vec![buy(&[]), bare("q.n3")]),
+            (
+                "freight + cost",
+                vec![buy(&[("freight", "q.n3")]), cost("q.n3", reason)],
+            ),
+            ("typed", vec![buy(&[("freight", "1500")])]),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            place_of(card, "l1_freight", "1500").expect_one(
+                &mut failed,
+                &context,
+                "freight",
+                "1500",
+                &reply,
+            );
+            if text(card, "l1_rate") != "900" {
+                failed.push(format!("{context}: the rate is not 900: {}", brief(&reply)));
+            }
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// R1 (his side): two labours for one line ("utarwai ki mazdoori 600, charhwai ki mazdoori 400"):
+/// one box is asked, never a second line's box, and a box never holds both.
+#[test]
+fn two_labours_ask_one_box_and_never_the_box_of_a_second_line() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    for message in [
+        "safar pe 30 peti saib 900 rate kharide, utarwai ki mazdoori 600, charhwai ki mazdoori 400",
+        "safar pe 30 peti saib 900 rate kharide, mazdoori 600, mazdoori 400",
+    ] {
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            ("nothing", vec![buy(&[])]),
+            ("one labour", vec![buy(&[("labour", "q.n3")])]),
+            ("other labour", vec![buy(&[("labour", "q.n4")])]),
+            (
+                "l1 and l2",
+                vec![buy(&[("l1_labour", "q.n3"), ("l2_labour", "q.n4")])],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply.draft.as_ref() else {
+                continue;
+            };
+            if card.action != DraftAction::TripPurchase {
+                continue;
+            }
+            cards += 1;
+            // No box of a line 2 is asked or filled: a filled box makes the line compulsory, and he
+            // would have to invent it (money review of the recheck, B).
+            let line_two = |k: &str| {
+                k.strip_prefix('l')
+                    .and_then(|rest| rest.split_once('_'))
+                    .is_some_and(|(line, _)| line != "1")
+            };
+            if card.missing.iter().any(|k| line_two(k)) {
+                failed.push(format!(
+                    "{context}: a box of a line 2 is asked: {}",
+                    brief(&reply)
+                ));
+            }
+            if card
+                .fields
+                .iter()
+                .any(|f| line_two(&f.key) && !f.text.is_empty())
+            {
+                failed.push(format!(
+                    "{context}: a box of a line 2 is filled: {}",
+                    brief(&reply)
+                ));
+            }
+            let held = text(card, "l1_labour");
+            if !(held.is_empty() || held == "600" || held == "400") {
+                failed.push(format!(
+                    "{context}: the labour box holds {held}: {}",
+                    brief(&reply)
+                ));
+            }
+            if held.is_empty() && !card.missing.iter().any(|k| k == "l1_labour") {
+                failed.push(format!(
+                    "{context}: no labour held and none asked: {}",
+                    brief(&reply)
+                ));
+            }
+            // Each labour has its own place: the box holds it, or the note has a line of its own for
+            // it. One asked box never excuses two numbers (the note lines are joined with "; ").
+            let note_lines: Vec<String> = card
+                .warnings
+                .iter()
+                .flatten()
+                .filter(|w| {
+                    w.code == mandi_services::core::error::ErrorCode::ErrAssistantNumberLeftOut
+                })
+                .filter_map(|w| match w.values.get("line") {
+                    Some(mandi_services::core::error::ErrorValue::Text(line)) => Some(line.clone()),
+                    _ => None,
+                })
+                .flat_map(|line| line.split("; ").map(str::to_owned).collect::<Vec<_>>())
+                .collect();
+            for value in ["600", "400"] {
+                let in_a_line = note_lines.iter().any(|line| {
+                    line.split(|c: char| !c.is_ascii_digit())
+                        .any(|n| n == value)
+                });
+                if held != value && !in_a_line {
+                    failed.push(format!(
+                        "{context}: the labour {value} is in no box and in no line of the note: {}",
+                        brief(&reply)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// Money review of the second recheck (1): a cost box of a line 2 on a one-line purchase
+/// ("kiraya 1500, kiraya 500" with `l2_freight`, or an `l2_other_cost`) is cleared and never asked:
+/// a filled box makes line 2 compulsory, and he would have to invent an item, a pack, a quantity and
+/// a rate. The number is then in no box, and the note tells it on a line of its own.
+#[test]
+fn a_cost_box_of_a_line_he_never_gave_is_never_asked_or_filled() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    for (message, first, second) in [
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500, kiraya 500",
+            "1500",
+            "500",
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, kiraya 1500, kharcha 500",
+            "1500",
+            "500",
+        ),
+    ] {
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            (
+                "l1 and l2 freight",
+                vec![buy(&[("l1_freight", "q.n3"), ("l2_freight", "q.n4")])],
+            ),
+            (
+                "l1 freight and l2 other cost",
+                vec![buy(&[("l1_freight", "q.n3"), ("l2_other_cost", "q.n4")])],
+            ),
+            ("l2 freight only", vec![buy(&[("l2_freight", "q.n3")])]),
+            (
+                "l2 other cost and l2 labour",
+                vec![buy(&[("l2_other_cost", "q.n4"), ("l2_labour", "q.n3")])],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply
+                .draft
+                .as_ref()
+                .filter(|c| c.action == DraftAction::TripPurchase)
+            else {
+                continue;
+            };
+            cards += 1;
+            let line_two = |k: &str| {
+                k.strip_prefix('l')
+                    .and_then(|rest| rest.split_once('_'))
+                    .is_some_and(|(line, _)| line != "1")
+            };
+            if card.missing.iter().any(|k| line_two(k)) {
+                failed.push(format!(
+                    "{context}: a box of a line 2 is asked: {}",
+                    brief(&reply)
+                ));
+            }
+            if card
+                .fields
+                .iter()
+                .any(|f| line_two(&f.key) && !f.text.is_empty())
+            {
+                failed.push(format!(
+                    "{context}: a box of a line 2 is filled: {}",
+                    brief(&reply)
+                ));
+            }
+            // Each number has its own place: a box of line 1, or a line of the note.
+            let note_lines: Vec<String> = card
+                .warnings
+                .iter()
+                .flatten()
+                .filter(|w| {
+                    w.code == mandi_services::core::error::ErrorCode::ErrAssistantNumberLeftOut
+                })
+                .filter_map(|w| match w.values.get("line") {
+                    Some(mandi_services::core::error::ErrorValue::Text(line)) => Some(line.clone()),
+                    _ => None,
+                })
+                .flat_map(|line| line.split("; ").map(str::to_owned).collect::<Vec<_>>())
+                .collect();
+            for value in [first, second] {
+                let held = card
+                    .fields
+                    .iter()
+                    .any(|f| !line_two(&f.key) && f.text == value);
+                let asked = card
+                    .missing
+                    .iter()
+                    .any(|k| k == "l1_freight" || k == "l1_labour");
+                let in_a_line = note_lines.iter().any(|line| {
+                    line.split(|c: char| !c.is_ascii_digit())
+                        .any(|n| n == value)
+                });
+                if !held && !in_a_line && !asked {
+                    failed.push(format!(
+                        "{context}: {value} is in no box, no ask and no line of the note: {}",
+                        brief(&reply)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
+    check(&failed);
+}
+
+/// Money review of the recheck (A): "mazdoori 600, arshad ko 600 diye" says 600 twice. The payment
+/// that waits holds ONE of them, so the purchase keeps asking its labour box: the labour is not
+/// lost, and the note does not tell "arshad ko 600 diye". The same message with the labour as the
+/// cost row that waits is the R6 case: there the cost row is the labour's one place.
+#[test]
+fn a_waiting_payment_of_the_same_value_does_not_take_the_labour() {
+    let mut failed = Vec::new();
+    let (mut cards, mut total) = (0, 0);
+    let buy = |words: &[(&str, &str)]| {
+        let mut w: Vec<(&str, &str)> = vec![("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+        w.extend_from_slice(words);
+        row(&[("kind", "safar"), ("step", "purchase")], &w)
+    };
+    let pay = |amount: &str| {
+        row(
+            &[("who", "arshad"), ("amount", amount), ("direction", "gave")],
+            &[],
+        )
+    };
+    for (message, labour_at, pay_at) in [
+        (
+            "safar pe 30 peti saib 900 rate kharide, mazdoori 600, arshad ko 600 diye",
+            "q.n3",
+            "q.n4",
+        ),
+        (
+            "safar pe 30 peti saib 900 rate kharide, arshad ko 600 diye, mazdoori 600",
+            "q.n4",
+            "q.n3",
+        ),
+    ] {
+        let shapes: Vec<(&str, Vec<Value>)> = vec![
+            ("no labour box", vec![buy(&[]), pay(pay_at)]),
+            (
+                "labour box",
+                vec![buy(&[("labour", labour_at)]), pay(pay_at)],
+            ),
+        ];
+        for (name, rows) in shapes {
+            let reply = Books::new("open_trip_goods").say(message, &rows);
+            let context = format!("{message} [{name}]");
+            total += 1;
+            let Some(card) = reply
+                .draft
+                .as_ref()
+                .filter(|c| c.action == DraftAction::TripPurchase)
+            else {
+                // The shape with no labour box is the one that tests the count: it must be a card.
+                if name == "no labour box" {
+                    failed.push(format!("{context}: no purchase card: {}", brief(&reply)));
+                }
+                continue;
+            };
+            cards += 1;
+            // The labour 600: in its box, or asked by it. Never only in a note.
+            let labour = place_of(card, "l1_labour", "600");
+            if !labour.held && !labour.asked {
+                failed.push(format!(
+                    "{context}: the labour 600 is neither held nor asked: {}",
+                    brief(&reply)
+                ));
+            }
+            // The payment waits with its own 600, and no note tells a number left out.
+            if !labour.waits {
+                failed.push(format!(
+                    "{context}: the payment of 600 does not wait: {}",
+                    brief(&reply)
+                ));
+            }
+            if labour.noted {
+                failed.push(format!(
+                    "{context}: the card has a note of a number left out: {}",
+                    brief(&reply)
+                ));
+            }
+        }
+    }
+    assert!(cards * 2 >= total, "only {cards} cards of {total} shapes");
     check(&failed);
 }

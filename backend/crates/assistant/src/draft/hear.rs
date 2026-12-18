@@ -159,12 +159,14 @@ pub use edit::{
     without_day_words,
 };
 
+pub use edit::date_number_places;
+
 pub(in crate::draft) use ventures::{
     LineWords, PartnerWords, VentureWords, freight_of, freight_places, hold_to_words,
-    is_only_freight, is_only_venture_words, is_reason_noun, is_venture_noun, name_in_a_sentence,
-    names_a_venture, parse as parse_ventures, sale_total, says_freight, says_garden_close,
-    says_goods_in, says_money_came, says_paid_by, share_of, shares_choice, source_choice,
-    takes_sources,
+    is_only_freight, is_only_venture_words, is_reason_noun, is_venture_noun, labour_places,
+    name_in_a_sentence, names_a_venture, parse as parse_ventures, release_waiting_labour,
+    sale_total, says_freight, says_garden_close, says_goods_in, says_money_came, says_paid_by,
+    share_of, shares_choice, source_choice, takes_sources,
 };
 
 pub(in crate::draft) use more::{general_sides, percent_text, says_a_sale, says_staff};

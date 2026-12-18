@@ -1093,6 +1093,109 @@ pub fn without_day_words(input: &str) -> String {
         .join(" ")
 }
 
+/// The numbers a word of a date holds, as the number reader reads them, or `None` when the word is
+/// no date of the calendar: "05-10-2026" is 5, 10 and 2026, "10-1200" is no date, "2026-10-10" is
+/// 2026, 10 and 10, "10.10.2026" is the year only (the reader takes "10.10" for a decimal), and a day
+/// or a year read beside a month word is the number itself.
+fn date_values(raw: &str) -> Option<Vec<i64>> {
+    let split = |seps: &[char]| -> Option<Vec<i64>> {
+        raw.split(seps)
+            .map(|part| {
+                (!part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| part.parse::<i64>().ok())
+                    .flatten()
+            })
+            .collect()
+    };
+    let day = |n: &i64| (1..=31).contains(n);
+    let month = |n: &i64| (1..=12).contains(n);
+    let year = |n: &i64| (2000..=2100).contains(n);
+    if is_date_like(raw) {
+        let v = split(&['-', '/'])?;
+        let ok = match v.as_slice() {
+            [d, m] => day(d) && month(m),
+            [d, m, y] => day(d) && month(m) && (*y < 100 || year(y)),
+            _ => false,
+        };
+        return ok.then_some(v);
+    }
+    if raw.split('-').next().is_some_and(|p| p.len() == 4)
+        && let Some(v) = split(&['-'])
+        && let [y, m, d] = v.as_slice()
+        && year(y)
+        && month(m)
+        && day(d)
+    {
+        return Some(v);
+    }
+    if let Some(v) = split(&['.'])
+        && let [d, m, y] = v.as_slice()
+        && day(d)
+        && month(m)
+        && year(y)
+    {
+        return Some(vec![*y]);
+    }
+    split(&[]).filter(|v| v.len() == 1)
+}
+
+/// The places (from 0, among the numbers of his message) of the digits of a date he said:
+/// "05-10-2026" is three numbers, "5 oct 2025" two, "31 november 2026" two, "2026-10-10" three,
+/// "10.10.2026" one. They are the day, the month and the year of a date, never an amount. Only the
+/// parts he really said: "5 October" holds no year, so a "2026" beside it stays a number of his own,
+/// and a year beside a month word with no day ("nov 2050") is no date part at all.
+///
+/// A place is given only when the number there is the one the date part says, and only when the
+/// numbers of the words add up to the numbers of the message, so a number of his is never taken for
+/// a part of a date by a wrong count.
+#[must_use]
+pub fn date_number_places(input: &str, numbers: &[figures::QuestionNumber]) -> Vec<usize> {
+    let toks = tokens(&western_digits(input));
+    // The numbers each word holds, added up: the place of the first number of a word.
+    let counts: Vec<usize> = toks
+        .iter()
+        .map(|t| figures::question_numbers(&t.raw).len())
+        .collect();
+    if counts.iter().sum::<usize>() != numbers.len() {
+        return Vec::new();
+    }
+    let mut dates: Vec<usize> = (0..toks.len())
+        .filter(|&at| {
+            toks.get(at).is_some_and(|t| is_date_like(&t.raw)) && stands_as_a_day(&toks, at)
+        })
+        .collect();
+    if let Some((places, _)) = month_day(&toks) {
+        dates.extend(places);
+    }
+    // A date written out in full whatever the words beside it: "2026-10-10", "10.10.2026".
+    dates.extend((0..toks.len()).filter(|&at| {
+        toks.get(at).is_some_and(|t| {
+            !is_date_like(&t.raw) && t.raw.contains(['-', '.']) && date_values(&t.raw).is_some()
+        })
+    }));
+    dates.sort_unstable();
+    dates.dedup();
+    let mut found = Vec::new();
+    for at in dates {
+        let Some(values) = toks.get(at).and_then(|t| date_values(&t.raw)) else {
+            continue;
+        };
+        if counts.get(at) != Some(&values.len()) {
+            continue;
+        }
+        let first: usize = counts.iter().take(at).sum();
+        let same = values.iter().enumerate().all(|(k, value)| {
+            numbers
+                .get(first.saturating_add(k))
+                .is_some_and(|q| q.number == *value)
+        });
+        if same {
+            found.extend((0..values.len()).map(|k| first.saturating_add(k)));
+        }
+    }
+    found
+}
+
 /// True when the words ask for another date: "tarikh ... kar do", never "tarikh X wali".
 #[must_use]
 pub fn says_date_change(input: &str) -> bool {
@@ -1832,6 +1935,52 @@ mod tests {
         assert_eq!(
             without_day_words("5 October ko akram se 5000 aaye"),
             "ko akram se 5000 aaye"
+        );
+    }
+
+    /// The places of the numbers a date holds: the day, the month and the year he said, and no
+    /// other number (money review, S1).
+    #[test]
+    fn a_date_he_said_holds_its_own_numbers_by_place() {
+        let places = |text: &str| date_number_places(text, &figures::question_numbers(text));
+        for (text, expect) in [
+            ("05-10-2026 ko akram se 5000 aaye", vec![0, 1, 2]),
+            ("5 oct 2025 ko akram se 5000 aaye", vec![0, 1]),
+            ("akram se 5000 aaye october 5 2026 ko", vec![1, 2]),
+            // A year beside a month word with no day is no date part: it stays a number of his.
+            ("oct 2025 ka kiraya 12000", vec![]),
+            ("akram se 5000 aaye aur nov 2050 bijli bill diya", vec![]),
+            ("aur 2000 dec ka kiraya", vec![]),
+            // Other ways a date is written: the numbers the reader reads are the date's.
+            ("2026-10-10 ko akram se 5000 aaye", vec![0, 1, 2]),
+            ("10.10.2026 ko akram se 5000 aaye", vec![0]),
+            // A word that looks like a date and is none.
+            ("10-1200 wali peti 5000", vec![]),
+            // The commas of the message do not move a place.
+            (
+                "akram ko 25 hazar, 500 kiraya diya 5 oct 2025 ko",
+                vec![2, 3],
+            ),
+            ("12-12-2026 ko 12 hazar diye", vec![0, 1, 2]),
+            // The year is a number of his own when he said none: only the day is the date's.
+            ("5 October ko akram se 5000 aaye, 2026 mazdoori", vec![0]),
+            // A day the calendar has not is still a date he said.
+            ("31 november 2026 ko akram se 5000 aaye", vec![0, 1]),
+            // The amount said first, the date after it.
+            ("akram se 2026 aaye 5 oct 2025", vec![1, 2]),
+            ("5 اکتوبر 2025 کو اکرم سے 5000 آئے", vec![0, 1]),
+            // No date: no place. "2-3 baar" and "1/2 peti" are no days.
+            ("akram se 5000 aaye", vec![]),
+            ("2-3 baar 5000 diye", vec![]),
+            ("1/2 peti 5000 ki", vec![]),
+        ] {
+            assert_eq!(places(text), expect, "{text}");
+        }
+        // A wrong count never hides a number of his: the number must be the one the date says.
+        let numbers = figures::question_numbers("akram se 5000 aaye 5 oct 2025");
+        assert_eq!(
+            date_number_places("5 oct 2025 ko akram se 5000 aaye", &numbers),
+            Vec::<usize>::new()
         );
     }
 

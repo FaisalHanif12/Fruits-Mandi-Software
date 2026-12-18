@@ -119,6 +119,11 @@ pub struct CardState {
     /// the note was made (another number of the same value may stand in a box already). The card
     /// shows the note until more boxes hold the digits (plan 114 point 25).
     pub left_out: Vec<(String, String, usize)>,
+    /// The numbers of his message that are on no box while a box of the card asks a number: the
+    /// same entries as `left_out`. They stay asleep while the card asks, because he may type the
+    /// number in that box. Once no box asks a number any more, they are the note of the card
+    /// unless a box holds the digits (plan 114 point 25, G1 final check).
+    pub excused: Vec<(String, String, usize)>,
     /// The amount the Owner said is right after the card asked (plan 114 17.6). Another amount is
     /// asked about again.
     pub amount_checked: Option<String>,
@@ -242,6 +247,7 @@ impl CardState {
             kind_named: false,
             amounts: Vec::new(),
             left_out: Vec::new(),
+            excused: Vec::new(),
             amount_checked: None,
             types: super::decide::ANY_TYPES,
             partner_action: None,

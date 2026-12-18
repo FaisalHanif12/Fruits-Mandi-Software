@@ -3356,6 +3356,7 @@ pub fn answer(d: &Deps<'_>, input: &AssistantDraftAnswerInput) -> Result<AskRepl
             other.draft_id.clone_from(&card.draft_id);
             other.opened = card.opened;
             other.left_out = std::mem::take(&mut card.left_out);
+            other.excused = std::mem::take(&mut card.excused);
             card = other;
         }
         let named = assistant_drafts::set_action(d.ctx, &card.draft_id, card.action.word());

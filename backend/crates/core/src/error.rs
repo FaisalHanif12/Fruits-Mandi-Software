@@ -636,6 +636,7 @@ impl ErrorCode {
         ErrorCode::ErrPhoneInvalid,
         ErrorCode::ErrTextTooLong,
         ErrorCode::ErrControlChars,
+        ErrorCode::ErrOverflow,
         ErrorCode::ErrCodeTaken,
         ErrorCode::ErrVersionChanged,
         ErrorCode::ErrSeriesFull,
@@ -655,7 +656,6 @@ impl ErrorCode {
         ErrorCode::ErrDateRange,
         ErrorCode::ErrFormatInvalid,
         ErrorCode::ErrSpellingUnconfirmed,
-        ErrorCode::ErrOverflow,
         ErrorCode::ErrSharesNot100,
         ErrorCode::ErrEntryTooLarge,
         ErrorCode::ErrSystemAccount,
@@ -789,9 +789,9 @@ impl ErrorCode {
         ErrorCode::ErrAmountFarAboveUsual,
         ErrorCode::ErrSameEntryToday,
         ErrorCode::ErrSameEntryInList,
+        ErrorCode::ErrRuleOverlap,
         ErrorCode::ErrDateNotToday,
         ErrorCode::ErrSimilarName,
-        ErrorCode::ErrRuleOverlap,
         ErrorCode::ErrAssistantNumberLeftOut,
     ];
 }

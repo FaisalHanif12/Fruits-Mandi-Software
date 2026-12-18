@@ -588,9 +588,11 @@ fn on_venture(run: &Run<'_>, card: &mut CardState) -> Result<(), ServiceError> {
 /// shop, and the packing of an item.
 fn refresh(run: &Run<'_>, card: &mut CardState) -> Result<(), ServiceError> {
     // A freight he said but the app could not read stays asked: the mark ends only when a figure
-    // (0 for no freight) is in the box (`hold_to_words`).
-    card.needs
-        .retain(|key| key == "freight" || key.ends_with("_freight"));
+    // (0 for no freight) is in the box (`hold_to_words`). So does a labour he said that no box
+    // holds: it is asked while its box is empty and never dropped.
+    card.needs.retain(|key| {
+        key == "freight" || key.ends_with("_freight") || key == "labour" || key.ends_with("_labour")
+    });
     match card.action {
         DraftAction::GardenArrival | DraftAction::TripPurchase => {
             let items = masters::list(&run.snap, MasterKind::Item, false)?;

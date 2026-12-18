@@ -953,8 +953,8 @@ fn fold_trip_freight(frames: &mut Vec<Frame>, question: &str) {
 /// saib 900 rate kharide, kiraya 1500": the model sent the purchase and a bare row of 1500, and the
 /// 1500 became the freight and also a second, queued entry. The same value said twice has two
 /// places and stays two rows ("kiraya 1500, mazdoori 1500"). It fails closed (money review 8):
-/// - the freight rule works only for a value said once in the message, because the freight is
-///   found by its value;
+/// - the freight rule works by place: the numbers that his words give to the freight
+///   (`hear::freight_places`), never by a value, so a second number of the same value is free;
 /// - a row that gives its own reason, said in the message ("mazdoori" beside "kiraya"), is a second
 ///   cost with its own words, not a repeat, even at the same place ("kiraya aur mazdoori dono 800").
 ///   It is kept with its amount empty, so it asks: the one number is never filled into two entries;
@@ -1019,16 +1019,7 @@ fn drop_second_use_of_a_number(frames: &mut Vec<Frame>, question: &str) {
         && claimed.iter().all(|place| {
             part_of.get(*place) == claimed.first().and_then(|first| part_of.get(*first))
         });
-    let freight: Vec<usize> = claimed
-        .iter()
-        .copied()
-        .filter(|place| {
-            numbers
-                .get(*place)
-                .is_some_and(|n| numbers.iter().filter(|m| m.number == n.number).count() == 1)
-        })
-        .filter(|_| one_phrase)
-        .collect();
+    let freight: Vec<usize> = claimed.iter().copied().filter(|_| one_phrase).collect();
     let said = question.to_lowercase();
     let mut at = 0;
     while at < frames.len() {

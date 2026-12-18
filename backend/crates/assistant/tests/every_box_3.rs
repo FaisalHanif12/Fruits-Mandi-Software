@@ -21,7 +21,12 @@ mod world;
 use harness::Harness;
 use mandi_assistant::answer::{AnswerPart, EntryScreen};
 use mandi_assistant::ask::{AskOutcome, AskReply};
-use mandi_assistant::draft::{DraftAction, DraftMode, FieldSource, hear};
+use mandi_assistant::client::RecordedClient;
+use mandi_assistant::draft::engine;
+use mandi_assistant::draft::{
+    AssistantDraftAnswerInput, DraftAction, DraftMode, FieldSource, hear,
+};
+use mandi_assistant::step::AssistantStep;
 use mandi_services::core::error::ErrorCode;
 use serde_json::{Value, json};
 
@@ -2006,6 +2011,20 @@ fn replies_of(rows: &[Value], calls: usize) -> Vec<Value> {
     replies
 }
 
+/// The books opened again from 2025, so that a past day read from the words gets its card.
+fn open_books(h: &Harness) {
+    mandi_services::day::reopen(
+        &h.world.env.ctx,
+        &h.world.owner,
+        &mandi_services::core::vouchers::DayReopenInput {
+            date: "01-01-2025".to_owned(),
+            reason: "test".to_owned(),
+            sign: "adnan".to_owned(),
+        },
+    )
+    .unwrap();
+}
+
 fn box_text(reply: &AskReply, key: &str) -> String {
     fields_of(reply)
         .iter()
@@ -2786,26 +2805,528 @@ fn two_lost_numbers_of_one_value_need_two_boxes_to_clear_the_note() {
     assert!(left_out_note(&typed).is_some(), "{typed:#?}");
 }
 
-/// A date he said is in its box with its year, so the year is no lost amount: a clear message costs
-/// no second call. The default date of today is no date he said: "2026" with no date in the message
-/// is an amount that stands in no box, and it is told (money review, S1).
+/// The numbers of a date he said (its day, month and year) are no amounts: a clear message with a
+/// date costs no second call. They are set aside by their place, never by their value: a "2026" or
+/// a "10 hazar" of his own, beside a date or not, is still an amount that must stand in a box
+/// (money review, S1).
 #[test]
-fn the_year_of_a_date_he_said_is_not_a_lost_amount() {
-    let said = plain_row("akram", "q.n3", "", "", &[]);
-    let text = "10 oct 2026 ko akram se 5000 aaye";
-    let (reply, requests) = books().ask(text, None, replies_of(&[said], 6));
-    assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
-    assert_eq!(box_text(&reply, "date"), "2026-10-10", "{text}");
-    assert_eq!(box_text(&reply, "amount"), "5000", "{text}");
-    assert_eq!(left_out_note(&reply), None, "{text}");
+fn the_numbers_of_a_date_he_said_are_set_aside_by_place_only() {
+    let row = |amount: &str| plain_row("akram", amount, "", "", &[]);
+    // (message, the place of the model's amount, the amount, the calls, the date box, the note)
+    for (text, at, amount, calls, date, note) in [
+        // A clear message with a date: one call, no note.
+        (
+            "10 oct 2026 ko akram se 5000 aaye",
+            "q.n3",
+            "5000",
+            1,
+            "2026-10-10",
+            None,
+        ),
+        (
+            "05-10-2026 ko akram se 5000 aaye",
+            "q.n4",
+            "5000",
+            1,
+            "2026-10-05",
+            None,
+        ),
+        (
+            "5 oct 2025 ko akram se 5000 aaye",
+            "q.n3",
+            "5000",
+            1,
+            "2025-10-05",
+            None,
+        ),
+        (
+            "akram se 5000 aaye 5 october 2026 ko",
+            "q.n1",
+            "5000",
+            1,
+            "2026-10-05",
+            None,
+        ),
+        // Other ways to write a date: the numbers the reader reads are the date's.
+        (
+            "2026-10-10 ko akram se 5000 aaye",
+            "q.n4",
+            "5000",
+            1,
+            "",
+            None,
+        ),
+        (
+            "10.10.2026 ko akram se 5000 aaye",
+            "q.n2",
+            "5000",
+            1,
+            "",
+            None,
+        ),
+        // A day the calendar has not is no amount either; the box is left for him.
+        (
+            "31 november 2026 ko akram se 5000 aaye",
+            "q.n3",
+            "5000",
+            1,
+            "",
+            None,
+        ),
+        // An amount of his own that has the digits of the year is in its box.
+        (
+            "05-10-2026 ko akram se 2026 aaye",
+            "q.n4",
+            "2026",
+            1,
+            "2026-10-05",
+            None,
+        ),
+        // An amount of his own that the model lost is told, whatever the date holds.
+        (
+            "05-10-2026 ko akram se 5000 aaye 2026 mazdoori",
+            "q.n4",
+            "5000",
+            2,
+            "2026-10-05",
+            Some("2026"),
+        ),
+        (
+            "10-10-2026 ko akram se 5000 aaye 10 hazar bhi",
+            "q.n4",
+            "5000",
+            2,
+            "2026-10-10",
+            Some("10 hazar"),
+        ),
+        // A date with no year: the 2026 is his own number, not the date's.
+        (
+            "5 October ko akram se 5000 aaye 2026 mazdoori",
+            "q.n2",
+            "5000",
+            2,
+            "2026-10-05",
+            Some("2026"),
+        ),
+        // No date said: the default date of today pays for nothing.
+        (
+            "akram se 5000 aaye 2026 mazdoori",
+            "q.n1",
+            "5000",
+            2,
+            "",
+            Some("2026"),
+        ),
+    ] {
+        let h = books();
+        open_books(&h);
+        let (reply, requests) = h.ask(text, None, replies_of(&[row(at)], 6));
+        assert_eq!(requests.len(), calls, "{text}: {reply:#?}");
+        assert_eq!(box_text(&reply, "amount"), amount, "{text}: {reply:#?}");
+        if !date.is_empty() {
+            assert_eq!(box_text(&reply, "date"), date, "{text}");
+        }
+        match note {
+            None => assert_eq!(left_out_note(&reply), None, "{text}"),
+            Some(part) => assert!(
+                left_out_note(&reply).is_some_and(|line| line.contains(part)),
+                "{text}: {reply:#?}"
+            ),
+        }
+    }
+}
 
-    // No date said: the 2026 is an amount of his, the default date does not pay for it.
-    let said = plain_row("akram", "q.n2", "", "", &[]);
-    let text = "akram se 5000 aaye 2026 mazdoori";
-    let (reply, requests) = books().ask(text, None, replies_of(&[said], 6));
+/// A general entry has ten lines, and an empty amount of a line he never began asks nothing: a
+/// number of his that no line holds is told, and shown on a note after the second call. A third
+/// line that was begun and has no amount asks its amount, and that needs no note.
+#[test]
+fn a_general_entry_never_loses_a_third_amount() {
+    let two_lines = &[
+        ("l1_account", "akram"),
+        ("l1_side", "dr"),
+        ("l1_amount", "q.n1"),
+        ("l2_account", "arshad"),
+        ("l2_side", "cr"),
+        ("l2_amount", "q.n2"),
+    ];
+    let ask = |text: &str, words: &[(&str, &str)]| {
+        let row = plain_row("", "", "jornal", "", words);
+        Harness::day().ask(text, None, replies_of(&[row], 6))
+    };
+    // Clear: two lines, two amounts. One call, no note.
+    let (reply, requests) = ask("general entry: akram dr 1000, arshad cr 1000", two_lines);
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    assert_eq!(left_out_note(&reply), None);
+    // A third amount no line holds: told once, then on the note.
+    let text = "general entry: akram dr 1000, arshad cr 1000, aur 5000 bhi";
+    let (reply, requests) = ask(text, two_lines);
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert!(
+        left_out_note(&reply).is_some_and(|line| line.contains("5000")),
+        "{reply:#?}"
+    );
+    // A third line begun with no amount asks it: the card says so, there is nothing to note.
+    let begun = &[
+        ("l1_account", "akram"),
+        ("l1_side", "dr"),
+        ("l1_amount", "q.n1"),
+        ("l2_account", "arshad"),
+        ("l2_side", "cr"),
+        ("l2_amount", "q.n2"),
+        ("l3_account", "rahim"),
+        ("l3_side", "cr"),
+    ];
+    let text = "general entry: akram dr 1000, arshad cr 1000, rahim cr 5000";
+    let (reply, requests) = ask(text, begun);
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    assert_eq!(left_out_note(&reply), None);
+    assert!(
+        reply
+            .draft
+            .as_ref()
+            .is_some_and(|card| card.missing.iter().any(|key| key == "l3_amount")),
+        "{reply:#?}"
+    );
+}
+
+/// A number under 100 that stands beside a word of weight or of packs is checked like any other
+/// amount, when a card has the box for it: "50 kilo" beside a weight box, "5 peti" beside a qty box.
+/// A day, a count of people and "2 qistein" are never checked. A clear message costs no second call.
+#[test]
+fn a_small_number_with_a_word_of_weight_or_packs_is_never_lost() {
+    let words = [
+        ("item", "saib"),
+        ("qty", "q.n1"),
+        ("rate", "q.n2"),
+        ("weight", "q.n3"),
+    ];
+    let fruit = |words: &[(&str, &str)]| plain_row("", "", "fruit", "", words);
+    // Clear: the weight is in its box, one call, no note.
+    for (text, weight) in [
+        ("ghar ke liye 5 peti saib 900 rate, wazan 50 kilo", "50"),
+        ("ghar ke liye 5 peti saib 900 rate, wazan 50kg", "50"),
+        ("ghar ke liye 5 peti saib 900 rate, wazan 20 man", "20"),
+        ("ghar ke liye 5 peti saib 900 rate, wazan 50 کلو", "50"),
+    ] {
+        let (reply, requests) = books().ask(text, None, replies_of(&[fruit(&words)], 6));
+        assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+        assert_eq!(box_text(&reply, "weight"), weight, "{text}");
+        assert_eq!(left_out_note(&reply), None, "{text}");
+    }
+    // The model lost the weight: told once, then the card shows it on a note.
+    let no_weight = [("item", "saib"), ("qty", "q.n1"), ("rate", "q.n2")];
+    let text = "ghar ke liye 5 peti saib 900 rate, wazan 50 kilo";
+    let (reply, requests) = books().ask(text, None, replies_of(&[fruit(&no_weight)], 6));
     assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
     assert!(
-        left_out_note(&reply).is_some_and(|line| line.contains("2026")),
+        left_out_note(&reply).is_some_and(|line| line.contains("50 kilo")),
         "{text}: {reply:#?}"
     );
+    // A number with no word of weight is no weight: a day, people and "2 qistein" cost nothing.
+    for text in [
+        "ghar ke liye 5 peti saib 900 rate, 15 tarikh ko",
+        "ghar ke liye 5 peti saib 900 rate, 5 admi aaye",
+        "ghar ke liye 5 peti saib 900 rate, 10 din baad",
+        "ghar ke liye 5 peti saib 900 rate, 2 qistein",
+    ] {
+        let (reply, requests) = books().ask(text, None, replies_of(&[fruit(&no_weight)], 6));
+        assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+        assert_eq!(left_out_note(&reply), None, "{text}");
+    }
+    // A weight that names a pack ("10 kilo wali peti") is the pack's name, not a weight he gave:
+    // nothing is asked, and the weight box is never filled from it.
+    let pack = [("item", "aam"), ("qty", "q.n1"), ("rate", "q.n3")];
+    for text in [
+        "ghar ke liye 2 peti aam 10 kilo wali, 1500 rate",
+        "ghar ke liye 2 peti aam 10 kilo ki peti, 1500 rate",
+    ] {
+        let (reply, requests) = books().ask(text, None, replies_of(&[fruit(&pack)], 6));
+        assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+        assert_eq!(box_text(&reply, "weight"), "", "{text}");
+        assert_eq!(left_out_note(&reply), None, "{text}");
+    }
+    // No card with a weight box: "50 kilo" beside a receipt is no amount of the card.
+    let receipt = plain_row("akram", "q.n2", "", "", &[]);
+    let text = "50 kilo aam wale akram se 5000 aaye";
+    let (reply, requests) = books().ask(text, None, replies_of(&[receipt], 6));
+    assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+    assert_eq!(left_out_note(&reply), None, "{text}");
+}
+
+/// A line the app gives back to the owner holds its numbers for him to see: its "10 hazar" is not a
+/// lost number, and no note is asked of him (the list path, money review).
+#[test]
+fn a_number_in_a_line_given_back_is_not_lost() {
+    let h = books();
+    open_books(&h);
+    let text = "10-10-2026 ko akram se 5000 aaye aur 10 hazar mazdoori";
+    let row = plain_row("akram", "q.n4", "", "", &[]);
+    let (reply, requests) = h.ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    assert_eq!(left_out_note_of_list(&reply), None, "{reply:#?}");
+    let unread = reply.list.as_ref().map(|list| list.unread.clone());
+    assert_eq!(
+        unread,
+        Some(vec!["10 hazar mazdoori".to_owned()]),
+        "{reply:#?}"
+    );
+}
+
+/// The note of the first row of a list.
+fn left_out_note_of_list(reply: &AskReply) -> Option<String> {
+    reply
+        .list
+        .iter()
+        .flat_map(|list| list.rows.iter())
+        .flat_map(|row| row.card.warnings.iter().flatten())
+        .find(|warning| warning.code == ErrorCode::ErrAssistantNumberLeftOut)
+        .map(|warning| format!("{warning:?}"))
+}
+
+/// A year-like amount (2000 to 2100) beside a month word with no day is an amount of his, never the
+/// year of a date: the app reads no date there, so nothing sets it aside (money review, 1).
+#[test]
+fn a_year_like_amount_beside_a_month_word_is_never_set_aside() {
+    for text in [
+        "akram se 5000 aaye nov 2050 bijli bill",
+        "akram se 5000 aaye 2000 dec ka kiraya",
+    ] {
+        let h = books();
+        open_books(&h);
+        let row = plain_row("akram", "q.n1", "", "", &[]);
+        let (reply, requests) = h.ask(text, None, replies_of(&[row], 6));
+        assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+        assert!(
+            left_out_note(&reply).is_some_and(|line| line.contains("20")),
+            "{text}: {reply:#?}"
+        );
+    }
+}
+
+/// A box that asks takes ONE number of his message, never two: when more numbers are in no box than
+/// boxes ask, the check still runs and the extra ones end on the note (money review, open item).
+/// Before this, any asking box switched the whole check off.
+#[test]
+fn an_asking_box_never_hides_a_second_lost_amount() {
+    // A general entry: line 3 is begun and asks its amount, and a fourth amount is in no line.
+    let begun = &[
+        ("l1_account", "akram"),
+        ("l1_side", "dr"),
+        ("l1_amount", "q.n1"),
+        ("l2_account", "arshad"),
+        ("l2_side", "cr"),
+        ("l2_amount", "q.n2"),
+        ("l3_account", "rahim"),
+        ("l3_side", "cr"),
+    ];
+    let row = plain_row("", "", "jornal", "", begun);
+    let text = "general entry: akram dr 1000, arshad cr 1000, rahim cr 5000 aur 7000 bhi";
+    let (reply, requests) = Harness::day().ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert!(
+        left_out_note(&reply).is_some_and(|line| line.contains("7000")),
+        "{reply:#?}"
+    );
+    // One lost number and one asking box is still only the question.
+    let row = plain_row("", "", "jornal", "", begun);
+    let text = "general entry: akram dr 1000, arshad cr 1000, rahim cr 5000";
+    let (reply, requests) = Harness::day().ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    assert_eq!(left_out_note(&reply), None);
+    // A fruit card whose qty box is empty asks it: two more numbers of his are in no box.
+    let words = [("item", "saib"), ("rate", "q.n1")];
+    let row = plain_row("", "", "fruit", "", &words);
+    let text = "ghar ke liye saib 900 rate aur 5000 aur 7000 bhi";
+    let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 2, "{text}: {reply:#?}");
+    assert!(
+        left_out_note(&reply).is_some_and(|line| line.contains("5000") && line.contains("7000")),
+        "{text}: {reply:#?}"
+    );
+    // With one more number than asks, the one is the question: he types it in the box.
+    let row = plain_row("", "", "fruit", "", &words);
+    let text = "ghar ke liye saib 900 rate aur 5000 bhi";
+    let (reply, requests) = books().ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 1, "{text}: {reply:#?}");
+    assert_eq!(left_out_note(&reply), None, "{text}");
+}
+
+/// He answers one box of the card with typed text. The app reads it: no model call.
+fn answer_box(h: &Harness, reply: &AskReply, key: &str, text: &str) -> AskReply {
+    let card = reply.draft.as_ref().expect("the reply holds a card");
+    answer_draft(h, &reply.conversation_id, &card.draft_id, key, text)
+}
+
+/// The same for any draft of the conversation, a row of a list for example.
+fn answer_draft(h: &Harness, conversation: &str, draft: &str, key: &str, text: &str) -> AskReply {
+    let client = RecordedClient::new(Vec::new());
+    let emit = |_: AssistantStep| {};
+    let answered = engine::answer(
+        &h.deps(&client, &emit),
+        &AssistantDraftAnswerInput {
+            conversation_id: conversation.to_owned(),
+            draft_id: draft.to_owned(),
+            key: key.to_owned(),
+            text: Some(text.to_owned()),
+            choice: None,
+        },
+    )
+    .expect("the answer is read");
+    assert!(client.requests().is_empty(), "an answer is no model call");
+    answered
+}
+
+/// One reply of the model that carries several entries, repeated for every call it may get.
+fn entries_reply(rows: &[Value], calls: usize) -> Vec<Value> {
+    vec![tool_call("prepare_entry", &json!({ "entries": rows })); calls]
+}
+
+/// The draft id of a row of the list on screen.
+fn row_draft(reply: &AskReply, row: usize) -> String {
+    reply
+        .list
+        .as_ref()
+        .and_then(|list| list.rows.get(row))
+        .map(|row| row.card.draft_id.clone())
+        .expect("the row is on the list")
+}
+
+/// The note on one row of a list.
+fn row_note(reply: &AskReply, row: usize) -> Option<String> {
+    reply
+        .list
+        .as_ref()
+        .and_then(|list| list.rows.get(row))
+        .and_then(|row| {
+            row.card
+                .warnings
+                .iter()
+                .flatten()
+                .find(|w| w.code == ErrorCode::ErrAssistantNumberLeftOut)
+                .map(|w| format!("{w:?}"))
+        })
+}
+
+/// The final check (G1): a box that asks excuses a number of his only while he has not answered it.
+/// "rahim cr, aur 7000 bhi" leaves the amount of line 3 asking and the 7000 in no box. If he types
+/// 5000 there, the 7000 is lost and goes on the note, with no model call; if he types 7000, nothing
+/// is lost. The asked box is never filled from his message.
+#[test]
+fn a_number_excused_by_an_asking_box_is_checked_again_when_he_answers() {
+    let begun = &[
+        ("l1_account", "akram"),
+        ("l1_side", "dr"),
+        ("l1_amount", "q.n1"),
+        ("l2_account", "arshad"),
+        ("l2_side", "cr"),
+        ("l2_amount", "q.n2"),
+        ("l3_account", "rahim"),
+        ("l3_side", "cr"),
+    ];
+    let text = "general entry: akram dr 1000, arshad cr 1000, rahim cr aur 7000 bhi";
+    for (typed, noted) in [("5000", true), ("7000", false)] {
+        let h = Harness::day();
+        let row = plain_row("", "", "jornal", "", begun);
+        let (reply, requests) = h.ask(text, None, replies_of(&[row], 6));
+        // The card asks the amount of line 3 and shows no note yet.
+        assert_eq!(requests.len(), 1, "{reply:#?}");
+        assert_eq!(box_text(&reply, "l3_amount"), "", "never filled by the app");
+        assert_eq!(left_out_note(&reply), None, "{reply:#?}");
+        let answered = answer_box(&h, &reply, "l3_amount", typed);
+        assert_eq!(box_text(&answered, "l3_amount"), typed);
+        let note = left_out_note(&answered);
+        if noted {
+            assert!(
+                note.is_some_and(|line| line.contains("7000")),
+                "{typed}: {answered:#?}"
+            );
+        } else {
+            assert_eq!(note, None, "{typed}: {answered:#?}");
+        }
+    }
+}
+
+/// The same on a fruit card: the qty box asks, and a number of his (5000) that no box holds stays
+/// a note after he answers the qty with a small count.
+#[test]
+fn a_number_excused_by_an_empty_qty_is_noted_after_the_answer() {
+    let words = [("item", "saib"), ("rate", "q.n1")];
+    let text = "ghar ke liye saib 900 rate aur 5000 bhi";
+    let h = books();
+    let row = plain_row("", "", "fruit", "", &words);
+    let (reply, requests) = h.ask(text, None, replies_of(&[row], 6));
+    assert_eq!(requests.len(), 1, "{reply:#?}");
+    assert_eq!(left_out_note(&reply), None, "{reply:#?}");
+    let answered = answer_box(&h, &reply, "qty", "5");
+    assert!(
+        left_out_note(&answered).is_some_and(|line| line.contains("5000")),
+        "{answered:#?}"
+    );
+}
+
+/// A line given back to him holds only the numbers inside it, found by where it stands: "2000
+/// mazdoori" given back is one 2000, never every 2000 he said. The 2000 of the other line is
+/// still looked for (money review, R3).
+#[test]
+fn a_line_given_back_holds_its_own_number_and_no_other_with_the_same_digits() {
+    let h = books();
+    open_books(&h);
+    let text = "akram se 5000 aaye 2000 kiraya kaat ke, arshad ko 3000 diye, 2000 mazdoori";
+    let mut payment = plain_row("arshad", "q.n3", "adaigi", "", &[]);
+    payment["direction"] = json!("gave");
+    let receipt = plain_row("akram", "q.n1", "", "", &[]);
+    let (reply, requests) = h.ask(text, None, entries_reply(&[receipt, payment], 6));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert!(
+        left_out_note_of_list(&reply).is_some_and(|note| note.contains("kiraya")),
+        "{reply:#?}"
+    );
+}
+
+/// His words with double spaces are no reason to match a given back line by its number alone: it is
+/// found where it stands (money recheck, risk 4).
+#[test]
+fn a_line_given_back_is_found_in_words_with_double_spaces() {
+    let h = books();
+    open_books(&h);
+    let spaced = "akram se 5000 aaye 2000 kiraya kaat ke,  arshad ko 3000 diye,   2000  mazdoori";
+    let mut payment = plain_row("arshad", "q.n3", "adaigi", "", &[]);
+    payment["direction"] = json!("gave");
+    let receipt = plain_row("akram", "q.n1", "", "", &[]);
+    let (reply, requests) = h.ask(spaced, None, entries_reply(&[receipt, payment], 6));
+    assert_eq!(requests.len(), 2, "{reply:#?}");
+    assert!(
+        left_out_note_of_list(&reply).is_some_and(|note| note.contains("kiraya")),
+        "{reply:#?}"
+    );
+}
+
+/// The list path: a row that asks its amount takes ONE number of his message. The number it may be
+/// stands on that row, asleep while the row asks. He types it there: no note. He types another
+/// number: the row shows the note, with no model call, and the first row never carries it.
+#[test]
+fn a_number_excused_by_an_asking_row_clears_on_that_row() {
+    let text = "akram se 5000 aaye, arshad ko 3000 diye";
+    for (typed, noted) in [("3000", false), ("3500", true)] {
+        let h = books();
+        open_books(&h);
+        let mut payment = plain_row("arshad", "", "adaigi", "", &[]);
+        payment["direction"] = json!("gave");
+        let receipt = plain_row("akram", "q.n1", "", "", &[]);
+        let (reply, requests) = h.ask(text, None, entries_reply(&[receipt, payment], 6));
+        assert_eq!(requests.len(), 1, "{reply:#?}");
+        assert_eq!(left_out_note_of_list(&reply), None, "{reply:#?}");
+        let draft = row_draft(&reply, 1);
+        let answered = answer_draft(&h, &reply.conversation_id, &draft, "amount", typed);
+        assert_eq!(row_note(&answered, 0), None, "never on the first row");
+        let note = row_note(&answered, 1);
+        if noted {
+            assert!(
+                note.is_some_and(|n| n.contains("3000")),
+                "{typed}: {answered:#?}"
+            );
+        } else {
+            assert_eq!(note, None, "{typed}: {answered:#?}");
+        }
+    }
 }

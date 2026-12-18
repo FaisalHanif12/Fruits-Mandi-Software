@@ -1606,7 +1606,7 @@ pub(in crate::draft) fn sale_total(text: &str, _action: DraftAction) -> Option<S
 /// labour, a weight, a date or a phone. In a message with a freight word or a sale they are the
 /// freight's or the total's.
 fn loose_numbers(words: &[Word], spans: &[Span]) -> Vec<usize> {
-    let labour = cost_spans(words, spans, labour_words());
+    let labour = owned_labour_spans(words, spans);
     (0..spans.len())
         .filter(|n| {
             spans.get(*n).is_some_and(|s| {
@@ -1683,10 +1683,85 @@ fn is_rate_role(words: &[Word], s: &Span) -> bool {
     rate_claims(words, s.at) || is_label(rate_words(), words, next_word(words, s.end))
 }
 
-/// The values of the numbers that the freight word of his words claims, and what the model reads for
-/// them ("15 sau" is 1500): the loose ones of its part (up to a comma or a stop), and a number said
-/// as a rate right beside the word ("kiraya @150").
-fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) -> Vec<i64> {
+/// Which cost word each number of his words is said for: the freight, the labour or the rate. A
+/// word has the number right before it ("1500 kiraya", "600 ka mazdoori") unless that number is
+/// already the one a word before it has. A word with no number before it has the number right after
+/// it ("kiraya 1500", "mazdoori ke 600"). So in "900 rate 1500 kiraya 600 mazdoori" every word has
+/// the number before it, and in "mazdoori 600 kiraya 1500" every word has the one after it. For
+/// each number the index of its word, or `None`. (Money review of step 1, R2, R5, R7.)
+fn owners(words: &[Word], spans: &[Span]) -> Vec<Option<usize>> {
+    let label = |i: usize| {
+        one_of(
+            &[freight_words(), labour_words(), rate_words()],
+            words,
+            Some(i),
+        )
+    };
+    let joined = |from: usize, to: usize| (from..to).all(|k| words.get(k).is_some_and(|w| !w.ends));
+    let link = |at: usize| one_of(&[genitive_words(), currency_words()], words, Some(at));
+    let mut owner: Vec<Option<usize>> = vec![None; spans.len()];
+    let mut numbered: Vec<usize> = Vec::new();
+    for i in 0..words.len() {
+        // A number is its word's, the word right before it (or one link word before it), when that
+        // word has no number before it.
+        if let Some(n) = spans.iter().position(|s| s.at == i) {
+            let direct = i.checked_sub(1).filter(|k| label(*k) && joined(*k, i));
+            let linked = i
+                .checked_sub(2)
+                .filter(|k| label(*k) && joined(*k, i) && link(k.saturating_add(1)));
+            if let Some(word) = direct.or(linked)
+                && !numbered.contains(&word)
+                && let Some(slot) = owner.get_mut(n)
+            {
+                *slot = Some(word);
+            }
+        }
+        // A word has the number right before it, unless a word before that number has it.
+        if label(i) {
+            let found = spans.iter().position(|s| {
+                (s.end == i && joined(s.at, i))
+                    || (s.end.saturating_add(1) == i && joined(s.at, i) && link(s.end))
+            });
+            if let Some(n) = found
+                && owner.get(n).copied().flatten().is_none()
+                && let Some(slot) = owner.get_mut(n)
+            {
+                *slot = Some(i);
+                numbered.push(i);
+            }
+        }
+    }
+    owner
+}
+
+/// True when the word at `word` has a number before it ("1500 kiraya").
+fn has_number_before(owner: &[Option<usize>], spans: &[Span], word: usize) -> bool {
+    owner
+        .iter()
+        .zip(spans)
+        .any(|(o, span)| *o == Some(word) && span.at < word)
+}
+
+/// The numbers (as indexes of `spans`) said for a labour word, by place. A number that a freight
+/// or a rate word has ("kiraya 1500 mazdoori 600": the 1500 is the freight's) is no labour's.
+fn owned_labour_spans(words: &[Word], spans: &[Span]) -> Vec<usize> {
+    let owner = owners(words, spans);
+    cost_spans(words, spans, labour_words())
+        .into_iter()
+        .filter(|n| {
+            owner
+                .get(*n)
+                .copied()
+                .flatten()
+                .is_none_or(|word| is_label(labour_words(), words, Some(word)))
+        })
+        .collect()
+}
+
+/// The numbers (as indexes of `spans`) that the freight word of his words claims: the loose ones of
+/// its part (up to a comma or a stop), a number said as a rate right beside the word ("kiraya
+/// @150"), and the money after a counted unit ("kiraya 2 trolley 1500").
+fn freight_claimed_spans(words: &[Word], spans: &[Span], own_only: bool) -> Vec<usize> {
     let part_of = |at: usize| {
         let start = (0..at)
             .rev()
@@ -1698,6 +1773,7 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
         (start, end)
     };
     let loose = loose_numbers(words, spans);
+    let owner = owners(words, spans);
     let freight: Vec<usize> = (0..words.len())
         .filter(|i| {
             words
@@ -1705,7 +1781,7 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
                 .is_some_and(|w| freight_words().contains(&w.key))
         })
         .collect();
-    let mut out: Vec<i64> = Vec::new();
+    let mut out: Vec<usize> = Vec::new();
     for (n, span) in spans.iter().enumerate() {
         let claimed = freight.iter().any(|&i| {
             let (from, to) = part_of(i);
@@ -1740,10 +1816,14 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
                             }))
                 }) && ends_quietly(words, later.end)
             };
+            // A word that has its number before it ('1500 kiraya') has not the one after it: that
+            // one is the next word's ('1500 kiraya 600 mazdoori').
+            let numbered_before = has_number_before(&owner, spans, i);
             let first_after_word = |first: &Span| {
                 first.at == i.saturating_add(1) || (first.at == i.saturating_add(2) && linked)
             };
             let after_unit = open
+                && !numbered_before
                 && spans
                     .iter()
                     .any(|first| first_after_word(first) && money_after(first, span));
@@ -1751,6 +1831,7 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
             // it ("kiraya 150 peti", "kiraya 150 nag"), it is said as the freight. Not when it is only
             // the count of a unit whose money follows ("kiraya 2 trolley 1500").
             let after = open
+                && !numbered_before
                 && first_after_word(span)
                 && !spans.iter().any(|later| money_after(span, later));
             // The number said as a rate right after it ("kiraya @150"); "1500 rate kiraya 2000" is the
@@ -1763,16 +1844,13 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
             // number after the word, with only counting words before it and only counting or
             // freight talk after it, is the freight's own.
             let after_link = open
+                && !numbered_before
                 && first_after_link(words, spans, i) == Some(n)
                 && ends_quietly(words, span.end);
-            // The number right before it ("1500 kiraya", "1500 ka kiraya").
-            // A comma between them ends the part: "at 900, freight of 150" is two things.
-            let joined =
-                |from: usize, to: usize| (from..to).all(|k| words.get(k).is_some_and(|w| !w.ends));
-            let before = (span.end == i && joined(span.at, i))
-                || (span.end.saturating_add(1) == i
-                    && joined(span.at, i)
-                    && one_of(&[genitive_words(), currency_words()], words, Some(span.end)));
+            // The number right before it ("1500 kiraya", "1500 ka kiraya"), when no word before it has
+            // it: "900 rate 1500 kiraya" is 1500's, "mazdoori 600 kiraya 1500" is not 600's. A comma
+            // between them ends the part: "at 900, freight of 150" is two things.
+            let before = span.at < i && owner.get(n).copied().flatten() == Some(i);
             if own_only {
                 // Only the freight's own number: a number of another entry in the same part
                 // ("kiraya 50 fi peti 2000 qist di") is never taken as it.
@@ -1780,9 +1858,21 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
             }
             (loose.contains(&n) && in_part) || after || as_rate || after_unit || after_link
         });
-        if !claimed {
-            continue;
+        if claimed {
+            out.push(n);
         }
+    }
+    out
+}
+
+/// The values of the numbers that the freight word of his words claims, and what the model reads for
+/// them ("15 sau" is 1500).
+fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::new();
+    for n in freight_claimed_spans(words, spans, own_only) {
+        let Some(span) = spans.get(n) else {
+            continue;
+        };
         if let Ok(value) = span.value.parse::<i64>() {
             out.push(value);
         }
@@ -1794,6 +1884,43 @@ fn freight_claims(text: &str, words: &[Word], spans: &[Span], own_only: bool) ->
         }
     }
     out
+}
+
+/// The place (from 0, as `q.nN` is from 1) in the message of each number span of his words. A number
+/// has one place, however many numbers share its value: "kiraya 1500, mazdoori 1500" has two.
+fn question_places(text: &str, spans: &[Span]) -> Vec<Option<usize>> {
+    let numbers = figures::question_numbers(text);
+    let mut next = 0usize;
+    spans
+        .iter()
+        .map(|span| {
+            let value = span.value.parse::<i64>().ok();
+            let found = (next..numbers.len()).find(|k| {
+                numbers.get(*k).is_some_and(|q| {
+                    q.text.split_whitespace().next() == Some(span.value.as_str())
+                        || Some(q.number) == value
+                })
+            });
+            if let Some(k) = found {
+                next = k.saturating_add(1);
+            }
+            found
+        })
+        .collect()
+}
+
+/// The places of the numbers his words give to a labour ("mazdoori 1500"), by place.
+pub(in crate::draft) fn labour_places(text: &str) -> Vec<usize> {
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    let places = question_places(text, &spans);
+    // A number the freight took is the freight's, even when it stands beside a labour word.
+    let taken = freight_claimed_spans(&words, &spans, true);
+    owned_labour_spans(&words, &spans)
+        .into_iter()
+        .filter(|n| !taken.contains(n))
+        .filter_map(|n| places.get(n).copied().flatten())
+        .collect()
 }
 
 /// Freight and the total of a sale stay on a card just filled from a message only when the message
@@ -1864,11 +1991,25 @@ pub(in crate::draft) fn hold_to_words(card: &mut CardState, text: &str) {
             card.needs.push(key.to_owned());
         }
     };
+    // A cost box (freight, labour, other cost) of a line he never gave stays empty: a filled box
+    // makes that line compulsory (state.rs), and he would have to invent a line 2 to save
+    // ("utarwai ki mazdoori 600, charhwai ki mazdoori 400", "kiraya 1500, kiraya 500" on a one-line
+    // purchase). The number is then in no box, and the card tells it in the note (G1).
+    let unused: Vec<String> = card
+        .fields
+        .iter()
+        .filter(|f| !f.text.trim().is_empty() && is_cost_of_an_unused_line(card, &f.key))
+        .map(|f| f.key.clone())
+        .collect();
+    for key in unused {
+        card.set(&key, "", FieldSource::Card);
+    }
     let boxes: Vec<String> = card
         .fields
         .iter()
         .map(|f| f.key.clone())
         .filter(|key| key == "freight" || key.ends_with("_freight"))
+        .filter(|key| !is_cost_of_an_unused_line(card, key))
         .collect();
     let mut placed = false;
     for key in &boxes {
@@ -1910,13 +2051,173 @@ pub(in crate::draft) fn hold_to_words(card: &mut CardState, text: &str) {
                 || (cost && key == "amount")
         })
         .collect();
+    // One number, one place: the freight takes the places of its own numbers. A second number of the
+    // same value that it did not take, and that stands beside a labour or a rate word, is that
+    // labour's or that rate's ("kiraya 1500, mazdoori 1500", "1500 rate ... kiraya 1500").
+    let taken_spans = if sale {
+        Vec::new()
+    } else {
+        freight_claimed_spans(&words, &spans, true)
+    };
+    let labour_spans = owned_labour_spans(&words, &spans);
+    let named_by_its_word = |key: &str, value: i64| {
+        spans.iter().enumerate().any(|(n, span)| {
+            rupees(&span.value) == Some(value)
+                && !taken_spans.contains(&n)
+                && if key == "labour" || key.ends_with("_labour") {
+                    labour_spans.contains(&n)
+                } else if key == "rate" || key.ends_with("_rate") {
+                    is_rate_role(&words, span)
+                } else {
+                    false
+                }
+        })
+    };
     for key in other {
         let held = rupees(card.text(&key));
         let taken = held.is_some_and(|n| claimed.contains(&n));
         // A trip's or a garden's own cost of freight is that freight: it stays when it is sure.
-        if taken && !(key == "amount" && held == sure) {
+        if taken
+            && !(key == "amount" && held == sure)
+            && !held.is_some_and(|n| named_by_its_word(&key, n))
+        {
             card.set(&key, "", FieldSource::Card);
         }
+    }
+    // A labour he said that no box of the card holds is asked, never dropped. Only a box of a line
+    // that is in use is asked (line 1 always): the box of a line 2 he did not give would make him
+    // invent that line. One box asks one labour; a second labour has no box and is left to the note
+    // of the card (G1), never claimed by the same box.
+    if matches!(
+        card.action,
+        DraftAction::TripPurchase | DraftAction::GardenArrival
+    ) {
+        let in_use = |card: &CardState, key: &str| !is_cost_of_an_unused_line(card, key);
+        let labour_boxes: Vec<String> = card
+            .fields
+            .iter()
+            .map(|f| f.key.clone())
+            .filter(|key| key == "labour" || key.ends_with("_labour"))
+            .collect();
+        let said: Vec<i64> = labour_spans
+            .iter()
+            .filter(|n| !taken_spans.contains(n))
+            .filter_map(|n| spans.get(*n))
+            .filter_map(|span| rupees(&span.value))
+            .filter(|value| *value >= 100)
+            .collect();
+        for value in said {
+            let held_somewhere = labour_boxes
+                .iter()
+                .any(|key| rupees(card.text(key)) == Some(value));
+            // A card the model gave no labour box for still has its first line's labour box.
+            let empty = if labour_boxes.is_empty() {
+                Some("l1_labour".to_owned())
+            } else {
+                labour_boxes
+                    .iter()
+                    .find(|key| {
+                        card.text(key).trim().is_empty()
+                            && in_use(card, key)
+                            && !card.needs.iter().any(|k| k == *key)
+                    })
+                    .cloned()
+            };
+            if !held_somewhere && let Some(key) = empty {
+                ask(card, &key);
+            }
+        }
+    }
+}
+
+/// True for a cost box (freight, labour, other cost) of a line 2 to 10 (`l2_freight`, `l2_labour`,
+/// `l2_other_cost`) when no box of that line other than a cost box is filled: he gave no such line.
+/// Such a box must hold no number and is never asked. A filled box makes its line compulsory
+/// (state.rs): he would have to invent an item, a pack, a quantity and a rate to save.
+fn is_cost_of_an_unused_line(card: &CardState, key: &str) -> bool {
+    let Some((line, what)) = key.strip_prefix('l').and_then(|rest| rest.split_once('_')) else {
+        return false;
+    };
+    if !matches!(what, "freight" | "labour" | "other_cost")
+        || line == "1"
+        || line.is_empty()
+        || !line.bytes().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let prefix = format!("l{line}_");
+    !card.fields.iter().any(|f| {
+        !f.text.trim().is_empty()
+            && f.key.starts_with(&prefix)
+            && !matches!(
+                f.key.get(prefix.len()..),
+                Some("freight" | "labour" | "other_cost")
+            )
+    })
+}
+
+/// A labour he said that waits as an entry of its own (a cost row "mazdoori 600" behind the
+/// purchase) is that entry's: the purchase does not ask its labour box for it too, or the 600 is paid
+/// twice. `waiting` are the numbers of the entries that wait behind the card.
+///
+/// The ask is dropped for a value only when every time his message says it, a place other than this
+/// labour has it: a box of the card that is not a labour box, the freight's own number, or an entry
+/// that waits. "mazdoori 600, arshad ko 600 diye" says 600 twice and the payment that waits holds
+/// one: the labour keeps its ask, or it is lost. So, by count: the times his message says the value
+/// is at most the times it has such a place.
+pub(in crate::draft) fn release_waiting_labour(
+    card: &mut CardState,
+    text: &str,
+    waiting: &[String],
+) {
+    if !matches!(
+        card.action,
+        DraftAction::TripPurchase | DraftAction::GardenArrival
+    ) {
+        return;
+    }
+    let rupees = |held: &str| held.replace(',', "").trim().parse::<i64>().ok();
+    let words = words_of(text);
+    let spans = spans_of(&words);
+    let taken = freight_claimed_spans(&words, &spans, true);
+    let is_labour = |key: &str| key == "labour" || key.ends_with("_labour");
+    let is_freight = |key: &str| key == "freight" || key.ends_with("_freight");
+    let unheld: Vec<i64> = owned_labour_spans(&words, &spans)
+        .iter()
+        .filter(|n| !taken.contains(n))
+        .filter_map(|n| spans.get(*n))
+        .filter_map(|span| rupees(&span.value))
+        .filter(|value| *value >= 100)
+        .filter(|value| {
+            !card
+                .fields
+                .iter()
+                .any(|f| is_labour(&f.key) && rupees(&f.text) == Some(*value))
+        })
+        .collect();
+    let covered = |value: i64| {
+        let said = spans
+            .iter()
+            .filter(|span| rupees(&span.value) == Some(value))
+            .count();
+        let in_boxes = card
+            .fields
+            .iter()
+            .filter(|f| !is_labour(&f.key) && !is_freight(&f.key) && rupees(&f.text) == Some(value))
+            .count();
+        let freight = taken
+            .iter()
+            .filter_map(|n| spans.get(*n))
+            .filter(|span| rupees(&span.value) == Some(value))
+            .count();
+        let waits = waiting
+            .iter()
+            .filter(|held| rupees(held) == Some(value))
+            .count();
+        said <= in_boxes.saturating_add(freight).saturating_add(waits)
+    };
+    if !unheld.is_empty() && unheld.iter().all(|value| covered(*value)) {
+        card.needs.retain(|key| !is_labour(key));
     }
 }
 
@@ -1926,13 +2227,14 @@ pub(in crate::draft) fn hold_to_words(card: &mut CardState, text: &str) {
 pub(in crate::draft) fn freight_places(text: &str) -> Vec<usize> {
     let words = words_of(text);
     let spans = spans_of(&words);
-    let claimed = freight_claims(text, &words, &spans, true);
-    figures::question_numbers(text)
-        .iter()
-        .enumerate()
-        .filter(|(_, q)| claimed.contains(&q.number))
-        .map(|(at, _)| at)
-        .collect()
+    let places = question_places(text, &spans);
+    let mut out: Vec<usize> = freight_claimed_spans(&words, &spans, true)
+        .into_iter()
+        .filter_map(|n| places.get(n).copied().flatten())
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// The name of a garden or a trip inside a whole sentence the model sent as `who` ("bagh wala maal
@@ -3329,6 +3631,103 @@ mod tests {
         ] {
             assert_eq!(sale_total(text, DraftAction::TripOtherSale), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_number_has_one_place_and_the_freight_takes_only_its_own() {
+        // The numbers of "safar pe 30 peti saib 900 rate kharide, kiraya 1500, mazdoori 1500" are
+        // 30, 900, 1500 and 1500: the places 0 to 3. The freight takes place 2 and the labour is
+        // place 3, although both have one value.
+        for (text, freight, labour) in [
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500, mazdoori 1500",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, mazdoori 1500, kiraya 1500",
+                vec![3],
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 1500 mazdoori 1500",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, mazdoori 600 kiraya 1500",
+                vec![3],
+                vec![2],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500 aur mazdoori 600",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "سفر پہ 30 پیٹی سیب 900 ریٹ خریدے، کرایہ 1500، مزدوری 1500",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide kiraya 1500 mazdoori 600",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate kharide mazdoori 600 kiraya 1500",
+                vec![3],
+                vec![2],
+            ),
+            // The numbers stand before their words: each word has its own (R2, R5).
+            (
+                "safar pe 30 peti saib 900 rate 1500 kiraya 600 mazdoori",
+                vec![2],
+                vec![3],
+            ),
+            (
+                "safar pe 30 peti saib 900 rate, 600 mazdoori 1500 kiraya",
+                vec![3],
+                vec![2],
+            ),
+            (
+                "سفر پہ 30 پیٹی سیب 900 ریٹ 1500 کرایہ 600 مزدوری",
+                vec![2],
+                vec![3],
+            ),
+            // No labour word: no labour place.
+            (
+                "safar pe 30 peti saib 900 rate kharide, kiraya 1500",
+                vec![2],
+                vec![],
+            ),
+        ] {
+            assert_eq!(freight_places(text), freight, "freight places of {text}");
+            assert_eq!(labour_places(text), labour, "labour places of {text}");
+        }
+    }
+
+    #[test]
+    fn a_rate_with_the_value_of_the_freight_keeps_its_own_place() {
+        // "safar pe 30 peti saib 1500 rate kharide, kiraya 1500": 30, 1500, 1500. The freight is
+        // place 2, not place 1: the rate stands on its own number.
+        assert_eq!(
+            freight_places("safar pe 30 peti saib 1500 rate kharide, kiraya 1500"),
+            vec![2]
+        );
+        assert_eq!(
+            freight_places("safar pe 30 peti saib kharide, kiraya 1500 aur 1500 rate"),
+            vec![1]
+        );
+        // R7: "900 rate 1500 kiraya": the 1500 is the freight's, said before its word.
+        assert_eq!(
+            freight_places("safar pe 30 peti saib 900 rate 1500 kiraya"),
+            vec![2]
+        );
+        assert_eq!(
+            freight_places("safar pe 30 peti saib 900 rate 1500 kiraya diya"),
+            vec![2]
+        );
     }
 
     #[test]
